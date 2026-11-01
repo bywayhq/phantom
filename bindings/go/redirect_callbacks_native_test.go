@@ -237,11 +237,14 @@ func TestRedirectCallbackDefaultsSurviveForkRestoreAndCanBeOverridden(t *testing
 			t.Fatal(err)
 		}
 		_ = response.Body.Close()
-		if _, err := owner.EventSource(context.Background(), peer.URL, EventSourceOptions{Protocol: "h1"}); kind(err) != "event_source_redirect_callback_unsupported" {
-			t.Fatalf("EventSource silently dropped callback: %v", err)
+		if _, err := owner.EventSource(context.Background(), peer.URL, EventSourceOptions{Protocol: "h1"}); kind(err) != "sse_unexpected_status" {
+			t.Fatalf("EventSource must validate the stopped response: %v", err)
+		}
+		if _, err := owner.EventSource(context.Background(), peer.URL, EventSourceOptions{Protocol: "h1", RedirectPolicy: &RedirectPolicy{}}); kind(err) != "sse_unexpected_status" {
+			t.Fatalf("EventSource explicit disabled override: %v", err)
 		}
 	}
-	if calls.Load() != 3 {
+	if calls.Load() != 6 {
 		t.Fatalf("inherited callbacks=%d", calls.Load())
 	}
 }

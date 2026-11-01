@@ -159,3 +159,14 @@ uint64_t phantom_go_logical_hook_request(const struct phantom_go_request *, cons
 uint64_t phantom_go_logical_hook_copy(uint64_t, uint64_t, struct phantom_go_logical_hook_invocation *, struct phantom_go_field *, size_t, uint8_t *, size_t);
 uint64_t phantom_go_logical_hook_reply(uint64_t, uint64_t, uint64_t, struct phantom_go_reply *);
 uint64_t phantom_go_logical_hook_source_open(const struct phantom_go_event_source_opening *, uint64_t, uint64_t, struct phantom_go_event_source_hooks_reply *);
+
+/* Optional per-source redirect ABI 1. The opening descriptor stays unchanged.
+ * Options carry maximum hops, <=256 credential-name spans totaling <=64 KiB,
+ * header callback count, logical phase mask and a 0/1 redirect callback flag.
+ * Static overrides return owner zero unless other callbacks need an owner.
+ * Callback overrides reuse source custody and intermediate completion kind 7.
+ * All spans are copied before admission; negotiate before opening a source.
+ */
+struct phantom_go_event_source_redirect_options;
+uint64_t phantom_go_event_source_redirect_version(void);
+uint64_t phantom_go_event_source_redirect_open(const struct phantom_go_event_source_opening *, const struct phantom_go_event_source_redirect_options *, struct phantom_go_event_source_hooks_reply *);

@@ -167,6 +167,8 @@ pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, F
         },
         timeouts,
         route,
+        redirect_policy: None,
+        redirect_callback: false,
     })
 }
 

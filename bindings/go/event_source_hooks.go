@@ -24,14 +24,15 @@ type eventSourceHooks struct {
 	hooks         []HeaderHook
 	logical       []RequestHooks
 	phases        uint64
+	redirect      RedirectCallback
 	done          chan struct{}
 	operation     atomic.Uint64
 	mu            sync.Mutex
 	last, cleanup *sourceHookFailure
 }
 
-func startEventSourceHooks(client *Client, handle uint64, hooks []HeaderHook, logical []RequestHooks, phases uint64, ctx context.Context) *eventSourceHooks {
-	owner := &eventSourceHooks{client: client, context: context.WithoutCancel(ctx), handle: handle, done: make(chan struct{}), hooks: hooks, logical: logical, phases: phases}
+func startEventSourceHooks(client *Client, handle uint64, hooks []HeaderHook, logical []RequestHooks, phases uint64, redirect RedirectCallback, ctx context.Context) *eventSourceHooks {
+	owner := &eventSourceHooks{client: client, context: context.WithoutCancel(ctx), handle: handle, done: make(chan struct{}), hooks: hooks, logical: logical, phases: phases, redirect: redirect}
 	client.sourceMu.Lock()
 	if client.sourceHooks == nil {
 		client.sourceHooks = make(map[*eventSourceHooks]struct{})
@@ -107,15 +108,17 @@ func (owner *eventSourceHooks) run() {
 		}
 	}()
 	next := uint64(0)
+	redirectHop := uint64(0)
 	for {
 		ctx, cancel := context.WithCancel(owner.context)
-		hooks := &requestHooks{hooks: owner.hooks, ctx: ctx, cancel: cancel, next: next, source: true, logical: owner.logical, phases: owner.phases, sourceOwner: owner}
+		hooks := &requestHooks{hooks: owner.hooks, ctx: ctx, cancel: cancel, next: next, source: true, logical: owner.logical, phases: owner.phases, sourceOwner: owner, redirect: owner.redirect, redirectHop: redirectHop}
 		err := performSubmittedWithHooks(context.Background(), func() (uint64, error) {
 			operation, err := eventSourceHooksOperation(1, owner.handle)
 			owner.operation.Store(operation)
 			return operation, err
 		}, nil, func(completion) error { return nil }, hooks)
 		cancel()
+		redirectHop = hooks.redirectHop
 		next = 0
 		if len(owner.hooks) != 0 {
 			next = hooks.next % uint64(len(owner.hooks))
@@ -127,7 +130,7 @@ func (owner *eventSourceHooks) run() {
 				switch failure.Kind {
 				case "sse_closed":
 					return
-				case "header_hook", "request_hook", "source_header_cancelled":
+				case "header_hook", "request_hook", "redirect", "source_header_cancelled":
 					continue
 				}
 			}

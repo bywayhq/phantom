@@ -96,7 +96,11 @@ func EventSourceCopy(uint64, *EventSourceResult, []byte) error {
 	return &Failure{Kind: "unsupported_platform"}
 }
 
-func LoadEventSourceHooks() error { return &Failure{Kind: "unsupported_platform"} }
+func LoadEventSourceHooks() error     { return &Failure{Kind: "unsupported_platform"} }
+func LoadEventSourceRedirects() error { return &Failure{Kind: "unsupported_platform"} }
+func EventSourceRedirectOpen(*EventSourceOpening, *EventSourceRedirectOptions, *EventSourceHooksReply) error {
+	return LoadEventSourceRedirects()
+}
 func EventSourceHooksOpen(*EventSourceOpening, uint64, *EventSourceHooksReply) error {
 	return &Failure{Kind: "unsupported_platform"}
 }
