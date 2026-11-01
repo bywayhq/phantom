@@ -27,6 +27,7 @@ func LastEventID(name string) SSEHeader { return SSEHeader{kind: 2, field: Heade
 type EventSourceOptions struct {
 	// Nil inherits the client redirect policy; an explicit zero follows none.
 	// Callbacks run in the source's hook goroutine on every proposed hop.
+	// A stopped redirect fails the source's status check; Do returns its body.
 	RedirectPolicy *RedirectPolicy
 	// RequestHooks follows client observers for each fresh GET, including reconnects.
 	RequestHooks RequestHooks
