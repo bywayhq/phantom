@@ -2,11 +2,13 @@
 
 const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
+const {X509Certificate} = require('node:crypto');
 const {once} = require('node:events');
 const fs = require('node:fs');
 const http = require('node:http');
 const http2 = require('node:http2');
 const path = require('node:path');
+const tls = require('node:tls');
 const {test} = require('node:test');
 const {setTimeout: delay} = require('node:timers/promises');
 const {Client, DnsAnswer, DnsResolver} = require('..');
@@ -16,17 +18,21 @@ function deferred() {let resolve; const promise = new Promise((done) => {resolve
 const options = (resolver, extra = {}) => ({profile: 'chrome-154-windows', route: 'direct', network: {dns: resolver}, ...extra});
 const send = (client, url, extra = {}) => client.get(url, {context: 'raw', protocol: 'http1', timeoutMs: 5000, ...extra});
 async function origin(t, secure = false) {
-  const requests = [], sockets = new Set();
-  const server = secure ? http2.createSecureServer({
+  const requests = [], serverNames = [], sockets = new Set();
+  const credentials = secure ? {
     key: fs.readFileSync(path.join(__dirname, 'fixtures', 'key.pem')),
     cert: fs.readFileSync(path.join(__dirname, 'fixtures', 'certificate.pem')),
-  }) : http.createServer();
+  } : undefined;
+  const context = secure ? tls.createSecureContext(credentials) : undefined;
+  const server = secure ? http2.createSecureServer({...credentials, SNICallback(host, reply) {
+    serverNames.push(host); reply(null, context);
+  }}) : http.createServer();
   server.on('request', (request, response) => {requests.push({host: request.headers.host ?? request.headers[':authority'], path: request.url}); response.end('ok');});
   server.on('connection', (socket) => {sockets.add(socket); socket.on('close', () => sockets.delete(socket));});
   server.on('tlsClientError', () => {});
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(async () => {for (const socket of sockets) socket.destroy(); await new Promise((resolve) => server.close(resolve));});
-  return {url: `${secure ? 'https' : 'http'}://localhost:${server.address().port}`, requests};
+  return {url: `${secure ? 'https' : 'http'}://localhost:${server.address().port}`, requests, serverNames};
 }
 
 test('native caller DNS validates direct input before copying and keeps typed absence distinct', () => {
@@ -154,11 +160,16 @@ test('caller DNS original failures survive dedicated EventSource and WebSocket o
 
 test('caller DNS keeps Rust TLS hostname verification and original HTTP2 authority', async (t) => {
   const peer = await origin(t, true), roots = [fs.readFileSync(path.join(__dirname, 'fixtures', 'certificate.der'))]; const hosts = [];
+  const certificate = new X509Certificate(roots[0]);
+  assert.equal(certificate.checkHost('localhost'), 'localhost');
+  assert.equal(certificate.checkHost('wrong.invalid'), undefined);
   const resolver = new DnsResolver((host) => {hosts.push(host); return DnsAnswer.positive(['127.0.0.1'], {ttlMs: 0});});
   t.after(() => resolver.close()); const client = new Client(options(resolver, {additionalRoots: roots})); t.after(() => client.close());
   assert.equal(await (await send(client, peer.url, {protocol: 'http2'})).text(2), 'ok');
-  await assert.rejects(send(client, peer.url.replace('localhost', 'wrong.invalid'), {protocol: 'http2'}), (error) => error.code === 'Connect');
-  assert.deepEqual(hosts, ['localhost', 'wrong.invalid']); assert.equal(peer.requests[0].host, new URL(peer.url).host);
+  await assert.rejects(send(client, peer.url.replace('localhost', 'wrong.invalid'), {protocol: 'http2'}), (error) => error.code === 'Tls' && error.protocol === 'http2');
+  assert.deepEqual(hosts, ['localhost', 'wrong.invalid']);
+  assert.deepEqual(peer.serverNames, ['localhost', 'wrong.invalid']);
+  assert.deepEqual(peer.requests, [{host: new URL(peer.url).host, path: '/'}]);
 });
 
 test('idle caller DNS owner can be collected after its final public owner disappears', () => {
