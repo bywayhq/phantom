@@ -181,6 +181,24 @@ test('native request error translation retains an own undefined cause through or
   assert.equal(typeof PhantomError, 'function');
 });
 
+test('a DNS callback descendant can close the provider after actual callback exit', async () => {
+  const {DnsResolver, DnsAnswer, owners} = facade();
+  const afterExit = deferred();
+  let descendant;
+  const resolver = new DnsResolver(() => {
+    descendant = (async () => {await afterExit.promise; await resolver.close();})();
+    return DnsAnswer.negative('no_data');
+  });
+  try {
+    const lookup = owners[0].emit();
+    await lookup.done.promise;
+    assert.equal(owners[0].entries.size, 0);
+    afterExit.resolve();
+    await descendant;
+    assert.equal(owners[0].closed, true);
+  } finally {await resolver.close();}
+});
+
 test('idle provider pump permits collection and explicit close releases the callback reference', () => {
   execFileSync(process.execPath, ['--expose-gc', '-e', `
     const assert = require('node:assert/strict');

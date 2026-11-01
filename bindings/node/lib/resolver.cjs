@@ -13,7 +13,7 @@ const {integer, orderedDataArray, policyFields, positiveCount} = require('./vali
 const answers = new WeakMap();
 /** @type {WeakMap<object, NativeResolver>} */
 const resolvers = new WeakMap();
-/** @type {AsyncLocalStorage<DnsResolver>} */
+/** @type {AsyncLocalStorage<{owner: WeakRef<DnsResolver>; active: boolean}>} */
 const active = new AsyncLocalStorage();
 const answerToken = {};
 
@@ -141,7 +141,11 @@ class DnsResolver {
       if (!this.#native.isActive(ticket)) return;
       const lookup = this.#lookup, resource = this.#resource;
       if (!lookup || !resource) return;
-      const answer = await resource.runInAsyncScope(() => active.run(this, () => lookup(host, Object.freeze({signal: controller.signal}))));
+      const lease = {owner: new WeakRef(this), active: true};
+      let answer;
+      try {
+        answer = await resource.runInAsyncScope(() => active.run(lease, () => lookup(host, Object.freeze({signal: controller.signal}))));
+      } finally {lease.active = false;}
       if (controller.signal.aborted) return;
       const handle = answer !== null && typeof answer === 'object' ? answers.get(answer) : undefined;
       if (handle === undefined) throw new PhantomError('InvalidArgument', 'DNS lookup must return a DnsAnswer');
@@ -162,7 +166,8 @@ class DnsResolver {
   async close(options = {}) {
     const fields = policyFields(options, ['timeoutMs']);
     const timeout = integer(fields.timeoutMs === undefined ? 5000 : fields.timeoutMs, 'timeoutMs');
-    if (active.getStore() === this) throw new PhantomError('InvalidOperation', 'a DNS callback cannot await its own resolver close');
+    const lease = active.getStore();
+    if (lease?.active && lease.owner.deref() === this) throw new PhantomError('InvalidOperation', 'a DNS callback cannot await its own resolver close');
     const deadline = performance.now() + timeout;
     if (this.#closing) { await bounded(this.#closing, deadline); return; }
     const pending = this.#finishClose(deadline);
