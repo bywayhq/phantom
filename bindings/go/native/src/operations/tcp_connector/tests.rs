@@ -178,3 +178,27 @@ fn receiver_drop_during_handoff_keeps_registered_close_custody() -> Result<(), F
     assert_eq!(owner.admission.available_permits(), 1);
     Ok(())
 }
+
+#[test]
+fn premature_close_acknowledgement_cannot_release_a_live_stream() -> Result<(), Failure> {
+    let owner = owner();
+    let connection = Connection::new(Arc::downgrade(&owner), 2);
+    owner
+        .state
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .connections
+        .insert(2, connection.clone());
+    let stream = BridgeStream(connection);
+    assert_eq!(
+        owner.closed(2).err().map(|error| error.kind),
+        Some("tcp_connection_open")
+    );
+    drop(stream);
+    owner.closed(2)?;
+    assert_eq!(
+        owner.closed(2).err().map(|error| error.kind),
+        Some("tcp_connection_closed")
+    );
+    Ok(())
+}

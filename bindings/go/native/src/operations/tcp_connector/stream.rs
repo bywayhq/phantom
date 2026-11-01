@@ -43,6 +43,13 @@ pub(super) struct Connection {
     state: Mutex<State>,
 }
 impl Connection {
+    pub(super) fn is_closed(&self) -> bool {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .closed
+    }
+
     pub(super) fn hold_admission(&self, permit: tokio::sync::OwnedSemaphorePermit) {
         self.state
             .lock()

@@ -351,6 +351,17 @@ impl Provider {
     }
 
     pub(crate) fn closed(&self, connection: u64) -> Result<(), Failure> {
+        let owner = self
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .connections
+            .get(&connection)
+            .cloned()
+            .ok_or_else(|| Failure::new("tcp_connection_closed"))?;
+        if !owner.is_closed() {
+            return Err(Failure::new("tcp_connection_open"));
+        }
         let removed = self
             .state
             .lock()
