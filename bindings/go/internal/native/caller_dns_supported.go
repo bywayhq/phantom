@@ -36,7 +36,7 @@ func bindDNSSymbols(resolve func(string) (uintptr, error), version func(uintptr)
 		*symbol.address = address
 	}
 	value, err := version(entry)
-	if err != nil || value != 1 {
+	if err != nil || value != 2 {
 		return dnsBindings{}, &Failure{Kind: "native_dns_abi_mismatch", Cause: err}
 	}
 	return result, nil

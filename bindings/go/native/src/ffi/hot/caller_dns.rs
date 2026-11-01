@@ -43,7 +43,7 @@ struct Cause {
 // SAFETY: Capability negotiation has no pointers.
 #[unsafe(no_mangle)]
 extern "C" fn phantom_go_caller_dns_version() -> u64 {
-    1
+    2
 }
 
 fn reply(result: Result<u64, Failure>) -> Reply {

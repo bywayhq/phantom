@@ -41,6 +41,13 @@ func TestPureCallerDNSCloseRejectsOnlyActualCallbackContext(t *testing.T) {
 	if err := resolver.CloseContext(callbackContext); kind(err) != "dns_close_from_callback" || resolver.closed.Load() {
 		t.Fatalf("callback self-close changed admission: %v", err)
 	}
+	lease.active.Store(false)
+	resolver.stop.Do(func() {})
+	resolver.settled = make(chan struct{})
+	close(resolver.settled)
+	if err := resolver.CloseContext(context.WithoutCancel(callbackContext)); err != nil {
+		t.Fatalf("completed scalar callback lease still rejected close: %v", err)
+	}
 	cancelled, cancel := context.WithCancel(context.WithValue(context.Background(), dnsContextKey{}, resolver))
 	cancel()
 	if err := resolver.CloseContext(cancelled); !errors.Is(err, context.Canceled) || resolver.closed.Load() {
