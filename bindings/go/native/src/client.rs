@@ -18,6 +18,9 @@ pub(super) struct Config {
     proxy: Option<String>,
     base_url: Option<String>,
     network: Option<Box<crate::network::NetworkOptions>>,
+    tcp_connector: Option<u64>,
+    #[serde(skip)]
+    tcp_owner: Option<std::sync::Arc<crate::operations::tcp_connector::Provider>>,
     pool: Option<Box<crate::pool::PoolOptions>>,
     proxy_credentials: Option<ProxyCredentials>,
     #[serde(default)]
@@ -39,6 +42,20 @@ pub(super) struct Config {
 }
 
 impl Config {
+    pub(super) fn prepare_tcp_connector(
+        &mut self,
+        resolve: impl FnOnce(
+            u64,
+        ) -> Result<
+            std::sync::Arc<crate::operations::tcp_connector::Provider>,
+            Failure,
+        >,
+    ) -> Result<(), Failure> {
+        if let Some(id) = self.tcp_connector {
+            self.tcp_owner = Some(resolve(id)?);
+        }
+        Ok(())
+    }
     pub(super) fn prepare_caller_dns(
         &mut self,
         resolve: impl FnOnce(u64) -> Result<phantom::AddressResolver, Failure>,
@@ -95,6 +112,7 @@ pub(super) struct NativeClient {
     pub(super) client: Client,
     protocol: String,
     pub(super) closing: bool,
+    pub(super) tcp_owner: Option<std::sync::Arc<crate::operations::tcp_connector::Provider>>,
 }
 
 #[derive(Default, Deserialize)]
@@ -176,6 +194,7 @@ impl NativeClient {
             client,
             protocol: self.protocol.clone(),
             closing: false,
+            tcp_owner: self.tcp_owner.clone(),
         }
     }
 
@@ -184,10 +203,35 @@ impl NativeClient {
             client: self.client.fork(sharing.core()),
             protocol: self.protocol.clone(),
             closing: false,
+            tcp_owner: self.tcp_owner.clone(),
         }
     }
 
+    pub(super) fn fork_with_connector(
+        &self,
+        sharing: SessionSharing,
+        owner: std::sync::Arc<crate::operations::tcp_connector::Provider>,
+    ) -> Result<Self, Failure> {
+        Ok(Self {
+            client: self
+                .client
+                .fork_with_tcp_connector(sharing.core(), owner.connector())
+                .map_err(Failure::from)?,
+            protocol: self.protocol.clone(),
+            closing: false,
+            tcp_owner: Some(owner),
+        })
+    }
+
     pub(super) fn new(config: Config) -> Result<Self, Failure> {
+        if config.tcp_owner.is_some()
+            && config
+                .network
+                .as_ref()
+                .is_some_and(|network| network.has_unix_socket())
+        {
+            return Err(Failure::new("invalid_network_options"));
+        }
         if config.client_certificates_for.len() > 256 {
             return Err(Failure::new("input_limit"));
         }
@@ -208,6 +252,9 @@ impl NativeClient {
             None => Client::builder(profile),
         }
         .route(route(config.proxy.as_deref(), config.proxy_credentials)?);
+        if let Some(owner) = &config.tcp_owner {
+            builder = builder.tcp_connector(owner.connector());
+        }
         if let Some(pool) = config.pool {
             builder = (*pool).apply(builder)?;
         }
@@ -251,6 +298,7 @@ impl NativeClient {
             client,
             protocol: config.protocol,
             closing: false,
+            tcp_owner: config.tcp_owner,
         })
     }
 

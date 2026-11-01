@@ -2,6 +2,7 @@ package phantom
 
 import (
 	"context"
+	"errors"
 	"io"
 	"runtime"
 	"sync"
@@ -71,7 +72,7 @@ type EventStream struct {
 // Next returns the next complete event or io.EOF. An unterminated final event
 // is discarded. A terminal error is returned once, then later calls return EOF.
 // Cancelling the request context permanently closes this stream.
-func (stream *EventStream) Next() (SSEEvent, error) {
+func (stream *EventStream) Next() (result SSEEvent, resultError error) {
 	if stream == nil || stream.body == nil {
 		return SSEEvent{}, &Error{Kind: "sse_closed"}
 	}
@@ -90,7 +91,21 @@ func (stream *EventStream) Next() (SSEEvent, error) {
 	}
 	var received receivedSSE
 	var trailers ResponseTrailers
-	err := performSubmitted(stream.body.ctx, func() (uint64, error) {
+	var terminal uint64
+	var custody *uint64
+	if owner, _ := stream.body.ctx.Value(tcpContextKey{}).(*tcpConnector); owner != nil {
+		custody = &terminal
+	}
+	defer func() {
+		if terminal != 0 {
+			if err := control("ack", "operation", terminal); err != nil {
+				result = SSEEvent{}
+				resultError = errors.Join(resultError, err)
+				stream.finish()
+			}
+		}
+	}()
+	err := performSubmittedWithCustody(stream.body.ctx, func() (uint64, error) {
 		var reply native.Reply
 		if err := nativeSSENext(stream.body.owner.id, &reply); err != nil {
 			return 0, err
@@ -110,8 +125,13 @@ func (stream *EventStream) Next() (SSEEvent, error) {
 		trailers = completion.trailers
 		received = value
 		return nil
-	})
+	}, nil, custody)
 	runtime.KeepAlive(stream)
+	if failure := stream.body.ctx.Err(); failure != nil {
+		stream.finish()
+		return SSEEvent{}, stream.body.owner.upload.wrap(failure)
+	}
+	err = networkError(stream.body.ctx, terminal, err, true)
 	if err != nil {
 		if failure := trailerProjectionError(err); failure != nil {
 			stream.body.owner.trailers.settle(ResponseTrailers{State: TrailersUnavailable}, failure)
@@ -123,6 +143,7 @@ func (stream *EventStream) Next() (SSEEvent, error) {
 	stream.lastID, stream.retry, stream.hasRetry = received.event.ID, received.retry, received.hasRetry
 	stream.state.Unlock()
 	if received.err != nil {
+		received.err = networkError(stream.body.ctx, terminal, received.err, true)
 		stream.finish()
 		return SSEEvent{}, stream.body.owner.upload.wrap(received.err)
 	}

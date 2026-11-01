@@ -355,6 +355,11 @@ On Unix, set `NetworkOptions.UnixSocket` to a socket path for direct HTTP/1 or
 HTTP/2, retaining the URL's HTTP and verified TLS identity. Use an absolute path;
 host overrides, source bindings, proxies, HTTP/3 and session checkpoints are
 unsupported with this transport. Windows returns `unsupported_platform`.
+For a caller-owned stream, set `Config.DialContext` to a function with the same
+signature as `net.Dialer.DialContext`. Return plaintext `net.Conn`; Phantom
+retains TLS and pooling. Forks have independent pools and shutdown. Honor
+cancellation and let `Close` unblock reads and writes. This direct TCP path has
+the same route restrictions as Unix sockets and requires a matching native payload.
 `ServerSPKIPins` and `ProxyServerSPKIPins` add separate origin/proxy policies.
 Supply one to 32 `[32]byte` SHA-256 digests of the leaf DER SubjectPublicKeyInfo;
 normal certificate and hostname verification still apply. Nil omits a policy;
@@ -367,8 +372,8 @@ creates an immutable origin identity from bytes, without file I/O. Set
 normal server verification remains enabled. Close the owner after constructing
 clients; their identities remain valid. Parsing allows 8 MiB aggregate input,
 1..256 DER certificates and 64 open owners; configuration allows 256 origin
-mappings within its 64 KiB command. Keys must be unencrypted. Outer proxy mTLS,
-custom connectors and CONNECT-UDP are not exposed.
+mappings within its 64 KiB command. Keys must be unencrypted. Outer proxy mTLS
+and CONNECT-UDP are not exposed.
 
 ## Cookies and checkpoints
 

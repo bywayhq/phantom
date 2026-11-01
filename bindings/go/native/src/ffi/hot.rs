@@ -21,6 +21,7 @@ mod logical_hook;
 mod redirect_hook;
 mod sse;
 mod state_transfer;
+mod tcp_connector;
 mod websocket;
 
 #[repr(C)]
@@ -548,6 +549,7 @@ unsafe extern "C" fn phantom_go_wait_event(
                     result.part = ticket;
                 }
                 Ok(Completed::DnsWake) => result.kind = 9,
+                Ok(Completed::TcpWake) => result.kind = 10,
                 Ok(Completed::Head(head)) => {
                     result.kind = 5;
                     result.body = head.body;

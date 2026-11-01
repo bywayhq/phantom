@@ -132,7 +132,7 @@ func completionPump() {
 		pump.mu.Lock()
 		channel := pump.pending[event.Operation]
 		var cancel context.CancelFunc
-		if event.kind != 6 && event.kind != 7 && event.kind != 8 && event.kind != 9 {
+		if event.kind != 6 && event.kind != 7 && event.kind != 8 && event.kind != 9 && event.kind != 10 {
 			delete(pump.pending, event.Operation)
 			cancel = pump.headerCancels[event.Operation]
 			delete(pump.headerCancels, event.Operation)
@@ -314,7 +314,7 @@ func performSubmittedWithCustody(ctx context.Context, submit func() (uint64, err
 				if terminal != nil {
 					return event.Error
 				}
-				failure := dnsError(ctx, operation, event.Error, true)
+				failure := networkError(ctx, operation, event.Error, true)
 				_ = control("ack", "operation", operation)
 				return failure
 			}

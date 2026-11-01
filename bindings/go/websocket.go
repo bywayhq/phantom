@@ -83,7 +83,7 @@ type WebSocket struct {
 // Ordinary HTTP request templates,
 // timeout/retry policies and caller attempt budgets do not apply to openings.
 func (c *Client) WebSocket(ctx context.Context, url string, options WebSocketOptions) (*WebSocket, error) {
-	ctx = c.dnsContext(ctx)
+	ctx = c.networkContext(ctx)
 	if ctx == nil {
 		return nil, &Error{Kind: "invalid_context"}
 	}
@@ -195,6 +195,7 @@ func (socket *WebSocket) Read(ctx context.Context) (MessageType, []byte, error) 
 	if err := socket.ready(ctx); err != nil {
 		return 0, nil, err
 	}
+	ctx = socket.client.networkContext(ctx)
 	var value native.WebSocketResult
 	var data []byte
 	admitted := false
@@ -291,6 +292,7 @@ func (socket *WebSocket) write(ctx context.Context, kind, code uint64, data []by
 	if err := socket.ready(ctx); err != nil {
 		return err
 	}
+	ctx = socket.client.networkContext(ctx)
 	admitted := false
 	err := performSubmitted(ctx, func() (uint64, error) { return websocketOperation(2, socket.owner.id.Load(), kind, code, data) }, func() { admitted = true }, func(event completion) error {
 		if event.kind != 1 {

@@ -628,5 +628,6 @@ fn failure_ref(error: &phantom::WebSocketError) -> Failure {
         _ => "unknown",
     });
     failure.dns_cause = super::caller_dns::find(error);
+    failure.tcp_cause = super::tcp_connector::find(error);
     failure
 }
