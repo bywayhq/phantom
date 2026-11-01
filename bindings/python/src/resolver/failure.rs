@@ -223,4 +223,27 @@ mod tests {
             Ok(())
         })
     }
+
+    #[test]
+    fn public_projection_through_io_wrappers_acknowledges_the_same_dns_failure() -> PyResult<()> {
+        Python::initialize();
+        Python::attach(|py| {
+            let state = provider(py);
+            let original = PyValueError::new_err("private DNS failure");
+            let failure = CallbackFailure::new(Arc::clone(&state), original.clone_ref(py));
+            let wrapped = std::io::Error::other(std::io::Error::other(failure));
+            let projected = crate::error::input("projection_test");
+            let value = projected.value(py);
+            crate::error::attach_original(value.as_any(), &wrapped)?;
+            assert!(value.getattr("original")?.is(original.value(py)));
+            let marker = value.getattr("dns_failure")?;
+            let marker = marker.extract::<PyRef<'_, NativeDnsFailure>>()?;
+            // Publication can settle before the Python facade exposes this error.
+            drop(wrapped);
+            assert_eq!(state.pending_failures.load(Ordering::Acquire), 0);
+            marker.report();
+            assert!(NativeDnsResolver { state }.take_error(py).is_ok());
+            Ok(())
+        })
+    }
 }

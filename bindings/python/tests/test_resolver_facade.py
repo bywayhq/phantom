@@ -13,6 +13,39 @@ RESOLVER = importlib.import_module(FACADE.__name__ + "._resolver")
 
 
 class CallerDnsFacadeTests(unittest.TestCase):
+    def test_public_call_and_request_projection_report_the_dns_marker(self):
+        errors = importlib.import_module(FACADE.__name__ + "._errors")
+
+        class Marker:
+            reports = 0
+
+            def report(self):
+                self.reports += 1
+
+        for through_call in (False, True):
+            with self.subTest(through_call=through_call):
+                marker = Marker()
+                original = ValueError("private DNS cause")
+                native = FACADE._native.NativeError("request", "resolve", None, None)
+                native.original = original
+                native.dns_failure = marker
+
+                def fail(error=native):
+                    raise error
+
+                with patch.object(
+                    FACADE._native, "NativeDnsFailure", Marker, create=True
+                ):
+                    if through_call:
+                        with self.assertRaises(FACADE.Error) as caught:
+                            errors._call(fail)
+                        public = caught.exception
+                    else:
+                        public = errors._primary_error(native)
+                self.assertIs(public.original, original)
+                self.assertEqual(marker.reports, 1)
+                self.assertFalse(hasattr(public, "dns_failure"))
+
     def test_dns_cause_peek_does_not_acknowledge_but_public_projection_does(self):
         errors = importlib.import_module(FACADE.__name__ + "._errors")
         original = ValueError("private DNS cause")
