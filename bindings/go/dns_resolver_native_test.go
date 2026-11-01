@@ -169,6 +169,7 @@ func TestNativeCallerDNSErrorIdentityAcrossOpeningAPIs(t *testing.T) {
 	var calls atomic.Int32
 	resolver := callerDNS(t, func(context.Context, string) (DNSAnswer, error) { calls.Add(1); return DNSAnswer{}, original }, DNSResolverOptions{})
 	client := dnsClient(t, resolver, false)
+	noReconnects := uint64(0)
 	for _, api := range []string{"request", "events", "event-source", "websocket"} {
 		t.Run(api, func(t *testing.T) {
 			var err error
@@ -178,7 +179,7 @@ func TestNativeCallerDNSErrorIdentityAcrossOpeningAPIs(t *testing.T) {
 			case "events":
 				_, err = client.Events(context.Background(), Request{Method: "GET", URL: "http://failure.phantom.invalid/"}, nil)
 			case "event-source":
-				_, err = client.EventSource(context.Background(), "http://failure.phantom.invalid/", EventSourceOptions{Protocol: "h1"})
+				_, err = client.EventSource(context.Background(), "http://failure.phantom.invalid/", EventSourceOptions{Protocol: "h1", MaxReconnects: &noReconnects})
 			case "websocket":
 				_, err = client.WebSocket(context.Background(), "ws://failure.phantom.invalid/", WebSocketOptions{})
 			}
