@@ -182,4 +182,4 @@ uint64_t phantom_go_caller_dns_new(uint64_t, uint64_t, struct phantom_go_reply *
 uint64_t phantom_go_caller_dns_control(uint64_t, uint64_t, uint64_t, struct phantom_go_reply *);
 uint64_t phantom_go_caller_dns_poll(uint64_t, struct phantom_go_dns_notice *, uint8_t *, size_t, struct phantom_go_reply *);
 uint64_t phantom_go_caller_dns_reply(uint64_t, uint64_t, uint64_t, const struct phantom_go_dns_answer *, struct phantom_go_reply *);
-uint64_t phantom_go_caller_dns_cause(uint64_t, struct phantom_go_dns_cause *, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_cause(uint64_t, uint64_t, struct phantom_go_dns_cause *, struct phantom_go_reply *);

@@ -8,7 +8,7 @@ func DNSNew(uint64, uint64, *Reply) error                       { return LoadDNS
 func DNSControl(uint64, uint64, uint64, *Reply) error           { return LoadDNS() }
 func DNSPoll(uint64, *DNSNotice, []byte, *Reply) error          { return LoadDNS() }
 func DNSReply(uint64, uint64, uint64, *DNSAnswer, *Reply) error { return LoadDNS() }
-func DNSCauseFor(uint64, *DNSCause, *Reply) error               { return LoadDNS() }
+func DNSCauseFor(uint64, uint64, *DNSCause, *Reply) error       { return LoadDNS() }
 
 func LoadRedirectHooks() error { return &Failure{Kind: "unsupported_platform"} }
 func RedirectHookRequest(*Request, []byte, uint64, *CallbackSSELimits, *Reply) error {

@@ -103,7 +103,7 @@ func dnsInputSize(input DNSOptions, entries, bytes int) (int, error) {
 	var addresses int
 	switch value := input.(type) {
 	case *DNSResolver:
-		if value == nil || value.closed.Load() {
+		if value == nil || value.id == 0 || value.closed.Load() {
 			return 0, &Error{Kind: "dns_resolver_closed"}
 		}
 		return 0, nil

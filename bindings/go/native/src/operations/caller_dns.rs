@@ -432,7 +432,7 @@ pub(crate) fn provider(id: u64) -> Result<Arc<Provider>, Failure> {
         .cloned()
         .ok_or_else(|| Failure::new("dns_resolver_closed"))
 }
-pub(crate) fn cause(operation: u64) -> Result<Option<Arc<Cause>>, Failure> {
+pub(crate) fn cause(operation: u64, report: bool) -> Result<Option<Arc<Cause>>, Failure> {
     let state = global()?.lock();
     let operation = state
         .operations
@@ -460,7 +460,9 @@ pub(crate) fn cause(operation: u64) -> Result<Option<Arc<Cause>>, Failure> {
                 .and_then(|result| result.read.cause.as_ref())
                 .and_then(|error| error.dns_cause.clone())
         });
-    if let Some(cause) = &cause {
+    if let Some(cause) = &cause
+        && report
+    {
         cause.observed.store(true, Ordering::Release);
     }
     Ok(cause)
@@ -519,3 +521,6 @@ fn deadline(stamp: u64, ttl: Option<Duration>) -> Result<Option<Instant>, Failur
     })
     .transpose()
 }
+
+#[cfg(test)]
+mod tests;

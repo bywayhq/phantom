@@ -188,10 +188,10 @@ func (r *DNSResolver) CloseContext(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if r == nil {
+	if r == nil || r.id == 0 {
 		return nil
 	}
-	if ctx.Value(dnsCallbackKey{}) == r {
+	if lease, ok := ctx.Value(dnsCallbackKey{}).(*dnsCallbackLease); ok && lease.owner == r.id && lease.active.Load() {
 		return &Error{Kind: "dns_close_from_callback"}
 	}
 	r.stop.Do(func() {
@@ -222,6 +222,10 @@ func (r *DNSResolver) CloseContext(ctx context.Context) error {
 
 type dnsContextKey struct{}
 type dnsCallbackKey struct{}
+type dnsCallbackLease struct {
+	owner  uint64
+	active atomic.Bool
+}
 
 func (c *Client) dnsContext(ctx context.Context) context.Context {
 	if c != nil && c.dnsResolver != nil && ctx != nil {
@@ -300,7 +304,9 @@ func (r *DNSResolver) poll() error {
 			}
 			callback := r.lookup
 			unavailable := r.closed.Load() || r.failure != nil
-			ctx, cancel := context.WithDeadline(context.WithValue(context.Background(), dnsCallbackKey{}, r), started.Add(time.Duration(notice.Remaining)))
+			lease := &dnsCallbackLease{owner: r.id}
+			lease.active.Store(true)
+			ctx, cancel := context.WithDeadline(context.WithValue(context.Background(), dnsCallbackKey{}, lease), started.Add(time.Duration(notice.Remaining)))
 			r.active[notice.Ticket] = cancel
 			r.mu.Unlock()
 			if unavailable {
@@ -341,6 +347,9 @@ func (r *DNSResolver) invoke(ctx context.Context, cancel context.CancelFunc, tic
 		if value := recover(); value != nil {
 			cause, _ := value.(error)
 			failure = &Error{Kind: "dns_callback_panic", cause: cause}
+		}
+		if lease, ok := ctx.Value(dnsCallbackKey{}).(*dnsCallbackLease); ok {
+			lease.active.Store(false)
 		}
 		r.complete(ticket, answer, failure)
 		cancel()
@@ -431,8 +440,8 @@ func (r *DNSResolver) fail(err error) {
 }
 
 // The native operation pins this exact lease until terminal acknowledgement.
-func dnsError(ctx context.Context, operation uint64, err error) error {
-	if err == nil || ctx == nil {
+func dnsError(ctx context.Context, operation uint64, err error, report bool) error {
+	if err == nil || ctx == nil || operation == 0 {
 		return err
 	}
 	owner, _ := ctx.Value(dnsContextKey{}).(*DNSResolver)
@@ -441,7 +450,11 @@ func dnsError(ctx context.Context, operation uint64, err error) error {
 	}
 	var cause native.DNSCause
 	var reply native.Reply
-	if failure := native.DNSCauseFor(operation, &cause, &reply); failure != nil {
+	var observed uint64
+	if report {
+		observed = 1
+	}
+	if failure := native.DNSCauseFor(operation, observed, &cause, &reply); failure != nil {
 		return errors.Join(err, nativeBoundaryError(failure))
 	}
 	if failure := nativeRecordError(reply.Error); failure != nil {
@@ -458,6 +471,9 @@ func dnsError(ctx context.Context, operation uint64, err error) error {
 	owner.mu.Unlock()
 	if original == nil {
 		return errors.Join(err, &Error{Kind: "native_abi"})
+	}
+	if errors.Is(err, original) {
+		return err
 	}
 	if typed, ok := err.(*Error); ok {
 		copy := *typed

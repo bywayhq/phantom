@@ -249,14 +249,15 @@ unsafe extern "C" fn phantom_go_caller_dns_reply(
 #[unsafe(no_mangle)]
 unsafe extern "C" fn phantom_go_caller_dns_cause(
     operation: u64,
+    report: u64,
     out: *mut Cause,
     status: *mut Reply,
 ) -> u64 {
-    if out.is_null() || status.is_null() {
+    if out.is_null() || status.is_null() || report > 1 {
         return 0;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
-        Ok(caller_dns::cause(operation)?.map(|cause| caller_dns::identity(&cause)))
+        Ok(caller_dns::cause(operation, report != 0)?.map(|cause| caller_dns::identity(&cause)))
     }))
     .unwrap_or_else(|_| Err(Failure::new("internal")));
     let (cause, result) = match result {

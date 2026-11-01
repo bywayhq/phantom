@@ -117,7 +117,7 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 			return err
 		}
 		if result.err != nil {
-			result.err = dnsError(ctx, event.Operation, result.err)
+			result.err = dnsError(ctx, event.Operation, result.err, true)
 			if hookOwner != nil {
 				operation, err := eventSourceHookFailure(event.Operation)
 				if err != nil {
@@ -153,7 +153,7 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 // Next returns one event or io.EOF. Terminal errors are returned once, then EOF.
 // Cancelling ctx preserves the source and waits for its native read lease to
 // return before another Next can start. Competing Next calls fail immediately.
-func (source *EventSource) Next(ctx context.Context) (SSEEvent, error) {
+func (source *EventSource) Next(ctx context.Context) (result SSEEvent, resultError error) {
 	if ctx == nil {
 		return SSEEvent{}, &Error{Kind: "invalid_context"}
 	}
@@ -181,12 +181,26 @@ func (source *EventSource) Next(ctx context.Context) (SSEEvent, error) {
 	var received receivedSSE
 	var snapshot native.EventSourceResult
 	var hookOperation uint64
+	var terminal uint64
+	var terminalCustody *uint64
+	if source.client != nil && source.client.dnsResolver != nil {
+		terminalCustody = &terminal
+	}
+	defer func() {
+		if terminal != 0 {
+			// This also releases native cause custody during panic unwinding.
+			if err := control("ack", "operation", terminal); err != nil {
+				result = SSEEvent{}
+				resultError = errors.Join(resultError, err, source.Close())
+			}
+		}
+	}()
 	admitted := false
 	waitContext := ctx
 	if ctx.Done() != nil {
 		waitContext = context.WithoutCancel(ctx)
 	}
-	err := performSubmitted(waitContext, func() (uint64, error) {
+	err := performSubmittedWithCustody(waitContext, func() (uint64, error) {
 		var err error
 		operation, err = eventSourceOperation(1, source.id.Load())
 		admitted = err == nil
@@ -207,7 +221,7 @@ func (source *EventSource) Next(ctx context.Context) (SSEEvent, error) {
 		}
 		received, err = decodeSSEEvent(value.Event, data)
 		if err == nil && received.err != nil {
-			received.err = dnsError(ctx, event.Operation, received.err)
+			received.err = dnsError(ctx, event.Operation, received.err, false)
 		}
 		if err == nil && received.err != nil && source.hooks != nil {
 			operation, failureErr := eventSourceHookFailure(event.Operation)
@@ -218,12 +232,13 @@ func (source *EventSource) Next(ctx context.Context) (SSEEvent, error) {
 		}
 		snapshot = value
 		return err
-	})
+	}, nil, terminalCustody)
 	runtime.KeepAlive(source)
 	if err := ctx.Err(); err != nil {
 		return SSEEvent{}, err
 	}
 	if err != nil {
+		err = dnsError(ctx, terminal, err, true)
 		if admitted {
 			_ = source.Close()
 		}
@@ -239,6 +254,7 @@ func (source *EventSource) Next(ctx context.Context) (SSEEvent, error) {
 		source.id.Store(0)
 	}
 	if received.err != nil {
+		received.err = dnsError(ctx, terminal, received.err, true)
 		return SSEEvent{}, source.hooks.attach(received.err, hookOperation)
 	}
 	if received.eof {

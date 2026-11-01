@@ -108,11 +108,11 @@ func DNSReply(owner, ticket, outcome uint64, answer *DNSAnswer, reply *Reply) er
 	}
 	return nil
 }
-func DNSCauseFor(operation uint64, cause *DNSCause, reply *Reply) error {
+func DNSCauseFor(operation, report uint64, cause *DNSCause, reply *Reply) error {
 	if err := LoadDNS(); err != nil {
 		return err
 	}
-	valid, _, _ := purego.SyscallN(dnsLibrary.cause, uintptr(operation), uintptr(unsafe.Pointer(cause)), uintptr(unsafe.Pointer(reply)))
+	valid, _, _ := purego.SyscallN(dnsLibrary.cause, uintptr(operation), uintptr(report), uintptr(unsafe.Pointer(cause)), uintptr(unsafe.Pointer(reply)))
 	runtime.KeepAlive(cause)
 	runtime.KeepAlive(reply)
 	if valid != 1 {

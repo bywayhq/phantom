@@ -189,6 +189,12 @@ func performSubmitted(ctx context.Context, submit func() (uint64, error), starte
 }
 
 func performSubmittedWithHooks(ctx context.Context, submit func() (uint64, error), started func(), accept func(completion) error, hooks *requestHooks) error {
+	return performSubmittedWithCustody(ctx, submit, started, accept, hooks, nil)
+}
+
+// Only EventSource.Next retains a terminal operation through its original-context
+// decision. Its caller owns acknowledgement, including early return and panic.
+func performSubmittedWithCustody(ctx context.Context, submit func() (uint64, error), started func(), accept func(completion) error, hooks *requestHooks, terminal *uint64) error {
 	if ctx == nil {
 		return &Error{Kind: "invalid_context"}
 	}
@@ -301,18 +307,31 @@ func performSubmittedWithHooks(ctx context.Context, submit func() (uint64, error
 				_ = control("ack", "operation", operation)
 				return hookFailure
 			}
+			if terminal != nil {
+				*terminal = operation
+			}
 			if event.Error != nil {
-				failure := dnsError(ctx, operation, event.Error)
+				if terminal != nil {
+					return event.Error
+				}
+				failure := dnsError(ctx, operation, event.Error, true)
 				_ = control("ack", "operation", operation)
 				return failure
 			}
 			if err := accept(event); err != nil {
-				cancel()
+				if terminal == nil {
+					cancel()
+				}
 				return err
 			}
 			if err := ctx.Err(); err != nil {
-				cancel()
+				if terminal == nil {
+					cancel()
+				}
 				return err
+			}
+			if terminal != nil {
+				return nil
 			}
 			return control("ack", "operation", operation)
 		}

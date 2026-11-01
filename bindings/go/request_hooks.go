@@ -232,7 +232,7 @@ func replyLogicalCall(operation, ticket, outcome uint64) error {
 }
 func (h *requestHooks) invokeLogical(operation uint64, call *logicalCall) error {
 	if call != nil && call.err != nil {
-		call.err = dnsError(h.ctx, operation, call.err)
+		call.err = dnsError(h.ctx, operation, call.err, false)
 	}
 	if call == nil || h.phases&call.phase == 0 {
 		return &Error{Kind: "native_abi"}
