@@ -286,3 +286,15 @@ async function customRedirects(client: Client): Promise<void> {
   response.close();
 }
 void customRedirects;
+
+async function sourceRedirectPolicy(client: Client): Promise<void> {
+  const source = await client.eventSource('https://example.com/start', {protocol: 'http2', redirectPolicy: {
+    mode: 'custom', maximumHops: 3, callback: async attempt => {
+      const hop: bigint = attempt.hop; void hop; attempt.signal.throwIfAborted(); return RedirectDecision.Follow;
+    },
+  }});
+  await source.closeAsync();
+  // @ts-expect-error redirect callbacks return a typed decision
+  await client.eventSource('https://example.com/', {protocol: 'http1', redirectPolicy: {mode: 'custom', maximumHops: 1, callback: () => true}});
+}
+void sourceRedirectPolicy;

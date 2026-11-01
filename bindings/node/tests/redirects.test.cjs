@@ -337,7 +337,7 @@ test('native pending redirect callbacks share the total deadline and retain host
   });
 });
 
-test('native redirect defaults survive fork and restore; requests replace them and dedicated EventSource rejects them', {timeout: 30000}, async (t) => {
+test('native redirect defaults survive fork and restore; requests and sources replace them', {timeout: 30000}, async (t) => {
   let calls = 0, sent = 0;
   const url = await peer(t, (_request, response) => {sent++; response.writeHead(302, {location: '/next'}); response.end('stop');});
   const policy = custom(() => {calls++; return RedirectDecision.Stop;});
@@ -349,9 +349,9 @@ test('native redirect defaults survive fork and restore; requests replace them a
   for (const candidate of [owner, fork, restored]) {
     const first = await candidate.request(url, options); assert.equal(await first.text(4), 'stop');
     const disabled = await candidate.request(url, {...options, redirectPolicy: {mode: 'none'}}); disabled.close();
-    await assert.rejects(candidate.eventSource(url, {protocol: 'http1'}), code('InvalidArgument'));
+    await assert.rejects(candidate.eventSource(url, {protocol: 'http1', redirectPolicy: {mode: 'none'}}), code('Sse'));
   }
-  assert.equal(calls, 3); assert.equal(sent, 6);
+  assert.equal(calls, 3); assert.equal(sent, 9);
 });
 
 test('native async redirect callback leaves the host loop and HTTP2 sibling requests responsive', {timeout: 30000}, async (t) => {

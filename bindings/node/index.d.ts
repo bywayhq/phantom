@@ -466,6 +466,8 @@ export interface SseEvent {
 }
 export type EventSourceHeader = Header | Readonly<{lastEventId: string}>;
 export interface EventSourceOptions {
+  /** Reused on every GET; omission inherits the client policy, none disables following. */
+  readonly redirectPolicy?: RedirectPolicy;
   /** Client-first logical callbacks for each GET; redirects/retries stay inside it. */
   readonly requestHooks?: RequestHooks;
   /** Client hooks precede these hooks on every fresh GET, once across redirects/retries. Managed Last-Event-ID cannot be edited. */
