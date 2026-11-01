@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"sync"
@@ -286,5 +287,67 @@ func TestNativeCallerDNSSavedContextDoesNotRetainCallbackSelfCloseGuard(t *testi
 	defer cancel()
 	if err := resolver.CloseContext(ctx); err != nil {
 		t.Fatalf("completed callback still rejected close: %v", err)
+	}
+}
+
+func TestNativeCallerDNSEventSourceNextReportsReconnectCauseBeforeACK(t *testing.T) {
+	original := errors.New("private reconnect DNS failure")
+	answer, err := PositiveDNSAnswer([]netip.Addr{netip.MustParseAddr("127.0.0.1")}, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var failedLookups atomic.Int32
+	resolver := callerDNS(t, func(_ context.Context, host string) (DNSAnswer, error) {
+		if host == "failure.phantom.invalid" {
+			failedLookups.Add(1)
+			return DNSAnswer{}, original
+		}
+		if host != "source.phantom.invalid" {
+			t.Errorf("unexpected source hostname: %s", host)
+		}
+		return answer, nil
+	}, DNSResolverOptions{})
+	var sends atomic.Int32
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if sends.Add(1) == 1 {
+			w.Header().Set("Connection", "close")
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "id: retained\nretry: 0\ndata: first\n\n")
+			return
+		}
+		if r.Header.Get("Last-Event-ID") != "retained" {
+			t.Error("reconnect lost managed event ID")
+		}
+		w.Header().Set("Location", "http://failure.phantom.invalid/events")
+		w.WriteHeader(http.StatusFound)
+	}))
+	defer peer.Close()
+	_, port, err := net.SplitHostPort(peer.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := hookClient(t, Config{Network: &NetworkOptions{DNS: resolver}, RedirectPolicy: RedirectPolicy{MaximumHops: 1}})
+	maximum := uint64(1)
+	source, err := client.EventSource(context.Background(), "http://source.phantom.invalid:"+port+"/events", EventSourceOptions{Protocol: "h1", MaxReconnects: &maximum})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if event, err := source.Next(ctx); err != nil || event.Data != "first" || event.ID != "retained" {
+		t.Fatalf("initial source event: %+v %v", event, err)
+	}
+	if _, err := source.Next(ctx); !errors.Is(err, original) || strings.Contains(err.Error(), "private reconnect") {
+		t.Fatalf("terminal reconnect lost exact cause before ACK: %v", err)
+	}
+	if _, err := source.Next(ctx); !errors.Is(err, io.EOF) || sends.Load() != 2 || failedLookups.Load() != 1 {
+		t.Fatalf("terminal source repeated work: %v sends=%d lookups=%d", err, sends.Load(), failedLookups.Load())
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := resolver.CloseContext(ctx); err != nil {
+		t.Fatalf("publicly observed reconnect cause was reported twice: %v", err)
 	}
 }
