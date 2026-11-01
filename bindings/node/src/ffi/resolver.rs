@@ -87,7 +87,9 @@ pub fn dns_answer_negative(kind: JsString<'_>, ttl_ms: Option<f64>) -> Result<Na
 /// One admitted lookup; identities are private to the owning provider.
 #[napi(object, object_from_js = false)]
 pub struct DnsLookup {
+    /// Provider-local identity used to return this lookup's answer.
     pub ticket: BigInt,
+    /// Hostname requested by the core resolver.
     pub host: String,
 }
 impl fmt::Debug for DnsLookup {
