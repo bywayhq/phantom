@@ -387,8 +387,17 @@ class Hooks:
             result = await result
         if not isinstance(result, RedirectDecision):
             raise TypeError("redirect callbacks must return RedirectDecision")
-        if not self.closing:
-            self.native.complete_redirect(serial, result.value)
+        if not self.closing and (not self.reusable or self.native.is_active(serial)):
+            try:
+                self.native.complete_redirect(serial, result.value)
+            except _native.NativeError as delivery:
+                arguments = cast(tuple[object, ...], delivery.args)
+                if (
+                    not self.reusable
+                    or self.native.is_active(serial)
+                    or arguments[:2] != ("input", "header_hook_closed")
+                ):
+                    raise
 
     async def wait(self, timeout_ms: int = 5000) -> bool:
         self.check_wait()

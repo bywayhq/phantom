@@ -219,3 +219,33 @@ class SourceRedirectTests(unittest.IsolatedAsyncioTestCase):
             await owner.wait()
             with self.assertRaises(asyncio.CancelledError):
                 await reply
+
+    async def test_successful_decision_losing_deadline_delivery_is_not_a_failure(self):
+        owner = hooks_module.Hooks(
+            (), False, lambda _: FACADE.RedirectDecision.FOLLOW, source=True
+        )
+        complete = owner.native.complete_redirect
+        delivered = []
+
+        def expire_first(serial, decision):
+            delivered.append(serial)
+            if len(delivered) == 1:
+                owner.native.cancel_current()
+                raise FACADE._native.NativeError(
+                    "input", "header_hook_closed", None, None
+                )
+            complete(serial, decision)
+
+        owner.native.complete_redirect = expire_first
+        try:
+            first = owner.native.begin_redirect()
+            with self.assertRaises(asyncio.CancelledError):
+                await first
+            self.assertIsNone(owner.cleanup_error)
+            self.assertEqual(
+                await asyncio.wait_for(owner.native.begin_redirect(), 1), "follow"
+            )
+            self.assertIsNone(owner.cleanup_error)
+        finally:
+            owner.close()
+            self.assertTrue(await owner.wait())
