@@ -161,6 +161,7 @@ func (r *tcpConnector) fail(err error) {
 
 func (r *tcpConnector) run() {
 	defer close(r.settled)
+	var host, data [maxChunk]byte
 	for event := range r.channel {
 		if event.Error != nil {
 			r.fail(event.Error)
@@ -168,7 +169,7 @@ func (r *tcpConnector) run() {
 		if event.kind != 10 && event.Error == nil {
 			return
 		}
-		if err := r.poll(); err != nil {
+		if err := r.poll(host[:], data[:]); err != nil {
 			r.fail(err)
 		}
 		r.mu.Lock()
@@ -185,12 +186,11 @@ func (r *tcpConnector) run() {
 		}
 	}
 }
-func (r *tcpConnector) poll() error {
-	var host, data [maxChunk]byte
+func (r *tcpConnector) poll(host, data []byte) error {
 	for {
 		var notice native.TCPNotice
 		var reply native.Reply
-		if err := native.TCPPoll(r.id, &notice, host[:], data[:], &reply); err != nil {
+		if err := native.TCPPoll(r.id, &notice, host, data, &reply); err != nil {
 			return nativeBoundaryError(err)
 		}
 		if err := nativeRecordError(reply.Error); err != nil {
@@ -286,19 +286,20 @@ func validTCPConnection(connection net.Conn) error {
 func (r *tcpConnector) invoke(ctx context.Context, cancel context.CancelFunc, lease *tcpDialLease, ticket uint64, address string) {
 	var connection net.Conn
 	var failure error
+	called := false
 	defer func() {
 		if value := recover(); value != nil {
 			cause, _ := value.(error)
 			failure = &Error{Kind: "tcp_callback_panic", cause: cause}
 		}
 		lease.active.Store(false)
-		if failure == nil && connection != nil {
+		if called && failure == nil && connection != nil {
 			failure = validTCPConnection(connection)
 		}
-		if failure == nil && connection == nil && ctx.Err() == nil {
+		if called && failure == nil && connection == nil && ctx.Err() == nil {
 			failure = &Error{Kind: "invalid_tcp_connection"}
 		}
-		if failure != nil || ctx.Err() != nil {
+		if !called || failure != nil || ctx.Err() != nil {
 			if connection != nil && !isNilTCPConnection(connection) {
 				failure = errors.Join(failure, tcpClose(connection))
 			}
@@ -337,6 +338,7 @@ func (r *tcpConnector) invoke(ctx context.Context, cancel context.CancelFunc, le
 	if dial == nil {
 		return
 	}
+	called = true
 	connection, failure = dial(ctx, "tcp", address)
 }
 func isNilTCPConnection(connection net.Conn) bool {

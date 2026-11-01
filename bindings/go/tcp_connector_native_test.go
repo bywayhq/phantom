@@ -16,6 +16,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/bywayhq/phantom/bindings/go/internal/native"
 )
 
 type shortTCPConnection struct {
@@ -358,5 +360,55 @@ func TestNativeTCPConnectorForkHasIndependentPoolsAndShutdown(t *testing.T) {
 	}
 	if dials.Load() != 2 {
 		t.Fatalf("fork shared or lost a pool: %d", dials.Load())
+	}
+}
+
+func TestNativeTCPConnectorCancelledQueuedDialDoesNotInventCallbackFailure(t *testing.T) {
+	var calls atomic.Int32
+	client := hookClient(t, Config{DialContext: func(context.Context, string, string) (net.Conn, error) {
+		calls.Add(1)
+		return nil, errors.New("callback must not be entered")
+	}})
+	owner := client.tcpConnector
+	owner.mu.Lock()
+	var unlock sync.Once
+	defer unlock.Do(owner.mu.Unlock)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := client.Do(ctx, Request{Method: "GET", URL: "http://queued.phantom.invalid/"})
+		result <- err
+	}()
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for {
+		// The first native dial is queued while this test owns host dispatch.
+		var reply native.Reply
+		if err := native.TCPControl(owner.id, 2, 1, &reply); err != nil {
+			t.Fatal(err)
+		}
+		if err := nativeRecordError(reply.Error); err != nil {
+			t.Fatal(err)
+		}
+		if reply.Operation == 1 {
+			break
+		}
+		select {
+		case <-deadline.C:
+			t.Fatal("native dial was not admitted")
+		case <-time.After(time.Millisecond):
+		}
+	}
+	cancel()
+	if err := <-result; !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	unlock.Do(owner.mu.Unlock)
+	if err := client.Close(); err != nil {
+		t.Fatalf("undelivered callback invented a cleanup failure: %v", err)
+	}
+	if calls.Load() != 0 {
+		t.Fatal("cancelled queued dial entered caller code")
 	}
 }
