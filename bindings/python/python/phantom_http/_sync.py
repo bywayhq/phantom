@@ -290,6 +290,7 @@ class Client:
 
         Client hooks precede source hooks on every GET. Callbacks must be
         synchronous. without_client_hooks skips inherited header callbacks only.
+        redirect_policy replaces the client policy for every GET. None inherits it.
         """
         self._check_thread_loop()
         opening = self._async.event_source(url, protocol=protocol, **options)

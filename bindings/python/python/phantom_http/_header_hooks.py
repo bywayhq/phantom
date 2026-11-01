@@ -156,7 +156,9 @@ class Hooks:
                 logical=_request_hooks._phases(observers),
             )
             if observers
-            else _native.NativeHeaderHooks(len(callbacks), source=True)
+            else _native.NativeHeaderHooks(
+                len(callbacks), redirects=redirect is not None, source=True
+            )
             if source
             else _native.NativeHeaderHooks(len(callbacks), True)
             if redirect is not None

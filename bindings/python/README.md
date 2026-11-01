@@ -316,8 +316,8 @@ callback receives a `RedirectAttempt` and returns `RedirectDecision.FOLLOW`,
 `STOP` (return the unread redirect response), or `REJECT`. AsyncClient also
 awaits async callbacks on your event loop. Client requires synchronous callbacks.
 Callback failures keep the original exception in `Error.original`. Callbacks
-share the request deadline and cannot restore stripped credentials. Dedicated
-EventSource clients do not yet support custom redirect callbacks.
+share the request deadline and cannot restore stripped credentials. EventSource
+inherits the client policy; pass `redirect_policy=` to replace it for every GET.
 Use `network=NetworkOptions(public_only=True)` to admit only public destination
 IPs for new direct connections. Proxies and custom streams are unsupported;
 existing connections remain reusable.
