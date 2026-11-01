@@ -23,6 +23,7 @@ use tokio::sync::{Notify, oneshot};
 
 use response::{BodyOwner, Head, ReadLease, ReadResult, response_head};
 
+pub(crate) mod caller_dns;
 mod diagnostics;
 pub(crate) mod event_source;
 pub(crate) mod logical_hooks;
@@ -254,6 +255,7 @@ impl Drop for UploadPermit {
 
 #[derive(Clone, Copy)]
 enum Target {
+    DnsProvider,
     Request(u64),
     WebSocketOpen(u64),
     EventSourceOpen(u64),
@@ -286,6 +288,7 @@ struct Operation {
     source: Option<u64>,
     source_result: Option<std::sync::Arc<event_source::ResultData>>,
     callback_call: Option<CallbackCall>,
+    dns_cause: Option<std::sync::Arc<caller_dns::Cause>>,
 }
 struct CallbackCall {
     ticket: u64,
@@ -318,6 +321,7 @@ pub(crate) enum Completed {
     HeaderHook(u64),
     RedirectHook(u64),
     LogicalHook(u64),
+    DnsWake,
 }
 
 #[derive(Serialize)]
@@ -353,6 +357,7 @@ impl Completion {
             Ok(Completed::HeaderHook(ticket)) => (Some(json!({"header_hook":ticket})), None),
             Ok(Completed::RedirectHook(ticket)) => (Some(json!({"redirect_hook":ticket})), None),
             Ok(Completed::LogicalHook(ticket)) => (Some(json!({"logical_hook":ticket})), None),
+            Ok(Completed::DnsWake) => (Some(json!({"dns":true})), None),
             Err(error) => (None, Some(error)),
         };
         serde_json::to_vec(&json!({"operation":self.operation,"value":value,"error":error,"data_length":self.data.len()}))
@@ -398,6 +403,7 @@ struct State {
     failed: bool,
     next: u64,
     clients: HashMap<u64, NativeClient>,
+    dns_providers: HashMap<u64, std::sync::Arc<caller_dns::Provider>>,
     budgets: HashMap<u64, HttpAttemptBudget>,
     transfers: HashMap<u64, TransferControl>,
     diagnostics: HashMap<u64, std::sync::Arc<diagnostics::Owner>>,
@@ -415,6 +421,7 @@ impl Default for State {
             failed: false,
             next: 1,
             clients: HashMap::new(),
+            dns_providers: HashMap::new(),
             budgets: HashMap::new(),
             transfers: HashMap::new(),
             diagnostics: HashMap::new(),
@@ -456,6 +463,7 @@ impl State {
     }
     fn reserve(&mut self, target: Target) -> Result<(u64, oneshot::Receiver<()>), Failure> {
         match target {
+            Target::DnsProvider => {}
             Target::EventSourceHeader { owner, .. } => {
                 let pending = self.operations.values().any(|operation| {
                     matches!(operation.target, Target::EventSourceHeader { owner: current, .. } if current == owner)
@@ -577,7 +585,8 @@ impl State {
                     .filter(|op| {
                         !matches!(
                             op.target,
-                            Target::Read(_)
+                            Target::DnsProvider
+                                | Target::Read(_)
                                 | Target::EventSourceHeader { .. }
                                 | Target::EventSourceRead(_)
                                 | Target::WebSocketRead(_)
@@ -640,6 +649,7 @@ impl State {
                 source: None,
                 source_result: None,
                 callback_call: None,
+                dns_cause: None,
             },
         );
         Ok((id, receiver))
@@ -1174,6 +1184,10 @@ impl Global {
             result => result,
         };
         if let Some(operation) = state.operations.get_mut(&id) {
+            operation.dns_cause = result
+                .as_ref()
+                .err()
+                .and_then(|error| error.dns_cause.clone());
             operation.finished = true;
             operation.cancel = None;
         }
@@ -1364,10 +1378,17 @@ pub(crate) fn execute_with_logical_hooks(
             | Command::ReleaseClientCertificate { .. }
             | Command::MultipartContentType { .. }
             | Command::NewMultipart { .. } => Err(Failure::new("internal")),
-            Command::NewClient { config } => {
+            Command::NewClient { mut config } => {
                 if state.clients.len() >= MAX_HANDLES {
                     return Err(Failure::new("capacity"));
                 }
+                config.prepare_caller_dns(|id| {
+                    state
+                        .dns_providers
+                        .get(&id)
+                        .ok_or_else(|| Failure::new("dns_resolver_closed"))?
+                        .resolver()
+                })?;
                 let client = NativeClient::new(config)?;
                 let id = state.id()?;
                 state.clients.insert(id, client);
@@ -1638,6 +1659,7 @@ pub(crate) fn execute_with_logical_hooks(
                         kind: "timeout",
                         protocol: None,
                         timeout_phase: Some("total"),
+                        dns_cause: None,
                     });
                 }
                 if let Some(limits) = events {
@@ -2222,6 +2244,9 @@ impl Global {
         let mut state = self.lock();
         loop {
             if let Some(queued) = state.ready.pop_front() {
+                if matches!(&queued.completion.result, Ok(Completed::DnsWake)) {
+                    return Ok(queued.completion);
+                }
                 if let Some(operation) = state.operations.get_mut(&queued.operation) {
                     if let Ok(
                         Completed::HeaderHook(ticket)

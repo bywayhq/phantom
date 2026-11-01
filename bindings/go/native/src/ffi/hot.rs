@@ -13,6 +13,7 @@ use std::{
     ptr, slice,
 };
 
+mod caller_dns;
 mod event_source;
 mod event_source_header;
 mod header_hook;
@@ -546,6 +547,7 @@ unsafe extern "C" fn phantom_go_wait_event(
                     result.kind = 8;
                     result.part = ticket;
                 }
+                Ok(Completed::DnsWake) => result.kind = 9,
                 Ok(Completed::Head(head)) => {
                     result.kind = 5;
                     result.body = head.body;

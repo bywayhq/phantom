@@ -83,6 +83,7 @@ type WebSocket struct {
 // Ordinary HTTP request templates,
 // timeout/retry policies and caller attempt budgets do not apply to openings.
 func (c *Client) WebSocket(ctx context.Context, url string, options WebSocketOptions) (*WebSocket, error) {
+	ctx = c.dnsContext(ctx)
 	if ctx == nil {
 		return nil, &Error{Kind: "invalid_context"}
 	}

@@ -76,6 +76,7 @@ type Client struct {
 	headerHooks    []HeaderHook
 	requestHooks   RequestHooks
 	redirectPolicy RedirectPolicy
+	dnsResolver    *DNSResolver
 	sourceMu       sync.Mutex
 	sourceHooks    map[*eventSourceHooks]struct{}
 }
@@ -209,6 +210,9 @@ func New(config Config) (*Client, error) {
 		client.headerHooks = hooks
 		client.requestHooks = config.RequestHooks
 		client.redirectPolicy = redirects
+		if config.Network != nil {
+			client.dnsResolver, _ = config.Network.DNS.(*DNSResolver)
+		}
 	}
 	return client, err
 }

@@ -36,6 +36,7 @@ type EventSource struct {
 // its own context. HTTP 204 returns an already-closed source. Setup and retries
 // use the existing Rust EventSource implementation and client policies.
 func (c *Client) EventSource(ctx context.Context, url string, options EventSourceOptions) (*EventSource, error) {
+	ctx = c.dnsContext(ctx)
 	if ctx == nil {
 		return nil, &Error{Kind: "invalid_context"}
 	}
@@ -116,6 +117,7 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 			return err
 		}
 		if result.err != nil {
+			result.err = dnsError(ctx, event.Operation, result.err)
 			if hookOwner != nil {
 				operation, err := eventSourceHookFailure(event.Operation)
 				if err != nil {
@@ -161,6 +163,7 @@ func (source *EventSource) Next(ctx context.Context) (SSEEvent, error) {
 	if source == nil {
 		return SSEEvent{}, &Error{Kind: "sse_closed"}
 	}
+	ctx = source.client.dnsContext(ctx)
 	if !source.read.TryLock() {
 		return SSEEvent{}, &Error{Kind: "concurrent_event_source_read"}
 	}
@@ -203,6 +206,9 @@ func (source *EventSource) Next(ctx context.Context) (SSEEvent, error) {
 			return nativeBoundaryError(err)
 		}
 		received, err = decodeSSEEvent(value.Event, data)
+		if err == nil && received.err != nil {
+			received.err = dnsError(ctx, event.Operation, received.err)
+		}
 		if err == nil && received.err != nil && source.hooks != nil {
 			operation, failureErr := eventSourceHookFailure(event.Operation)
 			if failureErr != nil {

@@ -132,7 +132,7 @@ func completionPump() {
 		pump.mu.Lock()
 		channel := pump.pending[event.Operation]
 		var cancel context.CancelFunc
-		if event.kind != 6 && event.kind != 7 && event.kind != 8 {
+		if event.kind != 6 && event.kind != 7 && event.kind != 8 && event.kind != 9 {
 			delete(pump.pending, event.Operation)
 			cancel = pump.headerCancels[event.Operation]
 			delete(pump.headerCancels, event.Operation)
@@ -302,8 +302,9 @@ func performSubmittedWithHooks(ctx context.Context, submit func() (uint64, error
 				return hookFailure
 			}
 			if event.Error != nil {
+				failure := dnsError(ctx, operation, event.Error)
 				_ = control("ack", "operation", operation)
-				return event.Error
+				return failure
 			}
 			if err := accept(event); err != nil {
 				cancel()

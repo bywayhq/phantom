@@ -31,6 +31,7 @@ func (c *Client) Fork(sharing SessionSharing) (*Client, error) {
 		client.headerHooks = c.headerHooks
 		client.requestHooks = c.requestHooks
 		client.redirectPolicy = c.redirectPolicy
+		client.dnsResolver = c.dnsResolver
 	}
 	return client, err
 }

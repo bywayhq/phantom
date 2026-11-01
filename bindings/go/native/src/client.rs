@@ -38,6 +38,18 @@ pub(super) struct Config {
     retry_policy: crate::retry::RetryPolicy,
 }
 
+impl Config {
+    pub(super) fn prepare_caller_dns(
+        &mut self,
+        resolve: impl FnOnce(u64) -> Result<phantom::AddressResolver, Failure>,
+    ) -> Result<(), Failure> {
+        if let Some(network) = &mut self.network {
+            network.prepare_caller_dns(resolve)?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CertificateOrigin {

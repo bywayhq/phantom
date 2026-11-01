@@ -6,6 +6,8 @@ pub(super) struct Failure {
     pub(super) kind: &'static str,
     pub(super) protocol: Option<&'static str>,
     pub(super) timeout_phase: Option<&'static str>,
+    #[serde(skip)]
+    pub(crate) dns_cause: Option<std::sync::Arc<crate::operations::caller_dns::Cause>>,
 }
 
 impl Failure {
@@ -14,6 +16,7 @@ impl Failure {
             kind,
             protocol: None,
             timeout_phase: None,
+            dns_cause: None,
         }
     }
 }
@@ -77,6 +80,7 @@ impl From<&RequestError> for Failure {
         };
         Self {
             kind,
+            dns_cause: crate::operations::caller_dns::find(error),
             protocol: error.protocol().map(super::client::protocol_name),
             timeout_phase: error.timeout_phase().map(|phase| match phase {
                 phantom::TimeoutPhase::PoolAdmission => "pool_admission",

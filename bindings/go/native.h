@@ -159,3 +159,27 @@ uint64_t phantom_go_logical_hook_request(const struct phantom_go_request *, cons
 uint64_t phantom_go_logical_hook_copy(uint64_t, uint64_t, struct phantom_go_logical_hook_invocation *, struct phantom_go_field *, size_t, uint8_t *, size_t);
 uint64_t phantom_go_logical_hook_reply(uint64_t, uint64_t, uint64_t, struct phantom_go_reply *);
 uint64_t phantom_go_logical_hook_source_open(const struct phantom_go_event_source_opening *, uint64_t, uint64_t, struct phantom_go_event_source_hooks_reply *);
+
+/* Optional caller-DNS ABI 1. Negotiate all symbols before creating a provider.
+ * Completion kind 9 is an intermediate coalesced wakeup. Poll drains provider-
+ * local start/cancel/cause-release/host-drained notices, then returns kind zero.
+ * A reply transfers actual host custody once; kind zero discards an invocation.
+ * Address records preserve IPv4/IPv6 identity; inputs are call-scoped only.
+ * Monotonic stamps use this loaded library's clock, never Unix timestamps.
+ * Request cause leases remain pinned through operation acknowledgement.
+ */
+struct phantom_go_dns_notice { uint64_t kind, ticket, host_length, observed, remaining; };
+struct phantom_go_dns_address { uint64_t family; uint8_t bytes[16]; };
+struct phantom_go_dns_answer {
+    uint64_t kind, stamp, ttl, has_ttl;
+    const struct phantom_go_dns_address *addresses;
+    size_t count;
+};
+struct phantom_go_dns_cause { uint64_t owner, ticket; };
+uint64_t phantom_go_caller_dns_version(void);
+uint64_t phantom_go_caller_dns_clock(struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_new(uint64_t, uint64_t, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_control(uint64_t, uint64_t, uint64_t, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_poll(uint64_t, struct phantom_go_dns_notice *, uint8_t *, size_t, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_reply(uint64_t, uint64_t, uint64_t, const struct phantom_go_dns_answer *, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_cause(uint64_t, struct phantom_go_dns_cause *, struct phantom_go_reply *);

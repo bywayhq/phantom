@@ -146,6 +146,14 @@ DoH requires HTTP/2; neither resolver follows redirects or falls back to system
 DNS. Application proxies keep their own DNS boundary. Host overrides bypass
 lookups. `DisableDNSCache` disables address caching; otherwise DNS TTLs apply.
 
+For caller DNS, attach a shared `DNSResolver` created with
+`NewDNSResolver(func(context.Context, string) (DNSAnswer, error), options)`.
+Return `PositiveDNSAnswer(ips, ttl)` or `NegativeDNSAnswer(DNSNXDomain, ttl)`.
+Answers keep their construction-time TTL. Defaults bound lookups to two seconds
+and eight callbacks. Errors preserve `errors.Is`; there is no fallback. Close
+clients first, then call the resolver's `CloseContext`. It waits for callbacks to
+return even after timeout; cancelling that wait keeps cleanup owned.
+
 ## Read server-sent events
 
 Use the same request options for an event-stream response, including POST bodies:
