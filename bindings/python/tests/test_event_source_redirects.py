@@ -40,11 +40,13 @@ class RedirectSourceHandler(Handler):
 
 class SyncSourceRedirectTests(unittest.TestCase):
     def test_client_policy_survives_fork_restore_and_source_override(self):
-        seen, threads = [], []
+        seen, threads, loops = [], [], []
+        creating_thread = threading.get_ident()
 
         def decide(attempt):
             seen.append(attempt.hop)
             threads.append(threading.get_ident())
+            loops.append(asyncio.get_running_loop())
             return RedirectDecision.FOLLOW
 
         with server(RedirectSourceHandler) as (peer, url):
@@ -74,7 +76,8 @@ class SyncSourceRedirectTests(unittest.TestCase):
                     forked.close()
                     restored.close()
             self.assertEqual(seen, [1, 1, 1])
-            self.assertTrue(all(value != threading.get_ident() for value in threads))
+            self.assertEqual(threads, [creating_thread] * 3)
+            self.assertEqual(loops, [client._loop, forked._loop, restored._loop])
             self.assertEqual(
                 [path for path, _ in peer.records], ["/start", "/events", "/start"] * 3
             )
