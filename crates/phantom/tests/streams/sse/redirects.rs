@@ -5,6 +5,7 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
+    task::{Context, Poll, Waker},
     time::Duration,
 };
 
@@ -108,7 +109,10 @@ async fn source_can_disable_inherited_redirects() -> TestResult<()> {
                 .redirect_policy(RedirectPolicy::none()).max_reconnects(0)
                 .connect().await.err().ok_or("redirect unexpectedly opened a source")?;
             assert_eq!(failure.kind(), SseErrorKind::UnexpectedStatus);
-            assert!(matches!(listener.try_accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock));
+            assert!(matches!(
+                listener.poll_accept(&mut Context::from_waker(Waker::noop())),
+                Poll::Pending
+            ));
             TestResult::Ok(())
         };
         tokio::try_join!(peer, caller)?;
