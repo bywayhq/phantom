@@ -1,10 +1,12 @@
 //! Caller DNS answers and shared callback admission, independent of client pools.
 
 use std::{
-    error::Error,
     fmt, io,
     net::IpAddr,
-    sync::{Arc, Mutex, PoisonError, Weak},
+    sync::{
+        Arc, Mutex, PoisonError, Weak,
+        atomic::{AtomicUsize, Ordering},
+    },
     time::Duration,
 };
 
@@ -16,6 +18,12 @@ use pyo3::{
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
 use crate::{error, runtime};
+
+pub(super) use failure::{CallbackFailure, NativeDnsFailure};
+
+use failure::RetainedFailure;
+
+mod failure;
 
 const MAXIMUM_ADDRESSES: usize = 1024;
 const MAXIMUM_BYTES: usize = 65536;
@@ -88,7 +96,8 @@ struct Provider {
     maximum: usize,
     timeout: Duration,
     changed: Notify,
-    cleanup_error: Mutex<Option<PyErr>>,
+    cleanup_error: Mutex<Option<RetainedFailure>>,
+    pending_failures: AtomicUsize,
     asynchronous: Option<AsyncOwner>,
 }
 
@@ -99,13 +108,22 @@ struct AsyncOwner {
 
 impl Provider {
     fn retain_error(&self, error: PyErr) {
-        let mut failure = self
-            .cleanup_error
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if failure.is_none() {
-            *failure = Some(error);
-        }
+        self.retain_failure(RetainedFailure::new(error));
+    }
+
+    fn retain_failure(&self, error: RetainedFailure) {
+        let previous = {
+            let mut failure = self
+                .cleanup_error
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if failure.as_ref().is_none_or(RetainedFailure::reported) {
+                failure.replace(error)
+            } else {
+                Some(error)
+            }
+        };
+        drop(previous);
     }
 
     fn callback(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
@@ -174,7 +192,9 @@ impl Provider {
                 .result
                 .take()
                 .ok_or_else(|| io::Error::other("caller DNS result unavailable"))?
-                .map_err(|original| io::Error::other(CallbackFailure(original)))?
+                .map_err(|original| {
+                    io::Error::other(CallbackFailure::new(Arc::clone(&self), original))
+                })?
                 .ok_or_else(|| {
                     if tokio::time::Instant::now() >= deadline {
                         io::Error::new(io::ErrorKind::TimedOut, "caller DNS deadline expired")
@@ -266,7 +286,9 @@ impl Provider {
     async fn drained(&self) {
         loop {
             let changed = self.changed.notified();
-            if self.admission.available_permits() == self.maximum {
+            if self.admission.available_permits() == self.maximum
+                && self.pending_failures.load(Ordering::Acquire) == 0
+            {
                 return;
             }
             changed.await;
@@ -288,24 +310,6 @@ impl Drop for Completed {
         if let Some(Err(error)) = self.result.take() {
             self.state.retain_error(error);
         }
-    }
-}
-
-struct CallbackFailure(PyErr);
-
-impl fmt::Debug for CallbackFailure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("DnsCallbackFailure { .. }")
-    }
-}
-impl fmt::Display for CallbackFailure {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("caller DNS callback failed")
-    }
-}
-impl Error for CallbackFailure {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        Some(&self.0)
     }
 }
 
@@ -375,6 +379,7 @@ impl NativeDnsResolver {
                 timeout,
                 changed: Notify::new(),
                 cleanup_error: Mutex::new(None),
+                pending_failures: AtomicUsize::new(0),
                 asynchronous: host
                     .map(|host| {
                         pyo3_async_runtimes::TaskLocals::with_running_loop(py)?
@@ -469,14 +474,16 @@ impl NativeDnsResolver {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
-        if let Some(original) = original {
+        if let Some(original) = original.filter(|failure| !failure.reported()) {
             let error = error::NativeError::new_err((
                 "request",
                 "dns_callback_cleanup",
                 None::<String>,
                 None::<String>,
             ));
-            error.value(py).setattr("original", original.value(py))?;
+            error
+                .value(py)
+                .setattr("original", original.original.value(py))?;
             return Err(error);
         }
         Ok(())

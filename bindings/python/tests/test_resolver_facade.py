@@ -13,6 +13,45 @@ RESOLVER = importlib.import_module(FACADE.__name__ + "._resolver")
 
 
 class CallerDnsFacadeTests(unittest.TestCase):
+    def test_dns_cause_peek_does_not_acknowledge_but_public_projection_does(self):
+        errors = importlib.import_module(FACADE.__name__ + "._errors")
+        original = ValueError("private DNS cause")
+
+        class Marker:
+            def __init__(self):
+                self.reports = 0
+
+            def report(self):
+                self.reports += 1
+
+        marker = Marker()
+        native = FACADE._native.NativeError("request", "resolve", None, None)
+        native.original = original
+        native.dns_failure = marker
+        with patch.object(FACADE._native, "NativeDnsFailure", Marker, create=True):
+            hooks = importlib.import_module(FACADE.__name__ + "._request_hooks")
+            seen = []
+            asyncio.run(
+                hooks._dispatch(
+                    (
+                        FACADE.RequestHooks(
+                            on_error=lambda context: seen.append(context)
+                        ),
+                    ),
+                    (1, "error", "GET", "https://local/", native),
+                    False,
+                )
+            )
+            self.assertIs(seen[0].error.original, original)
+            self.assertEqual(marker.reports, 0)
+            observed = errors._error(native, report=False)
+            self.assertIs(observed.original, original)
+            self.assertEqual(marker.reports, 0)
+            public = errors._error(native)
+            self.assertIs(public.original, original)
+            self.assertEqual(marker.reports, 1)
+            self.assertFalse(hasattr(public, "dns_failure"))
+
     def test_answers_preserve_order_and_bound_iterable_materialization(self):
         values = ("::1", "127.0.0.1", "::1")
         calls = []

@@ -66,6 +66,11 @@ pub(super) fn request_ref(error: &RequestError) -> PyErr {
             }
             let mut source = std::error::Error::source(error);
             while let Some(cause) = source {
+                if let Some(original) = cause.downcast_ref::<crate::resolver::CallbackFailure>() {
+                    value.setattr("original", original.original().value(py))?;
+                    value.setattr("dns_failure", Py::new(py, original.marker())?)?;
+                    break;
+                }
                 if let Some(original) = cause.downcast_ref::<PyErr>() {
                     value.setattr("original", original.value(py))?;
                     break;

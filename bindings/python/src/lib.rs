@@ -41,6 +41,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<header_hook::NativeHeaderHooks>()?;
     module.add_class::<resolver::NativeDnsAnswer>()?;
     module.add_class::<resolver::NativeDnsResolver>()?;
+    module.add_class::<resolver::NativeDnsFailure>()?;
     module.add_class::<streaming_multipart::NativeStreamingMultipart>()?;
     module.add_class::<profile::NativeProfile>()?;
     module.add_class::<prepared_body::NativePreparedBody>()?;

@@ -160,6 +160,48 @@ class CallerDnsCancellationTests(unittest.IsolatedAsyncioTestCase):
             await client.close()
             await resolver.aclose()
 
+    async def test_error_observer_peek_then_caller_cancel_keeps_original_for_close(
+        self,
+    ):
+        from phantom_http import AsyncRequestHooks
+
+        entered = asyncio.Event()
+        original = ValueError("unreported DNS failure")
+        seen = []
+
+        async def resolve(_):
+            raise original
+
+        async def observe(context):
+            self.assertIs(context.error.original, original)
+            seen.append(context)
+            entered.set()
+            await asyncio.Future()
+
+        resolver = AsyncDnsResolver(resolve)
+        client = AsyncClient(
+            profile=PROFILE,
+            network=NetworkOptions(dns=resolver),
+            request_hooks=AsyncRequestHooks(on_error=observe),
+        )
+        request = asyncio.create_task(client.get("http://unreported.test/"))
+        try:
+            await asyncio.wait_for(entered.wait(), 2)
+            request.cancel()
+            with self.assertRaises(asyncio.CancelledError):
+                await request
+            await client.close()
+            with self.assertRaises(Error) as caught:
+                await resolver.aclose(timeout_ms=2000)
+            self.assertIs(caught.exception.original, original)
+            self.assertEqual(len(seen), 1)
+            await resolver.aclose()
+        finally:
+            request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+            await client.close()
+            await resolver.aclose()
+
     async def test_async_timeout_keeps_admission_until_callback_cleanup_finishes(self):
         entered = asyncio.Event()
         cleanup = asyncio.Event()

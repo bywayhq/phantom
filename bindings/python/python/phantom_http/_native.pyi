@@ -438,6 +438,9 @@ class NativeDnsAnswer:
     @staticmethod
     def negative(kind: str, ttl: float | None) -> NativeDnsAnswer: ...
 
+class NativeDnsFailure:
+    def report(self) -> None: ...
+
 class NativeDnsResolver:
     def __init__(
         self,
