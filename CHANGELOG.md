@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Accept RFC 7692 final DEFLATE blocks with context takeover and reject
+  truncated compressed WebSocket messages before delivery.
+
 - Validate hosted Windows DNS captures against the Frida version pinned by
   the capture workflow and retain the installed version in the run report.
 - Replay retained browser fixtures on relevant pull requests. Capture new
