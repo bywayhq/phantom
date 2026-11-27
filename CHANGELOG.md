@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reduce CPU and allocation overhead when sending short compressed WebSocket messages.
+
 - Validate hosted Windows DNS captures against the Frida version pinned by
   the capture workflow and retain the installed version in the run report.
 - Replay retained browser fixtures on relevant pull requests. Capture new

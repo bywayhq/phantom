@@ -12,7 +12,7 @@ unrecorded edit to the vendored crate.
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
 renames the package (`tungstenite` becomes `phantom-tungstenite` at
-`0.30.0-phantom.3`), keeps the upstream library name so source, tests, and
+`0.30.0-phantom.4`), keeps the upstream library name so source, tests, and
 examples are unchanged, and points the repository metadata at Phantom. It
 removes the upstream documentation link, keeps Cargo's reserved archive files
 out of the packaged crate, and records the upstream package, version, and
@@ -56,6 +56,10 @@ Rust 1.99 deprecates, with `usize::MAX`. It changes no behavior, and upstream
 to HTTP space and horizontal tab. Unicode whitespace remains part of the
 parameter and is rejected by its grammar. The separate regression patch
 checks invalid padding around names and values, plus legal space/tab controls.
+
+`deflate-sync-flush.patch` requests a sync flush while feeding the message.
+Short messages start with a payload-sized buffer. Larger messages grow the
+buffer until zlib consumes all input and returns with spare output space.
 
 ## Required check
 
