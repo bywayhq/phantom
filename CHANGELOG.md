@@ -2,10 +2,16 @@
 
 ## Unreleased
 
-- Add a scheduled `capture-drift` workflow that snapshots the macOS runner's current
-  Chrome wire fingerprint weekly and, when it no longer matches a retained fixture
-  (a new version or a changed ClientHello), opens a draft PR with the refreshed
-  TLS/QUIC ClientHello fixtures and an issue to author the `phantom-profile` entry.
+- Derive a custom profile from a pinned catalog recipe with sparse Rust JSON
+  overrides, inherited request contexts, and standalone export.
+- Compare every captured browser snapshot against an explicit baseline and
+  retain a report with layer results, build metadata and artifact hashes. The
+  scheduled macOS Chrome workflow publishes the report and raw samples as an
+  Actions artifact.
+- Add a hosted Windows preflight for network test prerequisites and a
+  disposable adapter probe that verifies its device is removed.
+- Close Windows snapshot streams on a selector loop and retain clean EOF on
+  empty browser preconnects.
 - Avoid Windows reserved-port blocks when pairing TCP and UDP capture listeners.
 - Keep repeated capture cleanup idempotent on Python 3.12.
 - Keep encrypted DNS binding checks from stalling on Python 3.12.

@@ -13,6 +13,44 @@ Run every command from the repository root; the Python tools need Python
 3.11 or later. Windows SSE captures over HTTP/3 require CPython 3.12.3 or
 later. Every listener refuses a non-loopback address.
 
+## Run a report-only probe
+
+Use `probe.py` for new comparisons. It accepts a `phantom-probe-baseline-v1`
+JSON file that pins a browser build and a stable platform key, such as
+`windows-x64`. The baseline lists snapshot paths in `snapshots` or maps layer
+names to existing capture files in `fixtures`. Resolve those paths relative to
+the baseline file. Keep the raw OS labels in each snapshot as provenance.
+
+```sh
+uv run --no-project --python 3.12 --with-requirements scripts/requirements.txt \
+  python -m scripts.capture.probe \
+  --baseline scripts/capture/baselines/chrome-windows-x64.json \
+  --platform windows-x64 --output target/probe/report.json \
+  replay fixtures/client-hints/chrome/156.0.8078.48/windows-11-26200/snapshot-headless-2.txt \
+  fixtures/client-hints/chrome/156.0.8078.48/windows-11-26200/snapshot-headless-3.txt
+```
+
+For a live probe, replace `replay ...` with
+`capture <matrix.json> --work-dir target/probe/matrix-work`. Use one
+`snapshot` job in the [capture manifest](#run-captures-from-a-manifest).
+Set `repeat` to three and use a fresh output directory. Record the exact
+browser build from the installed binary and pass `--allow-partial` in the
+job's `args` to retain samples when an expected protocol is absent. A missing
+or malformed sample from an unsuccessful matrix job remains a failed probe.
+
+The report covers browser version, TCP TLS, HTTP/2 startup and navigation,
+QUIC ClientHello with transport parameters, HTTP/3 SETTINGS, client hints,
+and request field order for HTTP/1.1, HTTP/2 and HTTP/3. Each layer reports
+`match`, `changed`, `missing evidence`, `unstable`, or `probe failed`. A
+build change has its own result. Each collected sample is compared with the
+first available baseline observation and the first available observation
+from the same series. A wire disagreement within either series is
+`unstable`. Per-sample diagnostics identify failures and differences.
+
+The process exits 1 if a layer reports `probe failed`. Wire or version drift
+remains in the JSON report. The hosted macOS Chrome workflow also attaches the
+manifest, logs and snapshots to its report artifact.
+
 ## Quick fingerprint snapshot
 
 `snapshot.py` records a desktop browser's TLS and HTTP startup from one
@@ -2222,6 +2260,11 @@ builds the existing TLS peer before installing an exact-name rule for
 only in the disposable profile. Success requires a positive native API return,
 accepted ECH and the complete probe body. Wire bytes, native return metadata
 and TLS acceptance are retained separately. HTTP/3 stays disabled.
+
+Choose `network-change-preflight` to inventory the runner's adapters and
+test tools. Choose `network-change-adapter-probe` to create a disposable
+adapter with one test address and verify the original device inventory after
+its removal. Both scenarios publish their results as workflow artifacts.
 
 ### macOS native DNS
 

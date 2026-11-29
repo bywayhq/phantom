@@ -366,6 +366,8 @@ class SnapshotFailures(CleanupFailures):
         self, primary: BaseException | None, cleanup: tuple[BaseException, ...]
     ) -> None:
         super().__init__(primary, cleanup, "snapshot cleanup failed")
+        for error in cleanup:
+            self.add_note(f"{type(error).__name__}: {error}")
 
 
 def raise_snapshot_failures(
@@ -808,6 +810,7 @@ class TcpListeners:
         except BaseException as error:
             record.failure = record.failure or type(error).__name__
             hello = record.client_hello
+            empty_preconnect = isinstance(hello, RecordedClientHello) and not hello.raw
             complete_hello = (
                 isinstance(hello, RecordedClientHello)
                 and hello.complete
@@ -817,16 +820,24 @@ class TcpListeners:
                 and len(hello.handshake)
                 == 4 + int.from_bytes(hello.handshake[1:4], "big")
             )
-            # A browser can abandon a valid opening and use another connection.
+            # A browser can abandon a preconnect before writing or after a
+            # complete ClientHello, then use another connection.
             # Keep its failure; only the completed page ends the observation.
+            read_error = reader.exception()
+            peer_closed = (
+                reader.at_eof() if read_error is None else peer_disconnected(read_error)
+            )
             closed_handshake = (
                 isinstance(channel, TlsChannel)
                 and type(error) is ConnectionError
                 and error is channel.peer_handshake_failure
                 and error.errno is None
-                and reader.at_eof()
-                and reader.exception() is None
-                and ((self.stopping and writer.is_closing()) or complete_hello)
+                and peer_closed
+                and (
+                    empty_preconnect
+                    or complete_hello
+                    or (self.stopping and writer.is_closing())
+                )
             )
             if not closed_handshake and (
                 channel is None or error is not channel.peer_io_failure
@@ -999,6 +1010,10 @@ def quic_server(run: SnapshotRun, configuration):
                 self.failed(error)
 
         def error_received(self, error):
+            # The listening socket stays usable after Windows reports ICMP
+            # for a datagram sent to a browser port that has since closed.
+            if sys.platform == "win32" and getattr(error, "winerror", None) == 10054:
+                return
             self.failed(error)
 
         def connection_lost(self, error):
@@ -1850,7 +1865,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     for package, version in SUPPORTED.items():
         if metadata.version(package) != version:
             parser.error(f"{package} {version} is required")
-    return asyncio.run(capture(args))
+    # Proactor transport shutdown can fail after connection_lost and before
+    # detaching the stream from its server, leaving wait_closed pending.
+    loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    with asyncio.Runner(loop_factory=loop_factory) as runner:
+        return runner.run(capture(args))
 
 
 if __name__ == "__main__":
