@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Validate hosted Windows DNS captures against the Frida version pinned by
+  the capture workflow and retain the installed version in the run report.
 - Replay retained browser fixtures on relevant pull requests. Capture new
   Chrome builds and schedule serial resumption, proxy, WebSocket, EventSource
   and DNS/ECH probes. Stage Chrome catalog candidates from verified evidence

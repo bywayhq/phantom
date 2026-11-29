@@ -65,6 +65,23 @@ from .socket_hooks import (
     localhost_ipv6_free,
 )
 
+
+def pinned_frida_version() -> str:
+    requirements = Path(__file__).with_name("hooks-requirements.txt")
+    matches = [
+        match[1]
+        for line in requirements.read_text(encoding="utf-8").splitlines()
+        if (
+            match := re.fullmatch(
+                r"frida==([0-9]+(?:\.[0-9]+){2})", line.partition(" ")[0]
+            )
+        )
+    ]
+    if len(matches) != 1:
+        raise ValueError("capture dependency lock must pin exactly one Frida version")
+    return matches[0]
+
+
 FORMAT = socket_hooks.FORMAT
 AGENT = socket_hooks.AGENT
 EXTENSION = Path(__file__).with_name("firefox_socket_hooks.js")
