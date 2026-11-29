@@ -28,17 +28,25 @@ pub(super) enum Value {
 struct Budget {
     nodes: usize,
     failure: Option<Kind>,
+    failure_path: Option<String>,
     maximum_depth: usize,
 }
 struct Seed<'a> {
     budget: &'a mut Budget,
     depth: usize,
     permitted: bool,
+    path: Option<String>,
 }
 impl Budget {
     fn fail<E: serde::de::Error>(&mut self, kind: Kind) -> E {
         self.failure = Some(kind);
         E::custom("custom-profile input violates its format")
+    }
+}
+impl Seed<'_> {
+    fn fail<E: serde::de::Error>(self, kind: Kind) -> E {
+        self.budget.failure_path = self.path;
+        self.budget.fail(kind)
     }
 }
 impl<'de> DeserializeSeed<'de> for Seed<'_> {
@@ -51,7 +59,7 @@ impl<'de> DeserializeSeed<'de> for Seed<'_> {
             || self.depth > self.budget.maximum_depth
             || self.budget.nodes >= MAX_NODES
         {
-            return Err(self.budget.fail(Kind::TooLarge));
+            return Err(self.fail(Kind::TooLarge));
         }
         self.budget.nodes += 1;
         deserializer.deserialize_any(self)
@@ -66,10 +74,10 @@ impl<'de> Visitor<'de> for Seed<'_> {
         Ok(Value::Number(value))
     }
     fn visit_i64<E: serde::de::Error>(self, _value: i64) -> std::result::Result<Value, E> {
-        Err(self.budget.fail(Kind::InvalidValue))
+        Err(self.fail(Kind::InvalidValue))
     }
     fn visit_f64<E: serde::de::Error>(self, _value: f64) -> std::result::Result<Value, E> {
-        Err(self.budget.fail(Kind::InvalidValue))
+        Err(self.fail(Kind::InvalidValue))
     }
     fn visit_bool<E: serde::de::Error>(self, value: bool) -> std::result::Result<Value, E> {
         Ok(Value::Bool(value))
@@ -79,7 +87,7 @@ impl<'de> Visitor<'de> for Seed<'_> {
     }
     fn visit_str<E: serde::de::Error>(self, value: &str) -> std::result::Result<Value, E> {
         if value.len() > MAX_STRING {
-            return Err(self.budget.fail(Kind::TooLarge));
+            return Err(self.fail(Kind::TooLarge));
         }
         Ok(Value::Text(value.into()))
     }
@@ -90,10 +98,14 @@ impl<'de> Visitor<'de> for Seed<'_> {
                 budget: &mut *self.budget,
                 depth: self.depth + 1,
                 permitted: values.len() < MAX_ARRAY,
+                path: self
+                    .path
+                    .as_ref()
+                    .map(|path| format!("{path}[{}]", values.len())),
             })?;
             let Some(value) = next else { break };
             if values.len() == MAX_ARRAY {
-                return Err(self.budget.fail(Kind::TooLarge));
+                return Err(self.fail(Kind::TooLarge));
             }
             values.push(value);
         }
@@ -106,15 +118,18 @@ impl<'de> Visitor<'de> for Seed<'_> {
             permitted: fields.len() < MAX_MEMBERS,
         })? {
             if fields.len() == MAX_MEMBERS {
-                return Err(self.budget.fail(Kind::TooLarge));
+                return Err(self.fail(Kind::TooLarge));
             }
+            let path = self.path.as_ref().map(|path| member_path(path, &name));
             if fields.iter().any(|(previous, _)| *previous == name) {
+                self.budget.failure_path = path;
                 return Err(self.budget.fail(Kind::DuplicateField));
             }
             let value = access.next_value_seed(Seed {
                 budget: &mut *self.budget,
                 depth: self.depth + 1,
                 permitted: true,
+                path,
             })?;
             fields.push((name, value));
         }
@@ -147,15 +162,19 @@ impl<'de> Visitor<'de> for KeySeed<'_> {
     }
 }
 pub(super) fn parse(input: &[u8]) -> Result<Value> {
-    parse_depth(input, MAX_DEPTH)
+    parse_depth(input, MAX_DEPTH, false)
+}
+
+pub(super) fn parse_overrides(input: &[u8]) -> Result<Value> {
+    parse_depth(input, MAX_DEPTH - 1, true)
 }
 
 pub(super) fn parse_bundle(input: &[u8]) -> Result<Value> {
     // document sits inside profiles[index], three levels below the envelope.
-    parse_depth(input, MAX_DEPTH + 3)
+    parse_depth(input, MAX_DEPTH + 3, false)
 }
 
-fn parse_depth(input: &[u8], maximum_depth: usize) -> Result<Value> {
+fn parse_depth(input: &[u8], maximum_depth: usize, precise: bool) -> Result<Value> {
     if input.len() > MAX_BYTES {
         return Err(ImportError::new(Kind::TooLarge, "document"));
     }
@@ -168,9 +187,19 @@ fn parse_depth(input: &[u8], maximum_depth: usize) -> Result<Value> {
         budget: &mut budget,
         depth: 0,
         permitted: true,
+        path: precise.then(String::new),
     }
     .deserialize(&mut d)
-    .map_err(|_| ImportError::new(budget.failure.unwrap_or(Kind::MalformedJson), "document"))?;
+    .map_err(|_| {
+        ImportError::new(
+            budget.failure.unwrap_or(Kind::MalformedJson),
+            budget
+                .failure_path
+                .as_deref()
+                .filter(|path| !path.is_empty())
+                .unwrap_or("document"),
+        )
+    })?;
     d.end()
         .map_err(|_| ImportError::new(Kind::MalformedJson, "document"))?;
     Ok(value)
@@ -212,17 +241,21 @@ impl Value {
         let Self::Object(values) = self else {
             return Err(ImportError::new(Kind::InvalidValue, field));
         };
-        if values
+        if let Some((key, _)) = values
             .iter()
-            .any(|(key, _)| !keys.contains(&key.as_ref()) && !optional.contains(&key.as_ref()))
+            .find(|(key, _)| !keys.contains(&key.as_ref()) && !optional.contains(&key.as_ref()))
         {
-            return Err(ImportError::new(Kind::UnsupportedSetting, field));
+            let mut error = ImportError::new(Kind::UnsupportedSetting, field);
+            error.precise_field = Some(member_path(field, key).into());
+            return Err(error);
         }
-        if keys
+        if let Some(key) = keys
             .iter()
-            .any(|key| !values.iter().any(|(name, _)| name.as_ref() == *key))
+            .find(|key| !values.iter().any(|(name, _)| name.as_ref() == **key))
         {
-            return Err(ImportError::new(Kind::MissingField, field));
+            let mut error = ImportError::new(Kind::MissingField, field);
+            error.precise_field = Some(member_path(field, key).into());
+            return Err(error);
         }
         Ok(())
     }
@@ -272,7 +305,24 @@ impl Value {
         field: &str,
         mut parse: impl FnMut(&Self) -> Result<T>,
     ) -> Result<Vec<T>> {
-        self.array(field)?.iter().map(&mut parse).collect()
+        self.array(field)?
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                parse(value).map_err(|mut error| {
+                    let path = error.precise_field.as_deref().unwrap_or(&error.field);
+                    let suffix = path.strip_prefix(field).or_else(|| {
+                        path.strip_prefix("request_template.fields")
+                            .filter(|_| field.starts_with("request_template."))
+                    });
+                    error.precise_field = Some(match suffix {
+                        Some(suffix) => format!("{field}[{index}]{suffix}").into(),
+                        None => format!("{field}[{index}]").into(),
+                    });
+                    error
+                })
+            })
+            .collect()
     }
     pub(super) fn bytes(&self, field: &str) -> Result<Box<[u8]>> {
         Ok(self
@@ -309,6 +359,18 @@ impl Value {
     pub(super) fn nonzero_u32(&self, field: &str) -> Result<NonZeroU32> {
         NonZeroU32::new(self.integer(field)?)
             .ok_or_else(|| ImportError::new(Kind::InvalidValue, field))
+    }
+}
+
+pub(super) fn member_path(parent: &str, key: &str) -> String {
+    if !key.is_empty() && key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        if parent.is_empty() {
+            key.into()
+        } else {
+            format!("{parent}.{key}")
+        }
+    } else {
+        format!("{parent}[{}]", serde_json::Value::from(key))
     }
 }
 pub(super) fn unsupported(field: &str) -> ImportError {

@@ -17,6 +17,7 @@ mod bundle;
 mod client_hints;
 mod compact;
 mod cookie;
+mod custom;
 mod dns_cache;
 mod export;
 mod http1;
@@ -38,6 +39,7 @@ mod websocket;
 
 pub use bundle::{ProfileBundle, ProfileProvenance};
 pub use compact::{ImportedProfile, import_akamai_profile};
+pub use custom::CustomProfile;
 pub use ja4::{Ja4RawFormat, import_ja4_profile};
 pub use quic_import::import_quic_transport_profile;
 pub use registry::{ProfileRegistry, ProfileRegistryError, ProfileRegistryErrorKind};
@@ -77,6 +79,7 @@ pub enum FingerprintImportErrorKind {
 pub struct FingerprintImportError {
     kind: FingerprintImportErrorKind,
     field: Box<str>,
+    precise_field: Option<Box<str>>,
     source: Option<Box<dyn Error + Send + Sync>>,
 }
 impl FingerprintImportError {
@@ -84,6 +87,7 @@ impl FingerprintImportError {
         Self {
             kind,
             field: field.into(),
+            precise_field: None,
             source: None,
         }
     }
@@ -91,8 +95,19 @@ impl FingerprintImportError {
         Self {
             kind: FingerprintImportErrorKind::InvalidSettings,
             field: field.into(),
+            precise_field: None,
             source: Some(Box::new(source)),
         }
+    }
+
+    fn native_at(layer: &str, member: &str, source: impl Error + Send + Sync + 'static) -> Self {
+        let mut error = Self::native(layer, source);
+        if member.split('.').all(|part| {
+            !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        }) {
+            error.precise_field = Some(format!("{layer}.{member}").into());
+        }
+        error
     }
     /// Returns the error's recovery category.
     #[must_use]

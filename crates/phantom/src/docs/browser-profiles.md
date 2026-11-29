@@ -52,6 +52,21 @@ startup settings, client hints and request templates for hosted macOS 26.6.2
 arm64 and macOS 15.7.9 x86_64. Their constructors are `chrome::v156_macos()`
 and `chrome::v156_macos_intel()`.
 
+## Derive a custom profile
+
+With the `fingerprint-import` feature, use `fingerprint::CustomProfile::from_overrides`
+to select a pinned catalog recipe and change individual settings. Pass a request
+template kind to select the default for the new profile. Each field uses the same
+representation as the `profile` object from `fingerprint::describe_profile`.
+For example, `{"http2":{"preface_ping_after":null}}` clears that optional
+timer. Omitted fields inherit, including named request contexts. Arrays replace
+the corresponding list in the supplied order.
+
+Use `base()` to retrieve the exact catalog identifier and `overrides()` to
+inspect the supplied changes. `into_profile()` returns the settings for
+`Client::builder`. `export_json()` returns a standalone document that
+`fingerprint::import_profile_json` can read without a catalog lookup.
+
 ## Match the browser, version, and platform
 
 The [browser modules](crate::profile::browser) group constructors by browser.

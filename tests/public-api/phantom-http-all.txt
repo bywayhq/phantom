@@ -151,6 +151,17 @@ pub phantom::fingerprint::Ja4RawFormat::Sorted
 pub phantom::fingerprint::ProfileRegistryErrorKind::DuplicateName
 pub phantom::fingerprint::ProfileRegistryErrorKind::InvalidName
 pub phantom::fingerprint::ProfileRegistryErrorKind::InvalidProfile
+pub struct phantom::fingerprint::CustomProfile
+impl phantom::fingerprint::CustomProfile
+pub const fn phantom::fingerprint::CustomProfile::base(&self) -> phantom_profile::catalog::ProfileId
+pub const fn phantom::fingerprint::CustomProfile::base_template(&self) -> core::option::Option<phantom_profile::catalog::RequestTemplateKind>
+pub fn phantom::fingerprint::CustomProfile::export_json(&self) -> &[u8]
+pub fn phantom::fingerprint::CustomProfile::from_overrides(&str, core::option::Option<phantom_profile::catalog::RequestTemplateKind>, &[u8]) -> core::result::Result<Self, phantom::fingerprint::FingerprintImportError>
+pub fn phantom::fingerprint::CustomProfile::into_profile(self) -> phantom_profile::client::ClientProfile
+pub const fn phantom::fingerprint::CustomProfile::overrides(&self) -> &serde_json::value::Value
+pub const fn phantom::fingerprint::CustomProfile::profile(&self) -> &phantom_profile::client::ClientProfile
+impl core::fmt::Debug for phantom::fingerprint::CustomProfile
+pub fn phantom::fingerprint::CustomProfile::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom::fingerprint::FingerprintExportError(_)
 impl phantom::fingerprint::FingerprintExportError
 pub fn phantom::fingerprint::FingerprintExportError::field(&self) -> &str
