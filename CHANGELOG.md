@@ -26,6 +26,7 @@
 
 ### Bindings
 
+- Retain the upstream MIT notices for updated Node-API build dependencies.
 - Go retains cancelled callback ownership until the callback returns, including
   when a total deadline starts the error phase.
 - Python, Go and Node add request, response and error callbacks for ordinary

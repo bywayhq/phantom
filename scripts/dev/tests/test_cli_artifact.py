@@ -187,8 +187,8 @@ class CliArtifactTests(unittest.TestCase):
         pinned.parent.mkdir(parents=True)
         pinned.write_bytes((artifact.ROOT / artifact.NAPI_RS_LICENSE_PATH).read_bytes())
         for (name, version), revision in artifact.NAPI_RS_LICENSE_REVISIONS.items():
-            with self.subTest(name=name):
-                destination = self.root / name
+            with self.subTest(name=name, version=version):
+                destination = self.root / f"{name}-{version}"
                 result = artifact.copy_notices(
                     {"packages": [{**package, "name": name, "version": version}]},
                     {"napi-build"},
