@@ -50,6 +50,10 @@ from the same series. A wire disagreement within either series is
 The process exits 1 if a layer reports `probe failed`. Wire or version drift
 remains in the JSON report. The hosted macOS Chrome workflow also attaches the
 manifest, logs and snapshots to its report artifact.
+For a manual run, select `chrome_build` to use the installed browser or a
+pinned Chrome for Testing ZIP. The `edge-157` input attempts the pinned Edge
+capture on a disposable Windows runner and retains the installer log and
+provenance alongside the samples.
 
 ## Quick fingerprint snapshot
 

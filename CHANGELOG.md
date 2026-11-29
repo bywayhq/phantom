@@ -7,7 +7,8 @@
 - Compare every captured browser snapshot against an explicit baseline and
   retain a report with layer results, build metadata and artifact hashes. The
   scheduled macOS Chrome workflow publishes the report and raw samples as an
-  Actions artifact.
+  Actions artifact. Manual runs can select pinned Chrome for Testing builds
+  or attempt an Edge 157 capture on a disposable Windows runner.
 - Add a hosted Windows preflight for network test prerequisites and a
   disposable adapter probe that verifies its device is removed.
 - Close Windows snapshot streams on a selector loop and retain clean EOF on
