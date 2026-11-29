@@ -546,7 +546,11 @@ class CatalogDeclarationTests(unittest.TestCase):
                 self.reject(document)
 
         document = copy.deepcopy(self.document)
-        document["profiles"][0]["templates"] = {}
+        profile = document["profiles"][0]
+        profile["templates"] = {}
+        with self.assertRaisesRegex(generator.DeclarationError, "default context"):
+            generator.validate(document)
+        del profile["default_context"]
         generator.validate(document)
 
     def test_template_target_object_order_does_not_change_generated_records(self):
