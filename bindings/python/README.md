@@ -44,11 +44,13 @@ The default protocol is negotiated from the profile. Set `protocol="h1"`,
 `AsyncClient.browser(selector)` attach the selected recipe's declared default.
 
 ```python
-profile = Profile.from_declaration({
-    "base": "chrome-154-windows",
-    "context": "navigation",
-    "overrides": {"tls": {"close_notify": False}},
-})
+profile = Profile.from_declaration(
+    {
+        "base": "chrome-154-windows",
+        "context": "navigation",
+        "overrides": {"tls": {"close_notify": False}},
+    }
+)
 print(profile.inspect())
 with Client(profile=profile, context="profile") as client:
     with client.get("https://example.com/") as response:
