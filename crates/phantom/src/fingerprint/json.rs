@@ -165,6 +165,10 @@ pub(super) fn parse(input: &[u8]) -> Result<Value> {
     parse_depth(input, MAX_DEPTH, false)
 }
 
+pub(super) fn parse_declaration(input: &[u8]) -> Result<Value> {
+    parse_depth(input, MAX_DEPTH, true)
+}
+
 pub(super) fn parse_overrides(input: &[u8]) -> Result<Value> {
     parse_depth(input, MAX_DEPTH - 1, true)
 }

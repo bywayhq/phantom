@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Replay retained browser fixtures on relevant pull requests. Capture new
+  Chrome builds and schedule serial resumption, proxy, WebSocket, EventSource
+  and DNS/ECH probes. Stage Chrome catalog candidates from verified evidence
+  and require a controlled-peer comparison before draft publication.
 - Derive a custom profile from a pinned catalog recipe with sparse Rust JSON
   overrides, inherited request contexts, and standalone export.
 - Compare every captured browser snapshot against an explicit baseline and
@@ -32,6 +36,10 @@
   hooks that share its connection deadline.
 
 ### Bindings
+
+- Python, Node and Go accept sparse custom profile declarations, expose compact
+  profile inspection, and offer a browser constructor with the recipe's default
+  context. The CLI supports the same declaration from a file.
 
 - Retain the upstream MIT notices for updated Node-API build dependencies.
 - Go retains cancelled callback ownership until the callback returns, including

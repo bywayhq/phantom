@@ -1,14 +1,24 @@
 name: Capture drift (Chrome wire fingerprint)
 
 on:
+  pull_request:
+    paths:
+      - .github/workflows/capture-drift.yml
+      - 'scripts/capture/**'
+      - 'scripts/dev/profile_catalog/**'
+      - 'scripts/dev/*catalog_candidate.py'
+      - scripts/requirements.txt
+      - 'crates/phantom-profile/**'
+      - 'fixtures/**'
   schedule:
-    - cron: "17 7 * * 1" # Mondays 07:17 UTC
+    - cron: "17 7 * * 1" # Mondays 07:17 UTC, check installed Chrome
+    - cron: "37 7 1 * *" # First of the month, run the broader sweep
   workflow_dispatch:
     inputs:
       probe:
         description: Browser and runner for this attempt
         type: choice
-        options: [chrome, edge-157]
+        options: [chrome, edge-157, sweep, catalog-candidate]
         default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
@@ -20,12 +30,46 @@ permissions:
   contents: read
 
 concurrency:
-  group: capture-drift-${{ inputs.probe || 'chrome' }}-${{ inputs.chrome_build || 'installed' }}
+  group: capture-drift-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
   cancel-in-progress: false
 
 jobs:
+  replay:
+    if: github.event_name == 'pull_request'
+    name: Replay retained browser snapshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes -r scripts/requirements.txt
+      - name: Check retained evidence and compare every sample
+        run: |
+          (cd fixtures/snapshots/issue-486 && sha256sum --check artifacts.sha256)
+          python -m unittest scripts.capture.tests.test_probe scripts.capture.tests.test_catalog_candidate
+          python -m scripts.capture.probe --baseline scripts/capture/baselines/chrome-macos-arm64.json \
+            --platform macos-arm64 --output target/capture-replay/macos.json replay \
+            fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/samples/snapshot-*.txt
+          python -m scripts.capture.probe --baseline scripts/capture/baselines/chrome-windows-x64.json \
+            --platform windows-x64 --output target/capture-replay/windows.json replay \
+            fixtures/snapshots/issue-486/chrome/158.0.8127.89/windows-x64/snapshot-*.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: capture-replay
+          path: target/capture-replay/
+          if-no-files-found: warn
+
   chrome:
-    if: inputs.probe != 'edge-157'
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'chrome') ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    outputs:
+      captured: ${{ steps.capture.outcome == 'success' }}
     name: Chrome wire probe (macOS arm64)
     runs-on: macos-latest
     timeout-minutes: 20
@@ -44,7 +88,8 @@ jobs:
       - name: Install pinned capture dependencies
         run: python -m pip install --require-hashes -r scripts/requirements.txt
 
-      - name: Identify Chrome and capture three samples
+      - name: Identify Chrome and prepare capture
+        id: chrome
         shell: bash
         env:
           REQUESTED_CHROME_BUILD: ${{ inputs.chrome_build || 'installed' }}
@@ -52,7 +97,6 @@ jobs:
           set -euo pipefail
           output=target/capture-drift
           mkdir -p "$output"
-          exec > >(tee "$output/probe.log") 2>&1
           [ "$(uname -m)" = arm64 ]
           export PHANTOM_CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
           if [ "$REQUESTED_CHROME_BUILD" != installed ]; then
@@ -91,6 +135,8 @@ jobs:
               raise SystemExit(f"staged Chrome build {version} differs from {requested}")
           macos = subprocess.check_output(["sw_vers", "-productVersion"], text=True).strip()
           print(f"{product} {version} on macOS {macos} arm64")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"version={version}", file=output)
           manifest = {
               "operating_system": f"macOS {macos} arm64",
               "repeat": 3,
@@ -107,10 +153,49 @@ jobs:
           )
           PY
 
+      - name: Look up completed capture for this Chrome build
+        if: github.event_name == 'schedule'
+        id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/capture-drift/completed.json
+          lookup-only: true
+          key: chrome-macos-arm64-v1-${{ steps.chrome.outputs.version }}
+
+      - name: Capture three samples for this Chrome build
+        id: capture
+        if: steps.seen.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=target/capture-drift
+          exec > >(tee "$output/probe.log") 2>&1
           python -m scripts.capture.probe \
             --baseline scripts/capture/baselines/chrome-macos-arm64.json \
             --platform macos-arm64 --output "$output/report.json" \
             capture "$output/matrix.json" --work-dir "$output/matrix-work"
+
+      - name: Record a complete scheduled capture
+        if: github.event_name == 'schedule' && steps.seen.outputs.cache-hit != 'true'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = Path("target/capture-drift/report.json")
+          statuses = {name: layer["status"] for name, layer in json.loads(report.read_bytes())["layers"].items()}
+          incomplete = {name: status for name, status in statuses.items() if status not in ("match", "changed")}
+          if incomplete:
+              raise SystemExit(f"Retry on the next schedule. Incomplete layers: {incomplete}")
+          Path("target/capture-drift/completed.json").write_bytes(report.read_bytes())
+          PY
+
+      - name: Remember completed Chrome build
+        if: github.event_name == 'schedule' && steps.seen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/capture-drift/completed.json
+          key: chrome-macos-arm64-v1-${{ steps.chrome.outputs.version }}
 
       - name: Retain probe report and raw samples
         if: always()
@@ -211,3 +296,96 @@ jobs:
           path: target/edge-157-capture/
           if-no-files-found: warn
           retention-days: 14
+
+  sweep:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'sweep') ||
+      (github.event_name == 'schedule' && github.event.schedule == '37 7 1 * *')
+    name: Chrome resumption, proxy, WebSocket and EventSource
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: arm64
+      - run: python -m pip install --require-hashes -r scripts/requirements.txt
+      - name: Sweep against controlled peers with exclusive timing
+        run: |
+          python -m scripts.capture.scheduled_sweep target/capture-sweep
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: capture-sweep-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/capture-sweep/
+          if-no-files-found: error
+
+  catalog:
+    needs: chrome
+    if: >-
+      always() && !cancelled() &&
+      ((needs.chrome.result == 'success' && needs.chrome.outputs.captured == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate'))
+    name: Generate and verify Chrome catalog candidate
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.probe != 'catalog-candidate'
+        with:
+          name: chrome-probe-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/catalog-source
+      - name: Resolve the proposed Chrome row
+        env:
+          PROBE: ${{ inputs.probe }}
+        run: |
+          set -euo pipefail
+          python -m pip install --require-hashes -r scripts/requirements.txt
+          source=target/catalog-source/report.json
+          if [ "$PROBE" = catalog-candidate ]; then
+            source=fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/report.json
+          fi
+          echo "CATALOG_REPORT=$source" >> "$GITHUB_ENV"
+          mkdir -p target/catalog-verification
+          python -m scripts.dev.catalog_candidate "$source" --apply | tee target/catalog-verification/plan.json
+          python scripts/dev/generate_profiles.py
+          python scripts/dev/generate_profiles.py --check
+      - name: Install and compare candidate against the controlled peer
+        run: |
+          set -euo pipefail
+          python -m pip install 'maturin==1.15.0'
+          scripts/dev/with-cargo-lock.sh python -m maturin build --locked --profile dev \
+            --manifest-path bindings/python/Cargo.toml --out target/catalog-wheels
+          python -m pip install --no-deps target/catalog-wheels/*.whl
+          python -m scripts.dev.verify_catalog_candidate "$CATALOG_REPORT" target/catalog-verification
+      - name: Retain the candidate plan and wire comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/catalog-verification/
+          if-no-files-found: warn
+      - name: Publish a draft for human review
+        if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::Candidate passed, but the catalog draft credential is unavailable"
+            exit 0
+          fi
+          python -m scripts.dev.publish_catalog_candidate target/catalog-verification "$BASE_BRANCH" "$REPOSITORY"

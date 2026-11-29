@@ -29,9 +29,9 @@ inventory uses the Windows name.
 
 | Package | All-feature lines | Interface |
 | --- | ---: | --- |
-| `phantom-http` | 1,569 | Application client, ordered requests, responses, state, custom profile authoring |
+| `phantom-http` | 1,572 | Application client, ordered requests, responses, state, custom profile authoring |
 | `phantom-net` | 1,796 | Protocol connections, routes, resolvers, transport errors |
-| `phantom-profile` | 1,157 | Browser recipes and typed settings |
+| `phantom-profile` | 1,161 | Browser recipes and typed settings |
 | `phantom-quic-btls` | 306 | Quinn crypto provider, handshake state, ticket transfer, typed errors |
 | `phantom-testkit` | 428 | Wire inspection and loopback test tools |
 

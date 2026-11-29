@@ -239,6 +239,14 @@ TLS imports check their supported fields against a fresh ClientHello generated
 in memory. Resumption, destination type and protocol-specific ALPN can change
 later handshakes. Imports create custom settings without a browser identity.
 
+Resolve a declaration containing `base`, optional `context`, and `overrides`
+with [`CustomProfile::from_declaration`](crate::fingerprint::CustomProfile::from_declaration).
+Pass the settings and exact base ID to
+[`inspect_profile`](crate::fingerprint::inspect_profile) to see required caller
+headers by context and protocol.
+[`ProfileDefinition::instantiate_browser`](crate::profile::catalog::ProfileDefinition::instantiate_browser)
+attaches a compiled recipe's declared default context.
+
 ## Load an offline bundle
 
 [`ProfileBundle`](crate::fingerprint::ProfileBundle) validates a versioned JSON

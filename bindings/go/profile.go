@@ -29,6 +29,66 @@ func NewCatalogProfile(identifier, context string) (*Profile, error) {
 	return newProfile(map[string]any{"kind": "catalog", "identifier": identifier, "context": optionalString(context)}, nil)
 }
 
+// NewBrowserProfile loads one fixed browser recipe with its declared default context.
+func NewBrowserProfile(selector string) (*Profile, error) {
+	if len(selector) > 64*1024 {
+		return nil, &Error{Kind: "input_limit"}
+	}
+	return newProfile(map[string]any{"kind": "browser", "selector": selector}, nil)
+}
+
+// CatalogProfileIDs lists exact identifiers compiled into this installation.
+func CatalogProfileIDs() ([]string, error) {
+	value, err := profileCall(map[string]any{"kind": "catalog_ids"}, nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	if json.Unmarshal(value, &ids) != nil || ids == nil {
+		return nil, &Error{Kind: "native_abi"}
+	}
+	return ids, nil
+}
+
+// ProfileDeclaration supplies sparse overrides against a pinned base.
+type ProfileDeclaration struct {
+	Base      string         `json:"base"`
+	Context   string         `json:"context,omitempty"`
+	Overrides map[string]any `json:"overrides"`
+}
+
+// NewCustomProfile resolves inline sparse overrides using the core validator.
+func NewCustomProfile(declaration ProfileDeclaration) (*Profile, error) {
+	if declaration.Overrides == nil {
+		declaration.Overrides = map[string]any{}
+	}
+	document, err := json.Marshal(declaration)
+	if err != nil {
+		return nil, &Error{Kind: "invalid_profile_declaration"}
+	}
+	return newProfile(map[string]any{"kind": "custom"}, document)
+}
+
+// ProfileInspection groups required caller headers by context and protocol.
+// ResolvedID identifies the recipe or the pinned base of a custom declaration.
+type ProfileInspection struct {
+	ResolvedID string                         `json:"resolved_id"`
+	Contexts   map[string]map[string][]string `json:"contexts"`
+}
+
+// Inspect returns the resolved identifier and request coverage.
+func (p *Profile) Inspect() (ProfileInspection, error) {
+	var inspection ProfileInspection
+	value, err := p.profileDocument("inspect")
+	if err != nil {
+		return inspection, err
+	}
+	if json.Unmarshal(value, &inspection) != nil || inspection.Contexts == nil {
+		return ProfileInspection{}, &Error{Kind: "native_abi"}
+	}
+	return inspection, nil
+}
+
 // ImportProfileJSON validates complete custom-profile JSON using the Rust core.
 // It retains supported settings and ordering, but assigns no catalog identity or
 // browser evidence. Documents are limited to 16 MiB plus the core's structural bounds.
@@ -189,10 +249,18 @@ func (p *Profile) CatalogID() string {
 // ExportJSON returns a fresh editable complete document, including literal header
 // values. Treat it as potentially sensitive. Export does not change live clients.
 func (p *Profile) ExportJSON() ([]byte, error) {
-	if p == nil || p.id.Load() == 0 {
+	return p.profileDocument("export")
+}
+
+func (p *Profile) profileDocument(kind string) ([]byte, error) {
+	if p == nil {
 		return nil, &Error{Kind: "profile_closed"}
 	}
-	command := map[string]any{"kind": "export", "profile": p.id.Load()}
+	id := p.id.Load()
+	if id == 0 {
+		return nil, &Error{Kind: "profile_closed"}
+	}
+	command := map[string]any{"kind": kind, "profile": id}
 	defer runtime.KeepAlive(p)
 	value, err := profileCall(command, nil, nil)
 	if err != nil {

@@ -461,6 +461,70 @@ def smoke(binary, directory, commands, version):
     ):
         raise ValueError("extracted CLI profile round trip changed settings")
 
+    built_in = json.loads(run(["profiles", "inspect", PROFILE]))
+    declaration = directory / "sparse-profile.json"
+    from_browser = json.loads(profile)["profile"]["request_contexts"]["Navigation"]
+    fields = [
+        *from_browser["http1_fields"],
+        {"variant": "Caller", "name": "x-profile-proof", "required": True},
+    ]
+    declaration.write_text(
+        json.dumps(
+            {
+                "base": built_in["resolved_id"],
+                "context": "navigation",
+                "overrides": {"request_template": {"http1_fields": fields}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    custom = json.loads(
+        run(["profiles", "inspect", "--custom-profile", str(declaration)])
+    )
+    if (
+        custom["resolved_id"] != built_in["resolved_id"]
+        or "x-profile-proof" not in custom["contexts"]["profile"]["h1"]
+    ):
+        raise ValueError("extracted CLI sparse inspection differs")
+
+    def receive_profile(expected):
+        def receive(stream, head):
+            fields = head.lower()
+            if (b"sec-fetch-mode: navigate" in fields) != (expected != "raw"):
+                raise ValueError("extracted CLI selected the wrong request context")
+            if (b"x-profile-proof: sparse" in fields) != (expected == "custom"):
+                raise ValueError("extracted CLI sparse caller field differs")
+            stream.sendall(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello"
+            )
+
+        return receive
+
+    for expected, selection in (
+        ("browser", ["--browser", PROFILE]),
+        (
+            "custom",
+            ["--custom-profile", str(declaration), "-H", "x-profile-proof: sparse"],
+        ),
+        ("raw", ["--browser", PROFILE, "--context", "raw"]),
+    ):
+        with peer(receive_profile(expected)) as url:
+            if (
+                run(
+                    [
+                        "request",
+                        url,
+                        "--protocol",
+                        "h1",
+                        "--timeout-ms",
+                        "5000",
+                        *selection,
+                    ]
+                )
+                != b"hello"
+            ):
+                raise ValueError("extracted CLI sparse request failed")
+
     def request(url, timeout="5000"):
         return [
             "request",
@@ -562,6 +626,7 @@ def smoke(binary, directory, commands, version):
         "version",
         "profile-list",
         "profile-round-trip",
+        "sparse-browser-profile",
         "ordered-headers",
         "request",
         "file-upload",

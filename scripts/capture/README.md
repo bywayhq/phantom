@@ -13,6 +13,29 @@ Run every command from the repository root; the Python tools need Python
 3.11 or later. Windows SSE captures over HTTP/3 require CPython 3.12.3 or
 later. Every listener refuses a non-loopback address.
 
+## Hosted probe schedule
+
+Capture drift replays retained Windows and macOS Chrome fixtures on relevant
+pull requests. The weekly macOS Chrome job identifies the installed build and
+captures it once per build after a complete report. Manual captures always
+run. The monthly Chrome sweep runs TLS and QUIC resumption, proxy routing,
+WebSocket and EventSource serially on the same runner. The monthly Windows
+native DNS and Safari workflows report the DNS/ECH scene and Safari H1/H2
+EventSource captures in their existing artifacts.
+
+Chrome snapshots that match the pinned macOS transport baseline can stage a
+catalog candidate. The candidate report records changed, reused and unresolved
+layers plus the original browser executable, manifest, log and sample digests.
+The verification job installs the generated catalog and compares its emitted
+TCP and QUIC ClientHellos, HTTP startup and ordered request fields with all
+browser samples. A mismatch leaves the plan and peer comparison in the
+workflow artifact. A fine-grained bot credential in
+`PHANTOM_CATALOG_PR_TOKEN` enables draft publication after a matching
+comparison on the default branch. It needs repository contents and pull
+request write access and Actions read access. The workflow reports the CI
+run associated with the draft. The evidence digest identifies a single draft
+across reruns.
+
 ## Run a report-only probe
 
 Use `probe.py` for new comparisons. It accepts a `phantom-probe-baseline-v1`

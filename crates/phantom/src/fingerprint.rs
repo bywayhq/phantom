@@ -31,6 +31,7 @@ mod quic_import;
 mod registry;
 mod request_contexts;
 mod request_template;
+mod summary;
 mod tcp;
 mod tls;
 mod tls_import;
@@ -43,6 +44,7 @@ pub use custom::CustomProfile;
 pub use ja4::{Ja4RawFormat, import_ja4_profile};
 pub use quic_import::import_quic_transport_profile;
 pub use registry::{ProfileRegistry, ProfileRegistryError, ProfileRegistryErrorKind};
+pub use summary::{inspect_profile, parse_profile_context};
 pub use tls_import::{import_client_hello_profile, import_ja3_profile};
 
 /// Recovery category for a custom-profile document error.

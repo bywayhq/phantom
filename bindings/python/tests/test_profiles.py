@@ -85,6 +85,47 @@ class ProfileFacadeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class ProfileDocumentTests(unittest.TestCase):
+    def test_sparse_browser_profile_discovery_and_request(self):
+        self.assertIn(PROFILE, Profile.catalog_ids())
+        browser = Profile.browser("chrome-154-windows")
+        self.assertEqual(browser.inspect()["resolved_id"], PROFILE)
+        settings = browser.describe()["profile"]["request_template"]
+        fields = settings["http1_fields"] + [
+            {"variant": "Caller", "name": "x-profile-proof", "required": True}
+        ]
+        custom = Profile.from_declaration(
+            {
+                "base": PROFILE,
+                "context": "navigation",
+                "overrides": {"request_template": {"http1_fields": fields}},
+            }
+        )
+        summary = custom.inspect()
+        self.assertEqual(summary["resolved_id"], PROFILE)
+        self.assertIn("x-profile-proof", summary["contexts"]["profile"]["h1"])
+        self.assertIsNone(custom.catalog_id)
+        with server() as (peer, url):
+            with Client.browser("chrome-154-windows") as client:
+                self.assertEqual(client.get(url).read(max_bytes=5), b"hello")
+            with Client(profile=custom, context="profile", protocol="h1") as client:
+                self.assertEqual(
+                    client.get(url, headers=[("x-profile-proof", "sparse")]).read(
+                        max_bytes=5
+                    ),
+                    b"hello",
+                )
+                self.assertEqual(
+                    client.get(url, context="raw").read(max_bytes=5), b"hello"
+                )
+            requests = peer.requests
+        self.assertEqual(len(requests), 3)
+        headers = [
+            {name.lower(): value for name, value in request[2]} for request in requests
+        ]
+        self.assertEqual(headers[0]["sec-fetch-mode"], "navigate")
+        self.assertEqual(headers[1]["x-profile-proof"], "sparse")
+        self.assertNotIn("sec-fetch-mode", headers[2])
+
     def test_catalog_and_import_round_trip_and_fresh_description(self):
         original = Profile.from_catalog(PROFILE, context="fetch")
         encoded = original.export_json()

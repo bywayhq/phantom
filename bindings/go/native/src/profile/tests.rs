@@ -44,6 +44,7 @@ fn catalog_roundtrips_use_core_settings_without_imported_identity() -> Result<()
         let custom = ProfileState {
             settings: imported,
             definition: None,
+            base: None,
         };
         assert!(custom.selected(Some("raw"))?.request_template().is_none());
         assert_eq!(

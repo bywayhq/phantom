@@ -25,7 +25,7 @@ const { requestHookBundles, logicalMask, requestFailure, pendingCallbackFailure,
 const native = require('./native.cjs');
 const { networkOptions, poolOptions } = require('./network.cjs');
 const { preparedBodyHandle } = require('./prepared-body.cjs');
-const { profileHandle } = require('./profile.cjs');
+const { Profile, profileHandle } = require('./profile.cjs');
 const { requestDefaults, prepareRequest } = require('./request-preparation.cjs');
 const { phaseTimeouts, redirectPolicy, nativeRedirectPolicy, retryPolicy, expectContinue, contentDecoding } = require('./request-options.cjs');
 const { Response } = require('./response.cjs');
@@ -41,6 +41,11 @@ const clientToken = {};
 const environment = new native.NativeEnvironment();
 
 class Client {
+  /** @param {string} selector */
+  static browser(selector) {
+    return new Client({profile: Profile.browser(selector), route: 'direct', context: 'profile'});
+  }
+
   /** @type {NativeClient} */
   #native;
   /** @type {RequestDefaults} */

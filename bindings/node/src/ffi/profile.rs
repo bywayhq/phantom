@@ -87,6 +87,12 @@ impl NativeProfile {
         self.state.contexts()
     }
 
+    /// Inspects the resolved identifier and request coverage.
+    #[napi]
+    pub fn inspect_json(&self) -> Result<String> {
+        self.state.inspect()
+    }
+
     /// Exports the core's editable JSON document into a fresh owned Buffer.
     #[napi]
     pub fn export_json(&self) -> Result<Buffer> {
@@ -98,6 +104,19 @@ impl NativeProfile {
 #[napi]
 pub fn profile_catalog(identifier: String, context: Option<String>) -> Result<NativeProfile> {
     ProfileState::catalog(&identifier, context.as_deref()).map(|state| NativeProfile { state })
+}
+
+/// Selects a built-in browser and its declared default.
+#[napi]
+pub fn profile_browser(selector: String) -> Result<NativeProfile> {
+    ProfileState::browser(&selector).map(|state| NativeProfile { state })
+}
+
+/// Resolves bounded sparse profile JSON against a pinned base.
+#[napi]
+pub fn profile_custom(env: Env, input: Buffer) -> Result<NativeProfile> {
+    let input = copy_buffer(&env, input, MAXIMUM_PROFILE_BYTES)?;
+    ProfileState::custom(&input).map(|state| NativeProfile { state })
 }
 
 /// Copies bounded ordinary bytes on this Env before strict native JSON import.

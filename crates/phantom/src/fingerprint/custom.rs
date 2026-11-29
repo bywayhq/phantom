@@ -29,6 +29,30 @@ impl std::fmt::Debug for CustomProfile {
 }
 
 impl CustomProfile {
+    /// Resolves a JSON declaration with a fixed `base`, optional named
+    /// `context`, and an `overrides` object. Without a context, no default
+    /// request template is attached.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bounded document or profile validation error.
+    pub fn from_declaration(input: &[u8]) -> Result<Self> {
+        let value = json::parse_declaration(input)?;
+        value
+            .record_with_optional(&["base", "overrides"], &["context"], "document")
+            .map_err(precise_error)?;
+        let base = value.member("base", "base")?.text("base")?;
+        let template = value
+            .optional_member("context", "document")?
+            .filter(|value| !matches!(value, json::Value::Null))
+            .map(|value| {
+                super::parse_profile_context(value.text("context")?)
+                    .ok_or_else(|| FingerprintImportError::new(Kind::InvalidValue, "context"))
+            })
+            .transpose()?;
+        Self::resolve(base, template, value.member("overrides", "overrides")?)
+    }
+
     /// Applies a sparse JSON object with the same field names as the `profile`
     /// object returned by [`describe_profile`](super::describe_profile).
     ///
@@ -60,6 +84,14 @@ impl CustomProfile {
         template: Option<RequestTemplateKind>,
         overrides: &[u8],
     ) -> Result<Self> {
+        Self::resolve(base, template, &json::parse_overrides(overrides)?)
+    }
+
+    fn resolve(
+        base: &str,
+        template: Option<RequestTemplateKind>,
+        overrides: &json::Value,
+    ) -> Result<Self> {
         let definition = catalog::profile(base)
             .map_err(|error| FingerprintImportError::native("base", error))?;
         let original = match template {
@@ -68,10 +100,10 @@ impl CustomProfile {
         }
         .map_err(|error| FingerprintImportError::native("base.request_template", error))?;
 
-        let json::Value::Object(overrides) = json::parse_overrides(overrides)? else {
+        let json::Value::Object(overrides) = overrides else {
             return Err(FingerprintImportError::new(Kind::InvalidValue, "profile"));
         };
-        let overrides = Value::Object(overrides.into_iter().map(json_member).collect());
+        let overrides = Value::Object(overrides.iter().map(json_member).collect());
         let (mut document, _) = export::describe(&original)?;
         merge(
             document
@@ -81,12 +113,7 @@ impl CustomProfile {
             "",
         )?;
         let document = export::write_document(&document)?;
-        let profile = super::import_profile_json(&document).map_err(|mut error| {
-            if let Some(field) = error.precise_field.take() {
-                error.field = field;
-            }
-            error
-        })?;
+        let profile = super::import_profile_json(&document).map_err(precise_error)?;
 
         Ok(Self {
             base: definition.id(),
@@ -134,17 +161,24 @@ impl CustomProfile {
     }
 }
 
-fn json_member((key, value): (Box<str>, json::Value)) -> (String, Value) {
-    (key.into(), into_json(value))
+fn precise_error(mut error: FingerprintImportError) -> FingerprintImportError {
+    if let Some(field) = error.precise_field.take() {
+        error.field = field;
+    }
+    error
 }
 
-fn into_json(value: json::Value) -> Value {
+fn json_member((key, value): &(Box<str>, json::Value)) -> (String, Value) {
+    (key.to_string(), into_json(value))
+}
+
+fn into_json(value: &json::Value) -> Value {
     match value {
-        json::Value::Object(fields) => Value::Object(fields.into_iter().map(json_member).collect()),
-        json::Value::Array(items) => Value::Array(items.into_iter().map(into_json).collect()),
-        json::Value::Text(text) => Value::String(text.into()),
-        json::Value::Number(value) => value.into(),
-        json::Value::Bool(value) => value.into(),
+        json::Value::Object(fields) => Value::Object(fields.iter().map(json_member).collect()),
+        json::Value::Array(items) => Value::Array(items.iter().map(into_json).collect()),
+        json::Value::Text(text) => Value::String(text.to_string()),
+        json::Value::Number(value) => (*value).into(),
+        json::Value::Bool(value) => (*value).into(),
         json::Value::Null => Value::Null,
     }
 }
@@ -194,6 +228,37 @@ mod tests {
 
     const BASE: &str = "chrome-156-windows";
     const NAVIGATION: Option<RequestTemplateKind> = Some(RequestTemplateKind::Navigation);
+
+    #[test]
+    fn declaration_reuses_native_validation_and_accepts_context_spellings()
+    -> std::result::Result<(), Box<dyn Error>> {
+        let expected = CustomProfile::from_overrides(
+            "chrome-156-windows",
+            Some(RequestTemplateKind::FetchNoStore),
+            br#"{"tls":{"close_notify":false}}"#,
+        )?;
+        for name in [
+            "FetchNoStore",
+            "fetch-no-store",
+            "fetch_no_store",
+            "fetchNoStore",
+        ] {
+            let input = format!(
+                r#"{{"base":"chrome-156-windows","context":"{name}","overrides":{{"tls":{{"close_notify":false}}}}}}"#
+            );
+            let actual = CustomProfile::from_declaration(input.as_bytes())?;
+            assert_eq!(actual.base(), expected.base());
+            assert_eq!(actual.export_json(), expected.export_json());
+        }
+        let Err(duplicate) =
+            CustomProfile::from_declaration(br#"{"base":"ignored","base":"other","overrides":{}}"#)
+        else {
+            return Err("duplicate base must be rejected".into());
+        };
+        assert_eq!(duplicate.kind(), Kind::DuplicateField);
+        assert_eq!(duplicate.field(), "base");
+        Ok(())
+    }
 
     #[test]
     fn sparse_wire_edits_match_full_imports_and_retain_request_contexts()

@@ -1,6 +1,8 @@
 name: Windows native DNS capture
 
 on:
+  schedule:
+    - cron: "57 9 1 * *" # Monthly native DNS/ECH capture
   workflow_dispatch:
     inputs:
       scenario:
@@ -17,6 +19,9 @@ on:
           - native-https-ech
           - network-change-preflight
           - network-change-adapter-probe
+
+env:
+  CAPTURE_SCENARIO: ${{ inputs.scenario || 'native-https-ech' }}
 
 permissions:
   contents: read
@@ -109,7 +114,7 @@ jobs:
   capture:
     if: inputs.scenario != 'network-change-preflight' && inputs.scenario != 'network-change-adapter-probe'
     runs-on: windows-2025
-    timeout-minutes: ${{ inputs.scenario == 'native-https-ech' && 45 || 15 }}
+    timeout-minutes: ${{ (inputs.scenario || 'native-https-ech') == 'native-https-ech' && 45 || 15 }}
     steps:
       - name: Check out capture source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -129,7 +134,7 @@ jobs:
           -r scripts/capture/hooks-requirements.txt
 
       - name: Build the TLS capture peer before DNS changes
-        if: inputs.scenario == 'native-https-ech'
+        if: (inputs.scenario || 'native-https-ech') == 'native-https-ech'
         shell: bash
         run: |
           set -euo pipefail
@@ -139,11 +144,9 @@ jobs:
             --example capture_ech_client_hello --all-features --locked --jobs 2
 
       - name: Capture the selected native DNS scene
-        env:
-          PHANTOM_CAPTURE_SCENARIO: ${{ inputs.scenario }}
         run: >-
           python -m scripts.capture.windows_native_dns_capture
-          --scenario "$env:PHANTOM_CAPTURE_SCENARIO"
+          --scenario "$env:CAPTURE_SCENARIO"
 
       - name: Restore and verify exact-name DNS policy before upload
         id: restore
@@ -159,7 +162,7 @@ jobs:
         if: always() && steps.restore.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: firefox157-native-dns-${{ inputs.scenario }}-windows-2025-${{ github.sha }}-${{ github.run_attempt }}
+          name: firefox157-native-dns-${{ env.CAPTURE_SCENARIO }}-windows-2025-${{ github.sha }}-${{ github.run_attempt }}
           path: target/windows-native-dns-capture/
           if-no-files-found: error
           retention-days: 14

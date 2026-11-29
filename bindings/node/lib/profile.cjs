@@ -88,6 +88,19 @@ class Profile {
     try { return new Profile(profileToken, native.profileCatalog(identifier, context)); }
     catch (error) { throw translated(error); }
   }
+  static browser(selector) {
+    if (typeof selector !== 'string') throw new PhantomError('InvalidArgument', 'browser selector must be a string');
+    try { return new Profile(profileToken, native.profileBrowser(selector)); }
+    catch (error) { throw translated(error); }
+  }
+  static fromDeclaration(declaration) {
+    try { return new Profile(profileToken, native.profileCustom(encodeDescription(declaration))); }
+    catch (error) { throw translated(error); }
+  }
+  inspect() {
+    try { return JSON.parse(profileHandle(this).inspectJson()); }
+    catch (error) { throw translated(error); }
+  }
   static importJson(input) {
     try { return new Profile(profileToken, native.profileImportJson(bytes(input))); }
     catch (error) { throw translated(error); }
