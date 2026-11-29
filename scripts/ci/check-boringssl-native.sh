@@ -40,11 +40,13 @@ fi
 CARGO_TARGET_DIR="$native_target" \
   cargo check --manifest-path vendor/btls/Cargo.toml --locked
 
+# Cargo 1.100 separates the package name and build hash into two directories.
 caches=()
 while IFS= read -r -d '' cache; do
   caches+=("$cache")
 done < <(find "$native_target" -type f \
-  -path '*/build/phantom-btls-sys-*/out/build/CMakeCache.txt' -print0)
+  \( -path '*/build/phantom-btls-sys/*/out/build/CMakeCache.txt' \
+    -o -path '*/build/phantom-btls-sys-*/out/build/CMakeCache.txt' \) -print0)
 
 if [[ ${#caches[@]} -ne 1 ]]; then
   echo "expected one btls-sys CMake cache, found ${#caches[@]}" >&2
