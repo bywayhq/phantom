@@ -5,6 +5,11 @@ on:
     - cron: "17 7 * * 1" # Mondays 07:17 UTC
   workflow_dispatch:
     inputs:
+      probe:
+        description: Browser and runner for this attempt
+        type: choice
+        options: [chrome, edge-157]
+        default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
         type: choice
@@ -15,11 +20,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: capture-drift
+  group: capture-drift-${{ inputs.probe || 'chrome' }}-${{ inputs.chrome_build || 'installed' }}
   cancel-in-progress: false
 
 jobs:
   chrome:
+    if: inputs.probe != 'edge-157'
     name: Chrome wire probe (macOS arm64)
     runs-on: macos-latest
     timeout-minutes: 20
@@ -51,17 +57,19 @@ jobs:
           export PHANTOM_CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
           if [ "$REQUESTED_CHROME_BUILD" != installed ]; then
             case "$REQUESTED_CHROME_BUILD" in
-              157.0.8103.78|158.0.8127.88) ;;
+              157.0.8103.78) sha=bf3b49d0fe62a62397e98641aa736ef813c46014f03ec13d4913442e6966c7fc ;;
+              158.0.8127.88) sha=6caf16b007aafaf6d4a4db252262be8ebbf0d91a2af005257e388996dbe463d6 ;;
               *) exit 2 ;;
             esac
             stage="$(mktemp -d "$RUNNER_TEMP/phantom-chrome.XXXXXX")"
             url="https://storage.googleapis.com/chrome-for-testing-public/$REQUESTED_CHROME_BUILD/mac-arm64/chrome-mac-arm64.zip"
             echo "Chrome for Testing package $url"
             curl --fail --silent --show-error --location --max-time 180 "$url" -o "$stage/chrome.zip"
-            shasum -a 256 "$stage/chrome.zip"
+            printf '%s  %s\n' "$sha" "$stage/chrome.zip" | shasum -a 256 -c -
             ditto -x -k "$stage/chrome.zip" "$stage"
             bundle="$stage/chrome-mac-arm64/Google Chrome for Testing.app"
-            codesign --verify --deep --strict "$bundle"
+            # The pinned testing ZIPs do not pass a whole-bundle resource seal check.
+            # Use the exact archive bytes and record the unmodified executable hash.
             export PHANTOM_CHROME_PATH="$bundle/Contents/MacOS/Google Chrome for Testing"
           fi
           python - <<'PY'
@@ -110,5 +118,96 @@ jobs:
         with:
           name: chrome-probe-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/capture-drift/
+          if-no-files-found: warn
+          retention-days: 14
+
+  edge:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe == 'edge-157'
+    name: Edge 157 wire capture (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Stage the pinned Edge build and capture three samples
+        shell: pwsh
+        env:
+          CAPTURE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CAPTURE_RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'The Edge rollback requires a disposable GitHub-hosted runner'
+          }
+          $output = (New-Item -ItemType Directory -Force target/edge-157-capture).FullName
+          $version = '157.0.4341.60'
+          $url = 'https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/277044fc-f1ea-4102-a313-b58e7fc47c6c/MicrosoftEdgeEnterpriseX64.msi'
+          $expected = 'B86B238035C47673E1C70589A28F2E0961E8CABDD3FF25EDBB1E52239D7ECD76'
+          $msi = Join-Path $env:RUNNER_TEMP 'phantom-edge-157.msi'
+          $rollbackLog = Join-Path $output 'msi.log'
+          $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft/Edge/Application/msedge.exe'
+          curl.exe --fail --location --max-time 180 --output $msi $url
+          if ($LASTEXITCODE -ne 0) { throw "Edge MSI download exited $LASTEXITCODE" }
+          $hash = (Get-FileHash -LiteralPath $msi).Hash
+          $signature = Get-AuthenticodeSignature -LiteralPath $msi
+          if ($hash -ne $expected -or $signature.Status -ne 'Valid') {
+            throw "Edge MSI validation failed. SHA-256 $hash, signature $($signature.Status)"
+          }
+          $os = Get-CimInstance Win32_OperatingSystem
+          $revision = Get-ItemPropertyValue 'HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion' UBR
+          $label = "$($os.Caption) $($os.Version).$revision x64"
+          $record = [ordered]@{
+            source_sha = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            image_version = $env:ImageVersion
+            operating_system = $label
+            installer_url = $url
+            installer_sha256 = $hash
+            installer_signer = $signature.SignerCertificate.Subject
+            requested_build = $version
+            browser_build = $null
+            browser_sha256 = $null
+            rollback_exit = $null
+            capture_exit = $null
+          }
+          try {
+            # Disable Stable auto-updates for the duration of this ephemeral runner.
+            $policy = 'HKLM:/SOFTWARE/Policies/Microsoft/EdgeUpdate'
+            New-Item -Path $policy -Force | Out-Null
+            New-ItemProperty -Path $policy -Name 'Update{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}' -PropertyType DWord -Value 0 -Force | Out-Null
+            $installer = Start-Process -FilePath "$env:SystemRoot/System32/msiexec.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList @(
+              '/i', ('"{0}"' -f $msi), '/qn', '/norestart', 'ALLOWDOWNGRADE=1', '/L*v', ('"{0}"' -f $rollbackLog)
+            )
+            $record.rollback_exit = $installer.ExitCode
+            if ($installer.ExitCode -ne 0) { throw "Edge MSI exited $($installer.ExitCode)" }
+            $record.browser_build = (Get-Item -LiteralPath $edge).VersionInfo.ProductVersion
+            if ($record.browser_build -ne $version) { throw "Unexpected staged Edge build $($record.browser_build)" }
+            $record.browser_sha256 = (Get-FileHash -LiteralPath $edge).Hash
+            python -m scripts.capture.snapshot --browser edge --browser-path "$edge" --client-version $version `
+              --operating-system "$label" --repeat 3 --run-timeout 20 --output-dir "$output"
+            $record.capture_exit = $LASTEXITCODE
+            if ($record.capture_exit -ne 0) { throw "Edge capture exited $($record.capture_exit)" }
+            if ((Get-FileHash -LiteralPath $edge).Hash -ne $record.browser_sha256) { throw 'Edge changed during capture' }
+          } finally {
+            $record | ConvertTo-Json | Set-Content -LiteralPath "$output/provenance.json" -Encoding utf8
+          }
+
+      - name: Retain Edge snapshots and provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: edge-157-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/edge-157-capture/
           if-no-files-found: warn
           retention-days: 14
