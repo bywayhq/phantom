@@ -387,25 +387,35 @@ class RaceAdmissionLimitTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_udp_quota_cause_survives_a_native_close_timer_past_the_guard(self):
         controls = self.acquire()
-        actual_close = H3ResponseClient.close
-        timers = []
+        begin_close = QuicConnection._close_begin
+        handle_timer = H3ResponseClient._handle_timer
+        deadlines = []
+        fired_timers = []
 
-        def slow_close(client, *args, **kwargs):
-            if not timers:
-                # Model delayed loopback packets through the actual recovery state.
-                self.assertTrue(client._quic._loss._rtt_initialized)
-                client._quic._loss._rtt_smoothed = 2.0
-                client._quic._loss._rtt_variance = 0.0
-            actual_close(client, *args, **kwargs)
-            if not timers:
-                close_at = client._quic.get_timer()
-                self.assertGreater(
-                    close_at - asyncio.get_running_loop().time(), DEADLINE
-                )
-                self.assertEqual(client._timer.when(), close_at)
-                timers.append(client._timer)
+        def slow_client_close(connection, is_initiator, now):
+            client = controls.client
+            if client is None or connection is not client._quic:
+                begin_close(connection, is_initiator, now)
+                return
 
-        with patch.object(H3ResponseClient, "close", slow_close):
+            # Either endpoint can initiate closure before the driver exits.
+            self.assertTrue(connection._loss._rtt_initialized)
+            with patch.object(connection._loss, "get_probe_timeout", return_value=2.0):
+                begin_close(connection, is_initiator, now)
+            close_at = connection.get_timer()
+            self.assertIsNotNone(close_at)
+            self.assertGreater(close_at - now, DEADLINE)
+            deadlines.append(close_at)
+
+        def observe_timer(client):
+            if client is controls.client and deadlines and client._timer is not None:
+                fired_timers.append(client._timer.when())
+            handle_timer(client)
+
+        with (
+            patch.object(QuicConnection, "_close_begin", slow_client_close),
+            patch.object(H3ResponseClient, "_handle_timer", observe_timer),
+        ):
             result, observed, closed = await controls.run_case("udp-peer")
 
         self.assert_failure(
@@ -416,7 +426,8 @@ class RaceAdmissionLimitTests(unittest.IsolatedAsyncioTestCase):
             "race capture exceeds the UDP peer limit",
         )
         self.assert_no_allocations(controls)
-        self.assertTrue(timers)
+        self.assertEqual(len(deadlines), 1)
+        self.assertEqual(fired_timers, deadlines)
         self.assertIsNone(controls.client._timer)
 
     async def test_request_overflow_does_not_retain_another_hold(self):
