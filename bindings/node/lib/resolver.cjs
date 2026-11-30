@@ -13,6 +13,8 @@ const {integer, orderedDataArray, policyFields, positiveCount} = require('./vali
 const answers = new WeakMap();
 /** @type {WeakMap<object, NativeResolver>} */
 const resolvers = new WeakMap();
+/** @type {FinalizationRegistry<NativeResolver>} */
+const abandoned = new FinalizationRegistry((owner) => owner.stop());
 /** @type {AsyncLocalStorage<{owner: WeakRef<DnsResolver>; active: boolean}>} */
 const active = new AsyncLocalStorage();
 const answerToken = {};
@@ -93,6 +95,8 @@ class DnsResolver {
     this.#lookup = lookup;
     this.#resource = new AsyncResource('PhantomDnsResolver');
     resolvers.set(this, this.#native);
+    // An in-flight native next() may outlive its public wrapper.
+    abandoned.register(this, this.#native, this);
     this.#pump = DnsResolver.#run(new WeakRef(this));
   }
 
@@ -185,6 +189,7 @@ class DnsResolver {
     try { await bounded(Promise.all([this.#pump, ...this.#tasks]), deadline); }
     catch (error) { throw failure?.error ?? error; }
     if (!this.#destroyed) {
+      abandoned.unregister(this);
       this.#destroyed = true; this.#resource?.emitDestroy();
       this.#resource = undefined; this.#lookup = undefined;
     }
