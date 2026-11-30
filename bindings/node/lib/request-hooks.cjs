@@ -74,6 +74,7 @@ function logicalContext(invocation, signal, outcome) {
     outcome.logical.origin = Object.freeze({scheme: invocation.originScheme, host: invocation.originHost, port: invocation.originPort});
   }
   const error = requestFailure(new Error(invocation.error), outcome, false);
+  if (invocation.hasErrorCause) caused(error, invocation.errorCause);
   return Object.freeze(Object.defineProperty({request, signal, error: Object.freeze(error)}, inspect.custom, redacted));
 }
 

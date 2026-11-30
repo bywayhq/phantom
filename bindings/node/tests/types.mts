@@ -1,4 +1,16 @@
 import { AttemptBudget, TransferControl, Client, ClientCertificate, PreparedBody, Profile, RedirectDecision, RequestDiagnostics, type PoolOptions, type RequestTimeline, type Response, type ResponseTrailers } from '../index.mjs';
+import {DnsAnswer, DnsResolver} from '../index.mjs';
+
+async function negativeCallerDns(): Promise<void> {
+  await using resolver = new DnsResolver((_host, {signal}) => {
+    signal.throwIfAborted(); return DnsAnswer.negative('no_data');
+  });
+  const client = new Client({profile: 'chrome-154-windows', route: 'direct', network: {dns: resolver}});
+  await client.close();
+  // @ts-expect-error Negative answers use the two core categories.
+  DnsAnswer.negative('timeout');
+}
+void negativeCallerDns;
 
 const resources = new Client({profile: 'chrome-156-windows', route: 'direct', context: 'navigation'});
 void resources.eventSource('https://example.com/events', {protocol: 'http2', maximumReconnects: 0});

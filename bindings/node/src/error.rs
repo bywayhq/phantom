@@ -12,6 +12,14 @@ pub(crate) fn request(error: phantom::RequestError) -> Error {
 }
 
 pub(crate) fn request_ref(error: &phantom::RequestError) -> Error {
+    let mut projected = request_without_resolver_cause(error);
+    if let Some(cause) = crate::resolver::cause(error, true) {
+        projected.set_cause(cause);
+    }
+    projected
+}
+
+pub(crate) fn request_without_resolver_cause(error: &phantom::RequestError) -> Error {
     let plain = plain_request_ref(error);
     let secondary = std::error::Error::source(error)
         .and_then(|source| source.downcast_ref::<phantom::RequestErrorHookFailure>());

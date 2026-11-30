@@ -686,6 +686,7 @@ mod tests {
             retries: None,
             codings: Vec::new(),
             error: None,
+            error_cause: None,
             origin: None,
         };
         let (failed, serial) = tokio::join!(owner.logical(invocation(0)), async {

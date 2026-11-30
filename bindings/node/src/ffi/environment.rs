@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use napi::{
     Env, Result,
-    bindgen_prelude::{Array, AsyncBlock, AsyncBlockBuilder, Buffer},
+    bindgen_prelude::{Array, AsyncBlock, AsyncBlockBuilder, BigInt, Buffer},
 };
 use napi_derive::napi;
 
@@ -14,6 +14,7 @@ use super::{
     client::NativeClient,
     options::{ClientOptions, SessionSharingOptions},
     profile::NativeProfile,
+    resolver::NativeDnsResolver,
 };
 use crate::{
     client::{ClientState, Environment},
@@ -31,6 +32,18 @@ pub struct NativeEnvironment {
 
 #[napi]
 impl NativeEnvironment {
+    /// Registers a shared caller DNS provider in this environment.
+    #[napi]
+    pub fn resolver(&self, timeout_ms: f64, maximum: BigInt) -> Result<NativeDnsResolver> {
+        let timeout = super::resolver::duration(timeout_ms, true)?;
+        if std::time::Instant::now().checked_add(timeout).is_none() {
+            return Err(failure("InvalidArgument", "DNS timeout is out of range"));
+        }
+        let maximum = super::positive_count(maximum)?.get();
+        let owner = crate::resolver::Owner::new(&self.state, timeout, maximum);
+        self.state.register_resolver(&owner)?;
+        Ok(NativeDnsResolver { owner })
+    }
     /// Registers native-only environment cleanup.
     #[napi(constructor)]
     pub fn new(env: Env) -> Result<Self> {
@@ -45,6 +58,7 @@ impl NativeEnvironment {
         env: Env,
         mut options: ClientOptions,
         profile: Option<&NativeProfile>,
+        resolver: Option<&NativeDnsResolver>,
     ) -> Result<NativeClient> {
         let profile = match (options.profile.take(), profile) {
             (Some(identifier), None) => ProfileState::catalog(&identifier, None)?,
@@ -104,6 +118,7 @@ impl NativeEnvironment {
             certificates,
             &env,
             &self.state,
+            resolver.map(|resolver| Arc::clone(&resolver.owner)),
         )
         .map(|state| NativeClient { state })
     }

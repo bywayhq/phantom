@@ -1,5 +1,22 @@
 import { AttemptBudget, TransferControl, Client, ClientCertificate, PhantomError, PreparedBody, Profile, RedirectDecision, RequestDiagnostics, Response, profiles, type ClientOptions, type EncryptedDns, type NetworkOptions, type PoolOptions, type ProfileValue, type RequestTimeline, type ResponseTrailers, type StreamingMultipartOptions, type StreamingMultipartPart } from '../index.cjs';
 import {Readable} from 'node:stream';
+import {DnsAnswer, DnsResolver} from '../index.cjs';
+
+async function callerDns(): Promise<void> {
+  const provider = new DnsResolver(async (host, {signal}) => {
+    const name: string = host; signal.throwIfAborted(); void name;
+    return DnsAnswer.positive(['127.0.0.1', '::1'], {ttlMs: 0.125});
+  }, {maxConcurrent: 8n});
+  const owner = new Client({profile: 'chrome-154-windows', route: 'direct', network: {dns: provider}});
+  await owner.close(); await provider.close({timeoutMs: 1000});
+  // @ts-expect-error Positive answers need an explicit TTL.
+  DnsAnswer.positive(['127.0.0.1']);
+  // @ts-expect-error Callbacks must return a typed answer, not an address array.
+  new DnsResolver(() => ['127.0.0.1']);
+  // @ts-expect-error Empty objects cannot forge a native answer.
+  new DnsResolver(() => ({}));
+}
+void callerDns;
 
 async function use(): Promise<void> {
   const observed = new Client({profile: profiles()[0]!, route: 'direct', context: 'raw', requestHooks: {

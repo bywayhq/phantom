@@ -38,7 +38,7 @@ const { openWebSocket } = require('./websocket.cjs');
 
 const clientToken = {};
 /** @type {import('./client-native.cjs').NativeEnvironment} */
-const environment = new native.NativeEnvironment();
+const environment = require('./environment.cjs');
 
 class Client {
   /** @param {string} selector */
@@ -46,6 +46,8 @@ class Client {
     return new Client({profile: Profile.browser(selector), route: 'direct', context: 'profile'});
   }
 
+  /** @type {import('../index.js').DnsResolver | undefined} */
+  #resolver;
   /** @type {NativeClient} */
   #native;
   /** @type {RequestDefaults} */
@@ -81,14 +83,15 @@ class Client {
 
   /** @overload @param {ClientOptions} options */
   /** @overload @param {NativeClient} options @param {object} token
-   * @param {RequestDefaults} defaults */
+   * @param {RequestDefaults} defaults @param {import('../index.js').DnsResolver | undefined} resolver */
   /** @param {ClientOptions | NativeClient} options @param {object} [token]
-   * @param {RequestDefaults} [defaults] */
-  constructor(options, token, defaults) {
+   * @param {RequestDefaults} [defaults] @param {import('../index.js').DnsResolver} [resolver] */
+  constructor(options, token, defaults, resolver) {
     if (token === clientToken) {
       // Only fork and restore pass this token with their registered native owner.
       this.#native = /** @type {NativeClient} */ (options);
       this.#defaults = /** @type {RequestDefaults} */ (defaults);
+      this.#resolver = resolver;
       return;
     }
 
@@ -101,7 +104,14 @@ class Client {
       const proxyServerSpkiPins = clientPins(config, 'proxyServerSpkiPins');
       /** @type {Pick<import('./client-native.cjs').NativeClientOptions, 'clientCertificate' | 'clientCertificatesFor'>} */
       const certificates = clientCertificates(config);
-      const network = networkOptions(config);
+      const selectedNetwork = networkOptions(config);
+      const callerResolver = selectedNetwork?.callerResolver;
+      this.#resolver = selectedNetwork?.callerProvider;
+      let network = selectedNetwork;
+      if (selectedNetwork !== undefined && callerResolver !== undefined) {
+        const {callerResolver: ignoredOwner, callerProvider: ignoredProvider, ...settings} = selectedNetwork;
+        network = Object.freeze(settings);
+      }
       const userId = Object.getOwnPropertyDescriptor(config, 'proxyUserId');
       if (userId && !Object.hasOwn(userId, 'value')) throw new PhantomError('InvalidArgument', 'proxyUserId must be a data field');
       const proxyUserId = userId?.value === undefined ? undefined : socks4UserId(userId.value);
@@ -124,7 +134,7 @@ class Client {
         network,
         proxyUserId,
         pool,
-      }, profile);
+      }, profile, callerResolver);
     } catch (error) {
       throw translated(error);
     }
@@ -133,7 +143,7 @@ class Client {
   /** @param {import('../index.js').SessionSharing} [sharing] */
   fork(sharing = {}) {
     try {
-      return new Client(environment.fork(this.#native, sessionSharing(sharing)), clientToken, this.#defaults);
+      return new Client(environment.fork(this.#native, sessionSharing(sharing)), clientToken, this.#defaults, this.#resolver);
     } catch (error) {
       throw translated(error);
     }
@@ -198,7 +208,7 @@ class Client {
       if (apply(lengthOf, input, []) > 32 * 1024 * 1024) throw new PhantomError('SessionSnapshot', 'session checkpoint failed', undefined, undefined, 'too_large');
 
       const restored = await environment.restoreSession(this.#native, input, checkpointKey(key), receivingRoutes(options));
-      return new Client(restored, clientToken, this.#defaults);
+      return new Client(restored, clientToken, this.#defaults, this.#resolver);
     } catch (error) {
       throw translated(error);
     }

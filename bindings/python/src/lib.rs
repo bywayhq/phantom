@@ -16,6 +16,7 @@ mod pool;
 mod prepared_body;
 mod profile;
 mod request_fields;
+mod resolver;
 mod response;
 mod runtime;
 mod session;
@@ -38,6 +39,8 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<websocket::NativeWebSocket>()?;
     module.add_class::<upload::NativeUpload>()?;
     module.add_class::<header_hook::NativeHeaderHooks>()?;
+    module.add_class::<resolver::NativeDnsAnswer>()?;
+    module.add_class::<resolver::NativeDnsResolver>()?;
     module.add_class::<streaming_multipart::NativeStreamingMultipart>()?;
     module.add_class::<profile::NativeProfile>()?;
     module.add_class::<prepared_body::NativePreparedBody>()?;

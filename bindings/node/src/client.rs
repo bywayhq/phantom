@@ -17,9 +17,22 @@ const MAXIMUM_CLIENTS_PER_ENV: usize = 128;
 pub(crate) struct Environment {
     closed: AtomicBool,
     clients: Mutex<Vec<Weak<ClientState>>>,
+    resolvers: Mutex<Vec<Weak<crate::resolver::Owner>>>,
 }
 
 impl Environment {
+    pub(crate) fn register_resolver(&self, owner: &Arc<crate::resolver::Owner>) -> Result<()> {
+        let mut resolvers = self
+            .resolvers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if self.closed.load(Ordering::Acquire) {
+            return Err(failure("ClientClosed", "Node environment is closed"));
+        }
+        resolvers.retain(|owner| owner.strong_count() != 0);
+        resolvers.push(Arc::downgrade(owner));
+        Ok(())
+    }
     pub(crate) fn register(&self, client: &Arc<ClientState>) -> Result<()> {
         let mut clients = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
         if self.closed.load(Ordering::Acquire) {
@@ -52,6 +65,15 @@ impl Environment {
         for client in clients.into_iter().filter_map(|client| client.upgrade()) {
             client.close();
         }
+        let resolvers = std::mem::take(
+            &mut *self
+                .resolvers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        for owner in resolvers.into_iter().filter_map(|owner| owner.upgrade()) {
+            owner.stop();
+        }
     }
 }
 
@@ -62,6 +84,7 @@ pub(crate) struct ClientState {
     pub(crate) admission: Arc<Semaphore>,
     pub(crate) timeouts: phantom::RequestTimeouts,
     pub(crate) custom_redirect: bool,
+    resolver: Option<Arc<crate::resolver::Owner>>,
     maximum: usize,
     shutdown_pending: AtomicBool,
     closed: AtomicBool,
@@ -78,6 +101,7 @@ impl ClientState {
         maximum: usize,
         timeouts: phantom::RequestTimeouts,
         custom_redirect: bool,
+        resolver: Option<Arc<crate::resolver::Owner>>,
         environment: &Environment,
     ) -> Result<Arc<Self>> {
         let state = Arc::new(Self {
@@ -86,6 +110,7 @@ impl ClientState {
             admission: Arc::new(Semaphore::new(maximum)),
             timeouts,
             custom_redirect,
+            resolver,
             maximum,
             shutdown_pending: AtomicBool::new(false),
             closed: AtomicBool::new(false),
@@ -108,12 +133,16 @@ impl ClientState {
     }
 
     pub(crate) fn with_core(&self, core: Client, environment: &Environment) -> Result<Arc<Self>> {
+        if let Some(resolver) = &self.resolver {
+            resolver.check_environment(environment)?;
+        }
         Self::new(
             core,
             Arc::clone(&self.profile),
             self.maximum,
             self.timeouts,
             self.custom_redirect,
+            self.resolver.clone(),
             environment,
         )
     }
@@ -126,6 +155,7 @@ impl ClientState {
         certificates: crate::client_certificate::Certificates,
         env: &Env,
         environment: &Environment,
+        caller_resolver: Option<Arc<crate::resolver::Owner>>,
     ) -> Result<Arc<Self>> {
         let maximum = options.maximum_active_requests.unwrap_or(32);
         if !(1..=1024).contains(&maximum) {
@@ -142,6 +172,16 @@ impl ClientState {
             .and_then(|network| network.dns.take())
             .map(|dns| crate::ffi::dns_resolver(env, &settings, dns))
             .transpose()?;
+        if caller_resolver.is_some() && resolver.is_some() {
+            return Err(failure("InvalidConfiguration", "choose one DNS resolver"));
+        }
+        if let Some(owner) = &caller_resolver {
+            owner.check_environment(environment)?;
+        }
+        let resolver = caller_resolver
+            .as_ref()
+            .map(|owner| owner.resolver())
+            .or(resolver);
         let mut builder = Client::builder(settings).route(route(
             &options.route,
             options.proxy.as_deref(),
@@ -220,6 +260,7 @@ impl ClientState {
             maximum as usize,
             timeouts,
             custom_redirect,
+            caller_resolver,
             environment,
         )
     }
@@ -535,6 +576,7 @@ mod tests {
                 admission: Arc::new(Semaphore::new(1)),
                 timeouts: phantom::RequestTimeouts::new(),
                 custom_redirect: false,
+                resolver: None,
                 maximum: 1,
                 shutdown_pending: AtomicBool::new(false),
                 closed: AtomicBool::new(false),
@@ -592,6 +634,7 @@ mod tests {
             admission: Arc::clone(&admission),
             timeouts: phantom::RequestTimeouts::new(),
             custom_redirect: false,
+            resolver: None,
             maximum: 1,
             shutdown_pending: AtomicBool::new(false),
             closed: AtomicBool::new(false),
