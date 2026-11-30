@@ -43,6 +43,20 @@ class CatalogCandidateTests(unittest.TestCase):
         }
         self.assertTrue(compare(missing_ack, samples)["h2"])
 
+    def test_follow_up_observed_on_http2_is_verified(self):
+        report = REPORT.parents[2] / "157.0.8103.78/release-macos-arm64/report.json"
+        _, samples = catalog_candidate.plan(report)
+        compare = verify_catalog_candidate.compare
+        observed_on_http2 = samples[1].values
+        self.assertEqual(compare(observed_on_http2, samples)["h2_next_fields"], [])
+        expected = compare(samples[0].values, samples)
+        self.assertTrue(expected["h2_next_fields"])
+        self.assertEqual(len(expected["h3_next_fields"]), 1)
+        self.assertIn(
+            ("referer", "https://server.phantom.test:<port>/next?run=<token>"),
+            expected["h3_next_fields"][0]["expected"],
+        )
+
     def test_pinned_capture_stages_one_byte_identical_candidate(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)

@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- Add verified navigation profiles for Chrome 157 on Linux and Windows,
-  Chrome 158 on Linux, macOS arm64 and Windows, Brave 157 and 158 on Windows,
+- Add verified navigation profiles for Chrome 157 and 158 on Linux,
+  macOS arm64 and Windows, Brave 157 and 158 on Windows,
   Edge 157 on Windows and Opera 139 on Windows.
 
 - Validate hosted Windows DNS captures against the Frida version pinned by

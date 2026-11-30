@@ -38,10 +38,16 @@ async def capture(selector: str, expected_id: str, output: Path):
             ),
             "timeout_ms": 10000,
         }
+        next_url = f"{https}/next?run={token}"
+        next_headers = [("sec-fetch-site", "same-origin"), ("referer", start)]
         async with AsyncClient(protocol="h2", **base_options) as client:
             response = await client.get(start, headers=[("sec-fetch-user", "?1")])
             if response.status != 200:
                 raise ValueError("candidate HTTP/2 first navigation failed")
+            await response.read(max_bytes=65536)
+            response = await client.get(next_url, headers=next_headers)
+            if response.status != 200:
+                raise ValueError("candidate HTTP/2 follow-up navigation failed")
             await response.read(max_bytes=65536)
         async with AsyncClient(protocol="h3", **base_options) as client:
             # The browser's follow-up has already received Accept-CH from this
@@ -50,12 +56,18 @@ async def capture(selector: str, expected_id: str, output: Path):
             if response.status != 200:
                 raise ValueError("candidate HTTP/3 hint negotiation failed")
             await response.read(max_bytes=65536)
-            response = await client.get(
-                f"{https}/next?run={token}",
-                headers=[("sec-fetch-site", "same-origin"), ("referer", start)],
-            )
+            response = await client.get(next_url, headers=next_headers)
             if response.status != 200:
                 raise ValueError("candidate HTTP/3 navigation failed")
+            await response.read(max_bytes=65536)
+            # The browser can arrive at /next over H2 before it navigates to
+            # the same page on H3. Replay that referrer as a separate request.
+            response = await client.get(
+                next_url,
+                headers=[("sec-fetch-site", "same-origin"), ("referer", next_url)],
+            )
+            if response.status != 200:
+                raise ValueError("candidate HTTP/3 repeated navigation failed")
             await response.read(max_bytes=65536)
         async with AsyncClient(protocol="h1", **base_options) as client:
             response = await client.get(
@@ -77,20 +89,23 @@ async def capture(selector: str, expected_id: str, output: Path):
     return snapshot.render_snapshot(peer, metadata)
 
 
-def comparable_fields(values, protocol, kind, browser):
+def comparable_fields(
+    values, protocol, kind, browser, *, occurrence=0, allow_missing=False
+):
     result = []
-    for name, value in catalog_candidate.request_fields(values, protocol, kind):
+    for name, value in catalog_candidate.request_fields(
+        values, protocol, kind, occurrence, allow_missing=allow_missing
+    ):
         lower = name.lower()
         if lower in ("host", ":authority"):
             value = value.rsplit(":", 1)[0] + ":<port>"
         elif lower == ":path":
             value = value.split("?run=", 1)[0] + "?run=<token>"
         elif lower == "referer":
-            value = (
-                "https://server.phantom.test:<port>/?run=<token>"
-                if value.startswith("https://server.phantom.test:")
-                and "/?run=" in value
-                else value
+            value = re.sub(
+                r"^https://server\.phantom\.test:[0-9]+(/(?:next)?)\?run=[0-9a-f]+$",
+                r"https://server.phantom.test:<port>\1?run=<token>",
+                value,
             )
         elif (
             browser == "brave"
@@ -145,15 +160,45 @@ def compare(candidate, samples, browser="chrome"):
         outputs[layer] = list(dict.fromkeys(differences))
     for protocol, kind, label in (
         ("h2", "start", "h2_start"),
+        ("h2", "next", "h2_next"),
         ("h3", "next", "h3_next"),
         ("http/1.1", "plain", "h1_plain"),
     ):
-        actual = comparable_fields(candidate, protocol, kind, browser)
+        optional = label == "h2_next"
+        expected_fields = [
+            comparable_fields(
+                sample.values, protocol, kind, browser, allow_missing=optional
+            )
+            for sample in samples
+        ]
+        if optional:
+            # A browser may take this route while its H3 connection starts.
+            # Compare every observed H2 follow-up, independent of its frequency.
+            expected_fields = [fields for fields in expected_fields if fields]
+            if not expected_fields:
+                continue
+        actual = comparable_fields(
+            candidate, protocol, kind, browser, allow_missing=optional
+        )
         differences = []
-        for sample in samples:
-            expected = comparable_fields(sample.values, protocol, kind, browser)
-            if actual != expected:
-                difference = {"expected": expected, "actual": actual}
+        for expected in expected_fields:
+            repeated = (
+                label == "h3_next"
+                and (
+                    "referer",
+                    "https://server.phantom.test:<port>/next?run=<token>",
+                )
+                in expected
+            )
+            observed = (
+                comparable_fields(
+                    candidate, protocol, kind, browser, occurrence=1, allow_missing=True
+                )
+                if repeated
+                else actual
+            )
+            if observed != expected:
+                difference = {"expected": expected, "actual": observed}
                 if difference not in differences:
                     differences.append(difference)
         outputs[f"{label}_fields"] = differences

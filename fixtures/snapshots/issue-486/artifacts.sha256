@@ -18,6 +18,13 @@ a48c0477b2ef075648cff56251f1f892b927dabe123e7ea893d2fadf8f308801  chrome/157.0.8
 f89b66c20a326cf5f76d8592af74bab2ff433c32214c31d05f15f3fa797c00c5  chrome/157.0.8103.78/release-linux-x64/snapshot-1.txt
 e993bb2f859cd01414e92c44edaf7f7241bff461a4887757c144cbb9a09771fc  chrome/157.0.8103.78/release-linux-x64/snapshot-2.txt
 bf865f6ce94cf4f98a15326287762546c990cca40031538e8db8aff09bbaf3d7  chrome/157.0.8103.78/release-linux-x64/snapshot-3.txt
+0b2cdf334db31d97ce11e2285a1c0afec07fdc25975980299b20860d0783fac7  chrome/157.0.8103.78/release-macos-arm64/matrix-work/logs/snapshot-chrome.1.log
+30d545c6523dbd063042e51f232d335e01d41c84bfbe818e24e33dd5f6916648  chrome/157.0.8103.78/release-macos-arm64/matrix.json
+033877b70a83e331100c2e08b9ea1ec518f3a826dc0bcf02a056a5d29242da79  chrome/157.0.8103.78/release-macos-arm64/probe.log
+c4ccad6c16f27a28b85c2f9d43ef2dcc02024f90b13a6d57618c3e32c35d5839  chrome/157.0.8103.78/release-macos-arm64/report.json
+7128a22181983d174bd873af46789e5707c63da72ff35197d13030fb24657ed6  chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-1.txt
+d6da1ca2798fd623e444f3cc523c57cab4238c86ebf77d25ba580893bda05c16  chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-2.txt
+59cc9b68c9f09454d1d8f0e111022bf5b7eeb0af716bf35e1ab11c01ded4f6d4  chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-3.txt
 ed3b469c4da19abfa7bbf4456eed97879d7d6817f405c24f2396e1be6fd14ef4  chrome/157.0.8103.78/release-windows-x64/provenance.json
 648ed5d3cb8dbd7d82f993441c8b0bbb53e6838baa88210b6453453e234c9d62  chrome/157.0.8103.78/release-windows-x64/snapshot-1.txt
 73cb64153006fe74a5da03e575564119a8f82830e5758c0ecc53f49b72ebc500  chrome/157.0.8103.78/release-windows-x64/snapshot-2.txt

@@ -89,7 +89,9 @@ def read_capture(path: Path):
     )
 
 
-def request_fields(values: dict, protocol: str, kind: str, occurrence: int = 0):
+def request_fields(
+    values: dict, protocol: str, kind: str, occurrence: int = 0, *, allow_missing=False
+):
     for index in range(int(values["request_count"])):
         key = f"request_{index}"
         metadata = dict(item.split(":", 1) for item in values[key].split(","))
@@ -118,6 +120,8 @@ def request_fields(values: dict, protocol: str, kind: str, occurrence: int = 0):
                 )
             )
         return result
+    if allow_missing:
+        return []
     raise ValueError(f"no {protocol} {kind} request in capture")
 
 

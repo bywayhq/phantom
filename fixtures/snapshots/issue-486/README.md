@@ -38,8 +38,16 @@ retained above. [Chromium field trial testing configuration](https://chromium.go
 | Catalog selector | Release configuration evidence |
 | --- | --- |
 | `chrome-157-windows` | [Windows captures](chrome/157.0.8103.78/release-windows-x64/) |
+| `chrome-157-macos` | [macOS arm64 captures](chrome/157.0.8103.78/release-macos-arm64/) |
 | `chrome-157-linux` | [Linux captures](chrome/157.0.8103.78/release-linux-x64/) |
 | `chrome-158-linux` | [Linux captures](chrome/158.0.8127.88/release-linux-x64/) |
+
+In the release-configuration macOS Chrome 157 run, all three samples match
+the shared transport startup. One sample also completes the follow-up
+navigation over HTTP/2 while HTTP/3 starts. The verifier compares that request
+on the HTTP/2 route and replays the subsequent HTTP/3 request using the
+observed referrer.
+[Hosted capture run](https://github.com/bywayhq/phantom/actions/runs/46512518439)
 
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout

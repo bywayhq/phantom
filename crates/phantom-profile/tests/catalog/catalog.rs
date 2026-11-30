@@ -107,6 +107,10 @@ fn short_selectors_keep_their_exact_recipe_identity() -> TestResult {
             "chrome/157.0.8103.78/debian-12-docker/r1",
         ),
         (
+            "chrome-157-macos",
+            "chrome/157.0.8103.78/macos-26.7.2-arm64/r1",
+        ),
+        (
             "chrome-157-windows",
             "chrome/157.0.8103.78/windows-11-26200/r1",
         ),
@@ -223,6 +227,10 @@ fn catalog_preserves_the_composed_factories_stored_settings() -> TestResult {
         (
             "chrome/157.0.8103.78/debian-12-docker/r1",
             browser::chrome::v157_linux,
+        ),
+        (
+            "chrome/157.0.8103.78/macos-26.7.2-arm64/r1",
+            browser::chrome::v157_macos,
         ),
         (
             "chrome/157.0.8103.78/windows-11-26200/r1",

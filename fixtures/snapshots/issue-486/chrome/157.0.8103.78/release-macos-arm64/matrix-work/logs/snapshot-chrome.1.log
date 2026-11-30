@@ -1,0 +1,3 @@
+run 1: 1.8 s -> /Users/runner/work/phantom/phantom/target/capture-drift/samples/snapshot-1.txt
+run 2: 1.1 s -> /Users/runner/work/phantom/phantom/target/capture-drift/samples/snapshot-2.txt
+run 3: 1.0 s -> /Users/runner/work/phantom/phantom/target/capture-drift/samples/snapshot-3.txt

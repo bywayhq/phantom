@@ -3011,6 +3011,261 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         ],
     },
     ProfileDefinition {
+        id: ProfileId("chrome/157.0.8103.78/macos-26.7.2-arm64/r1"),
+        selector: "chrome-157-macos",
+        metadata: ProfileMetadata {
+            browser: Browser::Chrome,
+            platform: ProfilePlatform::Macos,
+            identity: ProfileIdentity::Observed {
+                build: "157.0.8103.78",
+                platform_release: "macos-26.7.2-arm64",
+                architecture: Some("arm64"),
+                environment: CaptureEnvironment::Desktop,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-macos-arm64/samples/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::CHROMEMACOS157,
+        default_context: Some(RequestTemplateKind::Navigation),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_MACOS_157_NAVIGATION },
+        ],
+    },
+    ProfileDefinition {
         id: ProfileId("chrome/157.0.8103.78/windows-11-26200/r1"),
         selector: "chrome-157-windows",
         metadata: ProfileMetadata {
