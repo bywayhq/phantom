@@ -347,6 +347,7 @@ class AsyncClient:
         handshake_timeout_ms: int | None | _Inherit = INHERIT,
         retry: WebSocketRetry | None = None,
         proxy: str | Proxy | None | _Inherit = INHERIT,
+        permessage_deflate: bool = False,
     ) -> _WebSocketConnect:
         """Open with await or async with; HTTP/1.1 is the default, as in Rust."""
         return _WebSocketConnect(
@@ -358,6 +359,7 @@ class AsyncClient:
             handshake_timeout_ms,
             retry,
             proxy,
+            permessage_deflate,
         )
 
     def fork(self, *, sharing: SessionSharing = _NO_SHARED_STATE) -> AsyncClient:

@@ -118,6 +118,7 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
                     None,
                     None,
                     None,
+                    False,
                 )
             ],
         )
@@ -263,10 +264,10 @@ class WebSocketTests(unittest.IsolatedAsyncioTestCase):
             ),
         ):
             socket = await client.websocket("ws://local", proxy=proxy)
-            self.assertEqual(native.calls[-1][10:], expected)
+            self.assertEqual(native.calls[-1][10:14], expected)
             socket.abort()
         socket = await client.websocket("ws://local")
-        self.assertEqual(native.calls[-1][10:], (True, None, None, None))
+        self.assertEqual(native.calls[-1][10:14], (True, None, None, None))
         socket.abort()
 
     async def test_invalid_route_types_fail_before_starting_an_opening(self):
@@ -306,7 +307,10 @@ class SynchronousWebSocketTests(unittest.TestCase):
         client._async = FACADE.AsyncClient._from_native(native)
         try:
             with client.websocket(
-                "ws://local", protocol="h1", proxy=FACADE.Proxy("http://proxy.invalid")
+                "ws://local",
+                protocol="h1",
+                proxy=FACADE.Proxy("http://proxy.invalid"),
+                permessage_deflate=True,
             ) as socket:
                 socket.send("hello")
                 native.sockets[0].events = [("binary", b"world", None)]
@@ -314,7 +318,7 @@ class SynchronousWebSocketTests(unittest.TestCase):
                 self.assertIs(socket._socket._loop, client._loop)
             self.assertTrue(socket.is_closed)
             self.assertEqual(
-                native.calls[0][10:], (False, "http://proxy.invalid", None, None)
+                native.calls[0][10:], (False, "http://proxy.invalid", None, None, True)
             )
         finally:
             client.close()

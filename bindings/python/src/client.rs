@@ -499,7 +499,7 @@ impl NativeClient {
         })
     }
 
-    #[pyo3(signature = (url, protocol, headers, maximum_frame_bytes, maximum_message_bytes, maximum_fragments, inherit_handshake_timeout, handshake_timeout_ms, maximum_connection_failures, retry_delay_ms, inherit_proxy=true, proxy=None, proxy_username=None, proxy_password=None))]
+    #[pyo3(signature = (url, protocol, headers, maximum_frame_bytes, maximum_message_bytes, maximum_fragments, inherit_handshake_timeout, handshake_timeout_ms, maximum_connection_failures, retry_delay_ms, inherit_proxy=true, proxy=None, proxy_username=None, proxy_password=None, permessage_deflate=false))]
     #[allow(clippy::too_many_arguments)]
     fn websocket<'py>(
         &self,
@@ -518,6 +518,7 @@ impl NativeClient {
         proxy: Option<&str>,
         proxy_username: Option<&str>,
         proxy_password: Option<&str>,
+        permessage_deflate: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
         crate::websocket::connect(
             &self.client,
@@ -537,6 +538,7 @@ impl NativeClient {
             proxy,
             proxy_username,
             proxy_password,
+            permessage_deflate,
         )
     }
 
