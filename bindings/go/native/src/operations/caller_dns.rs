@@ -217,9 +217,9 @@ impl Provider {
         let tickets: Vec<_> = state
             .lookups
             .iter_mut()
-            .filter_map(|(ticket, lookup)| {
+            .map(|(ticket, lookup)| {
                 lookup.reply.take();
-                Some(*ticket)
+                *ticket
             })
             .collect();
         for ticket in tickets {
