@@ -105,3 +105,41 @@ class CatalogCandidateTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "comparison"):
                     publish_catalog_candidate.publish(path, "main", "bywayhq/phantom")
                 run.assert_not_called()
+
+    def test_publication_rejects_a_changed_resolved_profile(self):
+        key = "a" * 64
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            output = work / "verification"
+            output.mkdir()
+            plan = {"evidence_key": key, "id": "chrome/test/r1"}
+            catalog_candidate.write_json(output / "plan.json", plan)
+            catalog_candidate.write_json(
+                work / "fixtures" / "snapshots" / "catalog" / key / "candidate.json",
+                plan,
+            )
+            (output / "peer-snapshot.txt").write_bytes(b"")
+            (output / "resolved-profile.json").write_bytes(b"changed")
+            empty_sha256 = (
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            )
+            catalog_candidate.write_json(
+                output / "verification.json",
+                {
+                    "status": "match",
+                    "candidate_id": plan["id"],
+                    "evidence_key": key,
+                    "peer_snapshot": {"sha256": empty_sha256},
+                    "resolved_profile": {"sha256": empty_sha256},
+                },
+            )
+            previous = Path.cwd()
+            try:
+                os.chdir(work)
+                with (
+                    patch.object(publish_catalog_candidate, "run", return_value="[]"),
+                    self.assertRaisesRegex(ValueError, "resolved-profile.json"),
+                ):
+                    publish_catalog_candidate.publish(output, "main", "bywayhq/phantom")
+            finally:
+                os.chdir(previous)
