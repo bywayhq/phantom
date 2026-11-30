@@ -1,6 +1,8 @@
 name: Safari loopback capture
 
 on:
+  schedule:
+    - cron: "47 9 1 * *" # Monthly EventSource capture
   workflow_dispatch:
     inputs:
       protocol:
@@ -22,8 +24,9 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
-        protocol: ${{ fromJSON(inputs.protocol == 'both' && '["h1", "h2"]' || format('["{0}"]', inputs.protocol)) }}
+        protocol: ${{ fromJSON((inputs.protocol || 'both') == 'both' && '["h1", "h2"]' || format('["{0}"]', inputs.protocol)) }}
     steps:
       - name: Check out capture source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

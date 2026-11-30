@@ -370,6 +370,7 @@ pub struct ProfileDefinition {
     metadata: ProfileMetadata,
     layers: &'static [LayerEvidence],
     composition: &'static connection_profile_values::ConnectionProfileDefinition,
+    default_context: Option<RequestTemplateKind>,
     templates: &'static [RequestTemplateBinding],
 }
 
@@ -433,6 +434,26 @@ impl ProfileDefinition {
             .with_request_context_profile(self.id))
     }
 
+    /// Returns the request context declared for the opt-in browser constructor.
+    #[must_use]
+    pub const fn default_context(&self) -> Option<RequestTemplateKind> {
+        self.default_context
+    }
+
+    /// Instantiates this browser recipe with its declared default context.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the recipe has no declared default context.
+    pub fn instantiate_browser(&self) -> Result<ClientProfile, CatalogError> {
+        let kind = self
+            .default_context
+            .ok_or(CatalogError::UnavailableDefaultContext { profile: self.id })?;
+        Ok(self
+            .instantiate(&[])?
+            .with_request_template(self.request_template(kind)?))
+    }
+
     /// Returns a fresh request template for the explicitly selected kind.
     ///
     /// # Errors
@@ -467,6 +488,11 @@ pub enum CatalogError {
         /// The first unmet requirement.
         layer: ProfileLayer,
     },
+    /// The selected definition declares no default request context.
+    UnavailableDefaultContext {
+        /// The selected recipe.
+        profile: ProfileId,
+    },
     /// The selected definition has no template for the request kind.
     UnavailableTemplate {
         /// The selected recipe.
@@ -482,6 +508,12 @@ impl fmt::Display for CatalogError {
             Self::UnknownProfile => formatter.write_str("unknown profile identifier"),
             Self::UnavailableLayer { profile, layer } => {
                 write!(formatter, "profile {profile} does not configure {layer:?}")
+            }
+            Self::UnavailableDefaultContext { profile } => {
+                write!(
+                    formatter,
+                    "profile {profile} has no declared default request context"
+                )
             }
             Self::UnavailableTemplate { profile, kind } => {
                 write!(

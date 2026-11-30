@@ -143,6 +143,8 @@ pub phantom_profile::catalog::CaptureEnvironment::Desktop
 pub phantom_profile::catalog::CaptureEnvironment::Emulator
 pub phantom_profile::catalog::CaptureEnvironment::PhysicalDevice
 #[non_exhaustive] pub enum phantom_profile::catalog::CatalogError
+pub phantom_profile::catalog::CatalogError::UnavailableDefaultContext
+pub phantom_profile::catalog::CatalogError::UnavailableDefaultContext::profile: phantom_profile::catalog::ProfileId
 pub phantom_profile::catalog::CatalogError::UnavailableLayer
 pub phantom_profile::catalog::CatalogError::UnavailableLayer::layer: phantom_profile::catalog::ProfileLayer
 pub phantom_profile::catalog::CatalogError::UnavailableLayer::profile: phantom_profile::catalog::ProfileId
@@ -218,9 +220,11 @@ pub const fn phantom_profile::catalog::LayerEvidence::references(&self) -> &'sta
 pub const fn phantom_profile::catalog::LayerEvidence::support(&self) -> phantom_profile::catalog::LayerSupport
 pub struct phantom_profile::catalog::ProfileDefinition
 impl phantom_profile::catalog::ProfileDefinition
+pub const fn phantom_profile::catalog::ProfileDefinition::default_context(&self) -> core::option::Option<phantom_profile::catalog::RequestTemplateKind>
 pub fn phantom_profile::catalog::ProfileDefinition::evidence(&self, phantom_profile::catalog::ProfileLayer) -> core::option::Option<&'static phantom_profile::catalog::LayerEvidence>
 pub const fn phantom_profile::catalog::ProfileDefinition::id(&self) -> phantom_profile::catalog::ProfileId
 pub fn phantom_profile::catalog::ProfileDefinition::instantiate(&self, &[phantom_profile::catalog::ProfileLayer]) -> core::result::Result<phantom_profile::ClientProfile, phantom_profile::catalog::CatalogError>
+pub fn phantom_profile::catalog::ProfileDefinition::instantiate_browser(&self) -> core::result::Result<phantom_profile::ClientProfile, phantom_profile::catalog::CatalogError>
 pub const fn phantom_profile::catalog::ProfileDefinition::layers(&self) -> &'static [phantom_profile::catalog::LayerEvidence]
 pub const fn phantom_profile::catalog::ProfileDefinition::metadata(&self) -> &phantom_profile::catalog::ProfileMetadata
 pub fn phantom_profile::catalog::ProfileDefinition::request_template(&self, phantom_profile::catalog::RequestTemplateKind) -> core::result::Result<phantom_profile::RequestTemplate, phantom_profile::catalog::CatalogError>

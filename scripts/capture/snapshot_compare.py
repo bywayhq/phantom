@@ -34,6 +34,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from .browser_launch import CHROMIUM_BROWSERS, FIREFOX_BROWSERS
 from .http3_wire import (
@@ -64,6 +65,30 @@ U16_LISTS = {0x000A: 2, 0x000D: 2, 0x002B: 1}
 MAX_TLS_RECORDS = 16_384
 MAX_HTTP2_FRAMES = 16_384
 MAX_HINTS = 1_024
+MAX_REQUESTS = 16_384
+
+
+class FixtureLayer(NamedTuple):
+    area: str
+    names: tuple[str, ...]
+
+
+FIXTURE_LAYERS = {
+    "tls": FixtureLayer("tls", ("client-hello.txt",)),
+    "h2": FixtureLayer("http2", ("client-startup.txt",)),
+    "h2_navigation": FixtureLayer("websocket", ("accept.txt",)),
+    "quic_client_hello": FixtureLayer(
+        "http3", ("quic-client-hello.txt", "quic-client-hello-1.txt")
+    ),
+    "h3": FixtureLayer("http3", ("client-startup.txt",)),
+    "hints": FixtureLayer("client-hints", ("navigation.txt",)),
+}
+REQUEST_LAYERS = {
+    "http1_requests": "http/1.1",
+    "http2_requests": "h2",
+    "http3_requests": "h3",
+}
+LAYERS = (*FIXTURE_LAYERS, *REQUEST_LAYERS)
 
 
 @dataclass(frozen=True)
@@ -308,17 +333,161 @@ def navigation(values: dict[str, str], key: str, header: str) -> tuple[str, str,
     return values[f"{key}_field_order"], flags, header.split("priority:", 1)[1]
 
 
-def newest(root: Path, area: str, browser: str, name: str, system: str) -> Path | None:
+def newest(
+    root: Path, area: str, browser: str, names: tuple[str, ...], system: str
+) -> Path | None:
     """The newest retained `name` for `browser` recorded on `system`."""
     candidates = []
-    for path in (root / area / browser).glob(f"*/*/{name}"):
-        if fields(path.read_text(encoding="utf-8")).get("operating_system") == system:
-            version = tuple(
-                int(p) if p.isdigit() else -1
-                for p in path.parent.parent.name.split(".")
+    for index, name in enumerate(names):
+        for path in (root / area / browser).glob(f"*/*/{name}"):
+            if (
+                fields(path.read_text(encoding="utf-8")).get("operating_system")
+                == system
+            ):
+                version = tuple(
+                    int(p) if p.isdigit() else -1
+                    for p in path.parent.parent.name.split(".")
+                )
+                candidates.append((version, -index, path))
+    return max(candidates)[2] if candidates else None
+
+
+def variation_for(browser: str, *, quic: bool) -> Variation:
+    if browser in (*CHROMIUM_BROWSERS, "opera-android"):
+        return CHROMIUM_VARIATION
+    if browser in FIREFOX_BROWSERS:
+        return FIREFOX_QUIC_VARIATION if quic else FIREFOX_TCP_VARIATION
+    return Variation()
+
+
+def section(values: dict[str, str], prefix: str) -> dict[str, str]:
+    return {
+        key[len(prefix) :]: value
+        for key, value in values.items()
+        if key.startswith(prefix)
+    }
+
+
+def first_h2_navigation(values: dict[str, str]) -> str | None:
+    return next(
+        (
+            key
+            for key, value in values.items()
+            if key.startswith("request_")
+            and key.count("_") == 1
+            and value.startswith("protocol:h2,")
+            and ",kind:start," in value
+        ),
+        None,
+    )
+
+
+def ordered_requests(values: dict[str, str], protocol: str) -> dict[str, list[str]]:
+    requests: dict[str, list[str]] = {}
+    for index in range(declared_count(values, "request_count", MAX_REQUESTS)):
+        key = f"request_{index}"
+        metadata = dict(item.split(":", 1) for item in values[key].split(","))
+        if metadata["protocol"] != protocol:
+            continue
+        orders = requests.setdefault(metadata["kind"], [])
+        order = values[f"{key}_field_order"]
+        if not order:
+            raise ValueError(f"{key}_field_order is empty")
+        if order not in orders:
+            orders.append(order)
+    return requests
+
+
+def read_layer(values: dict[str, str], layer: str, *, fixture: bool = False):
+    """Read one comparable layer. Return None when a snapshot lacks the layer."""
+    if layer == "tls":
+        data = values if fixture else section(values, "tls.")
+        return tls_message(data) if fixture or "format" in data else None
+    if layer == "quic_client_hello":
+        data = values if fixture else section(values, "quic_client_hello.")
+        return (
+            bytes.fromhex(data["handshake_hex"])
+            if fixture or "handshake_hex" in data
+            else None
+        )
+    if layer == "h2":
+        data = values if fixture else section(values, "h2.")
+        if not fixture and "frame_count" not in data:
+            return None
+        count = declared_count(data, "frame_count", MAX_HTTP2_FRAMES)
+        result = {
+            key: data.get(key)
+            for key in ("frame_count", "initial_settings", "connection_window_update")
+        }
+        for index in range(count):
+            key = f"frame_{index}_hex"
+            frame = data[key]
+            bytes.fromhex(frame)
+            result[key] = frame
+        return result
+    if layer == "h2_navigation":
+        if fixture:
+            connection = min(
+                int(key.split("_")[3])
+                for key in values
+                if key.startswith("run_0_connection_") and key.endswith("_headers_0")
             )
-            candidates.append((version, path))
-    return max(candidates)[1] if candidates else None
+            key = f"run_0_connection_{connection}_headers_0"
+            return navigation(values, key, values[key])
+        key = first_h2_navigation(values)
+        return (
+            navigation(values, key, values[f"{key}_headers"])
+            if key is not None
+            else None
+        )
+    if layer == "h3":
+        key = "settings_payload_normalized_hex"
+        if not fixture:
+            key = f"h3.{key}"
+        return settings(values[key]) if fixture or key in values else None
+    if layer == "hints":
+        if not fixture and "hint_count" not in values:
+            return None
+        return [
+            values[f"hint_{i}"]
+            for i in range(declared_count(values, "hint_count", MAX_HINTS))
+        ]
+    if layer in REQUEST_LAYERS:
+        if "request_count" not in values:
+            return None
+        return ordered_requests(values, REQUEST_LAYERS[layer]) or None
+    raise ValueError(f"unknown comparison layer {layer}")
+
+
+def layer_differences(layer: str, new, old, browser: str) -> list[str]:
+    """Compare two observations of one layer with browser-specific normalization."""
+    if layer in ("tls", "quic_client_hello"):
+        quic = layer == "quic_client_hello"
+        return compare_hello(
+            "quic_tls" if quic else "tls", new, old, variation_for(browser, quic=quic)
+        )
+    if layer == "h2":
+        return [
+            f"h2.{name}: retained {old.get(name)}, snapshot {new.get(name)}"
+            for name in dict.fromkeys((*new, *old))
+            if new.get(name) != old.get(name)
+        ]
+    if layer == "h2_navigation":
+        return [
+            f"h2_navigation.{part}: retained {old_value}, snapshot {new_value}"
+            for part, new_value, old_value in zip(
+                ("field_order", "flags", "priority"), new, old, strict=True
+            )
+            if new_value != old_value
+        ]
+    if layer in REQUEST_LAYERS:
+        return [
+            f"{kind}: retained {old.get(kind)}, snapshot {new.get(kind)}"
+            for kind in sorted(new.keys() | old.keys())
+            if new.get(kind) != old.get(kind)
+        ]
+    name = {"h3": "h3.settings", "hints": "client_hints"}[layer]
+    return [f"{name}: retained {old}, snapshot {new}"] if new != old else []
 
 
 def compare(text: str, root: Path, browser: str) -> list[str]:
@@ -332,132 +501,24 @@ def compare(text: str, root: Path, browser: str) -> list[str]:
 def _compare(text: str, root: Path, browser: str) -> list[str]:
     snapshot = fields(text)
     system = snapshot.get("operating_system", "")
-    # Opera for Android is Chromium too, though it reads no command-line file.
-    if browser in (*CHROMIUM_BROWSERS, "opera-android"):
-        tcp_variation = quic_variation = CHROMIUM_VARIATION
-    elif browser in FIREFOX_BROWSERS:
-        tcp_variation, quic_variation = FIREFOX_TCP_VARIATION, FIREFOX_QUIC_VARIATION
-    else:
-        tcp_variation = quic_variation = Variation()
     report: list[str] = []
-
-    def retained(
-        area: str, name: str, layer: str, present: bool
-    ) -> dict[str, str] | None:
-        path = newest(root, area, browser, name, system)
+    for layer, (area, names) in FIXTURE_LAYERS.items():
+        path = newest(root, area, browser, names, system)
         if path is None:
             report.append(
-                f"differs {layer}: no retained {area}/{browser}/*/*/{name} for {system!r}"
+                f"differs {layer}: no retained {area}/{browser}/*/*/{names[0]} for {system!r}"
             )
-            return None
-        if not present:
+            continue
+        new = read_layer(snapshot, layer)
+        if new is None:
             error = snapshot.get(f"{layer}_error", "not recorded")
             report.append(f"differs {layer}: missing from the snapshot ({error})")
-            return None
+            continue
         report.append(f"compared {path.relative_to(root).as_posix()}")
-        return fields(path.read_text(encoding="utf-8"))
-
-    def differs(lines: Sequence[str]) -> None:
-        report.extend(f"differs {line}" for line in lines)
-
-    old = retained("tls", "client-hello.txt", "tls", "tls.format" in snapshot)
-    if old is not None:
-        differs(
-            compare_hello(
-                "tls",
-                tls_message(fields(text, "tls.")),
-                tls_message(old),
-                tcp_variation,
-            )
+        old = read_layer(fields(path.read_text(encoding="utf-8")), layer, fixture=True)
+        report.extend(
+            f"differs {line}" for line in layer_differences(layer, new, old, browser)
         )
-
-    old = retained("http2", "client-startup.txt", "h2", "h2.frame_count" in snapshot)
-    if old is not None:
-        new = fields(text, "h2.")
-        new_count = declared_count(new, "frame_count", MAX_HTTP2_FRAMES)
-        old_count = declared_count(old, "frame_count", MAX_HTTP2_FRAMES)
-        new_frames = [new[f"frame_{i}_hex"] for i in range(new_count)]
-        old_frames = [old[f"frame_{i}_hex"] for i in range(old_count)]
-        for key in ("frame_count", "initial_settings", "connection_window_update"):
-            if new.get(key) != old.get(key):
-                differs([f"h2.{key}: retained {old.get(key)}, snapshot {new.get(key)}"])
-        for index, (new_frame, old_frame) in enumerate(
-            zip(new_frames, old_frames, strict=False)
-        ):
-            key = f"frame_{index}_hex"
-            if new_frame != old_frame:
-                differs([f"h2.{key}: retained {old_frame}, snapshot {new_frame}"])
-
-    first = next(
-        (
-            key
-            for key, value in snapshot.items()
-            if key.startswith("request_")
-            and key.count("_") == 1
-            and value.startswith("protocol:h2,")
-            and ",kind:start," in value
-        ),
-        None,
-    )
-    # The retained WebSocket sessions start with a command-line navigation.
-    old = retained(
-        "websocket", "accept.txt", "h2_navigation", f"{first}_headers" in snapshot
-    )
-    if old is not None:
-        new_nav = navigation(snapshot, str(first), snapshot[f"{first}_headers"])
-        connection = min(
-            int(key.split("_")[3])
-            for key in old
-            if key.startswith("run_0_connection_") and key.endswith("_headers_0")
-        )
-        key = f"run_0_connection_{connection}_headers_0"
-        old_nav = navigation(old, key, old[key])
-        for part, new_value, old_value in zip(
-            ("field_order", "flags", "priority"), new_nav, old_nav, strict=True
-        ):
-            if new_value != old_value:
-                differs(
-                    [
-                        f"h2_navigation.{part}: retained {old_value}, snapshot {new_value}"
-                    ]
-                )
-
-    old = retained(
-        "http3",
-        "quic-client-hello-1.txt",
-        "quic_client_hello",
-        "quic_client_hello.handshake_hex" in snapshot,
-    )
-    if old is not None:
-        differs(
-            compare_hello(
-                "quic_tls",
-                bytes.fromhex(snapshot["quic_client_hello.handshake_hex"]),
-                bytes.fromhex(old["handshake_hex"]),
-                quic_variation,
-            )
-        )
-
-    old = retained(
-        "http3",
-        "client-startup.txt",
-        "h3",
-        "h3.settings_payload_normalized_hex" in snapshot,
-    )
-    if old is not None:
-        new_settings = settings(snapshot["h3.settings_payload_normalized_hex"])
-        old_settings = settings(old["settings_payload_normalized_hex"])
-        if new_settings != old_settings:
-            differs([f"h3.settings: retained {old_settings}, snapshot {new_settings}"])
-
-    old = retained("client-hints", "navigation.txt", "hints", "hint_count" in snapshot)
-    if old is not None:
-        new_count = declared_count(snapshot, "hint_count", MAX_HINTS)
-        old_count = declared_count(old, "hint_count", MAX_HINTS)
-        new = [snapshot[f"hint_{i}"] for i in range(new_count)]
-        hints = [old[f"hint_{i}"] for i in range(old_count)]
-        if new != hints:
-            differs([f"client_hints: retained {hints}, snapshot {new}"])
     return report
 
 

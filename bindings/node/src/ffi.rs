@@ -59,7 +59,8 @@ pub use prepared_body::{
     prepared_multipart,
 };
 pub use profile::{
-    NativeImportedProfile, NativeProfile, profile_catalog, profile_ids, profile_import_json,
+    NativeImportedProfile, NativeProfile, profile_browser, profile_catalog, profile_custom,
+    profile_ids, profile_import_json,
 };
 pub use response::{NativeResponse, RedirectHistoryInfo, RedirectHopInfo, ResponseTrailersInfo};
 pub use state_transfer::{AltSvcEntry, CookieEntry};

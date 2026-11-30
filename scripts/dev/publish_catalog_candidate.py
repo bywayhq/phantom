@@ -1,0 +1,217 @@
+"""Publish a verified catalog candidate once as a human-reviewed draft."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+from .catalog_candidate import CATALOG, document
+
+FIXTURES = Path("fixtures/snapshots/catalog")
+GENERATED = Path("crates/phantom-profile/src/catalog")
+CHANGED = (
+    Path("CHANGELOG.md"),
+    CATALOG / "profiles.json",
+    CATALOG / "request-templates.json",
+    CATALOG / "client-hints-components.json",
+    *(
+        GENERATED / name
+        for name in (
+            "generated.rs",
+            "browser_profiles.rs",
+            "connection_profile_definitions.rs",
+            "request_template_definitions.rs",
+            "client_hints_components.rs",
+        )
+    ),
+)
+AUTH = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
+
+
+def run(*arguments):
+    return subprocess.check_output(list(arguments), text=True, encoding="utf-8").strip()
+
+
+def existing_pr(branch, repository):
+    matches = json.loads(
+        run(
+            "gh",
+            "pr",
+            "list",
+            "--repo",
+            repository,
+            "--state",
+            "all",
+            "--head",
+            branch,
+            "--limit",
+            "5",
+            "--json",
+            "url,isCrossRepository",
+        )
+    )
+    return next(
+        (item["url"] for item in matches if not item["isCrossRepository"]), None
+    )
+
+
+def publish(directory, base, repository):
+    plan, _ = document(directory / "plan.json")
+    verification, _ = document(directory / "verification.json")
+    key = plan["evidence_key"]
+    if not re.fullmatch(r"[a-f0-9]{64}", key):
+        raise ValueError("invalid catalog evidence identity")
+    if (
+        verification["status"] != "match"
+        or verification["candidate_id"] != plan["id"]
+        or verification["evidence_key"] != key
+    ):
+        raise ValueError(
+            "compiled candidate did not pass the controlled peer comparison"
+        )
+    branch = f"automation/catalog/{key}"
+    if duplicate := existing_pr(branch, repository):
+        return duplicate
+
+    retained = FIXTURES / key
+    receipt, _ = document(retained / "candidate.json")
+    if receipt != plan:
+        raise ValueError("plan differs from retained candidate")
+    capture_path = directory / "peer-snapshot.txt"
+    if (
+        verification["peer_snapshot"]["sha256"]
+        != hashlib.sha256(capture_path.read_bytes()).hexdigest()
+    ):
+        raise ValueError("candidate wire snapshot digest differs from verification")
+    verification_path = retained / "verification.json"
+    ref = f"refs/heads/{branch}"
+    if run("git", *AUTH, "ls-remote", "--heads", "origin", ref):
+        run("git", *AUTH, "fetch", "--no-tags", "origin", ref)
+        remote_receipt = run(
+            "git", "show", f"FETCH_HEAD:{retained.as_posix()}/candidate.json"
+        )
+        if json.loads(remote_receipt) != receipt:
+            raise ValueError("the candidate branch contains different evidence")
+        remote_verification = json.loads(
+            run("git", "show", f"FETCH_HEAD:{verification_path.as_posix()}")
+        )
+        if (
+            remote_verification["status"] != "match"
+            or remote_verification["evidence_key"] != key
+        ):
+            raise ValueError(
+                "the existing candidate branch lacks a successful comparison"
+            )
+    else:
+        shutil.copyfile(directory / "verification.json", verification_path)
+        shutil.copyfile(capture_path, retained / "peer-snapshot.txt")
+        run("git", "add", "--", *map(str, CHANGED), str(retained))
+        run(
+            "git",
+            "-c",
+            "user.name=github-actions[bot]",
+            "-c",
+            "user.email=41898282+github-actions[bot]@users.noreply.github.com",
+            "commit",
+            "-m",
+            f"feat(profile): add observed Chrome {plan['build']} for macOS",
+        )
+        run("git", *AUTH, "push", "origin", f"HEAD:{ref}")
+    if duplicate := existing_pr(branch, repository):
+        return duplicate
+    body = directory / "draft.md"
+    body.write_text(
+        "## Summary\n\n"
+        "```text\n"
+        "Chrome capture → fixture and catalog declarations → compiled client → controlled peer\n"
+        "```\n\n"
+        f"Changed {', '.join(plan['changed'])}. Reused {', '.join(plan['reused'])}.\n\n"
+        f"Unresolved layers and contexts are recorded in [{plan['selector']} provenance]({(retained / 'candidate.json').as_posix()}).\n\n"
+        "## Evidence\n\n"
+        f"- [Browser capture and per-layer replay]({retained.as_posix()}/report.json)\n"
+        f"- [Compiled candidate comparison]({verification_path.as_posix()})\n\n"
+        "## Merge risk\n\n"
+        "The change adds one fixed selector and can be reverted as a single commit. "
+        "Review the unresolved behavior and the repository's required CI before merging.\n",
+        encoding="utf-8",
+    )
+    return run(
+        "gh",
+        "pr",
+        "create",
+        "--repo",
+        repository,
+        "--base",
+        base,
+        "--head",
+        branch,
+        "--draft",
+        "--body-file",
+        str(body),
+        "--title",
+        f"feat(profile): add Chrome {plan['build']} for macOS arm64",
+    )
+
+
+def attached_ci(url, repository):
+    head = json.loads(
+        run(
+            "gh",
+            "pr",
+            "view",
+            url,
+            "--json",
+            "headRefName,headRefOid",
+        )
+    )
+    for attempt in range(10):
+        runs = json.loads(
+            run(
+                "gh",
+                "run",
+                "list",
+                "--repo",
+                repository,
+                "--event",
+                "pull_request",
+                "--workflow",
+                "ci.yml",
+                "--branch",
+                head["headRefName"],
+                "--commit",
+                head["headRefOid"],
+                "--limit",
+                "1",
+                "--json",
+                "url",
+            )
+        )
+        if runs:
+            return runs[0]["url"]
+        if attempt < 9:
+            time.sleep(6)
+    raise ValueError(f"the required CI workflow is not attached to {url}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("verification", type=Path)
+    parser.add_argument("base")
+    parser.add_argument("repository")
+    args = parser.parse_args()
+    try:
+        url = publish(args.verification, args.base, args.repository)
+        print(url, flush=True)
+        print(attached_ci(url, args.repository))
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

@@ -197,7 +197,11 @@ def validate(document, repo=REPO):
                 "templates",
                 "composition",
             )
-            + (("variant",) if isinstance(entry, dict) and "variant" in entry else ()),
+            + tuple(
+                key
+                for key in ("variant", "default_context")
+                if isinstance(entry, dict) and key in entry
+            ),
             "profile",
         )
         entry = dict(entry)
@@ -239,6 +243,14 @@ def validate(document, repo=REPO):
         browser = metadata["browser"]
         identity = metadata["identity"]
         peer = identity["kind"] == "Peer"
+        if "default_context" in entry and (
+            peer
+            or entry["default_context"] not in REQUEST_KINDS
+            or entry["default_context"] not in templates
+        ):
+            raise DeclarationError(
+                f"{identifier}: default context must name an available browser template"
+            )
         if target in targets:
             raise DeclarationError(f"{identifier}: duplicate recipe target")
         targets.add(target)
@@ -472,6 +484,12 @@ def generate(profiles):
             [
                 "        ],",
                 f"        composition: &connection_profile_definitions::{entry['target'].upper()},",
+                "        default_context: "
+                + (
+                    f"Some(RequestTemplateKind::{entry['default_context']}),"
+                    if "default_context" in entry
+                    else "None,"
+                ),
                 "        templates: &[",
                 *[
                     "            RequestTemplateBinding { "

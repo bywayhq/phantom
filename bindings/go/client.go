@@ -80,6 +80,16 @@ type Client struct {
 	sourceHooks    map[*eventSourceHooks]struct{}
 }
 
+// NewBrowser creates a negotiated client with the recipe's declared default context.
+func NewBrowser(selector string) (*Client, error) {
+	profile, err := NewBrowserProfile(selector)
+	if err != nil {
+		return nil, err
+	}
+	defer profile.Close()
+	return New(Config{ProfileSettings: profile, Context: "profile", Protocol: "negotiated"})
+}
+
 // New creates a client. It performs no request and ignores proxy environment variables.
 func New(config Config) (*Client, error) {
 	hooks, err := snapshotHeaderHooks(config.HeaderHooks, nil)

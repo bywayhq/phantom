@@ -3,6 +3,12 @@
 Run Safari EventSource reconnect captures on a disposable macOS runner.
 The workflow records the installed browser, ordered requests and cleanup.
 
+The hosted Safari workflow runs the same driver on the first of each month.
+HTTP/1.1 and HTTP/2 run serially and each protocol retains its attempt status,
+peer certificate and capture or failure output. For a timed-out
+`new_session` with zero response bytes, inspect the hosted driver setup
+before interpreting the attempt as an HTTP/2 observation.
+
 ## Run the capture
 
 Select the **Safari loopback capture** workflow and its reviewed source ref.

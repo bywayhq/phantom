@@ -24,6 +24,17 @@ pub(super) fn command() -> Command {
                         .help("Fixed catalog selector or full profile identifier"),
                 )
                 .arg(
+                    Arg::new("browser")
+                        .long("browser")
+                        .help("Built-in selector with its declared default request context"),
+                )
+                .arg(
+                    Arg::new("custom-profile")
+                        .long("custom-profile")
+                        .value_parser(value_parser!(std::path::PathBuf))
+                        .help("Sparse custom profile declaration"),
+                )
+                .arg(
                     Arg::new("profile-file")
                         .long("profile-file")
                         .value_parser(value_parser!(std::path::PathBuf))
@@ -49,7 +60,7 @@ pub(super) fn command() -> Command {
                 )
                 .group(
                     ArgGroup::new("identity")
-                        .args(["profile", "profile-file", "bundle"])
+                        .args(["profile", "browser", "profile-file", "custom-profile", "bundle"])
                         .required(true),
                 )
                 .arg(
@@ -61,16 +72,7 @@ pub(super) fn command() -> Command {
                 .arg(
                     Arg::new("context")
                         .long("context")
-                        .value_parser([
-                            "navigation",
-                            "fetch",
-                            "fetch-no-store",
-                            "fetch-upload",
-                            "script",
-                            "stylesheet",
-                            "image",
-                            "font",
-                        ])
+
                         .help("Select a named request context from this profile"),
                 )
                 .arg(
@@ -155,6 +157,14 @@ pub(super) fn command() -> Command {
                         ),
                 )
                 .subcommand(Command::new("list").about("List fixed compiled profile selectors"))
+                .subcommand(
+                    Command::new("inspect")
+                        .about("Show resolved identifier, contexts, protocols and required caller headers")
+                        .arg(Arg::new("id").help("Built-in selector or full identifier"))
+                        .arg(Arg::new("custom-profile").long("custom-profile")
+                            .value_parser(value_parser!(std::path::PathBuf)))
+                        .group(ArgGroup::new("profile-source").args(["id", "custom-profile"]).required(true)),
+                )
                 .subcommand(
                     Command::new("describe")
                         .about("Describe catalog metadata and configured settings")

@@ -28,10 +28,14 @@ pub(super) fn parse(value: &json::Value) -> Result<Vec<(RequestTemplateKind, Req
         ));
     };
     if fields.len() > KINDS.len() {
-        return Err(FingerprintImportError::new(
-            Kind::TooLarge,
-            "request_contexts",
-        ));
+        let mut error = FingerprintImportError::new(Kind::TooLarge, "request_contexts");
+        if let Some((name, _)) = fields
+            .iter()
+            .find(|(name, _)| !KINDS.iter().any(|(token, _)| *token == name.as_ref()))
+        {
+            error.precise_field = Some(json::member_path("request_contexts", name).into());
+        }
+        return Err(error);
     }
 
     fields
@@ -41,9 +45,16 @@ pub(super) fn parse(value: &json::Value) -> Result<Vec<(RequestTemplateKind, Req
                 .iter()
                 .find(|(token, _)| *token == name.as_ref())
                 .ok_or_else(|| {
-                    FingerprintImportError::new(Kind::UnsupportedSetting, "request_contexts")
+                    let mut error =
+                        FingerprintImportError::new(Kind::UnsupportedSetting, "request_contexts");
+                    error.precise_field = Some(json::member_path("request_contexts", name).into());
+                    error
                 })?;
             let template = super::request_template::parse(value).map_err(|mut error| {
+                if let Some(field) = &mut error.precise_field {
+                    let suffix = field.strip_prefix("request_template").unwrap_or("");
+                    *field = format!("request_contexts.{token}{suffix}").into();
+                }
                 let suffix = error.field.strip_prefix("request_template").unwrap_or("");
                 error.field = format!("request_contexts.{token}{suffix}").into();
                 error

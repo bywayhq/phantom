@@ -21,6 +21,10 @@ dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
 
+[lints.cargo]
+# Unit tests exclude the binaries that use libFuzzer and the packet decoders.
+unused_dependencies = "allow"
+
 [dependencies]
 http = "1.4.0"
 http-body = "1.0.1"

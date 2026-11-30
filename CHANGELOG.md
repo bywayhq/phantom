@@ -2,10 +2,23 @@
 
 ## Unreleased
 
-- Add a scheduled `capture-drift` workflow that snapshots the macOS runner's current
-  Chrome wire fingerprint weekly and, when it no longer matches a retained fixture
-  (a new version or a changed ClientHello), opens a draft PR with the refreshed
-  TLS/QUIC ClientHello fixtures and an issue to author the `phantom-profile` entry.
+- Validate hosted Windows DNS captures against the Frida version pinned by
+  the capture workflow and retain the installed version in the run report.
+- Replay retained browser fixtures on relevant pull requests. Capture new
+  Chrome builds and schedule serial resumption, proxy, WebSocket, EventSource
+  and DNS/ECH probes. Stage Chrome catalog candidates from verified evidence
+  and require a controlled-peer comparison before draft publication.
+- Derive a custom profile from a pinned catalog recipe with sparse Rust JSON
+  overrides, inherited request contexts, and standalone export.
+- Compare every captured browser snapshot against an explicit baseline and
+  retain a report with layer results, build metadata and artifact hashes. The
+  scheduled macOS Chrome workflow publishes the report and raw samples as an
+  Actions artifact. Manual runs can select pinned Chrome for Testing builds
+  or attempt an Edge 157 capture on a disposable Windows runner.
+- Add a hosted Windows preflight for network test prerequisites and a
+  disposable adapter probe that verifies its device is removed.
+- Close Windows snapshot streams on a selector loop and retain clean EOF on
+  empty browser preconnects.
 - Avoid Windows reserved-port blocks when pairing TCP and UDP capture listeners.
 - Keep repeated capture cleanup idempotent on Python 3.12.
 - Keep encrypted DNS binding checks from stalling on Python 3.12.
@@ -26,6 +39,11 @@
 
 ### Bindings
 
+- Python, Node and Go accept sparse custom profile declarations, expose compact
+  profile inspection, and offer a browser constructor with the recipe's default
+  context. The CLI supports the same declaration from a file.
+
+- Retain the upstream MIT notices for updated Node-API build dependencies.
 - Go retains cancelled callback ownership until the callback returns, including
   when a total deadline starts the error phase.
 - Python, Go and Node add request, response and error callbacks for ordinary

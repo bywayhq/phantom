@@ -162,6 +162,11 @@ def _certificates(
 class AsyncClient:
     """Reuse connections and cookies; header_hooks apply to ordinary HTTP sends."""
 
+    @classmethod
+    def browser(cls, selector: str) -> AsyncClient:
+        """Use a built-in browser recipe and its declared default context."""
+        return cls(profile=Profile.browser(selector), context="profile")
+
     def __init__(
         self,
         *,
