@@ -2,6 +2,13 @@
 
 package native
 
+func LoadTCP() error                                                                { return &Failure{Kind: "unsupported_platform"} }
+func TCPNew(uint64, *Reply) error                                                   { return LoadTCP() }
+func TCPControl(uint64, uint64, uint64, *Reply) error                               { return LoadTCP() }
+func TCPPoll(uint64, *TCPNotice, []byte, []byte, *Reply) error                      { return LoadTCP() }
+func TCPReply(uint64, uint64, uint64, uint64, uint64, uint64, []byte, *Reply) error { return LoadTCP() }
+func TCPCauseFor(uint64, uint64, *TCPCause, *Reply) error                           { return LoadTCP() }
+
 func LoadDNS() error                                            { return &Failure{Kind: "unsupported_platform"} }
 func DNSClock(*Reply) error                                     { return LoadDNS() }
 func DNSNew(uint64, uint64, *Reply) error                       { return LoadDNS() }

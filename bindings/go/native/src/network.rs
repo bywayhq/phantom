@@ -31,6 +31,9 @@ struct HostOverride {
 }
 
 impl NetworkOptions {
+    pub(super) fn has_unix_socket(&self) -> bool {
+        self.unix_socket.is_some()
+    }
     pub(super) fn prepare_caller_dns(
         &mut self,
         resolve: impl FnOnce(u64) -> Result<phantom::AddressResolver, Failure>,

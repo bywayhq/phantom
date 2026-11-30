@@ -36,7 +36,7 @@ type EventSource struct {
 // its own context. HTTP 204 returns an already-closed source. Setup and retries
 // use the existing Rust EventSource implementation and client policies.
 func (c *Client) EventSource(ctx context.Context, url string, options EventSourceOptions) (*EventSource, error) {
-	ctx = c.dnsContext(ctx)
+	ctx = c.networkContext(ctx)
 	if ctx == nil {
 		return nil, &Error{Kind: "invalid_context"}
 	}
@@ -117,7 +117,7 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 			return err
 		}
 		if result.err != nil {
-			result.err = dnsError(ctx, event.Operation, result.err, true)
+			result.err = networkError(ctx, event.Operation, result.err, true)
 			if hookOwner != nil {
 				operation, err := eventSourceHookFailure(event.Operation)
 				if err != nil {
@@ -163,7 +163,7 @@ func (source *EventSource) Next(ctx context.Context) (result SSEEvent, resultErr
 	if source == nil {
 		return SSEEvent{}, &Error{Kind: "sse_closed"}
 	}
-	ctx = source.client.dnsContext(ctx)
+	ctx = source.client.networkContext(ctx)
 	if !source.read.TryLock() {
 		return SSEEvent{}, &Error{Kind: "concurrent_event_source_read"}
 	}
@@ -183,7 +183,7 @@ func (source *EventSource) Next(ctx context.Context) (result SSEEvent, resultErr
 	var hookOperation uint64
 	var terminal uint64
 	var terminalCustody *uint64
-	if source.client != nil && source.client.dnsResolver != nil {
+	if source.client != nil && (source.client.dnsResolver != nil || source.client.tcpConnector != nil) {
 		terminalCustody = &terminal
 	}
 	defer func() {
@@ -221,7 +221,7 @@ func (source *EventSource) Next(ctx context.Context) (result SSEEvent, resultErr
 		}
 		received, err = decodeSSEEvent(value.Event, data)
 		if err == nil && received.err != nil {
-			received.err = dnsError(ctx, event.Operation, received.err, false)
+			received.err = networkError(ctx, event.Operation, received.err, false)
 		}
 		if err == nil && received.err != nil && source.hooks != nil {
 			operation, failureErr := eventSourceHookFailure(event.Operation)
@@ -238,7 +238,7 @@ func (source *EventSource) Next(ctx context.Context) (result SSEEvent, resultErr
 		return SSEEvent{}, err
 	}
 	if err != nil {
-		err = dnsError(ctx, terminal, err, true)
+		err = networkError(ctx, terminal, err, true)
 		if admitted {
 			_ = source.Close()
 		}
@@ -254,7 +254,7 @@ func (source *EventSource) Next(ctx context.Context) (result SSEEvent, resultErr
 		source.id.Store(0)
 	}
 	if received.err != nil {
-		received.err = dnsError(ctx, terminal, received.err, true)
+		received.err = networkError(ctx, terminal, received.err, true)
 		return SSEEvent{}, source.hooks.attach(received.err, hookOperation)
 	}
 	if received.eof {

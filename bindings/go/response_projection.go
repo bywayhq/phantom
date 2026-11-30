@@ -33,7 +33,7 @@ func eventCompletion(event native.Event, fields []native.OutputField, hops []nat
 	if event.Kind == 7 {
 		return readRedirectCall(event, arena)
 	}
-	if event.Kind == 9 {
+	if event.Kind == 9 || event.Kind == 10 {
 		if event.ArenaLength != 0 || event.FieldCount != 0 || event.DataLength != 0 {
 			return invalid()
 		}

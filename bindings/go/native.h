@@ -184,3 +184,24 @@ uint64_t phantom_go_caller_dns_control(uint64_t, uint64_t, uint64_t, struct phan
 uint64_t phantom_go_caller_dns_poll(uint64_t, struct phantom_go_dns_notice *, uint8_t *, size_t, struct phantom_go_reply *);
 uint64_t phantom_go_caller_dns_reply(uint64_t, uint64_t, uint64_t, const struct phantom_go_dns_answer *, struct phantom_go_reply *);
 uint64_t phantom_go_caller_dns_cause(uint64_t operation, uint64_t report, struct phantom_go_dns_cause *cause, struct phantom_go_reply *status);
+
+/* Optional plaintext TCP ABI 1. Negotiate all symbols before client creation.
+ * Completion kind 10 is an intermediate coalesced wakeup. Poll copies at most
+ * 64 KiB each of host and data, then kind zero rearms the wakeup. Notice kinds:
+ * 1 dial, 2 cancel dial, 3 read credit, 4 write credit, 5 CloseWrite, 6 close,
+ * 7 exact cause lease released (maximum=operation kind), 8 host work drained.
+ * Read outcomes 0/1/2 are bytes/EOF/error; writes 0/1 are complete/error;
+ * CloseWrite 0/1/2 is success/error/unsupported; dial 0/1/2 is discard/open/error.
+ * n>0 with EOF/error remains readable before the terminal read outcome.
+ * A rejected late successful dial still owes discard after actual net.Conn.Close.
+ * Control actions 1/2/3/4 stop, test dial admission, abort cause-only custody,
+ * and acknowledge actual connection close. No caller pointer is retained.
+ */
+struct phantom_go_tcp_notice { uint64_t kind, connection, ticket, maximum, observed, host_length, port, length; };
+struct phantom_go_tcp_cause { uint64_t owner, connection, ticket, kind; };
+uint64_t phantom_go_tcp_version(void);
+uint64_t phantom_go_tcp_new(uint64_t maximum, struct phantom_go_reply *);
+uint64_t phantom_go_tcp_control(uint64_t owner, uint64_t action, uint64_t ticket, struct phantom_go_reply *);
+uint64_t phantom_go_tcp_poll(uint64_t owner, struct phantom_go_tcp_notice *, uint8_t *host, size_t host_capacity, uint8_t *data, size_t data_capacity, struct phantom_go_reply *);
+uint64_t phantom_go_tcp_reply(uint64_t owner, uint64_t connection, uint64_t ticket, uint64_t kind, uint64_t outcome, uint64_t count, const uint8_t *data, size_t length, struct phantom_go_reply *);
+uint64_t phantom_go_tcp_cause(uint64_t operation, uint64_t report, struct phantom_go_tcp_cause *, struct phantom_go_reply *);
