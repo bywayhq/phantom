@@ -4,12 +4,17 @@ Make sync or async requests with reusable native connection pools and browser
 profiles. Read bodies in chunks or collect them within an explicit byte limit.
 
 ```python
-from phantom_http import Client
+from phantom_http import Client, ContentDecoding
 
 PROFILE = "chrome-154-windows"
 
 with Client(profile=PROFILE, context="navigation", timeout_ms=30_000) as client:
-    with client.get("https://example.com/", params={"page": 1}) as response:
+    with client.get(
+        "https://example.com/",
+        params={"page": 1},
+        headers=[("accept-encoding", "gzip, br")],
+        content_decoding=ContentDecoding.advertised(1_000_000),
+    ) as response:
         response.raise_for_status()
         print(response.text(max_bytes=1_000_000))
 ```
