@@ -40,6 +40,26 @@ must exist in the selected profile. Supported names are `navigation`,
 The default protocol is negotiated from the profile. Set `protocol="h1"`,
 `"h2"` or `"h3"` when you need an exact protocol.
 
+`Profile.catalog_ids()` lists installed recipes. `Client.browser(selector)` and
+`AsyncClient.browser(selector)` attach the selected recipe's declared default.
+
+```python
+profile = Profile.from_declaration(
+    {
+        "base": "chrome-154-windows",
+        "context": "navigation",
+        "overrides": {"tls": {"close_notify": False}},
+    }
+)
+print(profile.inspect())
+with Client(profile=profile, context="profile") as client:
+    with client.get("https://example.com/") as response:
+        print(response.status)
+```
+
+`inspect()` groups required caller headers by context and protocol. A custom
+profile reports its pinned base ID. Use `context="raw"` to omit the template.
+
 ## Install
 
 Python packages are not published to PyPI yet. Install a matching candidate

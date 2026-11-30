@@ -25,7 +25,7 @@ def result() -> SimpleNamespace:
         timed_out=False,
         errors=[],
         reports=[{"kind": "firefox-config", "time_ms": 1000}],
-        frida_version="17.24.3",
+        frida_version=capture.firefox.pinned_frida_version(),
         origins=SimpleNamespace(
             done=done,
             connections=[SimpleNamespace(requests=[(1002, "/close?i=0")])],

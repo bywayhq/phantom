@@ -1,0 +1,14 @@
+{
+  "source_sha": "eeb114fc60e5ba07d556b6ef00698ae8e7e55515",
+  "run_id": "46238649789",
+  "image_version": "20261123.321.1",
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.33828 x64",
+  "installer_url": "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/277044fc-f1ea-4102-a313-b58e7fc47c6c/MicrosoftEdgeEnterpriseX64.msi",
+  "installer_sha256": "B86B238035C47673E1C70589A28F2E0961E8CABDD3FF25EDBB1E52239D7ECD76",
+  "installer_signer": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+  "requested_build": "157.0.4341.60",
+  "browser_build": "157.0.4341.60",
+  "browser_sha256": "2497874639116D8EDC3DE34B3FD83F72FA099112A5D2A426E1F08FCF39A99612",
+  "rollback_exit": 0,
+  "capture_exit": 0
+}

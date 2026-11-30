@@ -6,7 +6,7 @@ use napi::{Error, Result, Status};
 use phantom::{PreparedRequestTemplate, RequestBuilder, fingerprint};
 use phantom_profile::{
     ClientProfile,
-    catalog::{self, ProfileDefinition, RequestTemplateKind},
+    catalog::{self, ProfileDefinition, ProfileId, RequestTemplateKind},
 };
 
 use crate::error::failure;
@@ -41,6 +41,7 @@ impl ProfileImport {
 pub(crate) struct ProfileState {
     pub(crate) settings: ClientProfile,
     definition: Option<&'static ProfileDefinition>,
+    base: Option<ProfileId>,
     attached: Option<PreparedRequestTemplate>,
 }
 
@@ -108,6 +109,32 @@ impl ProfileState {
         Self::new(settings, Some(definition))
     }
 
+    pub(crate) fn browser(selector: &str) -> Result<Arc<Self>> {
+        let definition = catalog::profile(selector)
+            .map_err(|_| failure("UnknownProfile", "unknown exact profile identifier"))?;
+        Self::new(
+            definition
+                .instantiate_browser()
+                .map_err(|_| unavailable())?,
+            Some(definition),
+        )
+    }
+
+    pub(crate) fn custom(input: &[u8]) -> Result<Arc<Self>> {
+        let custom = fingerprint::CustomProfile::from_declaration(input)
+            .map_err(|error| document_error("ProfileImport", error.kind(), error.field()))?;
+        let base = custom.base();
+        let mut state = Self::build(custom.into_profile(), None)?;
+        state.base = Some(base);
+        Ok(Arc::new(state))
+    }
+
+    pub(crate) fn inspect(&self) -> Result<String> {
+        fingerprint::inspect_profile(&self.settings, self.base)
+            .map(|value| value.to_string())
+            .map_err(|error| document_error("ProfileExport", error.kind(), error.field()))
+    }
+
     pub(crate) fn import(input: &[u8]) -> Result<Arc<Self>> {
         let settings = fingerprint::import_profile_json(input)
             .map_err(|error| document_error("ProfileImport", error.kind(), error.field()))?;
@@ -118,6 +145,13 @@ impl ProfileState {
         settings: ClientProfile,
         definition: Option<&'static ProfileDefinition>,
     ) -> Result<Arc<Self>> {
+        Self::build(settings, definition).map(Arc::new)
+    }
+
+    fn build(
+        settings: ClientProfile,
+        definition: Option<&'static ProfileDefinition>,
+    ) -> Result<Self> {
         let attached = settings
             .request_template()
             .cloned()
@@ -130,11 +164,12 @@ impl ProfileState {
                     "request_template",
                 )
             })?;
-        Ok(Arc::new(Self {
+        Ok(Self {
             settings,
             definition,
+            base: None,
             attached,
-        }))
+        })
     }
 
     pub(crate) fn export(&self) -> Result<Vec<u8>> {
@@ -152,7 +187,7 @@ impl ProfileState {
         if self.attached.is_some() {
             contexts.push("profile".to_owned());
         }
-        if let Some(definition) = self.definition {
+        if self.definition.is_some() || self.base.is_some() {
             for (context, kind) in [
                 ("navigation", RequestTemplateKind::Navigation),
                 ("fetch", RequestTemplateKind::Fetch),
@@ -163,7 +198,7 @@ impl ProfileState {
                 ("image", RequestTemplateKind::Image),
                 ("font", RequestTemplateKind::Font),
             ] {
-                if definition.request_template(kind).is_ok() {
+                if self.template(kind).is_ok() {
                     contexts.push(context.to_owned());
                 }
             }
@@ -179,11 +214,20 @@ impl ProfileState {
             Some(context) => Ok(self
                 .settings
                 .clone()
-                .with_request_template(catalog_template(
-                    self.definition.ok_or_else(unavailable)?,
-                    context,
-                )?)),
+                .with_request_template(self.template(template_kind(context)?)?)),
         }
+    }
+
+    fn template(&self, kind: RequestTemplateKind) -> Result<phantom_profile::RequestTemplate> {
+        if let Some(definition) = self.definition {
+            return definition.request_template(kind).map_err(|_| unavailable());
+        }
+        self.base.ok_or_else(unavailable)?;
+        self.settings
+            .request_contexts()
+            .find(|(context, _)| *context == kind)
+            .map(|(_, template)| template.as_ref().clone())
+            .ok_or_else(unavailable)
     }
 
     pub(crate) fn apply_context(
@@ -200,7 +244,9 @@ impl ProfileState {
                 .ok_or_else(unavailable),
             _ => {
                 let kind = template_kind(context)?;
-                self.definition.ok_or_else(unavailable)?;
+                if self.definition.is_none() && self.base.is_none() {
+                    return Err(unavailable());
+                }
                 builder.context(kind).map_err(|_| unavailable())
             }
         }
@@ -215,17 +261,8 @@ fn unavailable() -> Error {
 }
 
 fn template_kind(context: &str) -> Result<RequestTemplateKind> {
-    match context {
-        "navigation" => Ok(RequestTemplateKind::Navigation),
-        "fetch" => Ok(RequestTemplateKind::Fetch),
-        "fetchNoStore" => Ok(RequestTemplateKind::FetchNoStore),
-        "fetchUpload" => Ok(RequestTemplateKind::FetchUpload),
-        "script" => Ok(RequestTemplateKind::Script),
-        "stylesheet" => Ok(RequestTemplateKind::Stylesheet),
-        "image" => Ok(RequestTemplateKind::Image),
-        "font" => Ok(RequestTemplateKind::Font),
-        _ => Err(failure("InvalidContext", "unknown named catalog context")),
-    }
+    fingerprint::parse_profile_context(context)
+        .ok_or_else(|| failure("InvalidContext", "unknown named catalog context"))
 }
 
 fn catalog_template(

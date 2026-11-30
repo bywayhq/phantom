@@ -181,9 +181,13 @@ def validate(
         or result.errors
         or not ready
         or not result.origins.done.is_set()
-        or result.frida_version != "17.24.3"
     ):
         raise RuntimeError("native HTTPS browser did not complete with ready hooks")
+    expected_frida = firefox_socket_hooks.pinned_frida_version()
+    if result.frida_version != expected_frida:
+        raise RuntimeError(
+            f"native HTTPS used Frida {result.frida_version}, expected {expected_frida}"
+        )
     service = f"_{answer.port}._https.{HOSTNAME}"
     owned = [entry for entry in records if entry.get("name") in (HOSTNAME, service)]
     if any(entry["unix_ns"] < min(ready) for entry in owned):

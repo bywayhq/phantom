@@ -58,6 +58,37 @@ Available contexts are `"navigation"`, `"fetch"`, `"fetchNoStore"`, `"fetchUploa
 Supply required fields such as `Referer` and `Origin` in `Request.Headers`.
 Unavailable contexts return a `request_template` error before sending.
 
+`CatalogProfileIDs` lists installed recipes. `NewBrowser(selector)` attaches
+the selected recipe's declared default on a negotiated client.
+
+```go
+profile, err := phantom.NewCustomProfile(phantom.ProfileDeclaration{
+    Base: "chrome-154-windows",
+    Context: "navigation",
+    Overrides: map[string]any{"tls": map[string]any{"close_notify": false}},
+})
+if err != nil {
+    return err
+}
+defer profile.Close()
+inspection, err := profile.Inspect()
+if err != nil {
+    return err
+}
+fmt.Println(inspection.ResolvedID, inspection.Contexts)
+client, err := phantom.New(phantom.Config{
+    ProfileSettings: profile, Context: "profile", Protocol: "negotiated",
+})
+if err != nil {
+    return err
+}
+defer client.Close()
+```
+
+`Inspect` groups required caller headers by context and protocol. Its resolved
+ID identifies the custom profile's base. Set `Context: "raw"` to omit the
+template.
+
 ## Edit headers before sending
 
 Set `Config.HeaderHooks` for shared behavior, or `Request.HeaderHooks` for one

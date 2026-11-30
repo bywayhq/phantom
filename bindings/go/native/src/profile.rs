@@ -8,7 +8,7 @@ use std::{
 use phantom::fingerprint::{self, FingerprintImportErrorKind};
 use phantom_profile::{
     ClientProfile,
-    catalog::{self, ProfileDefinition, RequestTemplateKind},
+    catalog::{self, ProfileDefinition, ProfileId, RequestTemplateKind},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,6 +20,7 @@ pub(super) const MAX_DOCUMENT: usize = 16 * 1024 * 1024;
 pub(super) struct ProfileState {
     settings: ClientProfile,
     definition: Option<&'static ProfileDefinition>,
+    base: Option<ProfileId>,
 }
 
 impl ProfileState {
@@ -35,6 +36,7 @@ impl ProfileState {
         Ok(Self {
             settings,
             definition: Some(definition),
+            base: None,
         })
     }
 
@@ -49,11 +51,19 @@ impl ProfileState {
                 .map(|template| raw.with_request_template(template))
                 .ok_or_else(|| Failure::new("context_unavailable")),
             context => {
-                template_kind(context)?;
-                let definition = self
-                    .definition
-                    .ok_or_else(|| Failure::new("context_unavailable"))?;
-                Ok(raw.with_request_template(catalog_template(definition, context)?))
+                let kind = template_kind(context)?;
+                let template = if let Some(definition) = self.definition {
+                    definition.request_template(kind).ok()
+                } else if self.base.is_some() {
+                    self.settings
+                        .request_contexts()
+                        .find(|(context, _)| *context == kind)
+                        .map(|(_, template)| template.as_ref().clone())
+                } else {
+                    None
+                }
+                .ok_or_else(|| Failure::new("context_unavailable"))?;
+                Ok(raw.with_request_template(template))
             }
         }
     }
@@ -69,17 +79,7 @@ fn catalog_template(
 }
 
 fn template_kind(context: &str) -> Result<RequestTemplateKind, Failure> {
-    match context {
-        "navigation" => Ok(RequestTemplateKind::Navigation),
-        "fetch" => Ok(RequestTemplateKind::Fetch),
-        "fetchNoStore" => Ok(RequestTemplateKind::FetchNoStore),
-        "fetchUpload" => Ok(RequestTemplateKind::FetchUpload),
-        "script" => Ok(RequestTemplateKind::Script),
-        "stylesheet" => Ok(RequestTemplateKind::Stylesheet),
-        "image" => Ok(RequestTemplateKind::Image),
-        "font" => Ok(RequestTemplateKind::Font),
-        _ => Err(Failure::new("invalid_context")),
-    }
+    fingerprint::parse_profile_context(context).ok_or_else(|| Failure::new("invalid_context"))
 }
 
 #[derive(Default)]
@@ -141,6 +141,14 @@ enum Command {
         identifier: String,
         context: Option<String>,
     },
+    Browser {
+        selector: String,
+    },
+    CatalogIds {},
+    Inspect {
+        profile: u64,
+    },
+    Custom {},
     Import {},
     ImportJa3 {
         base: u64,
@@ -272,6 +280,7 @@ fn import_observation(
     let owner = ProfileState {
         settings: imported.into_profile(),
         definition: None,
+        base: None,
     };
     Ok((
         registry()
@@ -282,6 +291,20 @@ fn import_observation(
     ))
 }
 
+fn copy_document(document: Vec<u8>, capacity: usize) -> Result<(Vec<u8>, Vec<u8>), Failure> {
+    if document.len() > MAX_DOCUMENT {
+        return Err(Failure::new("profile_output_limit"));
+    }
+    let length = document.len();
+    if capacity == 0 {
+        Ok((success(json!({"length": length}))?, Vec::new()))
+    } else if capacity < length {
+        Err(Failure::new("profile_output_limit"))
+    } else {
+        Ok((success(json!({"length": length}))?, document))
+    }
+}
+
 // Export is an immutable size probe or a complete copy, never a partial document.
 // Registry guards end before parsing/exporting or building a client.
 pub(super) fn dispatch(command: &[u8], input: &[u8], capacity: usize) -> (Vec<u8>, Vec<u8>) {
@@ -290,7 +313,12 @@ pub(super) fn dispatch(command: &[u8], input: &[u8], capacity: usize) -> (Vec<u8
             serde_json::from_slice(command).map_err(|_| Failure::new("invalid_command"))?;
         if matches!(
             command,
-            Command::Catalog { .. } | Command::Export { .. } | Command::Release { .. }
+            Command::Catalog { .. }
+                | Command::Browser { .. }
+                | Command::CatalogIds {}
+                | Command::Inspect { .. }
+                | Command::Export { .. }
+                | Command::Release { .. }
         ) && !input.is_empty()
         {
             return Err(Failure::new("invalid_command"));
@@ -301,6 +329,65 @@ pub(super) fn dispatch(command: &[u8], input: &[u8], capacity: usize) -> (Vec<u8
                 context,
             } => {
                 let owner = ProfileState::catalog(&identifier, context.as_deref())?;
+                Ok((
+                    registry()
+                        .lock()
+                        .map_err(|_| Failure::new("internal"))?
+                        .insert(owner, None)?,
+                    Vec::new(),
+                ))
+            }
+            Command::Browser { selector } => {
+                let definition =
+                    catalog::profile(&selector).map_err(|_| Failure::new("unknown_profile"))?;
+                let settings = definition
+                    .instantiate_browser()
+                    .map_err(|_| Failure::new("context_unavailable"))?;
+                let owner = ProfileState {
+                    settings,
+                    definition: Some(definition),
+                    base: None,
+                };
+                Ok((
+                    registry()
+                        .lock()
+                        .map_err(|_| Failure::new("internal"))?
+                        .insert(owner, None)?,
+                    Vec::new(),
+                ))
+            }
+            Command::CatalogIds {} => {
+                let ids: Vec<_> = catalog::profiles()
+                    .iter()
+                    .map(|item| item.id().as_str())
+                    .collect();
+                Ok((success(json!(ids))?, Vec::new()))
+            }
+            Command::Inspect { profile } => {
+                let owner = get(profile)?;
+                match fingerprint::inspect_profile(&owner.settings, owner.base) {
+                    Ok(value) => copy_document(value.to_string().into_bytes(), capacity),
+                    Err(error) => Ok((
+                        document_error("export", error.kind(), error.field()),
+                        Vec::new(),
+                    )),
+                }
+            }
+            Command::Custom {} => {
+                let custom = match fingerprint::CustomProfile::from_declaration(input) {
+                    Ok(custom) => custom,
+                    Err(error) => {
+                        return Ok((
+                            document_error("import", error.kind(), error.field()),
+                            Vec::new(),
+                        ));
+                    }
+                };
+                let owner = ProfileState {
+                    base: Some(custom.base()),
+                    settings: custom.into_profile(),
+                    definition: None,
+                };
                 Ok((
                     registry()
                         .lock()
@@ -327,6 +414,7 @@ pub(super) fn dispatch(command: &[u8], input: &[u8], capacity: usize) -> (Vec<u8
                             ProfileState {
                                 settings,
                                 definition: None,
+                                base: None,
                             },
                             None,
                         )?,
@@ -355,17 +443,7 @@ pub(super) fn dispatch(command: &[u8], input: &[u8], capacity: usize) -> (Vec<u8
                         ));
                     }
                 };
-                if document.len() > MAX_DOCUMENT {
-                    return Err(Failure::new("profile_output_limit"));
-                }
-                let length = document.len();
-                if capacity == 0 {
-                    Ok((success(json!({"length": length}))?, Vec::new()))
-                } else if capacity < length {
-                    Err(Failure::new("profile_output_limit"))
-                } else {
-                    Ok((success(json!({"length": length}))?, document))
-                }
+                copy_document(document, capacity)
             }
             Command::Release { profile } => {
                 registry()

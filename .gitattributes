@@ -6,3 +6,4 @@ fixtures/** -text
 crates/phantom-net/src/tls/compression/fixtures/** -text
 vendor/** -text
 scripts/release/notices/** -text
+scripts/capture/baselines/*.json text eol=lf

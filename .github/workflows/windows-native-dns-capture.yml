@@ -1,6 +1,8 @@
 name: Windows native DNS capture
 
 on:
+  schedule:
+    - cron: "57 9 1 * *" # Monthly native DNS/ECH capture
   workflow_dispatch:
     inputs:
       scenario:
@@ -15,6 +17,11 @@ on:
           - address-order
           - ttl
           - native-https-ech
+          - network-change-preflight
+          - network-change-adapter-probe
+
+env:
+  CAPTURE_SCENARIO: ${{ inputs.scenario || 'native-https-ech' }}
 
 permissions:
   contents: read
@@ -24,9 +31,90 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  capture:
+  network-change-preflight:
+    if: inputs.scenario == 'network-change-preflight' || inputs.scenario == 'network-change-adapter-probe'
     runs-on: windows-2025
-    timeout-minutes: ${{ inputs.scenario == 'native-https-ech' && 45 || 15 }}
+    timeout-minutes: 5
+    steps:
+      - name: Check out the adapter probe
+        if: inputs.scenario == 'network-change-adapter-probe'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Inspect available network test devices and tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = Join-Path $env:RUNNER_TEMP 'network-change-preflight'
+          New-Item -ItemType Directory -Path $output | Out-Null
+          $driver = Join-Path $env:windir 'INF/netloop.inf'
+          $kitTools = 'C:/Program Files (x86)/Windows Kits/10/Tools'
+          $devcon = @(Get-Command devcon.exe -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+          if (Test-Path -LiteralPath $kitTools) {
+            $devcon += @(Get-ChildItem -LiteralPath $kitTools -Filter devcon.exe -File -Recurse |
+              Select-Object -ExpandProperty FullName)
+          }
+          [ordered]@{
+            source = '${{ github.sha }}'
+            os = Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
+            elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+              [Security.Principal.WindowsBuiltInRole]::Administrator)
+            adapters = @(Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetAdapter |
+              Select-Object Name, InterfaceDescription, InterfaceIndex, InterfaceGuid, InterfaceType, InterfaceOperationalStatus)
+            interfaces = @(Get-NetIPInterface | Select-Object InterfaceIndex, AddressFamily, Dhcp, ConnectionState)
+            netloop_inf = if (Test-Path -LiteralPath $driver) { Get-FileHash -LiteralPath $driver -Algorithm SHA256 }
+              else { $null }
+            devcon_path_or_kit_tools = @($devcon | Sort-Object -Unique)
+          } | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$output/inventory.json" -Encoding utf8
+          & pnputil.exe /? | Set-Content -LiteralPath "$output/pnputil-help.txt" -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw 'cannot inspect PnPUtil commands' }
+
+      - name: Probe one disposable test adapter
+        if: inputs.scenario == 'network-change-adapter-probe'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = Join-Path $env:RUNNER_TEMP 'network-change-preflight'
+          $tools = Join-Path $env:RUNNER_TEMP 'phantom-wdk-test-tools'
+          New-Item -ItemType Directory -Path $tools | Out-Null
+          $package = Join-Path $tools 'wdk.nupkg'
+          Invoke-WebRequest -Uri 'https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.x64/10.0.26100.6584/microsoft.windows.wdk.x64.10.0.26100.6584.nupkg' -OutFile $package
+          if ((Get-FileHash -LiteralPath $package).Hash -ne 'C393D03DFB640B5C92F546B32F6770EF68CD3AAF691956E7D66D8E2C28A1B55E') {
+            throw 'WDK test-tool package hash differs'
+          }
+          $devgen = Join-Path $tools 'devgen.exe'
+          $zip = [IO.Compression.ZipFile]::OpenRead($package)
+          try {
+            $entry = $zip.GetEntry('c/tools//10.0.26100.0/x64/devgen.exe')
+            if ($null -eq $entry) { throw 'WDK package lacks the selected test tool' }
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $devgen, $false)
+          } finally { $zip.Dispose() }
+          $signature = Get-AuthenticodeSignature -LiteralPath $devgen
+          if ($signature.Status -ne 'Valid' -or
+              (Get-FileHash -LiteralPath $devgen).Hash -ne 'AD37B38853566B750BF4B6CB21EEFE771E567E6CDB9C7A79C716A0E64BD23170') {
+            throw 'WDK test-tool signature or hash differs'
+          }
+          [ordered]@{
+            package_sha256 = (Get-FileHash -LiteralPath $package).Hash
+            tool_sha256 = (Get-FileHash -LiteralPath $devgen).Hash
+            signer = $signature.SignerCertificate.Subject
+          } | ConvertTo-Json | Set-Content -LiteralPath "$output/test-tool.json" -Encoding utf8
+          & scripts/capture/windows_network_change_probe.ps1 -DevGenPath $devgen -OutputDirectory "$output/adapter-probe"
+
+      - name: Retain network preflight results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: network-change-preflight-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/network-change-preflight/
+          if-no-files-found: error
+          retention-days: 14
+
+  capture:
+    if: inputs.scenario != 'network-change-preflight' && inputs.scenario != 'network-change-adapter-probe'
+    runs-on: windows-2025
+    timeout-minutes: ${{ (inputs.scenario || 'native-https-ech') == 'native-https-ech' && 45 || 15 }}
     steps:
       - name: Check out capture source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,7 +134,7 @@ jobs:
           -r scripts/capture/hooks-requirements.txt
 
       - name: Build the TLS capture peer before DNS changes
-        if: inputs.scenario == 'native-https-ech'
+        if: (inputs.scenario || 'native-https-ech') == 'native-https-ech'
         shell: bash
         run: |
           set -euo pipefail
@@ -56,11 +144,9 @@ jobs:
             --example capture_ech_client_hello --all-features --locked --jobs 2
 
       - name: Capture the selected native DNS scene
-        env:
-          PHANTOM_CAPTURE_SCENARIO: ${{ inputs.scenario }}
         run: >-
           python -m scripts.capture.windows_native_dns_capture
-          --scenario "$env:PHANTOM_CAPTURE_SCENARIO"
+          --scenario "$env:CAPTURE_SCENARIO"
 
       - name: Restore and verify exact-name DNS policy before upload
         id: restore
@@ -76,7 +162,7 @@ jobs:
         if: always() && steps.restore.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: firefox157-native-dns-${{ inputs.scenario }}-windows-2025-${{ github.sha }}-${{ github.run_attempt }}
+          name: firefox157-native-dns-${{ env.CAPTURE_SCENARIO }}-windows-2025-${{ github.sha }}-${{ github.run_attempt }}
           path: target/windows-native-dns-capture/
           if-no-files-found: error
           retention-days: 14

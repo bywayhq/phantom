@@ -1,182 +1,391 @@
-# Scheduled drift check: capture the macOS runner's current Chrome wire fingerprint
-# and, when it no longer matches a retained fixture (a new version, or a changed
-# ClientHello), open a reviewable draft PR with the refreshed TLS/QUIC ClientHello
-# fixtures and an issue to author the phantom-profile entry.
-#
-# This turns "someone notices phantom fell behind the stable channel" (the gap that
-# left the catalog without a recipe for current Chrome) into a weekly PR to review.
-# Scope is Chrome on macOS for now — the dominant wire profile, and the browser the
-# runner image carries and keeps current; a matrix can add Edge (installable) later.
-# Brave/Opera share Chromium's wire, so Chrome coverage carries most of it.
-#
-# The PR is a DRAFT proposal: the version/platform path is computed from the runner,
-# so review confirms the slug before merge, and a maintainer still authors the Rust
-# `phantom-profile` entry from the refreshed fixtures (that step is guided, not auto).
 name: Capture drift (Chrome wire fingerprint)
 
 on:
+  pull_request:
+    paths:
+      - .github/workflows/capture-drift.yml
+      - 'scripts/capture/**'
+      - 'scripts/dev/profile_catalog/**'
+      - 'scripts/dev/*catalog_candidate.py'
+      - scripts/requirements.txt
+      - 'crates/phantom-profile/**'
+      - 'fixtures/**'
   schedule:
-    - cron: "17 7 * * 1" # Mondays 07:17 UTC
+    - cron: "17 7 * * 1" # Mondays 07:17 UTC, check installed Chrome
+    - cron: "37 7 1 * *" # First of the month, run the broader sweep
   workflow_dispatch:
+    inputs:
+      probe:
+        description: Browser and runner for this attempt
+        type: choice
+        options: [chrome, edge-157, sweep, catalog-candidate]
+        default: chrome
+      chrome_build:
+        description: Runner Chrome or a pinned Chrome for Testing build
+        type: choice
+        options: [installed, "157.0.8103.78", "158.0.8127.88"]
+        default: installed
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+  contents: read
 
 concurrency:
-  group: capture-drift
+  group: capture-drift-${{ github.event_name == 'pull_request' && github.ref || 'live' }}
   cancel-in-progress: false
 
 jobs:
+  replay:
+    if: github.event_name == 'pull_request'
+    name: Replay retained browser snapshots
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes -r scripts/requirements.txt
+      - name: Check retained evidence and compare every sample
+        run: |
+          (cd fixtures/snapshots/issue-486 && sha256sum --check artifacts.sha256)
+          python -m unittest scripts.capture.tests.test_probe scripts.capture.tests.test_catalog_candidate
+          python -m scripts.capture.probe --baseline scripts/capture/baselines/chrome-macos-arm64.json \
+            --platform macos-arm64 --output target/capture-replay/macos.json replay \
+            fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/samples/snapshot-*.txt
+          python -m scripts.capture.probe --baseline scripts/capture/baselines/chrome-windows-x64.json \
+            --platform windows-x64 --output target/capture-replay/windows.json replay \
+            fixtures/snapshots/issue-486/chrome/158.0.8127.89/windows-x64/snapshot-*.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: capture-replay
+          path: target/capture-replay/
+          if-no-files-found: warn
+
   chrome:
-    name: Chrome wire drift (${{ matrix.runner }})
-    runs-on: ${{ matrix.runner }}
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'chrome') ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    outputs:
+      captured: ${{ steps.capture.outcome == 'success' }}
+    name: Chrome wire probe (macOS arm64)
+    runs-on: macos-latest
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-latest
-            python_arch: arm64
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Install Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-          architecture: ${{ matrix.python_arch }}
+          architecture: arm64
 
       - name: Install pinned capture dependencies
         run: python -m pip install --require-hashes -r scripts/requirements.txt
 
-      - name: Identify the runner's Chrome
+      - name: Identify Chrome and prepare capture
         id: chrome
         shell: bash
-        run: |
-          set -euo pipefail
-          app="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-          [ -x "$app" ] || { echo "::error::Google Chrome is not installed on this runner"; exit 1; }
-          version="$("$app" --version | sed -E 's/^Google Chrome[[:space:]]+//; s/[[:space:]]+$//')"
-          platform="macos-$(sw_vers -productVersion)-$(uname -m)"
-          echo "path=$app" >>"$GITHUB_OUTPUT"
-          echo "version=$version" >>"$GITHUB_OUTPUT"
-          echo "platform=$platform" >>"$GITHUB_OUTPUT"
-          echo "Chrome $version on $platform"
-
-      - name: Capture a fingerprint snapshot
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p target/capture-drift
-          python -m scripts.capture.snapshot \
-            --browser chrome \
-            --browser-path "${{ steps.chrome.outputs.path }}" \
-            --client-version "${{ steps.chrome.outputs.version }}" \
-            --operating-system "${{ steps.chrome.outputs.platform }}" \
-            --headful --repeat 3 \
-            --output-dir target/capture-drift
-
-      - name: Compare against retained fixtures
-        id: compare
-        shell: bash
-        run: |
-          set -uo pipefail
-          report=target/capture-drift/compare.txt
-          if python -m scripts.capture.snapshot_compare \
-              --browser chrome target/capture-drift/snapshot-1.txt >"$report" 2>&1; then
-            echo "drift=false" >>"$GITHUB_OUTPUT"
-            echo "No drift: Chrome $CHROME_VERSION matches a retained fixture."
-          else
-            echo "drift=true" >>"$GITHUB_OUTPUT"
-            echo "Drift detected for Chrome $CHROME_VERSION:"
-          fi
-          cat "$report" || true
         env:
-          CHROME_VERSION: ${{ steps.chrome.outputs.version }}
+          REQUESTED_CHROME_BUILD: ${{ inputs.chrome_build || 'installed' }}
+        run: |
+          set -euo pipefail
+          output=target/capture-drift
+          mkdir -p "$output"
+          [ "$(uname -m)" = arm64 ]
+          export PHANTOM_CHROME_PATH="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          if [ "$REQUESTED_CHROME_BUILD" != installed ]; then
+            case "$REQUESTED_CHROME_BUILD" in
+              157.0.8103.78) sha=bf3b49d0fe62a62397e98641aa736ef813c46014f03ec13d4913442e6966c7fc ;;
+              158.0.8127.88) sha=6caf16b007aafaf6d4a4db252262be8ebbf0d91a2af005257e388996dbe463d6 ;;
+              *) exit 2 ;;
+            esac
+            stage="$(mktemp -d "$RUNNER_TEMP/phantom-chrome.XXXXXX")"
+            url="https://storage.googleapis.com/chrome-for-testing-public/$REQUESTED_CHROME_BUILD/mac-arm64/chrome-mac-arm64.zip"
+            echo "Chrome for Testing package $url"
+            curl --fail --silent --show-error --location --max-time 180 "$url" -o "$stage/chrome.zip"
+            printf '%s  %s\n' "$sha" "$stage/chrome.zip" | shasum -a 256 -c -
+            ditto -x -k "$stage/chrome.zip" "$stage"
+            bundle="$stage/chrome-mac-arm64/Google Chrome for Testing.app"
+            # The pinned testing ZIPs do not pass a whole-bundle resource seal check.
+            # Use the exact archive bytes and record the unmodified executable hash.
+            export PHANTOM_CHROME_PATH="$bundle/Contents/MacOS/Google Chrome for Testing"
+          fi
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
 
-      - name: Retain the capture
+          app = os.environ["PHANTOM_CHROME_PATH"]
+          requested = os.environ["REQUESTED_CHROME_BUILD"]
+          version_output = subprocess.check_output([app, "--version"], text=True).strip()
+          product = "Google Chrome" if requested == "installed" else "Google Chrome for Testing"
+          match = re.fullmatch(rf"{product} ([0-9]+(?:\.[0-9]+){{3}})", version_output)
+          if match is None:
+              raise SystemExit(f"unexpected Chrome version output: {version_output!r}")
+          version = match.group(1)
+          if requested not in ("installed", version):
+              raise SystemExit(f"staged Chrome build {version} differs from {requested}")
+          macos = subprocess.check_output(["sw_vers", "-productVersion"], text=True).strip()
+          print(f"{product} {version} on macOS {macos} arm64")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"version={version}", file=output)
+          manifest = {
+              "operating_system": f"macOS {macos} arm64",
+              "repeat": 3,
+              "browsers": {"chrome": {"path": app, "version": version}},
+              "captures": [{
+                  "tool": "snapshot",
+                  "browsers": ["chrome"],
+                  "output_dir": "samples",
+                  "args": ["--headful", "--allow-partial", "--run-timeout", "30"],
+              }],
+          }
+          Path("target/capture-drift/matrix.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+
+      - name: Look up completed capture for this Chrome build
+        if: github.event_name == 'schedule'
+        id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/capture-drift/completed.json
+          lookup-only: true
+          key: chrome-macos-arm64-v1-${{ steps.chrome.outputs.version }}
+
+      - name: Capture three samples for this Chrome build
+        id: capture
+        if: steps.seen.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=target/capture-drift
+          exec > >(tee "$output/probe.log") 2>&1
+          python -m scripts.capture.probe \
+            --baseline scripts/capture/baselines/chrome-macos-arm64.json \
+            --platform macos-arm64 --output "$output/report.json" \
+            capture "$output/matrix.json" --work-dir "$output/matrix-work"
+
+      - name: Record a complete scheduled capture
+        if: github.event_name == 'schedule' && steps.seen.outputs.cache-hit != 'true'
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = Path("target/capture-drift/report.json")
+          statuses = {name: layer["status"] for name, layer in json.loads(report.read_bytes())["layers"].items()}
+          incomplete = {name: status for name, status in statuses.items() if status not in ("match", "changed")}
+          if incomplete:
+              raise SystemExit(f"Retry on the next schedule. Incomplete layers: {incomplete}")
+          Path("target/capture-drift/completed.json").write_bytes(report.read_bytes())
+          PY
+
+      - name: Remember completed Chrome build
+        if: github.event_name == 'schedule' && steps.seen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/capture-drift/completed.json
+          key: chrome-macos-arm64-v1-${{ steps.chrome.outputs.version }}
+
+      - name: Retain probe report and raw samples
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: chrome-capture-${{ steps.chrome.outputs.version }}-${{ matrix.runner }}-${{ github.run_id }}
+          name: chrome-probe-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/capture-drift/
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Refresh fixtures and open a draft PR
-        if: steps.compare.outputs.drift == 'true'
-        shell: bash
+  edge:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe == 'edge-157'
+    name: Edge 157 wire capture (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Stage the pinned Edge build and capture three samples
+        shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.chrome.outputs.version }}
-          PLATFORM: ${{ steps.chrome.outputs.platform }}
+          CAPTURE_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CAPTURE_RUNNER_ENVIRONMENT -ne 'github-hosted') {
+            throw 'The Edge rollback requires a disposable GitHub-hosted runner'
+          }
+          $output = (New-Item -ItemType Directory -Force target/edge-157-capture).FullName
+          $version = '157.0.4341.60'
+          $url = 'https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/277044fc-f1ea-4102-a313-b58e7fc47c6c/MicrosoftEdgeEnterpriseX64.msi'
+          $expected = 'B86B238035C47673E1C70589A28F2E0961E8CABDD3FF25EDBB1E52239D7ECD76'
+          $msi = Join-Path $env:RUNNER_TEMP 'phantom-edge-157.msi'
+          $rollbackLog = Join-Path $output 'msi.log'
+          $edge = Join-Path ${env:ProgramFiles(x86)} 'Microsoft/Edge/Application/msedge.exe'
+          curl.exe --fail --location --max-time 180 --output $msi $url
+          if ($LASTEXITCODE -ne 0) { throw "Edge MSI download exited $LASTEXITCODE" }
+          $hash = (Get-FileHash -LiteralPath $msi).Hash
+          $signature = Get-AuthenticodeSignature -LiteralPath $msi
+          if ($hash -ne $expected -or $signature.Status -ne 'Valid') {
+            throw "Edge MSI validation failed. SHA-256 $hash, signature $($signature.Status)"
+          }
+          $os = Get-CimInstance Win32_OperatingSystem
+          $revision = Get-ItemPropertyValue 'HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion' UBR
+          $label = "$($os.Caption) $($os.Version).$revision x64"
+          $record = [ordered]@{
+            source_sha = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            image_version = $env:ImageVersion
+            operating_system = $label
+            installer_url = $url
+            installer_sha256 = $hash
+            installer_signer = $signature.SignerCertificate.Subject
+            requested_build = $version
+            browser_build = $null
+            browser_sha256 = $null
+            rollback_exit = $null
+            capture_exit = $null
+          }
+          try {
+            # Disable Stable auto-updates for the duration of this ephemeral runner.
+            $policy = 'HKLM:/SOFTWARE/Policies/Microsoft/EdgeUpdate'
+            New-Item -Path $policy -Force | Out-Null
+            New-ItemProperty -Path $policy -Name 'Update{56EB18F8-B008-4CBD-B6D2-8C97FE7E9062}' -PropertyType DWord -Value 0 -Force | Out-Null
+            $installer = Start-Process -FilePath "$env:SystemRoot/System32/msiexec.exe" -WindowStyle Hidden -Wait -PassThru -ArgumentList @(
+              '/i', ('"{0}"' -f $msi), '/qn', '/norestart', 'ALLOWDOWNGRADE=1', '/L*v', ('"{0}"' -f $rollbackLog)
+            )
+            $record.rollback_exit = $installer.ExitCode
+            if ($installer.ExitCode -ne 0) { throw "Edge MSI exited $($installer.ExitCode)" }
+            $record.browser_build = (Get-Item -LiteralPath $edge).VersionInfo.ProductVersion
+            if ($record.browser_build -ne $version) { throw "Unexpected staged Edge build $($record.browser_build)" }
+            $record.browser_sha256 = (Get-FileHash -LiteralPath $edge).Hash
+            python -m scripts.capture.snapshot --browser edge --browser-path "$edge" --client-version $version `
+              --operating-system "$label" --repeat 3 --run-timeout 20 --output-dir "$output"
+            $record.capture_exit = $LASTEXITCODE
+            if ($record.capture_exit -ne 0) { throw "Edge capture exited $($record.capture_exit)" }
+            if ((Get-FileHash -LiteralPath $edge).Hash -ne $record.browser_sha256) { throw 'Edge changed during capture' }
+          } finally {
+            $record | ConvertTo-Json | Set-Content -LiteralPath "$output/provenance.json" -Encoding utf8
+          }
+
+      - name: Retain Edge snapshots and provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: edge-157-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/edge-157-capture/
+          if-no-files-found: warn
+          retention-days: 14
+
+  sweep:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'sweep') ||
+      (github.event_name == 'schedule' && github.event.schedule == '37 7 1 * *')
+    name: Chrome resumption, proxy, WebSocket and EventSource
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: arm64
+      - run: python -m pip install --require-hashes -r scripts/requirements.txt
+      - name: Sweep against controlled peers with exclusive timing
+        run: |
+          python -m scripts.capture.scheduled_sweep target/capture-sweep
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: capture-sweep-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/capture-sweep/
+          if-no-files-found: error
+
+  catalog:
+    needs: chrome
+    if: >-
+      always() && !cancelled() &&
+      ((needs.chrome.result == 'success' && needs.chrome.outputs.captured == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate'))
+    name: Generate and verify Chrome catalog candidate
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: arm64
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.probe != 'catalog-candidate'
+        with:
+          name: chrome-probe-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/catalog-source
+      - name: Resolve the proposed Chrome row
+        env:
+          PROBE: ${{ inputs.probe }}
         run: |
           set -euo pipefail
-          branch="capture-drift/chrome-${VERSION}"
-          # One open PR per version: if the branch already exists upstream, this drift
-          # is already filed — leave it for review rather than duplicating it each week.
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
-            echo "Branch $branch already exists; drift for Chrome $VERSION is already filed."
-            exit 0
+          python -m pip install --require-hashes -r scripts/requirements.txt
+          source=target/catalog-source/report.json
+          if [ "$PROBE" = catalog-candidate ]; then
+            source=fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/report.json
           fi
-
-          tls_dir="fixtures/tls/chrome/${VERSION}/${PLATFORM}"
-          h3_dir="fixtures/http3/chrome/${VERSION}/${PLATFORM}"
-          split=target/capture-drift/split
-          mkdir -p "$split" "$tls_dir" "$h3_dir"
-          python -m scripts.capture.snapshot \
-            --split target/capture-drift/snapshot-1.txt --output-dir "$split"
-          # `--split` writes the TLS and QUIC ClientHellos flat; place each in its layer.
-          [ -f "$split/client-hello.txt" ] && cp "$split/client-hello.txt" "$tls_dir/client-hello.txt"
-          [ -f "$split/quic-client-hello.txt" ] && cp "$split/quic-client-hello.txt" "$h3_dir/quic-client-hello.txt"
-
-          # Stage first: a new version's fixtures land at a new, untracked path, which
-          # `git diff` (tracked-only) would miss — `git diff --cached` sees staged adds.
-          git add fixtures/tls/chrome fixtures/http3/chrome
-          if git diff --cached --quiet; then
-            echo "Snapshot differs but produced no new fixture files; opening an issue only."
-          else
-            # Standard Actions bot identity, assembled from parts so no literal address
-            # sits in the source.
-            noreply="users.noreply.github.com"
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@${noreply}"
-            git switch -c "$branch"
-            git commit \
-              -m "fixtures(chrome): capture ${VERSION} ${PLATFORM} wire ClientHellos" \
-              -m "Captured on the ${{ matrix.runner }} runner by the scheduled capture-drift workflow because Chrome ${VERSION} no longer matched a retained fixture. Draft: review the computed version/platform path, then author the phantom-profile entry (crates/phantom-profile/catalog/README.md)."
-            git push origin "$branch"
-            printf '%s\n\n%s\n\n%s\n' \
-              "Automated capture of Chrome \`${VERSION}\` on \`${PLATFORM}\` from the scheduled drift check; the runner's Chrome no longer matched a retained fixture." \
-              "**Review before merge:** confirm the computed path \`fixtures/tls/chrome/${VERSION}/${PLATFORM}/\` matches the platform-slug convention, then author the \`phantom-profile\` entry from these fixtures per \`crates/phantom-profile/catalog/README.md\`. Draft until both are done." \
-              "Drift report and the full capture are in the run's \`chrome-capture-${VERSION}\` artifact." >target/capture-drift/pr-body.md
-            gh pr create --draft --head "$branch" --base main \
-              --title "fixtures(chrome): ${VERSION} wire ClientHellos (capture drift)" \
-              --body-file target/capture-drift/pr-body.md
-          fi
-
-      - name: Open or update the authoring issue
-        if: steps.compare.outputs.drift == 'true'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.chrome.outputs.version }}
-          PLATFORM: ${{ steps.chrome.outputs.platform }}
+          echo "CATALOG_REPORT=$source" >> "$GITHUB_ENV"
+          mkdir -p target/catalog-verification
+          python -m scripts.dev.catalog_candidate "$source" --apply | tee target/catalog-verification/plan.json
+          python scripts/dev/generate_profiles.py
+          python scripts/dev/generate_profiles.py --check
+      - name: Install and compare candidate against the controlled peer
         run: |
           set -euo pipefail
-          title="phantom-profile stale for Chrome ${VERSION}"
-          if gh issue list --state open --search "in:title ${title}" --json title \
-              --jq '.[].title' | grep -qxF "$title"; then
-            echo "Authoring issue for Chrome $VERSION already open."
+          python -m pip install 'maturin==1.15.0'
+          scripts/dev/with-cargo-lock.sh python -m maturin build --locked --profile dev \
+            --manifest-path bindings/python/Cargo.toml --out target/catalog-wheels
+          python -m pip install --no-deps target/catalog-wheels/*.whl
+          python -m scripts.dev.verify_catalog_candidate "$CATALOG_REPORT" target/catalog-verification
+      - name: Retain the candidate plan and wire comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/catalog-verification/
+          if-no-files-found: warn
+      - name: Publish a draft for human review
+        if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::Candidate passed, but the catalog draft credential is unavailable"
             exit 0
           fi
-          printf '%s\n\n%s\n' \
-            "The scheduled capture-drift workflow found the runner's Chrome at \`${VERSION}\` (\`${PLATFORM}\`) no longer matching a retained wire fixture — phantom has no transport profile for this version." \
-            "To close: review the draft fixtures PR (branch \`capture-drift/chrome-${VERSION}\`), then author the \`phantom-profile\` connection + request-template entry per \`crates/phantom-profile/catalog/README.md\`. Capture artifact: the run's \`chrome-capture-${VERSION}\`." >target/capture-drift/issue-body.md
-          gh issue create --title "$title" --body-file target/capture-drift/issue-body.md \
-            || echo "Issue creation skipped (likely already exists)."
+          python -m scripts.dev.publish_catalog_candidate target/catalog-verification "$BASE_BRANCH" "$REPOSITORY"
