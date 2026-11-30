@@ -101,9 +101,11 @@ class LimitedCapture(H3DeferredPeer):
         self.pending_initial = connection
         connection.connect((HOST, origin.port), now=asyncio.get_running_loop().time())
         datagrams = connection.datagrams_to_send(now=asyncio.get_running_loop().time())
-        if len(datagrams) != 1 or len(datagrams[0][0]) < 1200:
-            raise AssertionError("actual QUIC client did not produce one full Initial")
+        if not datagrams or len(datagrams[0][0]) < 1200:
+            raise AssertionError("actual QUIC client did not produce a full Initial")
 
+        # The first datagram crosses the admission boundary. The larger
+        # hybrid key share can continue the ClientHello in another packet.
         data, address = datagrams[0]
         self.probe_datagram = data
         for _ in range(3):

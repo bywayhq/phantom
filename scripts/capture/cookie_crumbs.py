@@ -53,7 +53,7 @@ from .http2_session import (
 from .http3_wire import pull_varint
 
 FORMAT = "phantom-cookie-crumbs-v1"
-SUPPORTED = {"h2": "4.4.1", "hpack": "4.2.0", "aioquic": "1.7.0"}
+SUPPORTED = {"h2": "4.4.1", "hpack": "4.2.0", "aioquic": "1.9.1"}
 # Set in this order by `/start`. Firefox's HTTP/2 compressor sends a crumb
 # shorter than 20 bytes as a never-indexed literal and indexes a longer one,
 # so `pc` (19 bytes) and `pd` (20 bytes) straddle that boundary.
@@ -745,13 +745,27 @@ async def serving_http3(
     """Serve HTTP/3 for one run on an ephemeral loopback UDP port."""
     from aioquic.asyncio import QuicConnectionProtocol
     from aioquic.asyncio.server import QuicServer
-    from aioquic.h3.connection import H3_ALPN, H3Connection
+    from aioquic.h3.connection import H3_ALPN, MAX_FIELD_SECTION_SIZE, H3Connection
     from aioquic.h3.events import HeadersReceived
     from aioquic.quic.configuration import QuicConfiguration
     from aioquic.quic.events import ProtocolNegotiated, StreamDataReceived
+    from pylsqpack import Decoder
 
     from .quic_resumption import load_certificate
     from .reserved_ports import open_past_reserved_ports
+
+    class CookieH3Connection(H3Connection):
+        def _init_connection(self) -> None:
+            # aioquic 1.9 creates a zero-capacity decoder before sending SETTINGS.
+            # Allow acknowledged dynamic entries in this loopback diagnostic
+            # while keeping aioquic's zero blocked streams and field size limit.
+            self._max_table_capacity = 4096
+            self._decoder = Decoder(
+                self._max_table_capacity,
+                self._blocked_streams,
+                max_field_section_size=MAX_FIELD_SECTION_SIZE,
+            )
+            super()._init_connection()
 
     class CookieQuicServer(QuicServer):
         def __init__(self, **kwargs):
@@ -928,7 +942,7 @@ async def serving_http3(
             if self.owner.stopping:
                 return
             if isinstance(event, ProtocolNegotiated):
-                self.http = H3Connection(self._quic)
+                self.http = CookieH3Connection(self._quic)
             if isinstance(event, StreamDataReceived):
                 self.record.received += len(event.data)
                 if self.record.received > MAX_STREAM_CAPTURE:

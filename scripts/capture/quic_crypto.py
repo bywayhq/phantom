@@ -1,7 +1,7 @@
 """Check captured packet extents before aioquic removes header protection."""
 
 # Retain the capture's original 1500-byte protected-header admission limit.
-# aioquic 1.7.0 removes protection in Python, using at most four packet-number
+# aioquic 1.9.1 removes protection in Python, using at most four packet-number
 # bytes and a sixteen-byte sample.
 _MAX_HEADER_BYTES = 1500
 _PACKET_NUMBER_BYTES = 4

@@ -28,7 +28,7 @@
       "Bash(scripts/dev/with-cargo-lock.sh cargo fmt --check *)",
       "Bash(uvx ruff@0.17.3 check *)",
       "Bash(uvx ruff@0.17.3 format --check *)",
-      "Bash(uv run --no-project --python 3.12 --with aioquic==1.7.0 * python -m unittest discover *)",
+      "Bash(uv run --no-project --python 3.12 --with aioquic==1.9.1 * python -m unittest discover *)",
       "Bash(python scripts/docs/check_docs.py *)",
       "Bash(python scripts/docs/check_docs.py)",
       "PowerShell(git status *)",
