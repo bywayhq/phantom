@@ -305,6 +305,7 @@ class Client:
         handshake_timeout_ms: int | None | _Inherit = INHERIT,
         retry: WebSocketRetry | None = None,
         proxy: str | Proxy | None | _Inherit = INHERIT,
+        permessage_deflate: bool = False,
     ) -> WebSocket:
         """Open a socket on this client's profile and synchronous loop."""
 
@@ -317,6 +318,7 @@ class Client:
                 handshake_timeout_ms=handshake_timeout_ms,
                 retry=retry,
                 proxy=proxy,
+                permessage_deflate=permessage_deflate,
             )
 
         try:

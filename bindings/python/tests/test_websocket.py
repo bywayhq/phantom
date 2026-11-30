@@ -74,7 +74,7 @@ def stalled_handshake():
 
 
 @contextmanager
-def peer(handler, *, tls=False, process_request=None):
+def peer(handler, *, tls=False, process_request=None, compression=None):
     context = None
     if tls:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -98,7 +98,7 @@ def peer(handler, *, tls=False, process_request=None):
         "127.0.0.1",
         0,
         ssl=context,
-        compression=None,
+        compression=compression,
         ping_interval=None,
         close_timeout=1,
         process_request=process_request,
@@ -122,6 +122,21 @@ def peer(handler, *, tls=False, process_request=None):
 
 
 class WebSocketTests(unittest.IsolatedAsyncioTestCase):
+    async def test_permessage_deflate_negotiates_and_round_trips(self):
+        def echo(connection):
+            connection.send(connection.recv(timeout=5))
+
+        with peer(echo, compression="deflate") as (url, _):
+            async with (
+                AsyncClient(profile=PROFILE, context="raw") as client,
+                client.websocket(url, permessage_deflate=True) as socket,
+            ):
+                extension = socket.headers.get("sec-websocket-extensions")
+                self.assertIn(b"permessage-deflate", extension or b"")
+                payload = "compressible text " * 256
+                await socket.send(payload)
+                self.assertEqual(await socket.recv(), payload)
+
     async def test_cancel_opening_and_handshake_timeout_release_the_transport(self):
         for operation in ("cancel", "timeout"):
             with (

@@ -29,9 +29,9 @@ async function listen(t, server) {
   return server.address().port;
 }
 
-async function peer(t, onConnection, configure = () => {}) {
+async function peer(t, onConnection, configure = () => {}, perMessageDeflate = false) {
   const server = http.createServer((_req, res) => res.end('ok'));
-  const websocket = new WebSocketServer({server, perMessageDeflate: false});
+  const websocket = new WebSocketServer({server, perMessageDeflate});
   configure(websocket);
   websocket.on('connection', (socket, request) => {
     socket.on('error', () => {});
@@ -66,6 +66,21 @@ test('WebSocket uses Rust opening fields, selected subprotocol and owned binary 
   assert.deepEqual(await socket.receive(), {type: 'binary', data: Buffer.from([0, 255, 1])});
   await socket.close(1000, 'done'); assert.deepEqual(await socket.receive(), {type: 'close', code: 1000, reason: 'done'});
   assert.equal(await socket.receive(), null);
+});
+
+test('WebSocket negotiates opt-in compression and round-trips a message', async (t) => {
+  const {url} = await peer(t, (socket) => {
+    socket.on('message', (data, binary) => socket.send(data, {binary}));
+  }, undefined, true);
+  const client = new Client({profile, route: 'direct'});
+  t.after(() => client.destroy());
+  const socket = await client.websocket(url, {perMessageDeflate: true});
+  t.after(() => socket.abort());
+  const extension = socket.handshake.headers.find(({name}) => name.toLowerCase() === 'sec-websocket-extensions');
+  assert.match(extension?.value.toString() ?? '', /permessage-deflate/);
+  const payload = 'compressible text '.repeat(256);
+  await socket.send(payload);
+  assert.deepEqual(await socket.receive(), {type: 'text', data: payload});
 });
 
 test('WebSocket opening routes select direct and authenticated proxies without changing client defaults', async (t) => {

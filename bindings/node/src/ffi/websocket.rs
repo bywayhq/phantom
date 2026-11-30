@@ -8,8 +8,8 @@ use napi::{
 };
 use napi_derive::napi;
 use phantom::{
-    HttpProtocol, WebSocketCloseFrame, WebSocketLimits, WebSocketMessage, WebSocketRequestBuilder,
-    WebSocketRetryPolicy,
+    HttpProtocol, PerMessageDeflate, WebSocketCloseFrame, WebSocketLimits, WebSocketMessage,
+    WebSocketRequestBuilder, WebSocketRetryPolicy,
 };
 
 use super::{
@@ -32,6 +32,8 @@ pub struct WebSocketOptions {
     pub url: String,
     /// Exact protocol or the profile's connection policy.
     pub protocol: String,
+    /// Opt into RFC 7692 negotiation for this opening.
+    pub per_message_deflate: Option<bool>,
     /// Absence inherits the client route for this opening.
     pub route: Option<SessionRouteOptions>,
     /// Ordered caller fields filling the profile's opening template.
@@ -299,6 +301,9 @@ pub(super) fn prepare(
         }
     }
     .map_err(error)?;
+    if options.per_message_deflate == Some(true) {
+        builder = builder.permessage_deflate(PerMessageDeflate::new());
+    }
     if let Some(route) = options.route.take() {
         builder = builder.route(opening_route(route)?);
     }
