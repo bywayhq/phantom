@@ -44,6 +44,6 @@ pub use ffi::{
     TransferLimitsOptions, TransferSnapshotInfo, WebSocketEvent, WebSocketHandshake,
     WebSocketOptions, WebSocketRejection, WireHeader, client_certificate_der,
     client_certificate_pem, dns_answer_negative, dns_answer_positive, prepared_encoded,
-    prepared_form, prepared_multipart, profile_browser, profile_catalog, profile_ids,
-    profile_import_json,
+    prepared_form, prepared_multipart, profile_browser, profile_catalog, profile_custom,
+    profile_ids, profile_import_json,
 };
