@@ -46,7 +46,7 @@
 - Retain the upstream MIT notices for updated Node-API build dependencies.
 - Go retains cancelled callback ownership until the callback returns, including
   when a total deadline starts the error phase.
-- Python and Node add shared caller DNS providers with typed TTL answers,
+- Python, Node and Go add shared caller DNS providers with typed TTL answers,
   bounded callbacks and explicit cleanup.
 - Python, Go and Node add request, response and error callbacks for ordinary
   requests and each EventSource GET, preserving native causes and cancellation.
