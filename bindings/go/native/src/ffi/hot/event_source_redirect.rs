@@ -108,22 +108,22 @@ mod tests {
         assert_eq!(size_of::<Options>(), 48);
         let mut value = options();
         value.credential_count = 1;
-        // SAFETY: Nonempty null input is rejected before dereferencing it.
         assert_eq!(
+            // SAFETY: Nonempty null input is rejected before dereferencing it.
             unsafe { policy(&value) }.err().map(|e| e.kind),
             Some("invalid_redirect_policy")
         );
         value.credential_count = 0;
         value.callback = 1;
-        // SAFETY: The empty input array is never dereferenced.
         assert_eq!(
+            // SAFETY: The empty input array is never dereferenced.
             unsafe { policy(&value) }.err().map(|e| e.kind),
             Some("invalid_redirect_policy")
         );
         value.callback = 0;
         value.credential_count = 257;
-        // SAFETY: Excess count is rejected before dereferencing it.
         assert_eq!(
+            // SAFETY: Excess count is rejected before dereferencing it.
             unsafe { policy(&value) }.err().map(|e| e.kind),
             Some("invalid_redirect_policy")
         );
