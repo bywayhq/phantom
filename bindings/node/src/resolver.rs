@@ -215,10 +215,10 @@ impl Owner {
             .active
             .get(&ticket)
             .map(|lookup| lookup.cancelled.subscribe());
-        if let Some(mut cancelled) = cancelled {
-            if !*cancelled.borrow_and_update() {
-                let _ = cancelled.wait_for(|value| *value).await;
-            }
+        if let Some(mut cancelled) = cancelled
+            && !*cancelled.borrow_and_update()
+        {
+            let _ = cancelled.wait_for(|value| *value).await;
         }
     }
     pub(crate) fn complete(&self, ticket: u64, answer: AddressAnswer) -> napi::Result<()> {
@@ -422,12 +422,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn timeout_keeps_host_lease_and_cancel_signal_until_handback() {
+    async fn timeout_keeps_host_lease_and_cancel_signal_until_handback()
+    -> Result<(), Box<dyn std::error::Error>> {
         let environment = Arc::new(Environment::default());
         let owner = Owner::new(&environment, Duration::from_millis(10), 1);
         let request = tokio::spawn(Arc::clone(&owner).resolve("example.test".into()));
-        let call = owner.next().await.expect("lookup");
-        let result = request.await.expect("lookup task");
+        let call = owner.next().await.ok_or("missing lookup")?;
+        let result = request.await?;
         assert_eq!(
             result.err().map(|error| error.kind()),
             Some(io::ErrorKind::TimedOut)
@@ -449,6 +450,7 @@ mod tests {
                 .await
                 .is_ok()
         );
+        Ok(())
     }
 
     #[test]
