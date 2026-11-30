@@ -205,3 +205,14 @@ uint64_t phantom_go_tcp_control(uint64_t owner, uint64_t action, uint64_t ticket
 uint64_t phantom_go_tcp_poll(uint64_t owner, struct phantom_go_tcp_notice *, uint8_t *host, size_t host_capacity, uint8_t *data, size_t data_capacity, struct phantom_go_reply *);
 uint64_t phantom_go_tcp_reply(uint64_t owner, uint64_t connection, uint64_t ticket, uint64_t kind, uint64_t outcome, uint64_t count, const uint8_t *data, size_t length, struct phantom_go_reply *);
 uint64_t phantom_go_tcp_cause(uint64_t operation, uint64_t report, struct phantom_go_tcp_cause *, struct phantom_go_reply *);
+
+/* Optional per-source redirect ABI 1. The opening descriptor stays unchanged.
+ * Options carry maximum hops, <=256 credential-name spans totaling <=64 KiB,
+ * header callback count, logical phase mask and a 0/1 redirect callback flag.
+ * Static overrides return owner zero unless other callbacks need an owner.
+ * Callback overrides reuse source custody and intermediate completion kind 7.
+ * All spans are copied before admission; negotiate before opening a source.
+ */
+struct phantom_go_event_source_redirect_options;
+uint64_t phantom_go_event_source_redirect_version(void);
+uint64_t phantom_go_event_source_redirect_open(const struct phantom_go_event_source_opening *, const struct phantom_go_event_source_redirect_options *, struct phantom_go_event_source_hooks_reply *);

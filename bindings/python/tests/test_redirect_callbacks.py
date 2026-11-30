@@ -85,8 +85,8 @@ class RedirectCallbackTests(unittest.IsolatedAsyncioTestCase):
                         url + "/start", redirect_policy=RedirectPolicy.none()
                     )
                     await response.read(max_bytes=64)
-                    with self.assertRaisesRegex(ValueError, "EventSource"):
-                        client.event_source(url + "/start", protocol="h1")
+                    opening = client.event_source(url + "/start", protocol="h1")
+                    self.assertIs(opening._redirects, client._redirect_policy)
                 finally:
                     await forked.close()
                     await restored.close()

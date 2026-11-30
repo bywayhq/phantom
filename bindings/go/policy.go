@@ -52,7 +52,8 @@ type RedirectPolicy struct {
 	// CredentialHeaders adds names stripped permanently on cross-origin hops.
 	CredentialHeaders []string `json:"credential_headers,omitempty"`
 	// Callback decides each validated hop before DNS or another HTTP attempt.
-	// It runs in Do's calling goroutine and must honor context cancellation.
+	// It runs in Do's calling goroutine, or EventSource's hook goroutine,
+	// and must honor context cancellation.
 	// A callback requires a positive MaximumHops.
 	Callback RedirectCallback `json:"-"`
 }

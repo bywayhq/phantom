@@ -323,6 +323,8 @@ class NativeClient:
         proxy_username: str | None,
         proxy_password: str | None,
         header_hooks: NativeHeaderHooks | None = None,
+        redirect_maximum_hops: int | None = None,
+        redirect_credential_headers: tuple[str, ...] | None = None,
     ) -> Awaitable[NativeEventSource]: ...
     def abort(self) -> None: ...
     def websocket(

@@ -286,7 +286,7 @@ impl HeaderHooks {
         }
         let mut cancellation = InvocationGuard {
             owner: Arc::clone(&self),
-            serial: if self.logical_mask != 0 {
+            serial: if self.source || self.logical_mask != 0 {
                 Some(self.next_serial().map_err(|_| redirect_error())?)
             } else {
                 None

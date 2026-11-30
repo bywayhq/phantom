@@ -16,6 +16,7 @@ use std::{
 mod caller_dns;
 mod event_source;
 mod event_source_header;
+mod event_source_redirect;
 mod header_hook;
 mod logical_hook;
 mod redirect_hook;

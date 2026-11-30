@@ -512,7 +512,8 @@ response.close();
 `Stop` returns the redirect response and body; `Reject` fails the request.
 Thrown values are preserved. Forked and restored clients inherit the callback.
 See [types](index.d.ts) for immutable hop metadata and cancellation. Dedicated
-`eventSource()` rejects custom defaults; WebSocket openings do not use this policy.
+`eventSource()` inherits this policy; its `redirectPolicy` replaces it for every
+GET, including reconnects. WebSocket openings do not use this policy.
 
 ## Retries
 

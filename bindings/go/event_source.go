@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"sync"
 	"sync/atomic"
+	"unsafe"
 
 	"github.com/bywayhq/phantom/bindings/go/internal/native"
 )
@@ -46,8 +47,24 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 	if c == nil || c.closing.Load() || c.id.Load() == 0 {
 		return nil, &Error{Kind: "client_closed"}
 	}
-	if c.redirectPolicy.Callback != nil {
-		return nil, &Error{Kind: "event_source_redirect_callback_unsupported"}
+	redirects, err := eventSourceRedirectPolicy(c.redirectPolicy, options.RedirectPolicy)
+	if err != nil {
+		return nil, err
+	}
+	var redirect RedirectCallback
+	var redirectOptions native.EventSourceRedirectOptions
+	var credentials []native.Span
+	if redirects != nil {
+		redirect = redirects.Callback
+		redirectOptions.Maximum = redirects.MaximumHops
+		for _, name := range redirects.CredentialHeaders {
+			credentials = append(credentials, native.BorrowedString(name))
+		}
+		redirectOptions.Credentials = unsafe.Pointer(unsafe.SliceData(credentials))
+		redirectOptions.CredentialCount = uint64(len(credentials))
+		if redirect != nil {
+			redirectOptions.Callback = 1
+		}
 	}
 	inherited := c.headerHooks
 	if options.SkipClientHeaderHooks {
@@ -68,7 +85,8 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 	if err := nativeBoundaryError(native.LoadEventSource()); err != nil {
 		return nil, err
 	}
-	if len(hooks) != 0 || phases != 0 {
+	hasHooks := len(hooks) != 0 || phases != 0 || redirect != nil
+	if hasHooks {
 		if err := nativeBoundaryError(native.LoadEventSourceHooks()); err != nil {
 			return nil, err
 		}
@@ -78,31 +96,48 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 			return nil, err
 		}
 	}
+	if redirects != nil {
+		if err := nativeBoundaryError(native.LoadEventSourceRedirects()); err != nil {
+			return nil, err
+		}
+		redirectOptions.Headers, redirectOptions.Phases = uint64(len(hooks)), phases
+	}
+	if redirect != nil {
+		if err := nativeBoundaryError(native.LoadRedirectHooks()); err != nil {
+			return nil, err
+		}
+	}
 	var hookOwner *eventSourceHooks
 	var source *EventSource
 	err = performSubmitted(ctx, func() (uint64, error) {
 		var reply native.Reply
 		var err error
-		if len(hooks) == 0 && phases == 0 {
+		if redirects == nil && !hasHooks {
 			err = nativeBoundaryError(native.EventSourceOpen(&opening.descriptor, &reply))
 		} else {
 			var hooked native.EventSourceHooksReply
-			if phases != 0 {
+			if redirects != nil {
+				err = nativeBoundaryError(native.EventSourceRedirectOpen(&opening.descriptor, &redirectOptions, &hooked))
+			} else if phases != 0 {
 				err = nativeBoundaryError(native.LogicalHookSourceOpen(&opening.descriptor, uint64(len(hooks)), phases, &hooked))
 			} else {
 				err = nativeBoundaryError(native.EventSourceHooksOpen(&opening.descriptor, uint64(len(hooks)), &hooked))
 			}
 			reply = native.Reply{Operation: hooked.Operation, Error: hooked.Error}
 			if err == nil && nativeRecordError(hooked.Error) == nil {
-				if hooked.Owner == 0 || hooked.Operation == 0 {
+				if hooked.Operation == 0 || (hasHooks && hooked.Owner == 0) || (!hasHooks && hooked.Owner != 0) {
 					return 0, &Error{Kind: "native_abi"}
 				}
-				hookOwner = startEventSourceHooks(c, hooked.Owner, hooks, logical, phases, ctx)
+				if hasHooks {
+					hookOwner = startEventSourceHooks(c, hooked.Owner, hooks, logical, phases, redirect, ctx)
+				}
 			}
 		}
 		runtime.KeepAlive(opening)
 		runtime.KeepAlive(options)
 		runtime.KeepAlive(url)
+		runtime.KeepAlive(redirects)
+		runtime.KeepAlive(credentials)
 		if err != nil {
 			return 0, err
 		}
