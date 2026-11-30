@@ -194,6 +194,11 @@ class Client:
     Use from its creating thread outside a running event loop.
     """
 
+    @classmethod
+    def browser(cls, selector: str) -> Client:
+        """Use a built-in browser recipe and its declared default context."""
+        return cls(profile=Profile.browser(selector), context="profile")
+
     def __init__(
         self,
         *,

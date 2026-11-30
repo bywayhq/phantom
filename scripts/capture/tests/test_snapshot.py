@@ -6,6 +6,7 @@ import io
 import socket
 import ssl
 import struct
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -244,6 +245,40 @@ class CaptureHandlerTests(unittest.IsolatedAsyncioTestCase):
 
 
 class CaptureInputTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows snapshot capture")
+    def test_cli_owns_a_selector_loop_without_changing_the_caller_policy(self):
+        policy = asyncio.get_event_loop_policy()
+
+        async def capture(_):
+            self.assertIsInstance(asyncio.get_running_loop(), asyncio.SelectorEventLoop)
+            self.assertIs(asyncio.get_event_loop_policy(), policy)
+            return 0
+
+        with (
+            mock.patch.object(snapshot, "capture", side_effect=capture),
+            mock.patch.object(
+                snapshot.metadata, "version", side_effect=snapshot.SUPPORTED.__getitem__
+            ),
+        ):
+            self.assertEqual(
+                snapshot.main(
+                    [
+                        "--browser",
+                        "chrome",
+                        "--browser-path",
+                        "unused-browser",
+                        "--client-version",
+                        "158.0.8127.89",
+                        "--operating-system",
+                        "test",
+                        "--output-dir",
+                        "unused-output",
+                    ]
+                ),
+                0,
+            )
+        self.assertIs(asyncio.get_event_loop_policy(), policy)
+
     def test_invalid_cli_waits_fail_before_capture_and_package_probes(self):
         base = [
             "--browser",
@@ -434,7 +469,6 @@ class SnapshotOwnershipTests(unittest.IsolatedAsyncioTestCase):
         hello = outgoing.read()
 
         for payload, followup, error_type in (
-            (b"", b"", ConnectionError),
             (hello[:-1], b"", ConnectionError),
             (hello + b"\x16", b"", ConnectionError),
             (bytes.fromhex("15030300020228"), b"", ssl.SSLError),
@@ -562,6 +596,25 @@ class SnapshotOwnershipTests(unittest.IsolatedAsyncioTestCase):
         finally:
             if run.observation_timer is not None:
                 run.observation_timer.cancel()
+
+    async def test_empty_tls_preconnect_is_neither_a_failure_nor_hello_evidence(self):
+        async with serving(CERTIFICATE, "preconnect", 0) as run:
+            reader, writer = await asyncio.open_connection("127.0.0.1", run.port)
+            try:
+                writer.write_eof()
+                self.assertEqual(await asyncio.wait_for(reader.read(), TIMEOUT), b"")
+                self.assertFalse(run.done.is_set())
+            finally:
+                writer.close()
+                await writer.wait_closed()
+        self.assertEqual(run.failures, [])
+        self.assertEqual(run.connections[0].failure, "ConnectionError")
+        self.assertTrue(
+            any(
+                line.startswith("tls_error=")
+                for line in problems(render_snapshot(run, METADATA))
+            )
+        )
 
     async def test_failed_stream_setup_collects_original_transport_and_native_loss(
         self,
@@ -1143,6 +1196,20 @@ class SnapshotOwnershipTests(unittest.IsolatedAsyncioTestCase):
                 if run is not None:
                     for owner in run.owners:
                         await owner.close(asyncio.get_running_loop().time() + 10)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows UDP peer notification")
+    async def test_udp_peer_reset_keeps_the_listener_and_other_errors_still_fail(self):
+        reset = ConnectionResetError(10054, "test UDP peer reset", None, 10054)
+        primary = OSError(errno.EIO, "test UDP listener failure")
+        with self.assertRaises(OSError) as raised:
+            async with serving(CERTIFICATE, "udp-reset", 0) as run:
+                owner = run.owners[1]
+                owner.error_received(reset)
+                self.assertEqual(run.failures, [])
+                self.assertFalse(owner.stopping)
+                owner.error_received(primary)
+        self.assertIs(raised.exception, primary)
+        self.assertTrue(owner.finished)
 
     async def test_original_http3_callback_failure_prevents_partial_publication(self):
         primary = OSError(errno.EIO, "original snapshot HTTP/3 callback failure")

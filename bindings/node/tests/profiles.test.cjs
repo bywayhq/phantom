@@ -214,3 +214,44 @@ test('edited profile templates retain their HTTP/2 field order on a real client'
   assert.deepEqual(observed.slice(index, index + 4), ['x-custom-first', 'first', 'x-custom-last', 'last']);
   assert.equal(sessions.size, 1);
 });
+
+test('discovers and sends a sparse browser profile through the packaged facade', {timeout: 30000}, async (t) => {
+  const id = 'chrome/154.0.8037.97/windows-11-26200/r1';
+  assert(profiles().includes(id));
+  const browser = Profile.browser('chrome-154-windows');
+  assert.equal(browser.inspect().resolved_id, id);
+  const fields = browser.describe().profile.request_template.http1_fields;
+  const custom = Profile.fromDeclaration({
+    base: id,
+    context: 'navigation',
+    overrides: {request_template: {http1_fields: [...fields,
+      {variant: 'Caller', name: 'x-profile-proof', required: true},
+    ]}},
+  });
+  assert.equal(custom.catalogId, null);
+  assert.equal(custom.inspect().resolved_id, id);
+  assert(custom.inspect().contexts.profile.h1.includes('x-profile-proof'));
+  const observed = [];
+  const peer = http.createServer((request, response) => {
+    observed.push(request.headers);
+    response.end('hello');
+  });
+  peer.listen(0, '127.0.0.1');
+  await once(peer, 'listening');
+  t.after(() => new Promise((resolve) => peer.close(resolve)));
+  const url = `http://127.0.0.1:${peer.address().port}/`;
+  const normal = Client.browser('chrome-154-windows');
+  const client = new Client({profile: custom, route: 'direct', protocol: 'http1'});
+  try {
+    assert.equal((await (await normal.get(url)).bytes(5)).toString(), 'hello');
+    assert.equal((await (await client.get(url, {
+      headers: [{name: 'x-profile-proof', value: Buffer.from('sparse')}],
+    })).bytes(5)).toString(), 'hello');
+    assert.equal((await (await client.get(url, {context: 'raw'})).bytes(5)).toString(), 'hello');
+  } finally {
+    await Promise.all([normal.close(), client.close()]);
+  }
+  assert.equal(observed[0]['sec-fetch-mode'], 'navigate');
+  assert.equal(observed[1]['x-profile-proof'], 'sparse');
+  assert.equal(observed[2]['sec-fetch-mode'], undefined);
+});

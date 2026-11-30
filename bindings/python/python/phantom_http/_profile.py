@@ -52,6 +52,29 @@ class Profile:
             _profile_call(_native.NativeProfile.from_catalog, exact_id, context)
         )
 
+    @staticmethod
+    def catalog_ids() -> list[str]:
+        """List the exact identifiers available in the installed library."""
+        return _native.NativeProfile.catalog_ids()
+
+    @classmethod
+    def browser(cls, selector: str) -> Profile:
+        """Load a built-in browser recipe with its declared default context."""
+        return cls._wrap(_profile_call(_native.NativeProfile.browser, selector))
+
+    @classmethod
+    def from_declaration(cls, declaration: dict[str, object]) -> Profile:
+        """Resolve inline sparse overrides against a pinned catalog base."""
+        document = _json.dumps(declaration, ensure_ascii=True, allow_nan=False).encode()
+        return cls._wrap(
+            _profile_call(_native.NativeProfile.from_declaration, document)
+        )
+
+    def inspect(self) -> dict[str, object]:
+        """Return resolved identity and caller header requirements by context and protocol."""
+        document = bytes(_profile_call(self._native.inspect_json))
+        return cast(dict[str, object], _json.loads(document))
+
     @classmethod
     def import_json(cls, document: bytes) -> Profile:
         if not isinstance(document, bytes):

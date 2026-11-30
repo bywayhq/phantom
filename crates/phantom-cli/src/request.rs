@@ -11,11 +11,12 @@ use std::{
 use clap::ArgMatches;
 use http_body::{Body, Frame, SizeHint};
 use http_body_util::BodyExt;
+use phantom::fingerprint::parse_profile_context;
 use phantom::{
     Bytes, Client, HttpAttemptBudget, HttpProtocol, HttpProxy, Method, RequestBuilder,
     RequestHeader, RequestTimeouts, Route, Socks4Proxy, Socks5Proxy,
 };
-use phantom_profile::catalog::{self, RequestTemplateKind};
+use phantom_profile::catalog;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
 
 use crate::{CliError, Result, diagnostics, profiles};
@@ -47,6 +48,12 @@ async fn prepare(arguments: &ArgMatches) -> Result<(Client, RequestBuilder)> {
     let mut profile = if let Some(id) = arguments.get_one::<String>("profile") {
         let definition = catalog::profile(id).map_err(CliError::operation)?;
         definition.instantiate(&[]).map_err(CliError::operation)?
+    } else if let Some(id) = arguments.get_one::<String>("browser") {
+        catalog::profile(id)
+            .and_then(|definition| definition.instantiate_browser())
+            .map_err(CliError::operation)?
+    } else if let Some(file) = arguments.get_one::<PathBuf>("custom-profile") {
+        profiles::read_custom_profile(file).await?.into_profile()
     } else if arguments.get_one::<String>("bundle").is_some() {
         profiles::bundle::select(arguments).await?
     } else {
@@ -78,24 +85,19 @@ async fn prepare(arguments: &ArgMatches) -> Result<(Client, RequestBuilder)> {
     }
     .map_err(CliError::operation)?;
     if let Some(context) = arguments.get_one::<String>("context") {
-        let kind = match context.as_str() {
-            "navigation" => RequestTemplateKind::Navigation,
-            "fetch" => RequestTemplateKind::Fetch,
-            "fetch-no-store" => RequestTemplateKind::FetchNoStore,
-            "fetch-upload" => RequestTemplateKind::FetchUpload,
-            "script" => RequestTemplateKind::Script,
-            "stylesheet" => RequestTemplateKind::Stylesheet,
-            "image" => RequestTemplateKind::Image,
-            "font" => RequestTemplateKind::Font,
-            _ => return Err(CliError::invalid("unsupported request context")),
-        };
-        request =
-            request
-                .context(kind)
-                .map_err(|error| match std::error::Error::source(&error) {
-                    Some(cause) => CliError::operation(format!("{error}: {cause}")),
-                    None => CliError::operation(error),
-                })?;
+        if context == "raw" {
+            request = request.without_template();
+        } else {
+            let kind = parse_profile_context(context)
+                .ok_or_else(|| CliError::invalid("unsupported request context"))?;
+            request =
+                request
+                    .context(kind)
+                    .map_err(|error| match std::error::Error::source(&error) {
+                        Some(cause) => CliError::operation(format!("{error}: {cause}")),
+                        None => CliError::operation(error),
+                    })?;
+        }
     }
     if let Some(headers) = arguments.get_many::<String>("header") {
         for header in headers {

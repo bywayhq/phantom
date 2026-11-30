@@ -321,8 +321,11 @@ def validate_result(
         raise RuntimeError(
             "Firefox capture did not complete with ready hooks and no errors"
         )
-    if result.frida_version != "17.24.3":
-        raise RuntimeError("Firefox capture used an unexpected Frida version")
+    expected_frida = firefox.pinned_frida_version()
+    if result.frida_version != expected_frida:
+        raise RuntimeError(
+            f"native DNS used Frida {result.frida_version}, expected {expected_frida}"
+        )
     if not any(
         path == "/close?i=0"
         for connection in result.origins.connections
@@ -859,6 +862,7 @@ async def capture(executable: Path, record: dict, *, scenario: str = "initial") 
             [asdict(connection) for connection in result.origins.connections],
         )
         record["launch_arguments"] = arguments
+        record["frida_version"] = result.frida_version
         record["hook_errors"] = result.errors
         record["timed_out"] = result.timed_out
         if https is None:

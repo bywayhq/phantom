@@ -164,6 +164,11 @@ async def request(port: int, method: str, path: str, payload=None):
         raise ValueError("WebDriver request exceeds the body limit")
     progress = {
         "method": method,
+        **(
+            {"operation": "new_session"}
+            if method == "POST" and path == "/session"
+            else {}
+        ),
         "stage": "connect",
         "wire_bytes": 0,
         "headers_complete": False,

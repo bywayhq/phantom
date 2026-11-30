@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -306,5 +307,78 @@ func TestProfileFullDocumentLimitAndCloseRaces(t *testing.T) {
 			}
 		})
 		workers.Wait()
+	}
+}
+
+func TestSparseBrowserProfileDiscoveryAndRequest(t *testing.T) {
+	ids, err := CatalogProfileIDs()
+	if err != nil || !slices.Contains(ids, profile) {
+		t.Fatalf("catalog discovery failed: %v", err)
+	}
+	browser, err := NewBrowserProfile("chrome-154-windows")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer browser.Close()
+	summary, err := browser.Inspect()
+	if err != nil || summary.ResolvedID != profile {
+		t.Fatalf("browser inspection failed: %+v %v", summary, err)
+	}
+	settings, err := browser.Describe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := settings["profile"].(map[string]any)["request_template"].(map[string]any)
+	fields := append(template["http1_fields"].([]any), map[string]any{"variant": "Caller", "name": "x-profile-proof", "required": true})
+	custom, err := NewCustomProfile(ProfileDeclaration{
+		Base: profile, Context: "navigation",
+		Overrides: map[string]any{"request_template": map[string]any{"http1_fields": fields}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer custom.Close()
+	summary, err = custom.Inspect()
+	if err != nil || summary.ResolvedID != profile || !slices.Contains(summary.Contexts["profile"]["h1"], "x-profile-proof") || custom.CatalogID() != "" {
+		t.Fatalf("custom inspection failed: %+v %v", summary, err)
+	}
+	received := make(chan http.Header, 3)
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		received <- request.Header.Clone()
+		_, _ = io.WriteString(w, "hello")
+	}))
+	defer peer.Close()
+	constructors := []func() (*Client, error){
+		func() (*Client, error) { return NewBrowser("chrome-154-windows") },
+		func() (*Client, error) {
+			return New(Config{ProfileSettings: custom, Context: "profile", Protocol: "h1"})
+		},
+		func() (*Client, error) { return New(Config{ProfileSettings: custom, Context: "raw", Protocol: "h1"}) },
+	}
+	for index, construct := range constructors {
+		client, err := construct()
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = client.Close() })
+		input := Request{URL: peer.URL, Method: "GET"}
+		if index == 1 {
+			input.Headers = []Header{{Name: "x-profile-proof", Value: []byte("sparse")}}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		response, err := client.Do(ctx, input)
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		body, err := response.Body.ReadAll(5)
+		cancel()
+		if err != nil || string(body) != "hello" {
+			t.Fatalf("request %d: %q %v", index, body, err)
+		}
+	}
+	normal, customized, raw := <-received, <-received, <-received
+	if normal.Get("Sec-Fetch-Mode") != "navigate" || customized.Get("X-Profile-Proof") != "sparse" || raw.Get("Sec-Fetch-Mode") != "" {
+		t.Fatalf("unexpected contexts: %v %v %v", normal, customized, raw)
 	}
 }

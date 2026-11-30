@@ -37,6 +37,22 @@ response.close();
 Use `Profile.fromCatalog(name).contexts` to check available contexts, including `script`,
 `stylesheet`, `image` and `font`. Use `raw` to skip the template for one request.
 
+`profiles()` lists installed recipes. `Client.browser(selector)` attaches the
+selected recipe's declared default.
+
+```js
+const profile = Profile.fromDeclaration({
+  base: 'chrome-154-windows',
+  context: 'navigation',
+  overrides: {tls: {close_notify: false}},
+});
+console.log(profile.inspect());
+const client = new Client({profile, route: 'direct', context: 'profile'});
+```
+
+`inspect()` groups required caller headers by context and protocol. A custom
+profile reports its pinned base ID. Set `context: 'raw'` to omit the template.
+
 ## Install
 
 Packages are not published to npm yet. Download a matching candidate from the

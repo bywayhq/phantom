@@ -3,7 +3,9 @@ pub(super) mod bundle;
 use std::path::{Path, PathBuf};
 
 use clap::ArgMatches;
-use phantom::fingerprint::{describe_profile, export_profile_json, import_profile_json};
+use phantom::fingerprint::{
+    CustomProfile, describe_profile, export_profile_json, import_profile_json, inspect_profile,
+};
 use phantom_profile::{ClientProfile, catalog};
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -20,6 +22,14 @@ pub(super) fn required<'a>(arguments: &'a ArgMatches, name: &str) -> Result<&'a 
 }
 
 pub(super) async fn read_profile(path: &Path) -> Result<ClientProfile> {
+    import_profile_json(&read_profile_bytes(path).await?).map_err(CliError::operation)
+}
+
+pub(super) async fn read_custom_profile(path: &Path) -> Result<CustomProfile> {
+    CustomProfile::from_declaration(&read_profile_bytes(path).await?).map_err(CliError::operation)
+}
+
+async fn read_profile_bytes(path: &Path) -> Result<Vec<u8>> {
     let file = tokio::fs::File::open(path).await?;
     let mut bytes = Vec::new();
     file.take((MAX_PROFILE_BYTES + 1) as u64)
@@ -28,7 +38,7 @@ pub(super) async fn read_profile(path: &Path) -> Result<ClientProfile> {
     if bytes.len() > MAX_PROFILE_BYTES {
         return Err(CliError::invalid("profile file exceeds 16 MiB"));
     }
-    import_profile_json(&bytes).map_err(CliError::operation)
+    Ok(bytes)
 }
 
 pub(super) async fn write_output(path: Option<&PathBuf>, bytes: &[u8]) -> Result<()> {
@@ -62,6 +72,29 @@ pub(super) async fn run(arguments: &ArgMatches) -> Result<()> {
             }
             stdout.flush().await?;
             Ok(())
+        }
+        "inspect" => {
+            let (profile, id) = if let Some(file) = arguments.get_one::<PathBuf>("custom-profile") {
+                let custom = read_custom_profile(file).await?;
+                let id = custom.base();
+                (custom.into_profile(), id)
+            } else {
+                let definition =
+                    catalog::profile(required(arguments, "id")?).map_err(CliError::operation)?;
+                let profile = if definition.default_context().is_some() {
+                    definition.instantiate_browser()
+                } else {
+                    definition.instantiate(&[])
+                }
+                .map_err(CliError::operation)?;
+                (profile, definition.id())
+            };
+            let document = inspect_profile(&profile, Some(id)).map_err(CliError::operation)?;
+            write_output(
+                None,
+                &serde_json::to_vec_pretty(&document).map_err(CliError::operation)?,
+            )
+            .await
         }
         "describe" | "export" => {
             let definition =

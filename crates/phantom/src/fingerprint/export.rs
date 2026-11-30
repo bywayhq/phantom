@@ -215,11 +215,9 @@ pub(super) fn describe(profile: &ClientProfile) -> Result<(Value, Vec<u8>)> {
     document.insert("version".into(), Value::from(2));
     document.insert("profile".into(), profile.encode(&mut encoder, "profile")?);
     let document = Value::Object(document);
-    let mut output = BoundedOutput(Vec::new());
-    serde_json::to_writer_pretty(&mut output, &document)
-        .map_err(|_| FingerprintImportError::new(Kind::TooLarge, "document"))?;
+    let bytes = write_document(&document)?;
     // Use the same schema, resource bounds and native validators as edited input.
-    let restored = super::import_profile_json(&output.0)?;
+    let restored = super::import_profile_json(&bytes)?;
     if restored != *profile {
         return Err(FingerprintImportError::new(
             Kind::UnsupportedSetting,
@@ -232,7 +230,14 @@ pub(super) fn describe(profile: &ClientProfile) -> Result<(Value, Vec<u8>)> {
             "request_contexts",
         ));
     }
-    Ok((document, output.0))
+    Ok((document, bytes))
+}
+
+pub(super) fn write_document(document: &Value) -> Result<Vec<u8>> {
+    let mut output = BoundedOutput(Vec::new());
+    serde_json::to_writer_pretty(&mut output, document)
+        .map_err(|_| FingerprintImportError::new(Kind::TooLarge, "document"))?;
+    Ok(output.0)
 }
 
 pub(super) fn tls_settings(settings: &phantom_profile::TlsSettings) -> Result<Value> {

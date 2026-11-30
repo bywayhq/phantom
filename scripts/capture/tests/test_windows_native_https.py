@@ -53,7 +53,7 @@ def evidence() -> tuple[SimpleNamespace, list[dict]]:
         timed_out=False,
         errors=[],
         origins=SimpleNamespace(done=done),
-        frida_version="17.24.3",
+        frida_version=capture.firefox_socket_hooks.pinned_frida_version(),
     )
     records = [
         {

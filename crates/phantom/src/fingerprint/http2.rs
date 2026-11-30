@@ -87,7 +87,7 @@ pub(super) fn parse(v: &Value) -> Result<Http2Settings> {
     };
     settings
         .validate()
-        .map_err(|error| FingerprintImportError::native("http2", error))?;
+        .map_err(|error| FingerprintImportError::native_at("http2", error.field(), error))?;
     Ok(settings)
 }
 

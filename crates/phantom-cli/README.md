@@ -25,7 +25,8 @@ recent as the archive's MSVC build tools. The runtime DLLs are not bundled.
 
 ## Requests
 
-Choose `--profile NAME`, `--profile-file FILE`, or a pinned bundle entry. Built-in
+Choose `--browser SELECTOR`, `--profile NAME`, `--custom-profile FILE`,
+`--profile-file FILE`, or a pinned bundle entry. Built-in
 selectors name a fixed recipe. Full identifiers also work; no latest-version or
 platform substitution occurs. Choose
 `--protocol h1`, `h2`, `h3`, or `negotiated`. Negotiation uses the library's
@@ -65,6 +66,9 @@ Output or diagnostics failures also return an error. Exit codes are 0 for succes
 HTTP error responses succeed unless you pass `--fail`, which exits 22 for 4xx/5xx
 after downloading the response body.
 
+Use `--browser SELECTOR` to attach the recipe's declared default context.
+`--context raw` omits that template for the request.
+
 ## Profiles
 
 Chrome 156 desktop profiles accept `--context fetch-no-store` for same-origin
@@ -81,6 +85,27 @@ phantom request https://example.com/ --profile-file checked.json --protocol h2
 
 `list` prints short selectors. `describe` includes the selector, full identifier,
 browser build, platform release and recipe revision.
+
+`phantom profiles inspect chrome-154-windows` prints the exact recipe ID.
+Its `contexts` object lists each context's available protocols and the ordered
+names of caller headers it requires.
+
+Save this sparse declaration as `sparse.json` to inherit the pinned recipe,
+attach its navigation template, and change one TLS setting.
+
+```json
+{"base":"chrome-154-windows","context":"navigation","overrides":{"tls":{"close_notify":false}}}
+```
+
+```console
+phantom profiles inspect --custom-profile sparse.json
+phantom request https://example.com/ --custom-profile sparse.json --protocol h2
+```
+
+Each declaration's `base` can be a fixed selector or an exact ID. Omitted
+override fields inherit. Arrays replace whole lists in supplied order, and
+`null` clears optional settings. Omit `context` for a raw default. A custom
+profile's resolved ID identifies its base recipe.
 
 Export produces editable `phantom.custom-profile` JSON. Import validates the
 complete document and exports its supported settings with ordering preserved.

@@ -1,0 +1,14 @@
+Chrome for Testing package https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/mac-arm64/chrome-mac-arm64.zip
+/Users/runner/work/_temp/phantom-chrome.PxObyS/chrome.zip: OK
+Google Chrome for Testing 157.0.8103.78 on macOS 26.7.2 arm64
+[1/1] ok snapshot/chrome 13.7s
+browser_version: changed
+tls: changed
+h2: match
+h2_navigation: match
+quic_client_hello: changed
+h3: match
+hints: changed
+http1_requests: match
+http2_requests: match
+http3_requests: match

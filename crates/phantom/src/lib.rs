@@ -1,5 +1,10 @@
 #![doc = include_str!("docs/overview.md")]
 
+// The standalone feature enables Serde for the cookie snapshot types when
+// cookie support is also selected.
+#[cfg(feature = "serde")]
+use serde as _;
+
 /// Shared byte buffer used for request and response bodies.
 pub use bytes::Bytes;
 /// The stream trait implemented by SSE streams and event sources.

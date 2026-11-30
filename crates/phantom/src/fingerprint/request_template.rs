@@ -46,9 +46,9 @@ pub(super) fn parse(v: &Value) -> Result<RequestTemplate> {
             )?
             .boolean("request_template.restarts_for_connection_accept_ch")?,
     };
-    settings
-        .validate()
-        .map_err(|error| FingerprintImportError::native("request_template", error))?;
+    settings.validate().map_err(|error| {
+        FingerprintImportError::native_at("request_template", error.field(), error)
+    })?;
     Ok(settings)
 }
 

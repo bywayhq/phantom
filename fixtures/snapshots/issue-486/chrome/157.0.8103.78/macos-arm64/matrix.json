@@ -1,0 +1,25 @@
+{
+  "operating_system": "macOS 26.7.2 arm64",
+  "repeat": 3,
+  "browsers": {
+    "chrome": {
+      "path": "/Users/runner/work/_temp/phantom-chrome.PxObyS/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+      "version": "157.0.8103.78"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "chrome"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

@@ -299,6 +299,21 @@ class RestTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(body, {"a": 1})
             await asyncio.wait_for(finished.wait(), 1)
 
+    async def test_new_session_timeout_names_operation_without_request_data(self):
+        async def deadline(exchange, _seconds):
+            exchange.close()
+            raise TimeoutError
+
+        with (
+            mock.patch.object(safari.asyncio, "wait_for", deadline),
+            self.assertRaises(TimeoutError) as raised,
+        ):
+            await safari.request(1234, "POST", "/session", {"private": "value"})
+
+        record = safari.error_record(raised.exception)
+        self.assertEqual(record["webdriver_progress"]["operation"], "new_session")
+        self.assertNotIn("private", repr(record))
+
     async def test_total_response_deadline_closes_peer_without_blocking_loop(self):
         entered = asyncio.Event()
         closed = asyncio.Event()

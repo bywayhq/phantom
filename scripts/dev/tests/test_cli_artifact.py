@@ -187,8 +187,8 @@ class CliArtifactTests(unittest.TestCase):
         pinned.parent.mkdir(parents=True)
         pinned.write_bytes((artifact.ROOT / artifact.NAPI_RS_LICENSE_PATH).read_bytes())
         for (name, version), revision in artifact.NAPI_RS_LICENSE_REVISIONS.items():
-            with self.subTest(name=name):
-                destination = self.root / name
+            with self.subTest(name=name, version=version):
+                destination = self.root / f"{name}-{version}"
                 result = artifact.copy_notices(
                     {"packages": [{**package, "name": name, "version": version}]},
                     {"napi-build"},
@@ -295,15 +295,37 @@ class CliArtifactTests(unittest.TestCase):
         import http.client
 
         class HttpCommands:
+            recipe = "test/browser/r1"
+
             def run(self, args, *, cwd, expected=0, **_options):
                 if args[1:] == ["--version"]:
                     return b"phantom 1\n"
                 if args[1:] == ["profiles", "list"]:
                     return artifact.PROFILE.encode() + b"\n"
                 if args[1:3] == ["profiles", "export"]:
-                    return b'{"custom":"profile"}'
+                    return b'{"profile":{"request_contexts":{"Navigation":{"http1_fields":[]}}}}'
                 if args[1:3] == ["profiles", "import"]:
                     return Path(args[3]).read_bytes()
+                if args[1:3] == ["profiles", "inspect"]:
+                    required = []
+                    if args[3] == "--custom-profile":
+                        declaration = json.loads(Path(args[4]).read_bytes())
+                        if declaration["base"] != self.recipe:
+                            raise ValueError("custom declaration uses the wrong recipe")
+                        fields = declaration["overrides"]["request_template"][
+                            "http1_fields"
+                        ]
+                        required = [
+                            field["name"] for field in fields if field["required"]
+                        ]
+                    return json.dumps(
+                        {
+                            "resolved_id": self.recipe,
+                            "contexts": {"profile": {"h1": required}},
+                        }
+                    ).encode()
+                if args[1] != "request":
+                    raise ValueError(f"unexpected CLI command {args[1]}")
                 from urllib.parse import urlsplit
 
                 url = urlsplit(args[2])
@@ -317,10 +339,15 @@ class CliArtifactTests(unittest.TestCase):
                     client.putrequest(method, url.path)
                     if body is not None:
                         client.putheader("Content-Length", str(len(body)))
+                    if ("--browser" in args or "--custom-profile" in args) and (
+                        "--context" not in args
+                        or args[args.index("--context") + 1] != "raw"
+                    ):
+                        client.putheader("Sec-Fetch-Mode", "navigate")
                     headers = [
                         args[index + 1]
                         for index, value in enumerate(args)
-                        if value == "--header"
+                        if value in ("--header", "-H")
                     ]
                     for header in headers:
                         name, value = header.split(": ", 1)
@@ -347,6 +374,7 @@ class CliArtifactTests(unittest.TestCase):
                     client.close()
 
         checks = artifact.smoke(self.root / "phantom", self.root, HttpCommands(), "1")
+        self.assertIn("sparse-browser-profile", checks)
         self.assertIn("deadline-cancellation-disconnect", checks)
         self.assertEqual(
             (self.root / "upload.bin").read_bytes(),

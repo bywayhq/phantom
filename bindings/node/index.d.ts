@@ -41,7 +41,21 @@ export interface ImportedProfile {
 export interface ProfileImportOptions { readonly base: Profile; }
 export interface JA4ImportOptions extends ProfileImportOptions { readonly format: 'sorted' | 'original'; }
 /** Immutable native profile settings. */
+export interface ProfileDeclaration {
+  readonly base: string;
+  readonly context?: CatalogContext | 'fetch-no-store' | 'fetch_no_store' | 'fetch-upload' | 'fetch_upload' | null;
+  readonly overrides: { [key: string]: ProfileValue };
+}
+
+export interface ProfileInspection {
+  readonly resolved_id: string | null;
+  readonly contexts: Readonly<Record<string, Readonly<Partial<Record<'h1' | 'h2' | 'h3', readonly string[]>>>>>;
+}
+
 export class Profile {
+  static browser(selector: string): Profile;
+  static fromDeclaration(declaration: ProfileDeclaration): Profile;
+  inspect(): ProfileInspection;
   private constructor();
   static fromCatalog(identifier: string, context?: CatalogContext): Profile;
   static importJson(input: Uint8Array): Profile;
@@ -618,6 +632,7 @@ export interface AltSvcSnapshotEntry {
   readonly expiresAtNanoseconds: bigint;
 }
 export class Client {
+  static browser(selector: string): Client;
   /** Opens a pull-driven reconnecting GET source using the client's profile, defaults and state. */
   eventSource(url: string | URL, options: EventSourceOptions): Promise<EventSource>;
   constructor(options: ClientOptions);

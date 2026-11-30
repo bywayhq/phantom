@@ -126,7 +126,7 @@ pub(super) fn parse(v: &Value) -> Result<TlsSettings> {
     };
     settings
         .validate()
-        .map_err(|error| FingerprintImportError::native("tls", error))?;
+        .map_err(|error| FingerprintImportError::native_at("tls", error.field(), error))?;
     Ok(settings)
 }
 

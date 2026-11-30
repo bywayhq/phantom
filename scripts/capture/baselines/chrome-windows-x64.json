@@ -1,0 +1,9 @@
+{
+  "format": "phantom-probe-baseline-v1",
+  "browser": "chrome",
+  "browser_build": "156.0.8078.48",
+  "platform": "windows-x64",
+  "snapshots": [
+    "../../../fixtures/client-hints/chrome/156.0.8078.48/windows-11-26200/snapshot-headless-1.txt"
+  ]
+}

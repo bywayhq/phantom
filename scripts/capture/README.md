@@ -13,6 +13,71 @@ Run every command from the repository root; the Python tools need Python
 3.11 or later. Windows SSE captures over HTTP/3 require CPython 3.12.3 or
 later. Every listener refuses a non-loopback address.
 
+## Hosted probe schedule
+
+Capture drift replays retained Windows and macOS Chrome fixtures on relevant
+pull requests. The weekly macOS Chrome job identifies the installed build and
+captures it once per build after a complete report. Manual captures always
+run. The monthly Chrome sweep runs TLS and QUIC resumption, proxy routing,
+WebSocket and EventSource serially on the same runner. The monthly Windows
+native DNS and Safari workflows report the DNS/ECH scene and Safari H1/H2
+EventSource captures in their existing artifacts.
+
+Chrome snapshots that match the pinned macOS transport baseline can stage a
+catalog candidate. The candidate report records changed, reused and unresolved
+layers plus the original browser executable, manifest, log and sample digests.
+The verification job installs the generated catalog and compares its emitted
+TCP and QUIC ClientHellos, HTTP startup and ordered request fields with all
+browser samples. A mismatch leaves the plan and peer comparison in the
+workflow artifact. A fine-grained bot credential in
+`PHANTOM_CATALOG_PR_TOKEN` enables draft publication after a matching
+comparison on the default branch. It needs repository contents and pull
+request write access and Actions read access. The workflow reports the CI
+run associated with the draft. The evidence digest identifies a single draft
+across reruns.
+
+## Run a report-only probe
+
+Use `probe.py` for new comparisons. It accepts a `phantom-probe-baseline-v1`
+JSON file that pins a browser build and a stable platform key, such as
+`windows-x64`. The baseline lists snapshot paths in `snapshots` or maps layer
+names to existing capture files in `fixtures`. Resolve those paths relative to
+the baseline file. Keep the raw OS labels in each snapshot as provenance.
+
+```sh
+uv run --no-project --python 3.12 --with-requirements scripts/requirements.txt \
+  python -m scripts.capture.probe \
+  --baseline scripts/capture/baselines/chrome-windows-x64.json \
+  --platform windows-x64 --output target/probe/report.json \
+  replay fixtures/client-hints/chrome/156.0.8078.48/windows-11-26200/snapshot-headless-2.txt \
+  fixtures/client-hints/chrome/156.0.8078.48/windows-11-26200/snapshot-headless-3.txt
+```
+
+For a live probe, replace `replay ...` with
+`capture <matrix.json> --work-dir target/probe/matrix-work`. Use one
+`snapshot` job in the [capture manifest](#run-captures-from-a-manifest).
+Set `repeat` to three and use a fresh output directory. Record the exact
+browser build from the installed binary and pass `--allow-partial` in the
+job's `args` to retain samples when an expected protocol is absent. A missing
+or malformed sample from an unsuccessful matrix job remains a failed probe.
+
+The report covers browser version, TCP TLS, HTTP/2 startup and navigation,
+QUIC ClientHello with transport parameters, HTTP/3 SETTINGS, client hints,
+and request field order for HTTP/1.1, HTTP/2 and HTTP/3. Each layer reports
+`match`, `changed`, `missing evidence`, `unstable`, or `probe failed`. A
+build change has its own result. Each collected sample is compared with the
+first available baseline observation and the first available observation
+from the same series. A wire disagreement within either series is
+`unstable`. Per-sample diagnostics identify failures and differences.
+
+The process exits 1 if a layer reports `probe failed`. Wire or version drift
+remains in the JSON report. The hosted macOS Chrome workflow also attaches the
+manifest, logs and snapshots to its report artifact.
+For a manual run, select `chrome_build` to use the installed browser or a
+pinned Chrome for Testing ZIP. The `edge-157` input attempts the pinned Edge
+capture on a disposable Windows runner and retains the installer log and
+provenance alongside the samples.
+
 ## Quick fingerprint snapshot
 
 `snapshot.py` records a desktop browser's TLS and HTTP startup from one
@@ -2222,6 +2287,11 @@ builds the existing TLS peer before installing an exact-name rule for
 only in the disposable profile. Success requires a positive native API return,
 accepted ECH and the complete probe body. Wire bytes, native return metadata
 and TLS acceptance are retained separately. HTTP/3 stays disabled.
+
+Choose `network-change-preflight` to inventory the runner's adapters and
+test tools. Choose `network-change-adapter-probe` to create a disposable
+adapter with one test address and verify the original device inventory after
+its removal. Both scenarios publish their results as workflow artifacts.
 
 ### macOS native DNS
 
