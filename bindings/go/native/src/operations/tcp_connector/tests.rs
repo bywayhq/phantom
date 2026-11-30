@@ -2,17 +2,12 @@ use std::{
     future::Future,
     pin::Pin,
     sync::Arc,
-    task::{Context, Poll, Wake, Waker},
+    task::{Context, Poll, Waker},
 };
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use super::*;
-
-struct Noop;
-impl Wake for Noop {
-    fn wake(self: Arc<Self>) {}
-}
 
 fn owner() -> Arc<Provider> {
     Arc::new(Provider {
@@ -38,8 +33,7 @@ fn bytes_precede_eof_and_cancelled_read_keeps_its_suffix() -> Result<(), Failure
     let owner = owner();
     let connection = Connection::new(Arc::downgrade(&owner), 2);
     let mut stream = BridgeStream(connection.clone());
-    let waker = Waker::from(Arc::new(Noop));
-    let mut context = Context::from_waker(&waker);
+    let mut context = Context::from_waker(Waker::noop());
     let mut storage = [0; 8];
     assert!(
         Pin::new(&mut stream)
@@ -83,8 +77,7 @@ fn flush_waits_for_actual_host_write_and_keeps_partial_failure() -> Result<(), F
     let owner = owner();
     let connection = Connection::new(Arc::downgrade(&owner), 2);
     let mut stream = BridgeStream(connection.clone());
-    let waker = Waker::from(Arc::new(Noop));
-    let mut context = Context::from_waker(&waker);
+    let mut context = Context::from_waker(Waker::noop());
     let input = vec![42; CREDIT + 1];
     assert!(matches!(
         Pin::new(&mut stream).poll_write(&mut context, &input),
@@ -126,8 +119,7 @@ fn flush_waits_for_actual_host_write_and_keeps_partial_failure() -> Result<(), F
 #[test]
 fn cancelled_dial_keeps_admission_until_actual_late_stream_cleanup() -> Result<(), Failure> {
     let owner = owner();
-    let waker = Waker::from(Arc::new(Noop));
-    let mut context = Context::from_waker(&waker);
+    let mut context = Context::from_waker(Waker::noop());
     let mut first = Box::pin(owner.clone().dial(ConnectTarget {
         host: "first.test".into(),
         port: 80,
