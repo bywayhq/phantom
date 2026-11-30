@@ -84,7 +84,13 @@ func (r *tcpConnector) retain(err error) {
 		r.cleanup = err
 	}
 }
-func (r *tcpConnector) wake() {
+func (r *tcpConnector) wakeAfterFailure() {
+	r.mu.Lock()
+	failed := r.failure != nil
+	r.mu.Unlock()
+	if !failed {
+		return
+	}
 	select {
 	case r.channel <- completion{kind: 10}:
 	default:
@@ -156,7 +162,7 @@ func (r *tcpConnector) fail(err error) {
 		r.retain(failure)
 		r.mu.Unlock()
 	}
-	r.wake()
+	r.wakeAfterFailure()
 }
 
 func (r *tcpConnector) run() {
@@ -322,7 +328,7 @@ func (r *tcpConnector) invoke(ctx context.Context, cancel context.CancelFunc, le
 		r.mu.Lock()
 		delete(r.active, ticket)
 		r.mu.Unlock()
-		r.wake()
+		r.wakeAfterFailure()
 	}()
 	active, err := r.control(2, ticket)
 	if err != nil {

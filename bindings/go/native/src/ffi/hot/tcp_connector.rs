@@ -79,7 +79,12 @@ unsafe extern "C" fn phantom_go_tcp_control(
         return 0;
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
-        let owner = tcp_connector::provider(owner)?;
+        let owner = match tcp_connector::provider(owner) {
+            // Native client shutdown may finish the provider before the host
+            // sends its own stop. Only graceful stop is idempotent here.
+            Err(error) if action == 1 && error.kind == "tcp_connector_closed" => return Ok(0),
+            result => result?,
+        };
         match action {
             1 => {
                 owner.stop(false);

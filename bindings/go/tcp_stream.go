@@ -69,7 +69,7 @@ func (c *tcpConnection) close() {
 			delete(c.owner.connections, c.id)
 			c.owner.mu.Unlock()
 			close(c.settled)
-			c.owner.wake()
+			c.owner.wakeAfterFailure()
 		}()
 	})
 }

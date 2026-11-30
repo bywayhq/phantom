@@ -40,11 +40,21 @@ func (c *shortTCPConnection) CloseWrite() error { return tcpCloseWrite(c.Conn) }
 
 func TestNativeTCPConnectorPreservesAuthorityReuseAndShortWrites(t *testing.T) {
 	var dials atomic.Int32
+	input := []byte(strings.Repeat("abc", 30000))
 	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.Host, "caller.phantom.invalid:") {
 			t.Error("connector changed HTTP authority")
 		}
-		_, _ = io.Copy(w, r.Body)
+		// net/http may drain the request body when the response starts.
+		body, err := io.ReadAll(io.LimitReader(r.Body, int64(len(input)+1)))
+		if err != nil || len(body) != len(input) {
+			t.Errorf("echo request body: length=%d error=%v", len(body), err)
+			http.Error(w, "bad request body", http.StatusBadRequest)
+			return
+		}
+		if _, err := w.Write(body); err != nil {
+			t.Errorf("echo response body: %v", err)
+		}
 	}))
 	defer peer.Close()
 	var stream atomic.Pointer[shortTCPConnection]
@@ -62,7 +72,6 @@ func TestNativeTCPConnectorPreservesAuthorityReuseAndShortWrites(t *testing.T) {
 		return connection, nil
 	}})
 	_, port, _ := net.SplitHostPort(peer.Listener.Addr().String())
-	input := []byte(strings.Repeat("abc", 30000))
 	for range 2 {
 		response, err := client.Do(context.Background(), Request{Method: "POST", URL: "http://caller.phantom.invalid:" + port + "/", Body: input})
 		if err != nil {
@@ -80,13 +89,27 @@ func TestNativeTCPConnectorPreservesAuthorityReuseAndShortWrites(t *testing.T) {
 
 type failedReadTCP struct {
 	plainTCPStub
-	reader                   *bytes.Reader
-	cause                    error
-	entered, release, closed chan struct{}
-	enterOnce, closeOnce     sync.Once
+	reader                                *bytes.Reader
+	cause                                 error
+	request                               bytes.Buffer
+	requestRead, entered, release, closed chan struct{}
+	requestOnce, enterOnce, closeOnce     sync.Once
+}
+
+func (c *failedReadTCP) Write(value []byte) (int, error) {
+	n, err := c.request.Write(value)
+	if bytes.HasSuffix(c.request.Bytes(), []byte("\r\n\r\n")) {
+		c.requestOnce.Do(func() { close(c.requestRead) })
+	}
+	return n, err
 }
 
 func (c *failedReadTCP) Read(value []byte) (int, error) {
+	select {
+	case <-c.requestRead:
+	case <-c.closed:
+		return 0, net.ErrClosed
+	}
 	if c.reader.Len() != 0 {
 		return c.reader.Read(value)
 	}
@@ -98,7 +121,8 @@ func (c *failedReadTCP) Read(value []byte) (int, error) {
 		return 0, net.ErrClosed
 	}
 }
-func (c *failedReadTCP) Close() error { c.closeOnce.Do(func() { close(c.closed) }); return nil }
+func (c *failedReadTCP) Close() error    { c.closeOnce.Do(func() { close(c.closed) }); return nil }
+func (*failedReadTCP) CloseWrite() error { return nil }
 
 func TestNativeTCPConnectorRetainsBodyAndSSEReadCauses(t *testing.T) {
 	for _, events := range []bool{false, true} {
@@ -108,7 +132,14 @@ func TestNativeTCPConnectorRetainsBodyAndSSEReadCauses(t *testing.T) {
 			if events {
 				contentType, body = "text/event-stream", "data: first\n\n"
 			}
-			stream := &failedReadTCP{reader: bytes.NewReader([]byte("HTTP/1.1 200 OK\r\nContent-Length: 100\r\nContent-Type: " + contentType + "\r\n\r\n" + body)), cause: original, entered: make(chan struct{}), release: make(chan struct{}), closed: make(chan struct{})}
+			stream := &failedReadTCP{
+				reader:      bytes.NewReader([]byte("HTTP/1.1 200 OK\r\nContent-Length: 100\r\nContent-Type: " + contentType + "\r\n\r\n" + body)),
+				cause:       original,
+				requestRead: make(chan struct{}),
+				entered:     make(chan struct{}),
+				release:     make(chan struct{}),
+				closed:      make(chan struct{}),
+			}
 			client := hookClient(t, Config{DialContext: func(context.Context, string, string) (net.Conn, error) { return stream, nil }})
 			defer stream.Close()
 			result := make(chan error, 1)
@@ -221,7 +252,7 @@ func TestNativeTCPConnectorRetainsTLSIdentityPinsAndH2Sibling(t *testing.T) {
 			close(stopped)
 			return
 		}
-		_, _ = io.WriteString(w, "healthy")
+		_, _ = io.WriteString(w, "origin")
 	}))
 	certificate, err := x509.ParseCertificate(peer.TLS.Certificates[0].Certificate[0])
 	if err != nil {
@@ -335,7 +366,7 @@ func TestNativeTCPConnectorErrorsRemainOriginalAcrossOpeningAPIs(t *testing.T) {
 }
 
 func TestNativeTCPConnectorForkHasIndependentPoolsAndShutdown(t *testing.T) {
-	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") }))
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "origin") }))
 	defer peer.Close()
 	var dials atomic.Int32
 	client := hookClient(t, Config{DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
@@ -382,8 +413,7 @@ func TestNativeTCPConnectorCancelledQueuedDialDoesNotInventCallbackFailure(t *te
 	}()
 	deadline := time.NewTimer(5 * time.Second)
 	defer deadline.Stop()
-	for {
-		// The first native dial is queued while this test owns host dispatch.
+	isActive := func() bool {
 		var reply native.Reply
 		if err := native.TCPControl(owner.id, 2, 1, &reply); err != nil {
 			t.Fatal(err)
@@ -391,9 +421,10 @@ func TestNativeTCPConnectorCancelledQueuedDialDoesNotInventCallbackFailure(t *te
 		if err := nativeRecordError(reply.Error); err != nil {
 			t.Fatal(err)
 		}
-		if reply.Operation == 1 {
-			break
-		}
+		return reply.Operation == 1
+	}
+	// The first native dial is queued while this test owns host dispatch.
+	for !isActive() {
 		select {
 		case <-deadline.C:
 			t.Fatal("native dial was not admitted")
@@ -403,6 +434,14 @@ func TestNativeTCPConnectorCancelledQueuedDialDoesNotInventCallbackFailure(t *te
 	cancel()
 	if err := <-result; !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+	// The Go wait can return before the native task processes cancellation.
+	for isActive() {
+		select {
+		case <-deadline.C:
+			t.Fatal("native dial did not process cancellation")
+		case <-time.After(time.Millisecond):
+		}
 	}
 	unlock.Do(owner.mu.Unlock)
 	if err := client.Close(); err != nil {

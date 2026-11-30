@@ -405,6 +405,8 @@ impl Provider {
                     && state.dials.is_empty()
                     && state.connections.is_empty()
                     && (state.leases == 0 || state.aborted)
+                    // The host still owes the empty poll that ends this wake.
+                    && !state.published
                     && state.notices.is_empty();
                 let wake = !state.published && !state.notices.is_empty();
                 if wake {

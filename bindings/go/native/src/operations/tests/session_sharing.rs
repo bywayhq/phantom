@@ -13,7 +13,7 @@ fn fork_registration_preserves_client_capacity_and_released_owner_boundary() -> 
     let mut state = State::default();
     let id = state.id()?;
     state.clients.insert(id, source);
-    let forked = state.fork_client(id, SessionSharing::default())?["id"]
+    let forked = state.fork_client(id, SessionSharing::default(), None)?["id"]
         .as_u64()
         .ok_or_else(|| Failure::new("test_owner"))?;
     assert!(
@@ -24,12 +24,12 @@ fn fork_registration_preserves_client_capacity_and_released_owner_boundary() -> 
             .closing
     );
     for _ in 2..MAX_HANDLES {
-        state.fork_client(id, SessionSharing::default())?;
+        state.fork_client(id, SessionSharing::default(), None)?;
     }
     let before = state.next;
     assert_eq!(
         state
-            .fork_client(id, SessionSharing::default())
+            .fork_client(id, SessionSharing::default(), None)
             .err()
             .map(|error| error.kind),
         Some("capacity")
@@ -40,7 +40,7 @@ fn fork_registration_preserves_client_capacity_and_released_owner_boundary() -> 
     state.release_client(id, &mut closed_sources);
     assert_eq!(
         state
-            .fork_client(id, SessionSharing::default())
+            .fork_client(id, SessionSharing::default(), None)
             .err()
             .map(|error| error.kind),
         Some("client_closed")
