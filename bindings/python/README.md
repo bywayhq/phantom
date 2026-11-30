@@ -213,7 +213,8 @@ and raises `WebSocketClosed` on a peer Close. `receive()` also exposes
 `WebSocketPing`, `WebSocketPong` and `WebSocketClose`. Ping replies are automatic.
 Iteration ends on normal closure. One async reader and writer may run together.
 `WebSocketLimits` bounds frames, reassembled messages and fragment counts.
-Compression is currently off.
+Compression is off by default. Pass `permessage_deflate=True` to offer it for
+an opening. The message limit also bounds decompressed data.
 
 Reads pull messages without a background Python reader. Cancelling an operation
 aborts that socket. `close()` or async `aclose()` completes the peer handshake

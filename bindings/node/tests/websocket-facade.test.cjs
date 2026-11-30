@@ -35,17 +35,20 @@ test('WebSocket preparation inherits only ordered headers and forwards explicit 
   const socket = await client.websocket(new URL('ws://example.test/chat'), {
     protocol: 'profile', headers: [{name: 'x-replace', value: Buffer.from('one')}, {name: 'x-replace', value: Buffer.from('two')}],
     handshakeTimeoutMs: null, maximumFrameBytes: 128, maximumMessageBytes: 512, maximumMessageFragments: 4,
-    maximumConnectionFailures: 2, retryDelayMs: 10,
+    maximumConnectionFailures: 2, retryDelayMs: 10, perMessageDeflate: true,
   });
   assert(socket instanceof WebSocketConnection);
   assert.equal(calls[0].protocol, 'profile'); assert.equal(calls[0].context, undefined);
   assert.equal(calls[0].handshakeTimeoutMs, 0);
+  assert.equal(calls[0].perMessageDeflate, true);
   assert.deepEqual(calls[0].headers.map(({name, value}) => [name, value.toString()]), [['X-First', 'first'], ['x-replace', 'one'], ['x-replace', 'two']]);
   assert(Object.isFrozen(socket.handshake)); assert(Object.isFrozen(socket.handshake.headers));
   assert.equal(socket.handshake.selectedProtocol, null);
   socket.abort(); assert(sockets[0].aborted);
   const ordinary = await client.websocket('ws://example.test/default');
-  assert.equal(calls[1].protocol, 'http1'); ordinary.abort(); await client.close();
+  assert.equal(calls[1].protocol, 'http1');
+  assert.equal(calls[1].perMessageDeflate, undefined);
+  ordinary.abort(); await client.close();
 });
 
 test('WebSocket message projection preserves strings, bytes and control events without prefetching', async () => {

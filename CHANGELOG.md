@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Let Python and Node clients opt into WebSocket permessage-deflate.
 - Accept RFC 7692 final DEFLATE blocks with context takeover and reject
   truncated compressed WebSocket messages before delivery.
 
