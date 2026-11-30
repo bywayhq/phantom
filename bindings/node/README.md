@@ -12,7 +12,11 @@ const client = new Client({
   context: 'navigation',
 });
 try {
-  const response = await client.get('https://example.com/', {timeoutMs: 30_000});
+  const response = await client.get('https://example.com/', {
+    timeoutMs: 30_000,
+    headers: [{name: 'accept-encoding', value: Buffer.from('gzip, br')}],
+    contentDecoding: {mode: 'advertised', maximumDecodedBytes: 1024 * 1024},
+  });
   try {
     console.log(response.status, await response.text(1024 * 1024));
   } finally { response.close(); }

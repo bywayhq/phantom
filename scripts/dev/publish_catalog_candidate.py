@@ -83,12 +83,14 @@ def publish(directory, base, repository):
     receipt, _ = document(retained / "candidate.json")
     if receipt != plan:
         raise ValueError("plan differs from retained candidate")
-    capture_path = directory / "peer-snapshot.txt"
-    if (
-        verification["peer_snapshot"]["sha256"]
-        != hashlib.sha256(capture_path.read_bytes()).hexdigest()
-    ):
-        raise ValueError("candidate wire snapshot digest differs from verification")
+    files = {
+        "peer_snapshot": "peer-snapshot.txt",
+        "resolved_profile": "resolved-profile.json",
+    }
+    for key_name, filename in files.items():
+        digest = hashlib.sha256((directory / filename).read_bytes()).hexdigest()
+        if verification[key_name]["sha256"] != digest:
+            raise ValueError(f"{filename} digest differs from verification")
     verification_path = retained / "verification.json"
     ref = f"refs/heads/{branch}"
     if run("git", *AUTH, "ls-remote", "--heads", "origin", ref):
@@ -104,13 +106,16 @@ def publish(directory, base, repository):
         if (
             remote_verification["status"] != "match"
             or remote_verification["evidence_key"] != key
+            or remote_verification["resolved_profile"]
+            != verification["resolved_profile"]
         ):
             raise ValueError(
-                "the existing candidate branch lacks a successful comparison"
+                "the existing candidate branch has a different comparison receipt"
             )
     else:
         shutil.copyfile(directory / "verification.json", verification_path)
-        shutil.copyfile(capture_path, retained / "peer-snapshot.txt")
+        for filename in files.values():
+            shutil.copyfile(directory / filename, retained / filename)
         run("git", "add", "--", *map(str, CHANGED), str(retained))
         run(
             "git",
@@ -135,7 +140,8 @@ def publish(directory, base, repository):
         f"Unresolved layers and contexts are recorded in [{plan['selector']} provenance]({(retained / 'candidate.json').as_posix()}).\n\n"
         "## Evidence\n\n"
         f"- [Browser capture and per-layer replay]({retained.as_posix()}/report.json)\n"
-        f"- [Compiled candidate comparison]({verification_path.as_posix()})\n\n"
+        f"- [Compiled candidate comparison]({verification_path.as_posix()})\n"
+        f"- [Exact resolved profile]({retained.as_posix()}/resolved-profile.json)\n\n"
         "## Merge risk\n\n"
         "The change adds one fixed selector and can be reverted as a single commit. "
         "Review the unresolved behavior and the repository's required CI before merging.\n",
