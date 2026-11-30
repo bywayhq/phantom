@@ -7,7 +7,6 @@ from typing import cast
 from phantom_http import (
     INHERIT,
     AsyncClient,
-    AsyncDnsResolver,
     AsyncEventSource,
     AsyncEventStream,
     AsyncHeaderHook,
@@ -23,7 +22,6 @@ from phantom_http import (
     DecodeError,
     DnsOverHttps,
     DnsOverTls,
-    DnsResolver,
     Error,
     Event,
     EventSource,
@@ -122,9 +120,7 @@ def synchronous(profile: str, url: str, upload: Path) -> bytes:
         ),
         dns_cache=None,
     )
-    _resolver: DnsOverHttps | DnsOverTls | DnsResolver | AsyncDnsResolver | None = (
-        encrypted.dns
-    )
+    _resolver: DnsOverHttps | DnsOverTls | None = encrypted.dns
     budget.try_admit()
     with Client(
         profile=profile,

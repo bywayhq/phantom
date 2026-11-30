@@ -306,7 +306,6 @@ impl SseRequestBuilder {
     /// source.redirect_policy(RedirectPolicy::none())
     /// # }
     /// ```
-    #[must_use]
     pub fn redirect_policy(mut self, policy: RedirectPolicy) -> Self {
         self.request.redirect_policy = Some(policy);
         self
