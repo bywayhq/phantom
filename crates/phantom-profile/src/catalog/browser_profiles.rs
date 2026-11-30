@@ -26,6 +26,30 @@ pub(crate) mod chrome {
             ))
     }
 
+    /// Returns Chrome 157 settings for Linux, without a request template.
+    ///
+    /// Catalog: [`chrome-157-linux`](crate::catalog::profile).
+    #[must_use]
+    pub fn v157_linux() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::CHROMELINUX157
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "chrome/157.0.8103.78/debian-12-docker/r1",
+            ))
+    }
+
+    /// Returns Chrome 158 settings for Linux, without a request template.
+    ///
+    /// Catalog: [`chrome-158-linux`](crate::catalog::profile).
+    #[must_use]
+    pub fn v158_linux() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::CHROMELINUX158
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "chrome/158.0.8127.88/debian-12-docker/r1",
+            ))
+    }
+
     /// Returns Chrome 154 settings for macOS, without a request template.
     ///
     /// Catalog: [`chrome-154-macos`](crate::catalog::profile).
@@ -95,6 +119,18 @@ pub(crate) mod chrome {
             .instantiate()
             .with_request_context_profile(crate::catalog::ProfileId(
                 "chrome/156.0.8078.48/windows-11-26200/r1",
+            ))
+    }
+
+    /// Returns Chrome 157 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`chrome-157-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v157_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::CHROMEWINDOWS157
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "chrome/157.0.8103.78/windows-11-26200/r1",
             ))
     }
 

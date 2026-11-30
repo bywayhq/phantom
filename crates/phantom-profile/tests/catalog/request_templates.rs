@@ -214,7 +214,10 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
                 }
                 None if matches!(
                     definition.selector(),
-                    "chrome-158-macos"
+                    "chrome-157-linux"
+                        | "chrome-157-windows"
+                        | "chrome-158-linux"
+                        | "chrome-158-macos"
                         | "chrome-158-windows"
                         | "brave-157-windows"
                         | "brave-158-windows"
@@ -266,7 +269,7 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
             }
         }
     }
-    assert_eq!((supported, unsupported), (49, 43));
+    assert_eq!((supported, unsupported), (52, 52));
     Ok(())
 }
 

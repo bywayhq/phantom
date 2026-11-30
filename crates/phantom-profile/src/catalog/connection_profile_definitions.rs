@@ -211,12 +211,15 @@ pub(super) enum ClientHintsComponent {
     BraveWindows158,
     ChromeAndroid154,
     ChromeLinux156,
+    ChromeLinux157,
+    ChromeLinux158,
     ChromeMacos154,
     ChromeMacos156,
     ChromeMacosC770620cf0efHints,
     ChromeMacosIntel156,
     ChromeWindows154,
     ChromeWindows156,
+    ChromeWindows157,
     ChromeWindows158,
     EdgeAndroid153,
     EdgeWindows153,
@@ -237,12 +240,15 @@ impl ClientHintsComponent {
             Self::BraveWindows158 => super::client_hints_components::brave_windows_158_client_hints(),
             Self::ChromeAndroid154 => super::client_hints_components::chrome_android_154_client_hints(),
             Self::ChromeLinux156 => super::client_hints_components::chrome_linux_156_client_hints(),
+            Self::ChromeLinux157 => super::client_hints_components::chrome_linux_157_client_hints(),
+            Self::ChromeLinux158 => super::client_hints_components::chrome_linux_158_client_hints(),
             Self::ChromeMacos154 => super::client_hints_components::chrome_macos_154_client_hints(),
             Self::ChromeMacos156 => super::client_hints_components::chrome_macos_156_client_hints(),
             Self::ChromeMacosC770620cf0efHints => super::client_hints_components::chrome_macos_c770620cf0ef_hints(),
             Self::ChromeMacosIntel156 => super::client_hints_components::chrome_macos_intel_156_client_hints(),
             Self::ChromeWindows154 => super::client_hints_components::chrome_windows_154_client_hints(),
             Self::ChromeWindows156 => super::client_hints_components::chrome_windows_156_client_hints(),
+            Self::ChromeWindows157 => super::client_hints_components::chrome_windows_157_client_hints(),
             Self::ChromeWindows158 => super::client_hints_components::chrome_windows_158_client_hints(),
             Self::EdgeAndroid153 => super::client_hints_components::edge_android_153_client_hints(),
             Self::EdgeWindows153 => super::client_hints_components::edge_windows_153_client_hints(),
@@ -544,6 +550,46 @@ pub(super) static CHROMEWINDOWS156: ConnectionProfileDefinition = ConnectionProf
 };
 
 #[rustfmt::skip]
+pub(super) static CHROMELINUX157: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeLinux157),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMEWINDOWS157: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeWindows157),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
 pub(super) static CHROMEMACOS158: ConnectionProfileDefinition = ConnectionProfileDefinition {
     tls: TlsComponent::Chromium154Tcp,
     tcp: None,
@@ -558,6 +604,26 @@ pub(super) static CHROMEMACOS158: ConnectionProfileDefinition = ConnectionProfil
         request: Http3RequestComponent::Chromium154,
     }),
     client_hints: Some(ClientHintsComponent::ChromeMacosC770620cf0efHints),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMELINUX158: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeLinux158),
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,

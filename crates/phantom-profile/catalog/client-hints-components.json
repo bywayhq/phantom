@@ -2070,6 +2070,297 @@
           }
         ]
       }
+    },
+    {
+      "id": "chrome_windows_157_client_hints",
+      "kind": "ClientHintSettings",
+      "base": "chrome_windows_156_client_hints",
+      "values": {
+        "hints": [
+          {
+            "name": "sec-ch-ua",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-mobile",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "?0"
+            }
+          },
+          {
+            "name": "sec-ch-ua-full-version",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"157.0.8103.78\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-arch",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"x86\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-platform",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Windows\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-platform-version",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"19.0.0\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-model",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-bitness",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"64\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-wow64",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "?0"
+            }
+          },
+          {
+            "name": "sec-ch-ua-full-version-list",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-form-factors",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Desktop\""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "chrome_linux_157_client_hints",
+      "kind": "ClientHintSettings",
+      "base": "chrome_linux_156_client_hints",
+      "values": {
+        "hints": [
+          {
+            "name": "sec-ch-ua",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-mobile",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "?0"
+            }
+          },
+          {
+            "name": "sec-ch-ua-full-version",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"157.0.8103.78\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-arch",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"x86\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-platform",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Linux\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-platform-version",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-model",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-bitness",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"64\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-wow64",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "?0"
+            }
+          },
+          {
+            "name": "sec-ch-ua-full-version-list",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-form-factors",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Desktop\""
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "chrome_linux_158_client_hints",
+      "kind": "ClientHintSettings",
+      "base": "chrome_linux_156_client_hints",
+      "values": {
+        "hints": [
+          {
+            "name": "sec-ch-ua",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Not.A/Brand\";v=\"24\", \"Chromium\";v=\"158\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-mobile",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "?0"
+            }
+          },
+          {
+            "name": "sec-ch-ua-full-version",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"158.0.8127.88\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-arch",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"x86\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-platform",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Linux\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-platform-version",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-model",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-bitness",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"64\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-wow64",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "?0"
+            }
+          },
+          {
+            "name": "sec-ch-ua-full-version-list",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Not.A/Brand\";v=\"24.0.0.0\", \"Chromium\";v=\"158.0.8127.88\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-form-factors",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Desktop\""
+            }
+          }
+        ]
+      }
     }
   ]
 }

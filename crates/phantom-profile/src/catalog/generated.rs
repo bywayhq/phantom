@@ -2756,6 +2756,516 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         ],
     },
     ProfileDefinition {
+        id: ProfileId("chrome/157.0.8103.78/debian-12-docker/r1"),
+        selector: "chrome-157-linux",
+        metadata: ProfileMetadata {
+            browser: Browser::Chrome,
+            platform: ProfilePlatform::Linux,
+            identity: ProfileIdentity::Observed {
+                build: "157.0.8103.78",
+                platform_release: "debian-12-docker",
+                architecture: Some("x86_64"),
+                environment: CaptureEnvironment::Desktop,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-linux-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::CHROMELINUX157,
+        default_context: Some(RequestTemplateKind::Navigation),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_LINUX_157_NAVIGATION },
+        ],
+    },
+    ProfileDefinition {
+        id: ProfileId("chrome/157.0.8103.78/windows-11-26200/r1"),
+        selector: "chrome-157-windows",
+        metadata: ProfileMetadata {
+            browser: Browser::Chrome,
+            platform: ProfilePlatform::Windows,
+            identity: ProfileIdentity::Observed {
+                build: "157.0.8103.78",
+                platform_release: "windows-11-26200",
+                architecture: Some("x86_64"),
+                environment: CaptureEnvironment::Desktop,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.48",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-1.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-2.txt",
+                        build: "157.0.8103.78",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/157.0.8103.78/release-windows-x64/snapshot-3.txt",
+                        build: "157.0.8103.78",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::CHROMEWINDOWS157,
+        default_context: Some(RequestTemplateKind::Navigation),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_WINDOWS_157_NAVIGATION },
+        ],
+    },
+    ProfileDefinition {
         id: ProfileId("chrome/158.0.8127.37/macos-26.7.2-arm64/r1"),
         selector: "chrome-158-macos",
         metadata: ProfileMetadata {
@@ -3008,6 +3518,261 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
             RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_MACOS_C770620CF0EF_NAVIGATION },
+        ],
+    },
+    ProfileDefinition {
+        id: ProfileId("chrome/158.0.8127.88/debian-12-docker/r1"),
+        selector: "chrome-158-linux",
+        metadata: ProfileMetadata {
+            browser: Browser::Chrome,
+            platform: ProfilePlatform::Linux,
+            identity: ProfileIdentity::Observed {
+                build: "158.0.8127.88",
+                platform_release: "debian-12-docker",
+                architecture: Some("x86_64"),
+                environment: CaptureEnvironment::Desktop,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-1.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-2.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-3.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-1.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-2.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-3.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-1.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-2.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-3.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-1.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-2.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-3.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-1.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-2.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-3.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-1.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-2.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-3.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-1.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-2.txt",
+                        build: "158.0.8127.88",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/issue-486/chrome/158.0.8127.88/release-linux-x64/snapshot-3.txt",
+                        build: "158.0.8127.88",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::CHROMELINUX158,
+        default_context: Some(RequestTemplateKind::Navigation),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_LINUX_158_NAVIGATION },
         ],
     },
     ProfileDefinition {

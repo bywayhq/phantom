@@ -30,6 +30,17 @@ SHA-256 and ran the unmodified packaged executables.
 [Pinned Chrome 157 run](https://github.com/bywayhq/phantom/actions/runs/46238649856)
 [Pinned Chrome 158 run](https://github.com/bywayhq/phantom/actions/runs/46238649794)
 
+The catalog uses separate capture rows for Chrome for Testing with the
+compiled-in testing trials disabled. Chromium documents this switch for
+matching the release configuration. The original testing-trial captures are
+retained above. [Chromium field trial testing configuration](https://chromium.googlesource.com/chromium/src/+/main/testing/variations/README.md)
+
+| Catalog selector | Release configuration evidence |
+| --- | --- |
+| `chrome-157-windows` | [Windows captures](chrome/157.0.8103.78/release-windows-x64/) |
+| `chrome-157-linux` | [Linux captures](chrome/157.0.8103.78/release-linux-x64/) |
+| `chrome-158-linux` | [Linux captures](chrome/158.0.8127.88/release-linux-x64/) |
+
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout
 recorded under `capture.hosted_runner.source_sha`. The earlier headed SSE
