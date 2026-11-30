@@ -183,8 +183,8 @@ cargo nextest run --workspace --all-targets --all-features --locked
 cargo test --doc --workspace --all-features --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --locked
 cargo +1.88.0 check --workspace --all-targets --locked
-uvx ruff@0.17.3 check scripts/capture scripts/conformance scripts/dev scripts/docs
-uvx ruff@0.17.3 format --check scripts/capture scripts/conformance scripts/dev scripts/docs
+uvx ruff@0.17.6 check scripts/capture scripts/conformance scripts/dev scripts/docs
+uvx ruff@0.17.6 format --check scripts/capture scripts/conformance scripts/dev scripts/docs
 uv run --no-project --python 3.12 --with aioquic==1.9.1 \
   --with h2==4.4.1 --with hpack==4.2.0 \
   python -m unittest discover -s scripts/capture/tests -p 'test_*.py'

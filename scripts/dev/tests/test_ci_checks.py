@@ -50,16 +50,16 @@ class CiCheckTests(unittest.TestCase):
             destination = self.root / "scripts/ci" / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(REPO / "scripts/ci" / name, destination)
-        self.write("scripts/requirements.in", "ruff==0.17.3\n")
-        self.write("scripts/requirements.txt", "ruff==0.17.3\n")
-        self.write("pyproject.toml", 'required-version = "==0.17.3"\n')
+        self.write("scripts/requirements.in", "ruff==0.17.6\n")
+        self.write("scripts/requirements.txt", "ruff==0.17.6\n")
+        self.write("pyproject.toml", 'required-version = "==0.17.6"\n')
         self.write(".github/workflows/ci.yml", "  SHELLCHECK_VERSION: v0.11.0\n")
         self.write(
             ".config/nextest.toml", 'nextest-version = { recommended = "0.9.145" }\n'
         )
         self.write(
             "tools.md",
-            "ruff@0.17.3 --with ruff==0.17.3 nightly-2026-09-01\n"
+            "ruff@0.17.6 --with ruff==0.17.6 nightly-2026-09-01\n"
             "ShellCheck 0.11.0 cargo-nextest@0.9.145\n",
         )
         self.write(
@@ -340,7 +340,7 @@ fn ordinary() {}
         live = self.run_check("check-tool-pins.sh", "unused", 1)
         self.assertEqual(live.returncode, 1, live.stdout + live.stderr)
         self.assertIn("tools.md:1", live.stderr)
-        self.assertIn("pins ruff==0.17.3", live.stderr)
+        self.assertIn("pins ruff==0.17.6", live.stderr)
 
     def test_optional_pin_search_no_matches_is_success(self) -> None:
         result = self.run_check("check-tool-pins.sh", "ShellCheck ", 1)
