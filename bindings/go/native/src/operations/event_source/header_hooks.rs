@@ -48,7 +48,7 @@ struct SourceFailure {
 }
 impl fmt::Display for SourceFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("EventSource header callback failed")
+        formatter.write_str("EventSource callback failed")
     }
 }
 impl Error for SourceFailure {
@@ -146,6 +146,45 @@ pub(crate) struct LogicalHooks {
     pub(crate) phases: u8,
 }
 impl Owner {
+    pub(super) async fn redirect(
+        self: Arc<Self>,
+        attempt: &phantom::RedirectAttempt<'_>,
+    ) -> Result<phantom::RedirectDecision, phantom::RedirectCallbackError> {
+        let failure = || {
+            phantom::RedirectCallbackError::new(std::io::Error::other(
+                "EventSource callback unavailable",
+            ))
+        };
+        let mut receiver = self.receiver.lock().await;
+        let slot = tokio::select! {
+            biased;
+            () = self.closed() => return Err(failure()),
+            slot = receiver.recv() => slot.ok_or_else(failure)?,
+        };
+        drop(receiver);
+        let operation = slot.operation;
+        let mut handback = Handback(Some(slot));
+        let result = global()
+            .map_err(|_| failure())?
+            .redirect_hook(operation, attempt)
+            .await;
+        let status = if result.is_ok() {
+            Ok(())
+        } else {
+            Err(Failure::new("redirect"))
+        };
+        if let Some(slot) = handback.0.take() {
+            // The source may close before the host returns its reply.
+            let _ = slot.done.send(status);
+        }
+        result.map_err(|error| {
+            phantom::RedirectCallbackError::new(SourceFailure {
+                operation,
+                error: Box::new(error),
+            })
+        })
+    }
+
     async fn observe(
         self: &Arc<Self>,
         invocation: super::super::logical_hooks::Invocation,

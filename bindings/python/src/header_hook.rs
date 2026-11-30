@@ -326,11 +326,7 @@ impl NativeHeaderHooks {
     #[new]
     #[pyo3(signature = (count, redirects=false, source=false, logical=0))]
     fn new(count: usize, redirects: bool, source: bool, logical: u8) -> PyResult<Self> {
-        if (count == 0 && !redirects && logical == 0)
-            || logical > 7
-            || count > MAXIMUM_FIELDS
-            || (source && redirects)
-        {
+        if (count == 0 && !redirects && logical == 0) || logical > 7 || count > MAXIMUM_FIELDS {
             return Err(error::input("header_hook_limit"));
         }
         Ok(Self {
@@ -600,6 +596,29 @@ mod tests {
             Ok(Ok(CallbackReply::Redirect(RedirectDecision::Stop)))
         ));
         assert!(hooks.complete_redirect(1, "follow").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn source_redirect_only_owner_survives_a_dropped_invocation() -> PyResult<()> {
+        Python::initialize();
+        let hooks = NativeHeaderHooks::new(0, true, true, 0)?;
+        assert!(hooks.owner.is_source());
+        let (send, mut first) = oneshot::channel();
+        hooks.owner.state().reply = Some((1, send));
+        hooks.owner.cancel(1);
+        assert!(first.try_recv().is_err());
+        assert!(!hooks.owner.state().closed);
+
+        let (send, mut second) = oneshot::channel();
+        hooks.owner.state().reply = Some((2, send));
+        assert!(hooks.complete_redirect(1, "follow").is_err());
+        hooks.complete_redirect(2, "stop")?;
+        assert!(matches!(
+            second.try_recv(),
+            Ok(Ok(CallbackReply::Redirect(RedirectDecision::Stop)))
+        ));
+        hooks.owner.close();
         Ok(())
     }
 

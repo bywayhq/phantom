@@ -10,7 +10,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
 from . import _header_hooks, _native, _request_hooks
-from ._configuration import INHERIT, Header, Proxy, TimeoutOverrides, _Inherit
+from ._configuration import (
+    INHERIT,
+    Header,
+    Proxy,
+    RedirectPolicy,
+    TimeoutOverrides,
+    _Inherit,
+)
 from ._errors import Error, TimeoutError, _call, _error, _primary_error
 from ._request import _request_fields
 from ._sse import _DEFAULT_SSE_LIMITS, Event, SseLimits
@@ -43,6 +50,7 @@ class _EventSourceBaseOptions(TypedDict, total=False):
     timeouts: TimeoutOverrides | None
     proxy: str | Proxy | None | _Inherit
     without_client_hooks: bool
+    redirect_policy: RedirectPolicy | None
 
 
 class _EventSourceOptions(_EventSourceBaseOptions, total=False):
@@ -69,6 +77,8 @@ class _NativeOptions(TypedDict):
     proxy: str | None
     proxy_username: str | None
     proxy_password: str | None
+    redirect_maximum_hops: int | None
+    redirect_credential_headers: tuple[str, ...] | None
 
 
 def _duration(value: float, name: str) -> float:
@@ -91,7 +101,7 @@ def _observe_hook_error(failure: Error, hooks: _header_hooks.Hooks | None) -> No
         hooks.reported(request)
     if (
         isinstance(request, Error)
-        and request.kind == "header_hook"
+        and request.kind in ("header_hook", "redirect")
         and request.original is not None
         and hooks.cleanup_error is request.original
     ):
@@ -335,6 +345,7 @@ class _EventSourceConnect:
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
         without_client_hooks: bool = False,
         request_hooks: _request_hooks.Observers | None = None,
+        redirect_policy: RedirectPolicy | None = None,
     ) -> None:
         if not isinstance(url, str):
             raise TypeError("EventSource url must be str")
@@ -352,6 +363,15 @@ class _EventSourceConnect:
             if observer is not None
         )
         self._client = client
+        if redirect_policy is not None and not isinstance(
+            redirect_policy, RedirectPolicy
+        ):
+            raise TypeError("redirect_policy must be RedirectPolicy or None")
+        self._redirects = (
+            client._redirect_policy if redirect_policy is None else redirect_policy
+        )
+        if self._redirects is not None:
+            self._redirects.__post_init__()
         if len(url) > 65536 or len(url.encode()) > 65536:
             raise ValueError("EventSource url exceeds 65536 bytes")
         if protocol not in ("h1", "h2", "h3"):
@@ -417,6 +437,12 @@ class _EventSourceConnect:
             "proxy_password": selected_proxy.password
             if isinstance(selected_proxy, Proxy)
             else None,
+            "redirect_maximum_hops": self._redirects.maximum_hops
+            if self._redirects is not None
+            else None,
+            "redirect_credential_headers": self._redirects.credential_headers
+            if self._redirects is not None
+            else None,
         }
         self._native = client._native
         self._url = url
@@ -435,9 +461,15 @@ class _EventSourceConnect:
             raise TypeError("Client request_hooks must be RequestHooks")
         hooks = (
             _header_hooks.Hooks(
-                self._callbacks, synchronous, source=True, observers=self._observers
+                self._callbacks,
+                synchronous,
+                self._redirects._callback if self._redirects is not None else None,
+                source=True,
+                observers=self._observers,
             )
-            if self._callbacks or self._observers
+            if self._callbacks
+            or self._observers
+            or (self._redirects is not None and self._redirects._callback is not None)
             else None
         )
         if hooks is not None:

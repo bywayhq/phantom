@@ -406,8 +406,7 @@ class Client {
 
   /** @param {string | URL} url @param {import('../index.js').EventSourceOptions} options */
   eventSource(url, options) {
-    if (this.#defaults.redirectPolicy?.callback) return Promise.reject(new PhantomError('InvalidArgument', 'dedicated EventSource does not support custom redirect callbacks'));
-    return openEventSource(this.#native, this, url, options, this.#defaults.headers, this.#defaults.headerHooks, this.#defaults.requestHooks);
+    return openEventSource(this.#native, this, url, options, this.#defaults.headers, this.#defaults.headerHooks, this.#defaults.requestHooks, this.#defaults.redirectPolicy);
   }
   /** @param {string | URL} url @param {MethodOptions} [options] */
   get(url, options) { return this.#requestMethod('GET', url, options); }

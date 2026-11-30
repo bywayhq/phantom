@@ -456,3 +456,164 @@ test('read cancellation retains a reconnect GET awaiting a logical source callba
   release.resolve(); assert.equal((await source.read()).data, 'event2');
   assert.equal(callbacks, 2); assert.equal(requests, 2); await source.closeAsync();
 });
+
+
+test('source redirect defaults survive fork and restore and run again from the original URL on reconnect', {timeout: 30000}, async t => {
+  const paths = [], hops = []; let headerCalls = 0;
+  const url = await listen(t, http.createServer((request, response) => {
+    paths.push(request.url);
+    if (request.url === '/start') response.writeHead(302, {location: '/events'}).end();
+    else response.writeHead(200, {'content-type': 'text/event-stream'}).end('id: saved\ndata: ready\n\n');
+  }));
+  const owner = new Client({profile, route: 'direct', context: 'raw', headerHooks: [() => {headerCalls++;}],
+    redirectPolicy: {mode: 'custom', maximumHops: 1, callback: async attempt => {
+      assert.equal(attempt.method, 'GET'); assert.equal(attempt.fromUrl, url + '/start');
+      assert.equal(attempt.toUrl, url + '/events'); hops.push(attempt.hop); return 'follow';
+    }}});
+  t.after(() => owner.destroy());
+  const key = Buffer.alloc(32, 7), checkpoint = await owner.exportSession(key);
+  const fork = owner.fork(), restored = await owner.restoreSession(checkpoint, key);
+  t.after(() => fork.destroy()); t.after(() => restored.destroy());
+  for (const client of [owner, fork, restored]) {
+    const source = await client.eventSource(url + '/start', {protocol: 'http1', initialRetryMs: 0, maximumReconnects: 1});
+    assert.equal(source.url, url + '/events');
+    assert.equal((await source.read()).data, 'ready'); assert.equal((await source.read()).data, 'ready');
+    await source.closeAsync();
+  }
+  assert.deepEqual(paths, Array(6).fill(['/start', '/events']).flat());
+  assert.deepEqual(hops, Array(6).fill(1n)); assert.equal(headerCalls, 6);
+});
+
+test('source redirect policies replace defaults and retain Stop Reject and hop limits', {timeout: 30000}, async t => {
+  const paths = [];
+  const url = await listen(t, http.createServer((request, response) => {
+    paths.push(request.url);
+    if (request.url !== '/events') response.writeHead(302, {location: request.url === '/loop' ? '/loop' : '/events'}).end();
+    else response.writeHead(200, {'content-type': 'text/event-stream'}).end('data: ready\n\n');
+  }));
+  let inherited = 0;
+  const client = new Client({profile, route: 'direct', redirectPolicy: {mode: 'custom', maximumHops: 1, callback: () => {inherited++; return 'follow';}}});
+  t.after(() => client.destroy());
+  await assert.rejects(client.eventSource(url + '/start', {protocol: 'http1', redirectPolicy: {mode: 'none'}}), {code: 'Sse'});
+  const limited = await client.eventSource(url + '/start', {protocol: 'http1', redirectPolicy: {mode: 'limited', maximumHops: 1}});
+  assert.equal((await limited.read()).data, 'ready'); await limited.closeAsync();
+  for (const decision of ['stop', 'reject']) {
+    await assert.rejects(client.eventSource(url + '/start', {protocol: 'http1', redirectPolicy: {
+      mode: 'custom', maximumHops: 1, callback: () => decision,
+    }}), error => error.code === 'Sse' && (decision === 'stop' || error.cause.code === 'Redirect'));
+  }
+  let callbacks = 0;
+  await assert.rejects(client.eventSource(url + '/loop', {protocol: 'http1', redirectPolicy: {
+    mode: 'custom', maximumHops: 1, callback: () => {callbacks++; return 'follow';},
+  }}), error => error.code === 'Sse' && error.cause.code === 'Redirect');
+  assert.equal(callbacks, 1); assert.equal(inherited, 0);
+  assert.deepEqual(paths, ['/start', '/start', '/events', '/start', '/start', '/loop', '/loop']);
+});
+
+test('source redirect credentials are stripped at each cross-origin hop while managed IDs reconnect', {timeout: 30000}, async t => {
+  const from = [], to = [];
+  const target = await listen(t, http.createServer((request, response) => {
+    to.push(request.headers); response.writeHead(200, {'content-type': 'text/event-stream'}).end('id: saved\ndata: ready\n\n');
+  }));
+  const origin = await listen(t, http.createServer((request, response) => {
+    from.push(request.headers); response.writeHead(302, {location: target + '/events'}).end();
+  }));
+  const client = new Client({profile, route: 'direct'}); t.after(() => client.destroy());
+  let calls = 0;
+  const source = await client.eventSource(origin + '/start', {protocol: 'http1', initialRetryMs: 0, maximumReconnects: 1,
+    headers: [{name: 'Accept', value: Buffer.from('text/event-stream')}, {name: 'Authorization', value: Buffer.from('Bearer test')}, {name: 'x-secret', value: Buffer.from('fixture')}],
+    redirectPolicy: {mode: 'custom', maximumHops: 1, credentialHeaders: ['x-secret'], callback: async () => {calls++; return 'follow';}},
+  });
+  assert.equal((await source.read()).data, 'ready'); assert.equal((await source.read()).data, 'ready');
+  await source.closeAsync(); assert.equal(calls, 2); assert.equal(from.length, 2); assert.equal(to.length, 2);
+  for (const headers of from) {assert.equal(headers.authorization, 'Bearer test'); assert.equal(headers['x-secret'], 'fixture');}
+  for (const headers of to) {assert.equal(headers.authorization, undefined); assert.equal(headers['x-secret'], undefined); assert.equal(headers.host, new URL(target).host);}
+  assert.equal(to[1]['last-event-id'], 'saved');
+});
+
+test('source redirect callback exceptions retain original identity including undefined', {timeout: 30000}, async t => {
+  let requests = 0;
+  const url = await listen(t, http.createServer((_request, response) => {requests++; response.writeHead(302, {location: '/never'}).end();}));
+  const client = new Client({profile, route: 'direct'}); t.after(() => client.destroy());
+  for (const original of [Error('private source redirect'), undefined]) {
+    await assert.rejects(client.eventSource(url, {protocol: 'http1', redirectPolicy: {
+      mode: 'custom', maximumHops: 1, callback: () => {throw original;},
+    }}), error => error.code === 'Sse' && error.cause.code === 'Redirect' && Object.hasOwn(error.cause, 'cause') && error.cause.cause === original);
+  }
+  assert.equal(requests, 2); await client.close();
+});
+
+test('pending source redirects preserve HTTP2 siblings and actual cleanup after read cancellation', {timeout: 30000}, async t => {
+  const records = [], sessions = new Set();
+  const server = http2.createServer();
+  server.on('session', session => {sessions.add(session); session.on('error', () => {});});
+  server.on('stream', (stream, headers) => {
+    stream.on('error', () => {}); records.push(headers[':path']);
+    if (headers[':path'] === '/start') stream.respond({':status': 302, location: '/events'});
+    else stream.respond({':status': 200, 'content-type': headers[':path'] === '/events' ? 'text/event-stream' : 'text/plain'});
+    stream.end(headers[':path'] === '/events' ? 'data: ready\n\n' : headers[':path'] === '/sibling' ? 'ok' : '');
+  });
+  t.after(() => {for (const session of sessions) session.destroy();});
+  const url = await listen(t, server);
+  const entered = hookGate(), cleaning = hookGate(), release = hookGate(); let calls = 0, exited = false, source;
+  const client = new Client({profile, route: 'direct', protocol: 'http2', context: 'raw'});
+  t.after(() => {release.resolve(); return client.destroy();});
+  source = await client.eventSource(url + '/start', {protocol: 'http2', initialRetryMs: 0, redirectPolicy: {
+    mode: 'custom', maximumHops: 1, callback: async ({signal, hop}) => {
+      assert.equal(hop, 1n);
+      if (++calls === 2) {
+        await assert.rejects(source.closeAsync(), {code: 'InvalidOperation'});
+        entered.resolve();
+        try {await hookAbort(signal);} finally {cleaning.resolve(); await release.promise; exited = true; throw undefined;}
+      }
+      return 'follow';
+    },
+  }});
+  assert.equal((await source.read()).data, 'ready');
+  const controller = new AbortController(), reading = source.read({signal: controller.signal});
+  await entered.promise; controller.abort(); await assert.rejects(reading, {code: 'Cancelled'});
+  assert.equal(source.closed, false);
+  const sibling = await client.get(url + '/sibling'); assert.equal(await sibling.text(2), 'ok');
+  const closing = source.closeAsync({timeoutMs: 20}); await cleaning.promise; await assert.rejects(closing, {code: 'Timeout'});
+  assert.equal(exited, false); await assert.rejects(client.close({timeoutMs: 0}), {code: 'Timeout'});
+  release.resolve(); await assert.rejects(source.closeAsync(), error => error.code === 'HeaderHookCleanup' && Object.hasOwn(error, 'cause') && error.cause === undefined);
+  await source.closeAsync(); await client.close(); assert(exited); assert.equal(calls, 2); assert.equal(sessions.size, 1);
+  assert.deepEqual(records, ['/start', '/events', '/start', '/sibling']);
+});
+
+test('source redirect total deadline cancels one GET and a fresh reconnect gets a new invocation', {timeout: 30000}, async t => {
+  const paths = [];
+  const url = await listen(t, http.createServer((request, response) => {
+    paths.push(request.url);
+    if (request.url === '/start') response.writeHead(302, {location: '/events'}).end();
+    else response.writeHead(200, {'content-type': 'text/event-stream'}).end('data: ready\n\n');
+  }));
+  const cleaning = hookGate(), release = hookGate(); let calls = 0;
+  const client = new Client({profile, route: 'direct'}); t.after(() => {release.resolve(); return client.destroy();});
+  const warm = await client.get(url + '/warm', {protocol: 'http1', context: 'raw'}); await warm.bytes(1024);
+  const source = await client.eventSource(url + '/start', {protocol: 'http1', initialRetryMs: 0, maximumReconnects: 2,
+    timeouts: {totalMs: 500}, redirectPolicy: {mode: 'custom', maximumHops: 1, callback: async ({signal}) => {
+      if (++calls === 2) {try {await hookAbort(signal);} finally {cleaning.resolve(); await release.promise;}}
+      return 'follow';
+    }},
+  });
+  assert.equal((await source.read()).data, 'ready');
+  const reconnect = source.read(); await cleaning.promise; release.resolve();
+  assert.equal((await reconnect).data, 'ready'); assert.equal(calls, 3);
+  await source.closeAsync(); assert.deepEqual(paths, ['/warm', '/start', '/events', '/start', '/start', '/events']);
+});
+
+
+test('source redirect failure and onError failure preserve both original causes', {timeout: 30000}, async t => {
+  let requests = 0;
+  const url = await listen(t, http.createServer((_request, response) => {requests++; response.writeHead(302, {location: '/never'}).end();}));
+  const original = Error('private redirect cause'), secondary = Error('private error observer cause');
+  const client = new Client({profile, route: 'direct'}); t.after(() => client.destroy());
+  await assert.rejects(client.eventSource(url, {protocol: 'http1', redirectPolicy: {
+    mode: 'custom', maximumHops: 1, callback: () => {throw original;},
+  }, requestHooks: {onError(context) {assert.equal(context.error.code, 'Redirect'); assert.equal(context.error.cause, original); throw secondary;}}}), error => {
+    assert.equal(error.code, 'Sse'); assert.equal(error.cause.code, 'Redirect'); assert.equal(error.cause.cause, original);
+    assert.equal(error.cause.hookError.code, 'RequestHook'); assert.equal(error.cause.hookError.cause, secondary); return true;
+  });
+  assert.equal(requests, 1); await client.close();
+});

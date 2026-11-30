@@ -628,6 +628,14 @@ async def redirect_callback_consumer(
         url, redirect_policy=RedirectPolicy.custom(3, synchronous)
     ) as blocking:
         blocking.read(max_bytes=0)
+    async with client.event_source(
+        url, protocol="h2", redirect_policy=RedirectPolicy.custom(3, asynchronous)
+    ) as source:
+        print((await anext(source)).data)
+    with sync.event_source(
+        url, protocol="h1", redirect_policy=RedirectPolicy.custom(3, synchronous)
+    ) as blocking_source:
+        print(next(blocking_source).data)
 
 
 async def logical_hook_consumer(url: str) -> None:

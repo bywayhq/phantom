@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Allow custom-stream clients to fork with independent connection openers.
+- Allow EventSource to override the client redirect policy for each GET.
 
 - Validate hosted Windows DNS captures against the Frida version pinned by
   the capture workflow and retain the installed version in the run report.
