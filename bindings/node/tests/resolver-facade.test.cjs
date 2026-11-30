@@ -7,6 +7,7 @@ const path = require('node:path');
 const {test} = require('node:test');
 const {loadFacade} = require('./load-facade.cjs');
 const {execFileSync} = require('node:child_process');
+const entry = path.join(__dirname, '..', 'index.cjs');
 
 function deferred() {
   let resolve, reject;
@@ -62,7 +63,7 @@ function facade() {
     dnsAnswerPositive(addresses, ttl) {const answer = {addresses, ttl}; answers.push(answer); return answer;},
     dnsAnswerNegative(kind, ttl) {const answer = {kind, ttl}; answers.push(answer); return answer;},
   };
-  return {...loadFacade(path.join(__dirname, '..', 'index.cjs'), native), owners, answers, clients};
+  return {...loadFacade(entry, native), owners, answers, clients};
 }
 
 test('caller DNS validates bounded data before native construction and preserves TTL and address order', async () => {
@@ -172,7 +173,7 @@ test('caller DNS rejects awaiting own close and preserves provider selection aft
 test('native request error translation retains an own undefined cause through origin metadata', () => {
   const {Client, PhantomError} = facade();
   assert.equal(typeof Client, 'function');
-  const {translated} = require('../lib/errors.cjs');
+  const {translated} = require(path.join(path.dirname(entry), 'lib', 'errors.cjs'));
   for (const message of ['PHANTOM_REQUEST:Connect:http2::failed', 'PHANTOM_ORIGIN:https:443:example.test\nPHANTOM_REQUEST:Connect:http2::failed']) {
     const original = Error(message); Object.defineProperty(original, 'cause', {value: undefined});
     const failure = translated(original);
@@ -204,6 +205,7 @@ test('idle provider pump permits collection and explicit close releases the call
     const assert = require('node:assert/strict');
     const path = require('node:path');
     const __dirname = ${JSON.stringify(__dirname)};
+    const entry = ${JSON.stringify(entry)};
     const {loadFacade} = require(${JSON.stringify(path.join(__dirname, 'load-facade.cjs'))});
     const {setImmediate: turn} = require('node:timers/promises');
     const deferred = ${deferred.toString()};
@@ -216,7 +218,9 @@ test('idle provider pump permits collection and explicit close releases the call
       const api = facade();
       let provider = new api.DnsResolver(() => api.DnsAnswer.negative('no_data'));
       const weak = new WeakRef(provider); provider = undefined;
-      await collected(weak); api.owners[0].stop();
+      await collected(weak);
+      for (let i = 0; i < 100 && !api.owners[0].closed; i++) await turn();
+      assert.equal(api.owners[0].closed, true);
       let callback = () => api.DnsAnswer.negative('no_data');
       const callbackReference = new WeakRef(callback);
       const closed = new api.DnsResolver(callback); callback = undefined;
