@@ -8,7 +8,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.dev import catalog_candidate, publish_catalog_candidate
+from scripts.dev import (
+    catalog_candidate,
+    publish_catalog_candidate,
+    verify_catalog_candidate,
+)
 
 ROOT = Path(__file__).resolve().parents[3]
 REPORT = ROOT / (
@@ -17,6 +21,28 @@ REPORT = ROOT / (
 
 
 class CatalogCandidateTests(unittest.TestCase):
+    def test_peer_settings_ack_may_precede_the_first_request(self):
+        _, samples = catalog_candidate.plan(REPORT)
+        observed = samples[0].values
+        candidate = {
+            **observed,
+            "h2.frame_count": "3",
+            "h2.frame_1_hex": "000000040100000000",
+            "h2.frame_2_hex": observed["h2.frame_1_hex"],
+        }
+        compare = verify_catalog_candidate.compare
+        self.assertFalse(any(compare(candidate, samples).values()))
+        changed_window = {**candidate, "h2.frame_2_hex": "00000408000000000000ef0002"}
+        self.assertTrue(compare(changed_window, samples)["h2"])
+        malformed_ack = {**candidate, "h2.frame_1_hex": "000000040100000001"}
+        self.assertTrue(compare(malformed_ack, samples)["h2"])
+        missing_ack = {
+            key: value
+            for key, value in observed.items()
+            if value != "type:SETTINGS,flags:0x01,stream:0"
+        }
+        self.assertTrue(compare(missing_ack, samples)["h2"])
+
     def test_pinned_capture_stages_one_byte_identical_candidate(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
@@ -28,6 +54,19 @@ class CatalogCandidateTests(unittest.TestCase):
             shutil.copytree(
                 ROOT / catalog_candidate.CATALOG, work / catalog_candidate.CATALOG
             )
+            # Exercise new staging even once this evidence's profile is in the catalog.
+            prefix = f"chrome_macos_{row['evidence_key'][:12]}"
+            for filename, collection, entry in (
+                ("profiles.json", "profiles", row["id"]),
+                ("client-hints-components.json", "components", f"{prefix}_hints"),
+                ("request-templates.json", "templates", f"{prefix}_navigation"),
+            ):
+                path = work / catalog_candidate.CATALOG / filename
+                doc = json.loads(path.read_bytes())
+                doc[collection] = [
+                    item for item in doc[collection] if item["id"] != entry
+                ]
+                catalog_candidate.write_json(path, doc)
             shutil.copyfile(ROOT / "CHANGELOG.md", work / "CHANGELOG.md")
             previous = Path.cwd()
             try:

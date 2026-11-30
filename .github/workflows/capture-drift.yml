@@ -25,6 +25,10 @@ on:
         type: choice
         options: [installed, "157.0.8103.78", "158.0.8127.88"]
         default: installed
+      disable_testing_field_trials:
+        description: Disable the compiled-in Chrome testing field trials
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -93,6 +97,7 @@ jobs:
         shell: bash
         env:
           REQUESTED_CHROME_BUILD: ${{ inputs.chrome_build || 'installed' }}
+          DISABLE_TESTING_FIELD_TRIALS: ${{ inputs.disable_testing_field_trials || false }}
         run: |
           set -euo pipefail
           output=target/capture-drift
@@ -148,6 +153,8 @@ jobs:
                   "args": ["--headful", "--allow-partial", "--run-timeout", "30"],
               }],
           }
+          if os.environ["DISABLE_TESTING_FIELD_TRIALS"] == "true":
+              manifest["captures"][0]["args"].append("--disable-field-trial-config")
           Path("target/capture-drift/matrix.json").write_text(
               json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
           )

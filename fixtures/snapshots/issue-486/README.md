@@ -42,6 +42,29 @@ SHA-256, the exact installed build, and the rollback and capture exit codes.
 The workflow artifact also contains the MSI log.
 [Edge 157 capture](https://github.com/bywayhq/phantom/actions/runs/46238649789)
 
+## Verify a catalog row
+
+Install the Python wheel built from this checkout, then compare the selected
+profile's traffic on the loopback peer with the three samples for that row:
+
+```sh
+python -m scripts.dev.verify_catalog_candidate \
+  fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/samples \
+  target/catalog-verification/chrome-158-macos --selector chrome-158-macos
+```
+
+Use the matching snapshot directory for the other selectors. The verifier
+checks the resolved catalog ID, TLS and QUIC ClientHello, HTTP/2 and HTTP/3
+startup, and the ordered fields of initial and follow-up requests. The H2
+comparison allows the peer SETTINGS ACK on either side of the first HEADERS
+frame and checks its count across the connection.
+
+The new navigation templates place `Sec-Fetch-User` when the caller supplies
+user activation and `Referer` when the caller supplies a referring URL. The
+Brave templates use a fallback language weight from their respective captures.
+The comparison checks the locale, header position and Brave's documented
+weight range. [Brave's Accept-Language behavior](https://github.com/brave/brave-browser/issues/20096)
+
 ## Reproduce a complete row
 
 Run from the repository root with the version and platform label in the

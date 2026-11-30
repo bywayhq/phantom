@@ -214,7 +214,7 @@ def plan(report_path: Path):
         "platform_release": f"macos-{match[1]}-arm64",
         "build": build,
         "evidence_key": key,
-        "changed": ["build", "client_hints", "navigation User-Agent"],
+        "changed": ["build", "client_hints", "navigation template"],
         "reused": reused,
         "unresolved": unresolved,
         "observations": statuses,
@@ -240,6 +240,41 @@ def eligible(row):
 def write_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     write_atomically(path, json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+
+def navigation_overrides(template, user_agent):
+    overrides = {}
+    for name in ("http1_fields", "http2_fields", "http3_fields"):
+        fields = template["values"][name]
+        if (
+            sum(
+                field.get("name", "").lower() == "user-agent"
+                and field["variant"] == "Literal"
+                for field in fields
+            )
+            != 1
+        ):
+            raise ValueError(f"unexpected User-Agent definition in {name}")
+        overrides[name] = []
+        for field in fields:
+            field = field.copy()
+            field_name = field.get("name", "").lower()
+            if field_name == "user-agent":
+                field["value"] = user_agent
+            elif field_name == "sec-fetch-user":
+                # Script navigations do not carry user activation. Preserve
+                # the field's position when the caller supplies activation.
+                field = {"variant": "Caller", "name": field["name"], "required": False}
+            overrides[name].append(field)
+            if field_name == "sec-fetch-dest":
+                overrides[name].append(
+                    {
+                        "variant": "Caller",
+                        "name": "Referer" if name == "http1_fields" else "referer",
+                        "required": False,
+                    }
+                )
+    return overrides
 
 
 def stage(row, samples, report_path):
@@ -286,26 +321,12 @@ def stage(row, samples, report_path):
     template = next(
         item for item in templates["templates"] if item["id"] == base_template
     )
-    overrides = {}
-    for name in ("http1_fields", "http2_fields", "http3_fields"):
-        fields = template["values"][name]
-        if (
-            sum(
-                field.get("name", "").lower() == "user-agent"
-                and field["variant"] == "Literal"
-                for field in fields
-            )
-            != 1
-        ):
-            raise ValueError(f"unexpected User-Agent definition in {name}")
-        overrides[name] = [
-            {**field, "value": user_agent}
-            if field.get("name", "").lower() == "user-agent"
-            else field
-            for field in fields
-        ]
     templates["templates"].append(
-        {"id": template_id, "base": base_template, "values": overrides}
+        {
+            "id": template_id,
+            "base": base_template,
+            "values": navigation_overrides(template, user_agent),
+        }
     )
     references = [
         {

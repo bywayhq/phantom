@@ -32,6 +32,36 @@ pub(crate) fn brave_windows_154_client_hints() -> crate::ClientHintSettings {
 }
 
 #[rustfmt::skip]
+pub(crate) fn brave_windows_157_client_hints() -> crate::ClientHintSettings {
+    crate::ClientHintSettings::new(vec![
+        crate::ClientHint::new("sec-ch-ua", "\"Not-A.Brand\";v=\"99\", \"Brave\";v=\"157\", \"Chromium\";v=\"157\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-arch", "\"x86\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-platform", "\"Windows\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-platform-version", "\"19.0.0\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Not-A.Brand\";v=\"99.0.0.0\", \"Brave\";v=\"157.0.0.0\", \"Chromium\";v=\"157.0.0.0\"", crate::ClientHintDelivery::AcceptCh),
+    ])
+}
+
+#[rustfmt::skip]
+pub(crate) fn brave_windows_158_client_hints() -> crate::ClientHintSettings {
+    crate::ClientHintSettings::new(vec![
+        crate::ClientHint::new("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Brave\";v=\"158\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-arch", "\"x86\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-platform", "\"Windows\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-platform-version", "\"19.0.0\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Chromium\";v=\"158.0.0.0\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Brave\";v=\"158.0.0.0\"", crate::ClientHintDelivery::AcceptCh),
+    ])
+}
+
+#[rustfmt::skip]
 pub(crate) fn chrome_android_154_client_hints() -> crate::ClientHintSettings {
     chrome_android_154_client_hints_for_model("Pixel 7")
 }
@@ -105,6 +135,23 @@ pub(crate) fn chrome_macos_156_client_hints() -> crate::ClientHintSettings {
 }
 
 #[rustfmt::skip]
+pub(crate) fn chrome_macos_c770620cf0ef_hints() -> crate::ClientHintSettings {
+    crate::ClientHintSettings::new(vec![
+        crate::ClientHint::new("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-full-version", "\"158.0.8127.37\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-arch", "\"arm\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-platform", "\"macOS\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-platform-version", "\"26.7.2\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Chromium\";v=\"158.0.8127.37\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Google Chrome\";v=\"158.0.8127.37\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
+    ])
+}
+
+#[rustfmt::skip]
 pub(crate) fn chrome_macos_intel_156_client_hints() -> crate::ClientHintSettings {
     crate::ClientHintSettings::new(vec![
         crate::ClientHint::new("sec-ch-ua", "\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"", crate::ClientHintDelivery::Default),
@@ -151,6 +198,23 @@ pub(crate) fn chrome_windows_156_client_hints() -> crate::ClientHintSettings {
         crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Not:A-Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"156.0.8078.48\", \"Google Chrome\";v=\"156.0.8078.48\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
+    ])
+}
+
+#[rustfmt::skip]
+pub(crate) fn chrome_windows_158_client_hints() -> crate::ClientHintSettings {
+    crate::ClientHintSettings::new(vec![
+        crate::ClientHint::new("sec-ch-ua", "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-full-version", "\"158.0.8127.89\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-arch", "\"x86\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-platform", "\"Windows\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-platform-version", "\"19.0.0\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Chromium\";v=\"158.0.8127.89\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Google Chrome\";v=\"158.0.8127.89\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
     ])
 }
@@ -229,6 +293,23 @@ pub(crate) fn edge_windows_154_client_hints() -> crate::ClientHintSettings {
 }
 
 #[rustfmt::skip]
+pub(crate) fn edge_windows_157_client_hints() -> crate::ClientHintSettings {
+    crate::ClientHintSettings::new(vec![
+        crate::ClientHint::new("sec-ch-ua", "\"Not-A.Brand\";v=\"99\", \"Microsoft Edge\";v=\"157\", \"Chromium\";v=\"157\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-full-version", "\"157.0.4341.60\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-arch", "\"x86\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-platform", "\"Windows\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-platform-version", "\"19.0.0\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Not-A.Brand\";v=\"99.0.0.0\", \"Microsoft Edge\";v=\"157.0.4341.60\", \"Chromium\";v=\"157.0.8103.80\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
+    ])
+}
+
+#[rustfmt::skip]
 pub(crate) fn opera_android_102_client_hints() -> crate::ClientHintSettings {
     opera_android_102_client_hints_for_model("Pixel 7")
 }
@@ -280,6 +361,23 @@ pub(crate) fn opera_windows_136_client_hints() -> crate::ClientHintSettings {
         crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Chromium\";v=\"152.0.7977.130\", \"Not?A_Brand\";v=\"24.0.0.0\", \"Opera\";v=\"136.0.6008.52\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
+    ])
+}
+
+#[rustfmt::skip]
+pub(crate) fn opera_windows_139_client_hints() -> crate::ClientHintSettings {
+    crate::ClientHintSettings::new(vec![
+        crate::ClientHint::new("sec-ch-ua", "\"Opera\";v=\"139\", \"Chromium\";v=\"155\", \"Not(A:Brand\";v=\"24\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-full-version", "\"139.0.6053.38\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-arch", "\"x86\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-platform", "\"Windows\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua-platform-version", "\"19.0.0\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Opera\";v=\"139.0.6053.38\", \"Chromium\";v=\"155.0.8059.85\", \"Not(A:Brand\";v=\"24.0.0.0\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
     ])
 }

@@ -5,8 +5,8 @@ use std::convert::Infallible;
 use phantom_profile::{
     ClientProfile, browser,
     catalog::{
-        Browser, CaptureEnvironment, CatalogError, EvidenceKind, LayerSupport, ProfileLayer,
-        RequestTemplateKind, profile, profiles,
+        Browser, CatalogError, EvidenceKind, LayerSupport, ProfileLayer, RequestTemplateKind,
+        profile, profiles,
     },
 };
 
@@ -50,7 +50,7 @@ fn exact_lookup_never_replaces_a_missing_version_platform_or_revision() -> TestR
         "chrome-154",
         "chrome-latest-windows",
         "chrome-154-linux",
-        "chrome-157-windows",
+        "chrome-159-windows",
         "chrome-154-windows-r2",
         "curl-safari-26-macos",
         "peer/curl-impersonate/safari2601/r1",
@@ -102,6 +102,14 @@ fn short_selectors_keep_their_exact_recipe_identity() -> TestResult {
             "chrome-156-windows",
             "chrome/156.0.8078.48/windows-11-26200/r1",
         ),
+        (
+            "chrome-158-macos",
+            "chrome/158.0.8127.37/macos-26.7.2-arm64/r1",
+        ),
+        (
+            "chrome-158-windows",
+            "chrome/158.0.8127.89/windows-11-26200/r1",
+        ),
         ("safari-26-ios", "safari/26.0/ios/r1"),
         ("safari-26-macos", "safari/26.0.1/macos/r1"),
         (
@@ -109,6 +117,11 @@ fn short_selectors_keep_their_exact_recipe_identity() -> TestResult {
             "brave/153.1.95.104/android-17-pixel7-emulator/r1",
         ),
         ("brave-154-windows", "brave/154.1.96.59/windows-11-26200/r1"),
+        ("brave-157-windows", "brave/157.1.99.57/windows-11-26200/r1"),
+        (
+            "brave-158-windows",
+            "brave/158.1.100.59/windows-11-26200/r1",
+        ),
         (
             "chrome-154-android",
             "chrome/154.0.8037.57/android-17-pixel7-emulator/r1",
@@ -128,6 +141,10 @@ fn short_selectors_keep_their_exact_recipe_identity() -> TestResult {
         ),
         ("edge-154-windows", "edge/154.0.4258.48/windows-11-26200/r1"),
         (
+            "edge-157-windows",
+            "edge/157.0.4341.60/windows-server-2025-26100/r1",
+        ),
+        (
             "firefox-156-android",
             "firefox/156.0.1/android-35-emulator/r1",
         ),
@@ -146,6 +163,10 @@ fn short_selectors_keep_their_exact_recipe_identity() -> TestResult {
         (
             "opera-136-windows",
             "opera/136.0.6008.52/windows-11-26200/r1",
+        ),
+        (
+            "opera-139-windows",
+            "opera/139.0.6053.38/windows-11-26200/r1",
         ),
     ];
     assert_eq!(profiles().len(), mappings.len());
@@ -188,8 +209,20 @@ fn catalog_preserves_the_composed_factories_stored_settings() -> TestResult {
             browser::chrome::v154_android,
         ),
         (
+            "chrome/158.0.8127.37/macos-26.7.2-arm64/r1",
+            browser::chrome::v158_macos,
+        ),
+        (
+            "chrome/158.0.8127.89/windows-11-26200/r1",
+            browser::chrome::v158_windows,
+        ),
+        (
             "edge/154.0.4258.48/windows-11-26200/r1",
             browser::edge::v154_windows,
+        ),
+        (
+            "edge/157.0.4341.60/windows-server-2025-26100/r1",
+            browser::edge::v157_windows,
         ),
         (
             "edge/153.0.4234.49/android-17-pixel7-emulator/r1",
@@ -198,6 +231,14 @@ fn catalog_preserves_the_composed_factories_stored_settings() -> TestResult {
         (
             "brave/154.1.96.59/windows-11-26200/r1",
             browser::brave::v154_windows,
+        ),
+        (
+            "brave/157.1.99.57/windows-11-26200/r1",
+            browser::brave::v157_windows,
+        ),
+        (
+            "brave/158.1.100.59/windows-11-26200/r1",
+            browser::brave::v158_windows,
         ),
         (
             "brave/153.1.95.104/android-17-pixel7-emulator/r1",
@@ -218,6 +259,10 @@ fn catalog_preserves_the_composed_factories_stored_settings() -> TestResult {
         (
             "opera/136.0.6008.52/windows-11-26200/r1",
             browser::opera::v136_windows,
+        ),
+        (
+            "opera/139.0.6053.38/windows-11-26200/r1",
+            browser::opera::v139_windows,
         ),
         (
             "opera/102.1.5206.90382/android-17-pixel7-emulator/r1",
@@ -251,10 +296,7 @@ fn catalog_preserves_the_composed_factories_stored_settings() -> TestResult {
                 ProfileLayer::ClientHints => selected.client_hints().is_some(),
                 ProfileLayer::WebSocket => selected.websocket().is_some(),
                 ProfileLayer::ProxyConnect => selected.proxy_connect().is_some(),
-                // Android factories leave generic cookie placement in place.
-                ProfileLayer::CookiePlacement => {
-                    definition.metadata().environment() == Some(CaptureEnvironment::Desktop)
-                }
+                ProfileLayer::CookiePlacement => !selected.cookie_placement().before().is_empty(),
                 _ => panic!("new layer needs an independent availability control"),
             };
             assert_eq!(

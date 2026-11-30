@@ -62,6 +62,18 @@ pub(crate) mod chrome {
             ))
     }
 
+    /// Returns Chrome 158 settings for macOS, without a request template.
+    ///
+    /// Catalog: [`chrome-158-macos`](crate::catalog::profile).
+    #[must_use]
+    pub fn v158_macos() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::CHROMEMACOS158
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "chrome/158.0.8127.37/macos-26.7.2-arm64/r1",
+            ))
+    }
+
     /// Returns Chrome 154 settings for Windows, without a request template.
     ///
     /// Catalog: [`chrome-154-windows`](crate::catalog::profile).
@@ -83,6 +95,18 @@ pub(crate) mod chrome {
             .instantiate()
             .with_request_context_profile(crate::catalog::ProfileId(
                 "chrome/156.0.8078.48/windows-11-26200/r1",
+            ))
+    }
+
+    /// Returns Chrome 158 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`chrome-158-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v158_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::CHROMEWINDOWS158
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "chrome/158.0.8127.89/windows-11-26200/r1",
             ))
     }
 }
@@ -124,6 +148,18 @@ pub(crate) mod edge {
                 "edge/154.0.4258.48/windows-11-26200/r1",
             ))
     }
+
+    /// Returns Edge 157 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`edge-157-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v157_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::EDGEWINDOWS157
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "edge/157.0.4341.60/windows-server-2025-26100/r1",
+            ))
+    }
 }
 
 #[rustfmt::skip]
@@ -149,6 +185,30 @@ pub(crate) mod brave {
             .instantiate()
             .with_request_context_profile(crate::catalog::ProfileId(
                 "brave/154.1.96.59/windows-11-26200/r1",
+            ))
+    }
+
+    /// Returns Brave 157 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`brave-157-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v157_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::BRAVEWINDOWS157
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "brave/157.1.99.57/windows-11-26200/r1",
+            ))
+    }
+
+    /// Returns Brave 158 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`brave-158-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v158_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::BRAVEWINDOWS158
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "brave/158.1.100.59/windows-11-26200/r1",
             ))
     }
 }
@@ -215,6 +275,18 @@ pub(crate) mod opera {
             .instantiate()
             .with_request_context_profile(crate::catalog::ProfileId(
                 "opera/136.0.6008.52/windows-11-26200/r1",
+            ))
+    }
+
+    /// Returns Opera 139 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`opera-139-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v139_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::OPERAWINDOWS139
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "opera/139.0.6053.38/windows-11-26200/r1",
             ))
     }
 }
