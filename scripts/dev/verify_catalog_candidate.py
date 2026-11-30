@@ -14,12 +14,13 @@ from scripts.capture.cookie_crumbs import CaptureMetadata
 from . import catalog_candidate
 
 
-async def capture(selector: str, expected_id: str):
+async def capture(selector: str, expected_id: str, output: Path):
     from phantom_http import AsyncClient, HostOverride, NetworkOptions, Profile, Trust
 
     profile = Profile.browser(selector)
     if profile.catalog_id != expected_id:
         raise ValueError("installed selector resolved to a different catalog row")
+    (output / "resolved-profile.json").write_bytes(profile.export_json())
 
     certificate = snapshot.generate_certificate()
     token = secrets.token_hex(8)
@@ -138,7 +139,7 @@ def main():
             raise ValueError("report has unresolved wire layers")
         if platform.system() == "Windows":
             asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-        rendered = asyncio.run(capture(row["selector"], row["id"]))
+        rendered = asyncio.run(capture(row["selector"], row["id"], args.output))
         path = args.output / "peer-snapshot.txt"
         snapshot.write_text_fixture(path, rendered)
         differences = compare(probe.read_fields(rendered), samples)
@@ -147,6 +148,9 @@ def main():
         artifact = probe.Artifact(path)
         artifact.hash_file()
         result["peer_snapshot"] = artifact.describe(args.output)
+        artifact = probe.Artifact(args.output / "resolved-profile.json")
+        artifact.hash_file()
+        result["resolved_profile"] = artifact.describe(args.output)
     except Exception as error:
         result["error"] = f"{type(error).__name__}: {error}"
     catalog_candidate.write_json(args.output / "verification.json", result)
