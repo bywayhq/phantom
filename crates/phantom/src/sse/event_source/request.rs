@@ -7,8 +7,8 @@ use tokio::time::Instant;
 use tracing::{Instrument, debug, debug_span, field};
 
 use crate::{
-    Client, HttpProtocol, RequestBuilder, RequestError, RequestTimeoutOverrides, ResponseBody,
-    Route, header_hook::HeaderHook, request_hook::SharedRequestHooks,
+    Client, HttpProtocol, RedirectPolicy, RequestBuilder, RequestError, RequestTimeoutOverrides,
+    ResponseBody, Route, header_hook::HeaderHook, request_hook::SharedRequestHooks,
 };
 
 use super::{ReconnectFuture, SseEventSource};
@@ -106,8 +106,9 @@ impl fmt::Debug for SseHeader {
 /// - a budget of 3 reconnect requests.
 ///
 /// Every attempt is an ordinary GET on exactly the chosen protocol, so the
-/// client's retry policy, redirect policy, and cookie jar apply to each one.
-/// A redirected stream reconnects to the original URL.
+/// client's retry policy and cookie jar apply to each one. Redirects use the
+/// client's policy unless [`Self::redirect_policy`] replaces it. A redirected
+/// stream reconnects to the original URL.
 #[must_use = "SSE request builders do nothing until connect is awaited"]
 pub struct SseRequestBuilder {
     request: SseRequest,
@@ -127,6 +128,10 @@ impl fmt::Debug for SseRequestBuilder {
             .field("header_hook_count", &self.request.header_hooks.len())
             .field("client_header_hooks", &self.request.client_header_hooks)
             .field("request_hooks", &self.request.request_hooks.is_some())
+            .field(
+                "redirect_policy_override",
+                &self.request.redirect_policy.is_some(),
+            )
             .field("route_override", &self.request.route.is_some())
             .field("timeout_override", &self.request.timeouts.is_some())
             .field("limits", &self.limits)
@@ -154,6 +159,7 @@ impl SseRequestBuilder {
                 header_hooks: Vec::new(),
                 client_header_hooks: true,
                 request_hooks: None,
+                redirect_policy: None,
                 route: None,
                 timeouts: None,
             },
@@ -285,6 +291,24 @@ impl SseRequestBuilder {
     /// Overrides the client's route for every connection attempt.
     pub fn route(mut self, route: Route) -> Self {
         self.request.route = Some(route);
+        self
+    }
+
+    /// Replaces the client's redirect policy for the initial GET and reconnects.
+    ///
+    /// Each GET has its own hop limit. Callbacks share that GET's deadline, and
+    /// cross-origin hops still strip credentials. GETs share the callback.
+    /// Without an override, the client's policy applies.
+    ///
+    /// ```
+    /// # use phantom::{RedirectPolicy, SseRequestBuilder};
+    /// # fn configure(source: SseRequestBuilder) -> SseRequestBuilder {
+    /// source.redirect_policy(RedirectPolicy::none())
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn redirect_policy(mut self, policy: RedirectPolicy) -> Self {
+        self.request.redirect_policy = Some(policy);
         self
     }
 
@@ -520,6 +544,7 @@ pub(super) struct SseRequest {
     header_hooks: Vec<HeaderHook>,
     client_header_hooks: bool,
     request_hooks: Option<SharedRequestHooks>,
+    redirect_policy: Option<RedirectPolicy>,
     route: Option<Route>,
     timeouts: Option<RequestTimeoutOverrides>,
 }
@@ -593,6 +618,9 @@ impl SseRequest {
             request = request.without_header_hooks();
         }
         request = request.extend_header_hooks(&self.header_hooks);
+        if let Some(policy) = &self.redirect_policy {
+            request = request.redirect_policy(policy.clone());
+        }
         if let Some(timeouts) = self.timeouts {
             request = request.timeouts(timeouts);
         }

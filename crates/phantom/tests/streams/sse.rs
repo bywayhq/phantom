@@ -33,6 +33,7 @@ mod peer_completion;
 mod peer_ownership;
 mod polling;
 mod reconnect;
+mod redirects;
 mod request;
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
