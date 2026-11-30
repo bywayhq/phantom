@@ -17,7 +17,7 @@ use super::{
     resolver::NativeDnsResolver,
 };
 use crate::{
-    client::{ClientState, Environment},
+    client::{ClientState, ClientTls, Environment},
     error::failure,
     profile::ProfileState,
     session,
@@ -110,12 +110,14 @@ impl NativeEnvironment {
         ClientState::build(
             options,
             profile,
-            crate::tls::Roots {
-                origin: roots,
-                proxy: proxy_roots,
+            ClientTls {
+                roots: crate::tls::Roots {
+                    origin: roots,
+                    proxy: proxy_roots,
+                },
+                pins,
+                certificates,
             },
-            pins,
-            certificates,
             &env,
             &self.state,
             resolver.map(|resolver| Arc::clone(&resolver.owner)),

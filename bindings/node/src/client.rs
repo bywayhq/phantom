@@ -13,6 +13,12 @@ use crate::{error::failure, ffi::ClientOptions, profile::ProfileState, response:
 
 const MAXIMUM_CLIENTS_PER_ENV: usize = 128;
 
+pub(crate) struct ClientTls {
+    pub(crate) roots: crate::tls::Roots,
+    pub(crate) pins: crate::tls::ServerPins,
+    pub(crate) certificates: crate::client_certificate::Certificates,
+}
+
 #[derive(Debug, Default)]
 pub(crate) struct Environment {
     closed: AtomicBool,
@@ -150,9 +156,11 @@ impl ClientState {
     pub(crate) fn build(
         mut options: ClientOptions,
         profile: Arc<ProfileState>,
-        roots: crate::tls::Roots,
-        pins: crate::tls::ServerPins,
-        certificates: crate::client_certificate::Certificates,
+        ClientTls {
+            roots,
+            pins,
+            certificates,
+        }: ClientTls,
         env: &Env,
         environment: &Environment,
         caller_resolver: Option<Arc<crate::resolver::Owner>>,
