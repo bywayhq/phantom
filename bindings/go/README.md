@@ -194,12 +194,19 @@ Both APIs require a matching native payload. Older payloads return
 
 ## Install
 
-There are no public module tags or registry releases yet. Download a matching
-candidate from the [installation workflow](../../.github/workflows/go-artifacts.yml).
-Each archive pairs `module/` with `lib/`, licenses and a receipt. Keep that pair
-together and add the local `replace` described in its README.
+Fetch the module from a Go 1.26 or newer project:
 
-Candidates cover Windows x64 MSVC, Linux x64 GNU and macOS arm64. Check the
+```sh
+go get github.com/bywayhq/phantom/bindings/go@v0.6.0
+```
+
+Download the matching native archive from the
+[Go bindings release](https://github.com/bywayhq/phantom/releases/tag/bindings/go/v0.6.0).
+Verify its checksum, extract it, and set `PHANTOM_GO_LIBRARY` to the absolute
+path of the native library in `lib/`. The bundled `module/` is available for
+local installation when you cannot fetch the tag.
+
+Downloads cover Windows x64 MSVC, Linux x64 GNU and macOS arm64. Check the
 receipt for source, checksums and tested hosts. Windows needs the x64 Visual C++
 v14 runtime at least as recent as the recorded build tools; runtime DLLs are
 not bundled. Keep the included notices when redistributing.
