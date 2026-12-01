@@ -64,8 +64,10 @@ class ClientHintComponentTests(unittest.TestCase):
         ]
         self.assertEqual(len(original), 11)
         self.assertEqual(sum(len(c["values"]["hints"]) for c in original), 117)
-        self.assertEqual(len(components), 26)
-        self.assertEqual(sum(len(c["values"]["hints"]) for c in components), 278)
+        self.assertCountEqual(
+            [c["id"] for c in components],
+            [entry["id"] for entry in self.document["components"]],
+        )
         models = []
         for component in components:
             hints = component["values"]["hints"]

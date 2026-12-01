@@ -299,6 +299,8 @@ class CatalogCandidateTests(unittest.TestCase):
                 "resolved-profile.json",
             ):
                 self.assertIn(f"]({evidence}/{filename})", body)
-            guide = (retained / "README.md").read_text(encoding="utf-8")
+            guide_path = retained / "README.md"
+            self.assertNotIn(b"\r\n", guide_path.read_bytes())
+            guide = guide_path.read_text(encoding="utf-8")
             self.assertIn("https://github.com/bywayhq/phantom/actions/runs/123", guide)
             self.assertIn("python -m scripts.dev.verify_catalog_candidate", guide)

@@ -142,6 +142,7 @@ def publish(directory, base, repository):
             "  target/catalog-verification\n"
             "```\n",
             encoding="utf-8",
+            newline="\n",
         )
         run("git", "add", "--", *map(str, CHANGED), str(retained))
         run(

@@ -39,4 +39,7 @@ duplicate-content-length.patch
 reserved-push-concurrency.patch
 refused-stream-reset-budget.patch
 receive-security-tests.patch
+completed-eof-reset-tests.patch
+completed-eof-reset.patch
+completed-eof-goaway-control.patch
 publish-identity.patch

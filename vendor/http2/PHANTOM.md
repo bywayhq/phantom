@@ -923,6 +923,16 @@ joins the client and server drivers after closure, then sends CANCEL and
 requires the original I/O error. The existing reset-before-close regression
 continues to check that a live peer receives CANCEL.
 
+`completed-eof-reset.patch` records when connection EOF clears the stream
+queues. A completed stream keeps its `END_STREAM` state through teardown.
+Skipping reset insertion after EOF lets the existing stream transition release
+the completed stream once its final handles drop. Buffered response data and
+existing error causes remain available. The adjacent regression joins the driver
+before cancelling headers-only and final-DATA responses, then checks stream
+release. The graceful GOAWAY regression requires `RST_STREAM(CANCEL)` for an
+accepted stream with an unfinished response and for one with a completed
+response and final request DATA still blocked by flow control.
+
 ## Default-feature compilation
 
 `default-feature-compilation.patch` limits peer-settings seed and custom
