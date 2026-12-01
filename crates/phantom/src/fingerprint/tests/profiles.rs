@@ -62,7 +62,11 @@ pub(super) fn import(
 fn retained_catalog_base_profiles_preserve_every_typed_value_and_absence() -> TestResult {
     assert_eq!(PROFILES.len(), 30);
     for (index, &(id, json)) in PROFILES.iter().enumerate() {
-        assert!(PROFILES[..index].iter().all(|(candidate, _)| *candidate != id));
+        assert!(
+            PROFILES[..index]
+                .iter()
+                .all(|(candidate, _)| *candidate != id)
+        );
         assert_eq!(
             import_profile_json(json.as_bytes())?,
             catalog::profile(id)?.instantiate(&[])?,
