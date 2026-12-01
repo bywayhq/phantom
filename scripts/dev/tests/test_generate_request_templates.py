@@ -60,8 +60,8 @@ class TemplateDeclarationTests(unittest.TestCase):
         templates = domain.validate_templates(self.actual)
         profiles = cli.load()
         domain.validate_template_bindings(profiles, templates)
-        self.assertEqual(len(templates), 45)
-        self.assertEqual(sum(len(row["templates"]) for row in profiles), 62)
+        self.assertEqual(len(templates), 55)
+        self.assertEqual(sum(len(row["templates"]) for row in profiles), 72)
         for target in ("FirefoxWindows157R2", "FirefoxWindows157"):
             firefox = next(row for row in profiles if row["target"] == target)
             self.assertEqual(
@@ -127,14 +127,20 @@ class TemplateDeclarationTests(unittest.TestCase):
             row
             for row in profiles
             if row["target"]
-            not in (
-                "EdgeWindows153",
-                "ChromeMacos154",
-                "ChromeLinux156",
-                "ChromeMacos156",
-                "ChromeMacos156Intel",
-            )
-            and row["metadata"]["identity"]["kind"] == "Observed"
+            in {
+                "BraveAndroid153",
+                "BraveWindows154",
+                "ChromeAndroid154",
+                "ChromeWindows154",
+                "ChromeWindows156",
+                "EdgeAndroid153",
+                "EdgeWindows154",
+                "FirefoxAndroid156",
+                "FirefoxWindows157R2",
+                "FirefoxWindows157",
+                "OperaAndroid102",
+                "OperaWindows136",
+            }
         ]
         count = sum(
             len(templates[identifier][name] or [])

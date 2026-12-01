@@ -48,18 +48,24 @@ class ClientHintComponentTests(unittest.TestCase):
             c
             for c in components
             if c["id"]
-            not in (
-                "edge_windows_153_client_hints",
-                "chrome_windows_156_client_hints",
-                "chrome_linux_156_client_hints",
-                "chrome_macos_156_client_hints",
-                "chrome_macos_intel_156_client_hints",
-            )
+            in {
+                "brave_android_153_client_hints",
+                "brave_windows_154_client_hints",
+                "chrome_android_154_client_hints",
+                "chrome_macos_154_client_hints",
+                "chrome_windows_154_client_hints",
+                "edge_android_153_client_hints",
+                "edge_macos_154_client_hints",
+                "edge_windows_154_client_hints",
+                "opera_android_102_client_hints",
+                "opera_macos_136_client_hints",
+                "opera_windows_136_client_hints",
+            }
         ]
         self.assertEqual(len(original), 11)
         self.assertEqual(sum(len(c["values"]["hints"]) for c in original), 117)
-        self.assertEqual(len(components), 16)
-        self.assertEqual(sum(len(c["values"]["hints"]) for c in components), 172)
+        self.assertEqual(len(components), 26)
+        self.assertEqual(sum(len(c["values"]["hints"]) for c in components), 278)
         models = []
         for component in components:
             hints = component["values"]["hints"]

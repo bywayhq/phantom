@@ -60,7 +60,7 @@ pub(super) fn import(
 
 #[test]
 fn all_catalog_base_profiles_preserve_every_typed_value_and_absence() -> TestResult {
-    assert_eq!(PROFILES.len(), 20);
+    assert_eq!(PROFILES.len(), 30);
     assert_eq!(catalog::profiles().len(), PROFILES.len());
     for definition in catalog::profiles() {
         let id = definition.id().as_str();
@@ -136,7 +136,7 @@ fn explicit_tcp_port_randomization_survives_import_and_export() -> TestResult {
 
 #[test]
 fn retained_template_exports_preserve_fields_flags_priority_and_protocol_absences() -> TestResult {
-    assert_eq!(TEMPLATES.len(), 46);
+    assert_eq!(TEMPLATES.len(), 56);
     for definition in catalog::profiles() {
         let id = definition.id().as_str();
         for kind in [
@@ -468,9 +468,99 @@ pub(super) const PROFILES: &[(&str, &str)] = &[
         "chrome/156.0.8078.48/macos-15.7.9-x86-64/r1",
         include_str!("fixtures/chrome-156-macos-intel.json"),
     ),
+    (
+        "brave/157.1.99.57/windows-11-26200/r1",
+        include_str!("fixtures/brave-157-windows.json"),
+    ),
+    (
+        "brave/158.1.100.59/windows-11-26200/r1",
+        include_str!("fixtures/brave-158-windows.json"),
+    ),
+    (
+        "chrome/157.0.8103.78/debian-12-docker/r1",
+        include_str!("fixtures/chrome-157-linux.json"),
+    ),
+    (
+        "chrome/157.0.8103.78/macos-26.7.2-arm64/r1",
+        include_str!("fixtures/chrome-157-macos.json"),
+    ),
+    (
+        "chrome/157.0.8103.78/windows-11-26200/r1",
+        include_str!("fixtures/chrome-157-windows.json"),
+    ),
+    (
+        "chrome/158.0.8127.88/debian-12-docker/r1",
+        include_str!("fixtures/chrome-158-linux.json"),
+    ),
+    (
+        "chrome/158.0.8127.37/macos-26.7.2-arm64/r1",
+        include_str!("fixtures/chrome-158-macos.json"),
+    ),
+    (
+        "chrome/158.0.8127.89/windows-11-26200/r1",
+        include_str!("fixtures/chrome-158-windows.json"),
+    ),
+    (
+        "edge/157.0.4341.60/windows-server-2025-26100/r1",
+        include_str!("fixtures/edge-157-windows.json"),
+    ),
+    (
+        "opera/139.0.6053.38/windows-11-26200/r1",
+        include_str!("fixtures/opera-139-windows.json"),
+    ),
 ];
 
 const TEMPLATES: &[(&str, RequestTemplateKind, &str)] = &[
+    (
+        "brave/157.1.99.57/windows-11-26200/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/brave-157-windows-navigation.json"),
+    ),
+    (
+        "brave/158.1.100.59/windows-11-26200/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/brave-158-windows-navigation.json"),
+    ),
+    (
+        "chrome/157.0.8103.78/debian-12-docker/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/chrome-157-linux-navigation.json"),
+    ),
+    (
+        "chrome/157.0.8103.78/macos-26.7.2-arm64/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/chrome-157-macos-navigation.json"),
+    ),
+    (
+        "chrome/157.0.8103.78/windows-11-26200/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/chrome-157-windows-navigation.json"),
+    ),
+    (
+        "chrome/158.0.8127.88/debian-12-docker/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/chrome-158-linux-navigation.json"),
+    ),
+    (
+        "chrome/158.0.8127.37/macos-26.7.2-arm64/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/chrome-158-macos-navigation.json"),
+    ),
+    (
+        "chrome/158.0.8127.89/windows-11-26200/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/chrome-158-windows-navigation.json"),
+    ),
+    (
+        "edge/157.0.4341.60/windows-server-2025-26100/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/edge-157-windows-navigation.json"),
+    ),
+    (
+        "opera/139.0.6053.38/windows-11-26200/r1",
+        RequestTemplateKind::Navigation,
+        include_str!("fixtures/opera-139-windows-navigation.json"),
+    ),
     (
         "chrome/156.0.8078.48/windows-11-26200/r1",
         RequestTemplateKind::Fetch,

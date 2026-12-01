@@ -4,7 +4,8 @@ import asyncio
 import unittest
 from unittest.mock import patch
 
-from aioquic.h3.connection import FrameUnexpected, H3Connection
+from aioquic.h3.connection import H3Connection
+from aioquic.h3.exceptions import InvalidStreamStateError
 
 from scripts.capture import alt_svc_race as race
 from scripts.capture.tests.test_alt_svc_race_admission_limits import LimitedCapture
@@ -340,10 +341,8 @@ class RaceFatalOwnershipTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(data, b"")
 
     def assert_fatal(self, controls, closed):
-        self.assertIsInstance(controls.failure, FrameUnexpected)
-        self.assertEqual(
-            controls.failure.reason_phrase, "DATA frame is not allowed in this state"
-        )
+        self.assertIsInstance(controls.failure, InvalidStreamStateError)
+        self.assertEqual(str(controls.failure), "Cannot send data after the trailers")
         self.assertEqual(len(controls.fault_calls), 1)
         self.assertEqual(controls.datagrams, [controls.fatal_packet] * 3)
         self.assertEqual(controls.after_fatal[:8], controls.after_repeats[:8])
