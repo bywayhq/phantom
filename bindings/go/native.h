@@ -159,3 +159,60 @@ uint64_t phantom_go_logical_hook_request(const struct phantom_go_request *, cons
 uint64_t phantom_go_logical_hook_copy(uint64_t, uint64_t, struct phantom_go_logical_hook_invocation *, struct phantom_go_field *, size_t, uint8_t *, size_t);
 uint64_t phantom_go_logical_hook_reply(uint64_t, uint64_t, uint64_t, struct phantom_go_reply *);
 uint64_t phantom_go_logical_hook_source_open(const struct phantom_go_event_source_opening *, uint64_t, uint64_t, struct phantom_go_event_source_hooks_reply *);
+
+/* Optional caller-DNS ABI 2. Negotiate all symbols before creating a provider.
+ * Completion kind 9 is an intermediate coalesced wakeup. Poll drains provider-
+ * local start/cancel/cause-release/host-drained notices, then returns kind zero.
+ * A reply transfers actual host custody once; kind zero discards an invocation.
+ * Address records preserve IPv4/IPv6 identity; inputs are call-scoped only.
+ * Monotonic stamps use this loaded library's clock, never Unix timestamps.
+ * Request cause leases remain pinned through operation acknowledgement.
+ * Cause report=0 peeks; report=1 acknowledges public delivery of that cause.
+ */
+struct phantom_go_dns_notice { uint64_t kind, ticket, host_length, observed, remaining; };
+struct phantom_go_dns_address { uint64_t family; uint8_t bytes[16]; };
+struct phantom_go_dns_answer {
+    uint64_t kind, stamp, ttl, has_ttl;
+    const struct phantom_go_dns_address *addresses;
+    size_t count;
+};
+struct phantom_go_dns_cause { uint64_t owner, ticket; };
+uint64_t phantom_go_caller_dns_version(void);
+uint64_t phantom_go_caller_dns_clock(struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_new(uint64_t, uint64_t, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_control(uint64_t, uint64_t, uint64_t, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_poll(uint64_t, struct phantom_go_dns_notice *, uint8_t *, size_t, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_reply(uint64_t, uint64_t, uint64_t, const struct phantom_go_dns_answer *, struct phantom_go_reply *);
+uint64_t phantom_go_caller_dns_cause(uint64_t operation, uint64_t report, struct phantom_go_dns_cause *cause, struct phantom_go_reply *status);
+
+/* Optional plaintext TCP ABI 1. Negotiate all symbols before client creation.
+ * Completion kind 10 is an intermediate coalesced wakeup. Poll copies at most
+ * 64 KiB each of host and data, then kind zero rearms the wakeup. Notice kinds:
+ * 1 dial, 2 cancel dial, 3 read credit, 4 write credit, 5 CloseWrite, 6 close,
+ * 7 exact cause lease released (maximum=operation kind), 8 host work drained.
+ * Read outcomes 0/1/2 are bytes/EOF/error; writes 0/1 are complete/error;
+ * CloseWrite 0/1/2 is success/error/unsupported; dial 0/1/2 is discard/open/error.
+ * n>0 with EOF/error remains readable before the terminal read outcome.
+ * A rejected late successful dial still owes discard after actual net.Conn.Close.
+ * Control actions 1/2/3/4 stop, test dial admission, abort cause-only custody,
+ * and acknowledge actual connection close. No caller pointer is retained.
+ */
+struct phantom_go_tcp_notice { uint64_t kind, connection, ticket, maximum, observed, host_length, port, length; };
+struct phantom_go_tcp_cause { uint64_t owner, connection, ticket, kind; };
+uint64_t phantom_go_tcp_version(void);
+uint64_t phantom_go_tcp_new(uint64_t maximum, struct phantom_go_reply *);
+uint64_t phantom_go_tcp_control(uint64_t owner, uint64_t action, uint64_t ticket, struct phantom_go_reply *);
+uint64_t phantom_go_tcp_poll(uint64_t owner, struct phantom_go_tcp_notice *, uint8_t *host, size_t host_capacity, uint8_t *data, size_t data_capacity, struct phantom_go_reply *);
+uint64_t phantom_go_tcp_reply(uint64_t owner, uint64_t connection, uint64_t ticket, uint64_t kind, uint64_t outcome, uint64_t count, const uint8_t *data, size_t length, struct phantom_go_reply *);
+uint64_t phantom_go_tcp_cause(uint64_t operation, uint64_t report, struct phantom_go_tcp_cause *, struct phantom_go_reply *);
+
+/* Optional per-source redirect ABI 1. The opening descriptor stays unchanged.
+ * Options carry maximum hops, <=256 credential-name spans totaling <=64 KiB,
+ * header callback count, logical phase mask and a 0/1 redirect callback flag.
+ * Static overrides return owner zero unless other callbacks need an owner.
+ * Callback overrides reuse source custody and intermediate completion kind 7.
+ * All spans are copied before admission; negotiate before opening a source.
+ */
+struct phantom_go_event_source_redirect_options;
+uint64_t phantom_go_event_source_redirect_version(void);
+uint64_t phantom_go_event_source_redirect_open(const struct phantom_go_event_source_opening *, const struct phantom_go_event_source_redirect_options *, struct phantom_go_event_source_hooks_reply *);

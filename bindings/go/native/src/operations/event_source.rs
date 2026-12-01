@@ -13,7 +13,7 @@ use phantom::{HttpProtocol, RequestError, Route, SseEventSource, SseHeader};
 use tokio::sync::Notify;
 
 use super::{Completed, CompletedHead, Execution, Outcome, Target, global, response, sse};
-use crate::{error::Failure, timeouts::Timeouts};
+use crate::{error::Failure, policy::RedirectPolicy, timeouts::Timeouts};
 
 pub(crate) mod header_hooks;
 
@@ -29,6 +29,8 @@ pub(crate) struct Opening {
     pub(crate) maximum: Option<usize>,
     pub(crate) timeouts: Timeouts,
     pub(crate) route: Option<Route>,
+    pub(crate) redirect_policy: Option<RedirectPolicy>,
+    pub(crate) redirect_callback: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -260,13 +262,24 @@ pub(crate) fn open_with_hooks(opening: Opening, count: usize) -> Result<(Executi
 }
 
 pub(crate) fn open_with_logical_hooks(
-    opening: Opening,
+    mut opening: Opening,
     count: usize,
     phases: u8,
 ) -> Result<(Execution, u64), Failure> {
     if count > 256 || phases > 7 {
         return Err(Failure::new("invalid_header_hooks"));
     }
+    let redirects = opening.redirect_callback;
+    let (policy, callback_settings) = match opening.redirect_policy.take() {
+        Some(policy) if redirects => {
+            let (maximum, names) = policy.into_parts()?;
+            let maximum = maximum.ok_or_else(|| Failure::new("invalid_redirect_policy"))?;
+            (None, Some((maximum, names)))
+        }
+        Some(policy) => (Some(policy.core()?), None),
+        None if redirects => return Err(Failure::new("invalid_redirect_policy")),
+        None => (None, None),
+    };
     let global = global()?;
     let mut state = global.lock();
     if state.failed {
@@ -286,6 +299,9 @@ pub(crate) fn open_with_logical_hooks(
     request = request
         .limits(opening.limits.core()?)
         .request_timeouts(opening.timeouts.overrides());
+    if let Some(policy) = policy {
+        request = request.redirect_policy(policy);
+    }
     if let Some(headers) = opening.headers {
         request = request.headers(headers);
     }
@@ -304,16 +320,13 @@ pub(crate) fn open_with_logical_hooks(
     if let Some(value) = opening.route {
         request = request.route(value);
     }
-    if (count != 0 || phases != 0) && state.source_hooks.len() >= super::MAX_HANDLES {
+    let has_hooks = count != 0 || phases != 0 || redirects;
+    if has_hooks && state.source_hooks.len() >= super::MAX_HANDLES {
         return Err(Failure::new("capacity"));
     }
-    let hook_handle = if count == 0 && phases == 0 {
-        0
-    } else {
-        state.id()?
-    };
+    let hook_handle = if !has_hooks { 0 } else { state.id()? };
     let (id, cancel) = state.reserve(Target::EventSourceOpen(opening.client))?;
-    let hooks = if count == 0 && phases == 0 {
+    let hooks = if !has_hooks {
         None
     } else {
         let owner = header_hooks::Owner::new(opening.client);
@@ -331,6 +344,16 @@ pub(crate) fn open_with_logical_hooks(
                 let owner = Arc::clone(&owner);
                 Box::pin(async move { owner.invoke(index, context).await })
             });
+        }
+        if let Some((maximum, names)) = callback_settings {
+            let owner = Arc::clone(&owner);
+            request = request.redirect_policy(
+                phantom::RedirectPolicy::custom_async(maximum, move |attempt| {
+                    let owner = Arc::clone(&owner);
+                    Box::pin(async move { owner.redirect(attempt).await })
+                })
+                .credential_headers(names),
+            );
         }
         Some(owner)
     };

@@ -72,6 +72,9 @@ from ._request_hooks import RequestErrorHookContext as RequestErrorHookContext
 from ._request_hooks import RequestHookContext as RequestHookContext
 from ._request_hooks import RequestHooks as RequestHooks
 from ._request_hooks import ResponseHookContext as ResponseHookContext
+from ._resolver import AsyncDnsResolver as AsyncDnsResolver
+from ._resolver import DnsAnswer as DnsAnswer
+from ._resolver import DnsResolver as DnsResolver
 from ._response import AsyncResponse as AsyncResponse
 from ._response import RedirectHistory as RedirectHistory
 from ._response import RedirectHop as RedirectHop
@@ -112,6 +115,9 @@ _NativeProfile = _native.NativeProfile
 
 # Preserve the public class path for introspection and serialization.
 for _public_type in (
+    DnsAnswer,
+    DnsResolver,
+    AsyncDnsResolver,
     Error,
     TimeoutError,
     AttemptBudgetExhausted,

@@ -26,6 +26,7 @@ const MAXIMUM_ENTRIES: usize = 1024;
 const MAXIMUM_BYTES: usize = 65536;
 
 pub(super) enum Dns {
+    Caller(AddressResolver),
     Https(DohConfiguration, Vec<Vec<u8>>),
     Tls(DotConfiguration, Vec<Vec<u8>>),
 }
@@ -105,6 +106,11 @@ fn account(remaining: &mut usize, size: usize) -> PyResult<()> {
 pub(super) fn parse(value: &Bound<'_, PyAny>) -> PyResult<Dns> {
     let kind = field(value, "_kind")?;
     let kind = text(&kind, "invalid_dns")?;
+    if kind == "caller" {
+        let native = field(value, "_native")?;
+        let resolver = native.extract::<PyRef<'_, crate::resolver::NativeDnsResolver>>()?;
+        return resolver.resolver().map(Dns::Caller);
+    }
     let identity = match kind {
         "https" => field(value, "endpoint")?,
         "tls" => field(value, "server_name")?,
@@ -240,6 +246,7 @@ pub(super) fn parse(value: &Bound<'_, PyAny>) -> PyResult<Dns> {
 impl Dns {
     pub(super) fn build(self, profile: &ClientProfile) -> PyResult<AddressResolver> {
         match self {
+            Self::Caller(resolver) => Ok(resolver),
             Self::Https(configuration, roots) => {
                 let mut builder =
                     DnsOverHttps::builder(profile.clone(), configuration).map_err(https_error)?;

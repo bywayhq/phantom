@@ -22,15 +22,44 @@ func (c *Client) Fork(sharing SessionSharing) (*Client, error) {
 		return nil, &Error{Kind: "client_closed"}
 	}
 	defer runtime.KeepAlive(c)
-	value, err := dispatch(map[string]any{"kind": "fork_client", "client": c.id.Load(), "sharing": sharing}, nil)
+	var connector *tcpConnector
+	var connectorID uint64
+	if c.tcpConnector != nil {
+		c.tcpConnector.mu.Lock()
+		dial := c.tcpConnector.dial
+		maximum := c.tcpConnector.maximum
+		c.tcpConnector.mu.Unlock()
+		if dial == nil {
+			return nil, &Error{Kind: "client_closed"}
+		}
+		var err error
+		connector, err = newTCPConnector(dial, maximum)
+		if err != nil {
+			return nil, err
+		}
+		connectorID = connector.id
+	}
+	command := map[string]any{"kind": "fork_client", "client": c.id.Load(), "sharing": sharing}
+	if connector != nil {
+		command["tcp_connector"] = connectorID
+	}
+	value, err := dispatch(command, nil)
 	if err != nil {
+		if connector != nil {
+			connector.beginClose()
+		}
 		return nil, err
 	}
 	client, err := clientFromReply(value)
+	if err != nil && connector != nil {
+		connector.beginClose()
+	}
 	if err == nil {
+		client.tcpConnector = connector
 		client.headerHooks = c.headerHooks
 		client.requestHooks = c.requestHooks
 		client.redirectPolicy = c.redirectPolicy
+		client.dnsResolver = c.dnsResolver
 	}
 	return client, err
 }

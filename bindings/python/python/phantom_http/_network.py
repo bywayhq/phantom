@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from ._configuration import INHERIT, _Inherit
 from ._dns import DnsOverHttps, DnsOverTls
+from ._resolver import AsyncDnsResolver, DnsResolver
 
 
 def _text_size(value: str, remaining: int, name: str) -> int:
@@ -50,7 +51,7 @@ class NetworkOptions:
     Paths are used verbatim; the library does not create or remove them.
     public_only admits public IPs for new direct connections. It excludes
     special-purpose ranges and cannot enforce proxy egress or revoke live pools.
-    dns selects a separate direct encrypted resolver. Its endpoint settings have
+    dns selects an encrypted endpoint or a shared caller resolver. Endpoints have
     their own 1024-entry/64-KiB bound. dns_cache=None disables address caching;
     INHERIT keeps the profile policy.
     max_alt_svc_origins enables direct-route Alt-Svc discovery with this capacity.
@@ -61,7 +62,9 @@ class NetworkOptions:
     interface: str | None = field(default=None, repr=False)
     unix_socket: str | None = field(default=None, repr=False)
     public_only: bool = False
-    dns: DnsOverHttps | DnsOverTls | None = field(default=None, repr=False)
+    dns: DnsOverHttps | DnsOverTls | DnsResolver | AsyncDnsResolver | None = field(
+        default=None, repr=False
+    )
     dns_cache: _Inherit | None = INHERIT
     max_alt_svc_origins: int | None = None
 
@@ -77,8 +80,13 @@ class NetworkOptions:
         if self.dns_cache is not INHERIT and self.dns_cache is not None:
             raise TypeError("dns_cache must be INHERIT or None")
         if self.dns is not None:
-            if type(self.dns) not in (DnsOverHttps, DnsOverTls):
-                raise TypeError("dns must be DnsOverHttps or DnsOverTls")
+            if type(self.dns) not in (
+                DnsOverHttps,
+                DnsOverTls,
+                DnsResolver,
+                AsyncDnsResolver,
+            ):
+                raise TypeError("dns must be an encrypted endpoint or caller resolver")
             self.dns._validate()
         if type(self.public_only) is not bool:
             raise TypeError("public_only must be boolean")

@@ -19,6 +19,7 @@ mod header_hook;
 mod options;
 mod prepared_body;
 mod profile;
+mod resolver;
 mod response;
 mod state_transfer;
 mod upload;
@@ -61,6 +62,9 @@ pub use prepared_body::{
 pub use profile::{
     NativeImportedProfile, NativeProfile, profile_browser, profile_catalog, profile_custom,
     profile_ids, profile_import_json,
+};
+pub use resolver::{
+    DnsLookup, NativeDnsAnswer, NativeDnsResolver, dns_answer_negative, dns_answer_positive,
 };
 pub use response::{NativeResponse, RedirectHistoryInfo, RedirectHopInfo, ResponseTrailersInfo};
 pub use state_transfer::{AltSvcEntry, CookieEntry};

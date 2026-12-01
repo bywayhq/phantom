@@ -23,6 +23,7 @@ use tokio::sync::{Notify, oneshot};
 
 use response::{BodyOwner, Head, ReadLease, ReadResult, response_head};
 
+pub(crate) mod caller_dns;
 mod diagnostics;
 pub(crate) mod event_source;
 pub(crate) mod logical_hooks;
@@ -30,6 +31,7 @@ mod response;
 pub(super) mod session;
 pub(crate) mod sse;
 pub(crate) mod state_transfer;
+pub(crate) mod tcp_connector;
 pub(crate) mod trailers;
 mod transfer;
 pub(crate) mod websocket;
@@ -66,6 +68,7 @@ pub(crate) enum Command {
     ForkClient {
         client: u64,
         sharing: SessionSharing,
+        tcp_connector: Option<u64>,
     },
     ReleaseClient {
         client: u64,
@@ -254,6 +257,8 @@ impl Drop for UploadPermit {
 
 #[derive(Clone, Copy)]
 enum Target {
+    DnsProvider,
+    TcpProvider,
     Request(u64),
     WebSocketOpen(u64),
     EventSourceOpen(u64),
@@ -286,6 +291,8 @@ struct Operation {
     source: Option<u64>,
     source_result: Option<std::sync::Arc<event_source::ResultData>>,
     callback_call: Option<CallbackCall>,
+    dns_cause: Option<std::sync::Arc<caller_dns::Cause>>,
+    tcp_cause: Option<std::sync::Arc<tcp_connector::Cause>>,
 }
 struct CallbackCall {
     ticket: u64,
@@ -318,6 +325,8 @@ pub(crate) enum Completed {
     HeaderHook(u64),
     RedirectHook(u64),
     LogicalHook(u64),
+    DnsWake,
+    TcpWake,
 }
 
 #[derive(Serialize)]
@@ -353,6 +362,8 @@ impl Completion {
             Ok(Completed::HeaderHook(ticket)) => (Some(json!({"header_hook":ticket})), None),
             Ok(Completed::RedirectHook(ticket)) => (Some(json!({"redirect_hook":ticket})), None),
             Ok(Completed::LogicalHook(ticket)) => (Some(json!({"logical_hook":ticket})), None),
+            Ok(Completed::DnsWake) => (Some(json!({"dns":true})), None),
+            Ok(Completed::TcpWake) => (Some(json!({"tcp":true})), None),
             Err(error) => (None, Some(error)),
         };
         serde_json::to_vec(&json!({"operation":self.operation,"value":value,"error":error,"data_length":self.data.len()}))
@@ -398,6 +409,8 @@ struct State {
     failed: bool,
     next: u64,
     clients: HashMap<u64, NativeClient>,
+    dns_providers: HashMap<u64, std::sync::Arc<caller_dns::Provider>>,
+    tcp_connectors: HashMap<u64, std::sync::Arc<tcp_connector::Provider>>,
     budgets: HashMap<u64, HttpAttemptBudget>,
     transfers: HashMap<u64, TransferControl>,
     diagnostics: HashMap<u64, std::sync::Arc<diagnostics::Owner>>,
@@ -415,6 +428,8 @@ impl Default for State {
             failed: false,
             next: 1,
             clients: HashMap::new(),
+            dns_providers: HashMap::new(),
+            tcp_connectors: HashMap::new(),
             budgets: HashMap::new(),
             transfers: HashMap::new(),
             diagnostics: HashMap::new(),
@@ -429,7 +444,12 @@ impl Default for State {
     }
 }
 impl State {
-    fn fork_client(&mut self, client: u64, sharing: SessionSharing) -> Result<Value, Failure> {
+    fn fork_client(
+        &mut self,
+        client: u64,
+        sharing: SessionSharing,
+        tcp_connector: Option<u64>,
+    ) -> Result<Value, Failure> {
         if !self.clients.contains_key(&client) {
             return Err(Failure::new("client_closed"));
         }
@@ -437,11 +457,23 @@ impl State {
             return Err(Failure::new("capacity"));
         }
         let id = self.id()?;
-        let fork = self
+        let source = self
             .clients
             .get(&client)
-            .ok_or_else(|| Failure::new("client_closed"))?
-            .fork(sharing);
+            .ok_or_else(|| Failure::new("client_closed"))?;
+        let fork = match tcp_connector {
+            Some(id) => source.fork_with_connector(
+                sharing,
+                self.tcp_connectors
+                    .get(&id)
+                    .cloned()
+                    .ok_or_else(|| Failure::new("tcp_connector_closed"))?,
+            )?,
+            None if source.tcp_owner.is_some() => {
+                return Err(Failure::new("tcp_connector_required"));
+            }
+            None => source.fork(sharing),
+        };
         self.clients.insert(id, fork);
         Ok(json!({"id": id}))
     }
@@ -456,6 +488,7 @@ impl State {
     }
     fn reserve(&mut self, target: Target) -> Result<(u64, oneshot::Receiver<()>), Failure> {
         match target {
+            Target::DnsProvider | Target::TcpProvider => {}
             Target::EventSourceHeader { owner, .. } => {
                 let pending = self.operations.values().any(|operation| {
                     matches!(operation.target, Target::EventSourceHeader { owner: current, .. } if current == owner)
@@ -577,7 +610,9 @@ impl State {
                     .filter(|op| {
                         !matches!(
                             op.target,
-                            Target::Read(_)
+                            Target::DnsProvider
+                                | Target::TcpProvider
+                                | Target::Read(_)
                                 | Target::EventSourceHeader { .. }
                                 | Target::EventSourceRead(_)
                                 | Target::WebSocketRead(_)
@@ -640,6 +675,8 @@ impl State {
                 source: None,
                 source_result: None,
                 callback_call: None,
+                dns_cause: None,
+                tcp_cause: None,
             },
         );
         Ok((id, receiver))
@@ -665,7 +702,7 @@ impl State {
         &mut self,
         client: u64,
         closed_sources: &mut Vec<event_source::ClosedSource>,
-    ) {
+    ) -> Option<NativeClient> {
         for owner in self
             .source_hooks
             .values()
@@ -689,7 +726,7 @@ impl State {
         for socket in &sockets {
             self.close_socket(*socket);
         }
-        self.clients.remove(&client);
+        let released = self.clients.remove(&client);
         let uploads: Vec<_> = self
             .streams
             .iter()
@@ -744,6 +781,7 @@ impl State {
         for operation in operations {
             self.cancel(operation, closed_sources);
         }
+        released
     }
     fn cancel(&mut self, id: u64, closed_sources: &mut Vec<event_source::ClosedSource>) {
         let Some(operation) = self.operations.get_mut(&id) else {
@@ -1174,6 +1212,14 @@ impl Global {
             result => result,
         };
         if let Some(operation) = state.operations.get_mut(&id) {
+            operation.dns_cause = result
+                .as_ref()
+                .err()
+                .and_then(|error| error.dns_cause.clone());
+            operation.tcp_cause = result
+                .as_ref()
+                .err()
+                .and_then(|error| error.tcp_cause.clone());
             operation.finished = true;
             operation.cancel = None;
         }
@@ -1364,20 +1410,45 @@ pub(crate) fn execute_with_logical_hooks(
             | Command::ReleaseClientCertificate { .. }
             | Command::MultipartContentType { .. }
             | Command::NewMultipart { .. } => Err(Failure::new("internal")),
-            Command::NewClient { config } => {
+            Command::NewClient { mut config } => {
                 if state.clients.len() >= MAX_HANDLES {
                     return Err(Failure::new("capacity"));
                 }
+                config.prepare_caller_dns(|id| {
+                    state
+                        .dns_providers
+                        .get(&id)
+                        .ok_or_else(|| Failure::new("dns_resolver_closed"))?
+                        .resolver()
+                })?;
+                config.prepare_tcp_connector(|id| {
+                    state
+                        .tcp_connectors
+                        .get(&id)
+                        .cloned()
+                        .ok_or_else(|| Failure::new("tcp_connector_closed"))
+                })?;
                 let client = NativeClient::new(config)?;
                 let id = state.id()?;
                 state.clients.insert(id, client);
                 Ok(Execution::Json(json!({"id":id})))
             }
-            Command::ForkClient { client, sharing } => {
-                state.fork_client(client, sharing).map(Execution::Json)
-            }
+            Command::ForkClient {
+                client,
+                sharing,
+                tcp_connector,
+            } => state
+                .fork_client(client, sharing, tcp_connector)
+                .map(Execution::Json),
             Command::ReleaseClient { client } => {
-                state.release_client(client, &mut closed_sources);
+                let released = state.release_client(client, &mut closed_sources);
+                drop(state);
+                if let Some(client) = released {
+                    if let Some(owner) = &client.tcp_owner {
+                        owner.stop(false);
+                    }
+                    drop(client);
+                }
                 global.settled.notify_waiters();
                 Ok(Execution::Complete)
             }
@@ -1638,6 +1709,8 @@ pub(crate) fn execute_with_logical_hooks(
                         kind: "timeout",
                         protocol: None,
                         timeout_phase: Some("total"),
+                        dns_cause: None,
+                        tcp_cause: None,
                     });
                 }
                 if let Some(limits) = events {
@@ -2222,6 +2295,12 @@ impl Global {
         let mut state = self.lock();
         loop {
             if let Some(queued) = state.ready.pop_front() {
+                if matches!(
+                    &queued.completion.result,
+                    Ok(Completed::DnsWake | Completed::TcpWake)
+                ) {
+                    return Ok(queued.completion);
+                }
                 if let Some(operation) = state.operations.get_mut(&queued.operation) {
                     if let Ok(
                         Completed::HeaderHook(ticket)
@@ -2337,7 +2416,7 @@ mod tests {
         state.bodies.insert(21, std::sync::Arc::clone(&second));
         let (_first_read, mut first_cancel) = state.reserve(Target::Read(20))?;
         let (_second_read, mut second_cancel) = state.reserve(Target::Read(21))?;
-        state.release_client(1, &mut closed_sources);
+        drop(state.release_client(1, &mut closed_sources));
         assert!(first.closed.load(Ordering::SeqCst));
         assert!(!second.closed.load(Ordering::SeqCst));
         assert!(!state.bodies.contains_key(&20));
@@ -2366,7 +2445,7 @@ mod tests {
                 .map(|error| error.kind),
             Some("capacity")
         );
-        state.release_client(1, &mut closed_sources);
+        drop(state.release_client(1, &mut closed_sources));
         assert!(cancelled.try_recv().is_ok());
         // Cancellation keeps the reservation until native work has settled.
         assert_eq!(state.operations.len(), MAX_HANDLES);

@@ -22,6 +22,11 @@ use crate::error::Failure;
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub(super) enum Dns {
+    Caller {
+        resolver: u64,
+    },
+    #[serde(skip)]
+    Resolved(AddressResolver),
     Https {
         endpoint: String,
         bootstrap: Vec<String>,
@@ -68,7 +73,11 @@ pub(super) enum Wire {
 
 impl Dns {
     pub(super) fn validate(&self, entries: &mut usize, bytes: &mut usize) -> Result<(), Failure> {
+        if matches!(self, Self::Caller { .. } | Self::Resolved(_)) {
+            return Ok(());
+        }
         let (identity, bootstrap, roots, timeout, maximum) = match self {
+            Self::Caller { .. } | Self::Resolved(_) => return Ok(()),
             Self::Https {
                 endpoint,
                 bootstrap,
@@ -129,6 +138,8 @@ impl Dns {
 
     pub(super) fn build(self, profile: &ClientProfile) -> Result<AddressResolver, Failure> {
         match self {
+            Self::Resolved(resolver) => Ok(resolver),
+            Self::Caller { .. } => Err(Failure::new("dns_resolver_closed")),
             Self::Https {
                 endpoint,
                 bootstrap,

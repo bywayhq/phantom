@@ -291,6 +291,18 @@ cleartext fallback. `roots` adds DNS-only DER anchors. `dnsCache: false` disable
 address caching; omission retains profile policy and record lifetimes.
 HTTPS-record discovery is separate.
 
+For caller DNS, use `network: {dns: resolver}` with an explicitly shared
+`new DnsResolver((host, {signal}) => lookup(host, signal))`. Return
+`DnsAnswer.positive(addresses, {ttlMs})` or
+`DnsAnswer.negative('nxdomain', {ttlMs})` after validating the complete lookup.
+TTL starts when the answer is constructed. The default lookup timeout is 2 s
+with eight admitted callbacks; cancellation does not free a slot until the
+callback exits. Client forks retain the resolver, including after client close.
+Close clients, then `await resolver.close()` to join callbacks. Provider closure
+affects every attached client; operational callback errors retain their cause
+and are never cached. Closing the provider stops new callbacks; existing pooled
+connections and cached answers remain usable.
+
 On Unix, `network: {unixSocket: '/run/service.sock'}` sends direct HTTP/1 or
 HTTP/2 through that socket. The URL still supplies HTTP authority and TLS
 identity. Paths are used as supplied. Source/DNS overrides, proxies, discovery
@@ -500,7 +512,8 @@ response.close();
 `Stop` returns the redirect response and body; `Reject` fails the request.
 Thrown values are preserved. Forked and restored clients inherit the callback.
 See [types](index.d.ts) for immutable hop metadata and cancellation. Dedicated
-`eventSource()` rejects custom defaults; WebSocket openings do not use this policy.
+`eventSource()` inherits this policy; its `redirectPolicy` replaces it for every
+GET, including reconnects. WebSocket openings do not use this policy.
 
 ## Retries
 

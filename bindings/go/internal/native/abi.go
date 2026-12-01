@@ -58,6 +58,18 @@ type Reply struct {
 	Operation uint64
 	Error     ErrorRecord
 }
+
+type DNSNotice struct{ Kind, Ticket, HostLength, Observed, Remaining uint64 }
+type DNSAddress struct {
+	Family uint64
+	Bytes  [16]byte
+}
+type DNSAnswer struct {
+	Kind, Stamp, TTL, HasTTL uint64
+	Addresses                unsafe.Pointer
+	Count                    uint64
+}
+type DNSCause struct{ Owner, Ticket uint64 }
 type Slice struct{ Offset, Length uint64 }
 type OutputField struct {
 	Name, Value Slice

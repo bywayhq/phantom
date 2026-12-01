@@ -1,4 +1,16 @@
 import { AttemptBudget, TransferControl, Client, ClientCertificate, PreparedBody, Profile, RedirectDecision, RequestDiagnostics, type PoolOptions, type RequestTimeline, type Response, type ResponseTrailers } from '../index.mjs';
+import {DnsAnswer, DnsResolver} from '../index.mjs';
+
+async function negativeCallerDns(): Promise<void> {
+  await using resolver = new DnsResolver((_host, {signal}) => {
+    signal.throwIfAborted(); return DnsAnswer.negative('no_data');
+  });
+  const client = new Client({profile: 'chrome-154-windows', route: 'direct', network: {dns: resolver}});
+  await client.close();
+  // @ts-expect-error Negative answers use the two core categories.
+  DnsAnswer.negative('timeout');
+}
+void negativeCallerDns;
 
 const resources = new Client({profile: 'chrome-156-windows', route: 'direct', context: 'navigation'});
 void resources.eventSource('https://example.com/events', {protocol: 'http2', maximumReconnects: 0});
@@ -286,3 +298,15 @@ async function customRedirects(client: Client): Promise<void> {
   response.close();
 }
 void customRedirects;
+
+async function sourceRedirectPolicy(client: Client): Promise<void> {
+  const source = await client.eventSource('https://example.com/start', {protocol: 'http2', redirectPolicy: {
+    mode: 'custom', maximumHops: 3, callback: async attempt => {
+      const hop: bigint = attempt.hop; void hop; attempt.signal.throwIfAborted(); return RedirectDecision.Follow;
+    },
+  }});
+  await source.closeAsync();
+  // @ts-expect-error redirect callbacks return a typed decision
+  await client.eventSource('https://example.com/', {protocol: 'http1', redirectPolicy: {mode: 'custom', maximumHops: 1, callback: () => true}});
+}
+void sourceRedirectPolicy;

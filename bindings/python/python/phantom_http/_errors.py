@@ -166,7 +166,7 @@ class SseError(Error):
     """SSE response validation or decoding exceeded its configured contract."""
 
 
-def _error(error: _native.NativeError) -> Error:
+def _error(error: _native.NativeError, *, report: bool = True) -> Error:
     category, kind, protocol, phase = cast(
         tuple[str, str, str | None, str | None], error.args
     )
@@ -189,7 +189,7 @@ def _error(error: _native.NativeError) -> Error:
         failure = SseError(category, kind, protocol, phase)
         original = cast(object, getattr(error, "original", None))
         if isinstance(original, _native.NativeError):
-            failure.original = _error(original)
+            failure.original = _error(original, report=report)
         return failure
     cls = {
         "timeout": TimeoutError,
@@ -204,10 +204,13 @@ def _error(error: _native.NativeError) -> Error:
         mapped.original = original
     hook_error = cast(object, getattr(error, "hook_error", None))
     if isinstance(hook_error, _native.NativeError):
-        mapped.hook_error = _error(hook_error)
+        mapped.hook_error = _error(hook_error, report=report)
     origin = cast(object, getattr(error, "origin", None))
     if isinstance(origin, tuple) and len(origin) == 3:
         mapped.origin = cast(tuple[str, str, int], origin)
+    marker = cast(object, getattr(error, "dns_failure", None))
+    if report and marker is not None and isinstance(marker, _native.NativeDnsFailure):
+        marker.report()
     return mapped
 
 
