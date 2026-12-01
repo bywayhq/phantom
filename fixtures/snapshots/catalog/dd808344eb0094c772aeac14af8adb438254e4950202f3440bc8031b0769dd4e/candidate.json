@@ -1,0 +1,78 @@
+{
+  "id": "chrome/158.0.8127.88/macos-26.7.2-arm64/r1",
+  "selector": "chrome-158-0-8127-88-macos",
+  "action": "add",
+  "platform_release": "macos-26.7.2-arm64",
+  "build": "158.0.8127.88",
+  "evidence_key": "dd808344eb0094c772aeac14af8adb438254e4950202f3440bc8031b0769dd4e",
+  "changed": [
+    "build",
+    "client_hints",
+    "navigation template"
+  ],
+  "reused": [
+    "TcpTls",
+    "Http2",
+    "QuicTls",
+    "QuicTransport",
+    "Http3",
+    "Http3Request"
+  ],
+  "unresolved": {
+    "Tcp": "outside this capture",
+    "Udp": "outside this capture",
+    "Dns": "outside this capture",
+    "Http1": "outside this capture",
+    "WebSocket": "outside this capture",
+    "ProxyConnect": "outside this capture",
+    "CookiePlacement": "outside this capture",
+    "other request contexts": "outside this capture"
+  },
+  "observations": {
+    "browser_version": "changed",
+    "tls": "match",
+    "h2": "match",
+    "h2_navigation": "match",
+    "quic_client_hello": "match",
+    "h3": "match",
+    "hints": "changed",
+    "http1_requests": "match",
+    "http2_requests": "match",
+    "http3_requests": "match"
+  },
+  "source": {
+    "image_os": "macos26",
+    "image_version": "20261123.0526.1",
+    "source_sha": "5f177f13b384f591b62bbbaca3d56a9d1361f234",
+    "run_id": "46769979602",
+    "run_attempt": "1"
+  },
+  "browser_sha256": "61c256bd09e73a6a17198764d8c1965b58bc8de140c264f4175e798a087f2d97",
+  "artifacts": [
+    {
+      "path": "report.json",
+      "sha256": "2ecfc5a4e02dcec0ff6586c752edb80090ec4d2d48bc5a31a193d4cfb7382f72"
+    },
+    {
+      "path": "matrix.json",
+      "sha256": "b7df96ea78eef37691a25bc73d13c9c7d99058fdd9f58b8b41a03188d5abfa75"
+    },
+    {
+      "path": "matrix-work/logs/snapshot-chrome.1.log",
+      "sha256": "d4f894b880bdd03cc31b8bd3bac2403943d95ee3a7b5c6d08055bc46f256f70e"
+    },
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "44074af481f1590410c484cfb32595a41a949d3857e424f6e45abb09d273ba0a"
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "bf602f9f64226dce12b7fd24185b4afef32f448b065844e4583523ec2ac0ede6"
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "fb0472c0fa246fbbb699b9b1f3d96465e9c1ed873f1a06ca760b4519b1586e62"
+    }
+  ],
+  "variant": "b0x8127x88"
+}

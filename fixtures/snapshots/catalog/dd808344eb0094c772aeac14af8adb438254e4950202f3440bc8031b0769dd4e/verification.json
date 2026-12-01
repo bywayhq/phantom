@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "dd808344eb0094c772aeac14af8adb438254e4950202f3440bc8031b0769dd4e",
+  "candidate_id": "chrome/158.0.8127.88/macos-26.7.2-arm64/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "7470a7b19225efdf92220ae9acc7f6d0c1eb3dfb5e6382b7d95a3b0c1e9c6c87",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "a0613883130c95b24748da86375cf313d9ba886cf413227bed439fd5734f2ee8",
+    "error": null
+  }
+}

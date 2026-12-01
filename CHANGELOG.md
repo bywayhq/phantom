@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the observed Chrome 158.0.8127.88 macOS arm64 navigation recipe.
+
 - Release completed HTTP/2 streams when an unread response is cancelled after
   connection EOF.
 
