@@ -86,7 +86,7 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.7.0
+          "$peer" -m pip install --disable-pip-version-check aioquic==1.9.1
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Install Node.js 22
@@ -264,7 +264,7 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.7.0
+          "$peer" -m pip install --disable-pip-version-check aioquic==1.9.1
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Install Node.js 22

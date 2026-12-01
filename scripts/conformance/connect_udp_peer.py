@@ -13,19 +13,16 @@ from pathlib import Path
 
 from aioquic.asyncio import QuicConnectionProtocol
 from aioquic.asyncio.server import QuicServer
-from aioquic.buffer import Buffer
-from aioquic.h3.connection import H3Connection, Setting, stream_is_request_response
+from aioquic.h3.connection import H3Connection
 from aioquic.h3.events import DatagramReceived, DataReceived, HeadersReceived
-from aioquic.h3.exceptions import InvalidStreamTypeError
 from aioquic.quic.configuration import QuicConfiguration
+from aioquic.quic.connection import get_transport_parameters
 from aioquic.quic.events import (
     ConnectionTerminated,
     ProtocolNegotiated,
     StopSendingReceived,
 )
 from aioquic.quic.events import StreamReset as QuicStreamReset
-from aioquic.quic.packet import pull_quic_transport_parameters
-from aioquic.tls import Epoch
 from cryptography import x509
 from cryptography.hazmat.primitives import serialization
 
@@ -202,32 +199,16 @@ async def udp_relay(destination, received):
     return transport
 
 
-def datagram_fits(quic, stream_id, data):
-    # Pinned aioquic 1.7.0 packet_builder.py: 1-RTT header is 3 + peer CID,
-    # followed by the AEAD tag. connection.py adds type and varint length.
-    payload_size = len(varint(stream_id // 4)) + len(data)
-    frame_size = 1 + len(varint(payload_size)) + payload_size
-    remote_limit = quic._remote_max_datagram_frame_size
-    crypto = quic._cryptos[Epoch.ONE_RTT]
-    packet_space = quic._max_datagram_size - 3 - len(quic._peer_cid.cid)
-    packet_space -= crypto.aead_tag_size
-    return remote_limit is not None and frame_size <= min(remote_limit, packet_space)
-
-
 class DatagramH3(H3Connection):
-    def send_datagram(self, stream_id, data):
-        if not stream_is_request_response(stream_id):
-            raise InvalidStreamTypeError("Datagrams require a client request stream")
-        if not datagram_fits(self._quic, stream_id, data):
-            return False
-        super().send_datagram(stream_id, data)
-        return True
+    def __init__(self, quic):
+        super().__init__(quic, enable_datagrams=True)
 
-    def _get_local_settings(self):
-        # Pinned aioquic 1.7.0 seam: enable RFC 9297 without WebTransport.
-        settings = super()._get_local_settings()
-        settings[Setting.H3_DATAGRAM] = 1
-        return settings
+    def try_send_datagram(self, stream_id, data):
+        capacity = self.get_datagram_capacity(stream_id)
+        if capacity is None or len(data) > capacity:
+            return False
+        self.send_datagram(stream_id, data)
+        return True
 
 
 class H3Relay(QuicConnectionProtocol):
@@ -243,9 +224,10 @@ class H3Relay(QuicConnectionProtocol):
         # Install before the server receives its first handshake datagram.
         parse_parameters = self._quic._parse_transport_parameters
 
-        def apply_parameters(data, from_session_ticket=False):
-            parse_parameters(data, from_session_ticket=from_session_ticket)
-            parameters = pull_quic_transport_parameters(Buffer(data=data))
+        def apply_parameters(extensions, from_session_ticket=False):
+            extensions = tuple(extensions)
+            parse_parameters(extensions, from_session_ticket=from_session_ticket)
+            parameters = get_transport_parameters(extensions)
             if parameters.max_udp_payload_size is not None:
                 self._quic._max_datagram_size = min(
                     self._quic._max_datagram_size, parameters.max_udp_payload_size
@@ -327,8 +309,8 @@ class H3Relay(QuicConnectionProtocol):
 
     async def open_flow(self, stream_id, destination):
         def received(data):
-            self.http.send_datagram(stream_id, b"\x00" + data)
-            self.transmit()
+            if self.http.try_send_datagram(stream_id, b"\x00" + data):
+                self.transmit()
 
         transport = await udp_relay(destination, received)
         flow = self.flows.get(stream_id)
@@ -499,7 +481,7 @@ async def h2_connection(reader, writer, stats, challenge):
 
 
 async def run(args):
-    for package, version in (("aioquic", "1.7.0"), ("h2", "4.4.1"), ("hpack", "4.2.0")):
+    for package, version in (("aioquic", "1.9.1"), ("h2", "4.4.1"), ("hpack", "4.2.0")):
         if importlib.metadata.version(package) != version:
             raise ValueError(f"peer requires {package}=={version}")
     certificate = x509.load_der_x509_certificate(
@@ -563,7 +545,7 @@ async def run(args):
             {
                 "port": address[1],
                 "leg": args.leg,
-                "aioquic": "1.7.0",
+                "aioquic": "1.9.1",
                 "h2": "4.4.1",
                 "hpack": "4.2.0",
             }
