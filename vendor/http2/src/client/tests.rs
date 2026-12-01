@@ -2590,3 +2590,6 @@ mod queued_priority_suppression;
 mod live_weight_bands;
 
 mod security_hardening;
+
+#[cfg(feature = "unstable")]
+mod completed_eof_reset;
