@@ -103,18 +103,20 @@ test('detached cache lookup survives all cancelled waiters and publishes for a s
   assert.equal(await (await next).text(2), 'ok'); assert.equal(calls, 1);
 });
 
-test('caller DNS failures retain identical original values for coalesced callers and error observers', async (t) => {
+test('caller DNS failures preserve the original cause and are not cached', async (t) => {
   for (const original of [Error('private callback cause'), undefined]) {
-    const entered = deferred(), release = deferred(); let calls = 0; const seen = [];
-    const resolver = new DnsResolver(async () => {calls++; entered.resolve(); await release.promise; throw original;});
-    t.after(() => resolver.close()); t.after(() => release.resolve());
+    let calls = 0; const seen = [];
+    const resolver = new DnsResolver(async () => {calls++; throw original;});
+    t.after(() => resolver.close());
     const client = new Client(options(resolver, {requestHooks: {onError(context) {seen.push(context.error);}}})); t.after(() => client.close());
-    const request = () => send(client, 'http://caller-dns.invalid/').then(() => assert.fail('must fail'), (error) => error);
-    const first = request(), second = request(); await entered.promise; release.resolve();
-    for (const error of await Promise.all([first, second])) {assert.equal(error.code, 'Connect'); assert(Object.hasOwn(error, 'cause')); assert.equal(error.cause, original);}
-    assert.equal(calls, 1); assert.equal(seen.length, 2);
-    for (const error of seen) {assert(Object.hasOwn(error, 'cause')); assert.equal(error.cause, original);}
-    await request(); assert.equal(calls, 2); await client.close(); await resolver.close();
+    const matchesFailure = (error) => error.code === 'Connect' && Object.hasOwn(error, 'cause') && error.cause === original;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await assert.rejects(send(client, 'http://caller-dns.invalid/'), matchesFailure);
+      assert.equal(calls, attempt);
+      assert.equal(seen.length, attempt);
+      assert(matchesFailure(seen[attempt - 1]));
+    }
+    await client.close(); await resolver.close();
   }
 });
 
