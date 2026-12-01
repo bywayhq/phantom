@@ -119,6 +119,30 @@ def publish(directory, base, repository):
         shutil.copyfile(directory / "verification.json", verification_path)
         for filename in files.values():
             shutil.copyfile(directory / filename, retained / filename)
+        source = plan.get("source") or {}
+        run_id = str(source.get("run_id", ""))
+        capture_run = (
+            f"[Hosted capture](https://github.com/{repository}/actions/runs/{run_id}). "
+            f"To repeat its workflow inputs, run `gh run rerun {run_id} --repo {repository}`.\n\n"
+            if re.fullmatch(r"[0-9]+", run_id)
+            else ""
+        )
+        (retained / "README.md").write_text(
+            f"# Chrome {plan['build']} on macOS arm64\n\n"
+            "The [probe report](report.json) identifies the browser executable, "
+            "runner and sample digests. The [capture manifest](matrix.json) records "
+            "the launch settings.\n\n"
+            f"{capture_run}"
+            "From the repository root, install the Python wheel built from this "
+            "catalog and the dependencies in `scripts/requirements.txt`. Compare "
+            "the installed profile against the three retained browser samples.\n\n"
+            "```sh\n"
+            "python -m scripts.dev.verify_catalog_candidate \\\n"
+            f"  {retained.as_posix()}/report.json \\\n"
+            "  target/catalog-verification\n"
+            "```\n",
+            encoding="utf-8",
+        )
         run("git", "add", "--", *map(str, CHANGED), str(retained))
         run(
             "git",
@@ -144,6 +168,7 @@ def publish(directory, base, repository):
         f"Changed {', '.join(plan['changed'])}. Reused {', '.join(plan['reused'])}.\n\n"
         f"Unresolved layers and contexts are recorded in [{plan['selector']} provenance]({evidence}/candidate.json).\n\n"
         "## Evidence\n\n"
+        f"- [Capture provenance and reproduction]({evidence}/README.md)\n"
         f"- [Browser capture and per-layer replay]({evidence}/report.json)\n"
         f"- [Compiled candidate comparison]({evidence}/verification.json)\n"
         f"- [Exact resolved profile]({evidence}/resolved-profile.json)\n\n"

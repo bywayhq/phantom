@@ -257,6 +257,7 @@ class CatalogCandidateTests(unittest.TestCase):
                 "selector": "chrome-158-0-8127-88-macos",
                 "changed": ["build"],
                 "reused": ["TcpTls"],
+                "source": {"run_id": "123"},
             }
             catalog_candidate.write_json(output / "plan.json", plan)
             catalog_candidate.write_json(retained / "candidate.json", plan)
@@ -292,8 +293,12 @@ class CatalogCandidateTests(unittest.TestCase):
                 f"{publish_catalog_candidate.FIXTURES.as_posix()}/{key}"
             )
             for filename in (
+                "README.md",
                 "report.json",
                 "verification.json",
                 "resolved-profile.json",
             ):
                 self.assertIn(f"]({evidence}/{filename})", body)
+            guide = (retained / "README.md").read_text(encoding="utf-8")
+            self.assertIn("https://github.com/bywayhq/phantom/actions/runs/123", guide)
+            self.assertIn("python -m scripts.dev.verify_catalog_candidate", guide)
