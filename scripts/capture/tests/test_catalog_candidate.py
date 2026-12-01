@@ -18,9 +18,36 @@ ROOT = Path(__file__).resolve().parents[3]
 REPORT = ROOT / (
     "fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/report.json"
 )
+PATCH_REPORT = REPORT.parents[2] / "158.0.8127.88/macos-arm64/report.json"
 
 
 class CatalogCandidateTests(unittest.TestCase):
+    def test_known_build_with_fresh_evidence_uses_declared_profile(self):
+        row, samples = catalog_candidate.plan(REPORT)
+        # A recapture has different sample digests and no matching receipt.
+        row["evidence_key"] = "0" * 64
+        catalog_candidate.stage(row, samples, REPORT)
+        self.assertEqual(row["action"], "verify")
+        self.assertEqual(row["selector"], "chrome-158-macos")
+
+    def test_new_patch_build_gets_a_distinct_selector(self):
+        profiles, _ = catalog_candidate.document(
+            ROOT / catalog_candidate.CATALOG / "profiles.json"
+        )
+        profiles["profiles"] = [
+            item
+            for item in profiles["profiles"]
+            if item["metadata"]["identity"].get("build") != "158.0.8127.88"
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            catalog = Path(directory)
+            catalog_candidate.write_json(catalog / "profiles.json", profiles)
+            with patch.object(catalog_candidate, "CATALOG", catalog):
+                row, _ = catalog_candidate.plan(PATCH_REPORT)
+        self.assertEqual(row["action"], "add")
+        self.assertEqual(row["selector"], "chrome-158-0-8127-88-macos")
+        self.assertEqual(row["variant"], "b0x8127x88")
+
     def test_peer_settings_ack_may_precede_the_first_request(self):
         _, samples = catalog_candidate.plan(REPORT)
         observed = samples[0].values
@@ -82,6 +109,10 @@ class CatalogCandidateTests(unittest.TestCase):
                 ]
                 catalog_candidate.write_json(path, doc)
             shutil.copyfile(ROOT / "CHANGELOG.md", work / "CHANGELOG.md")
+            with patch.object(
+                catalog_candidate, "CATALOG", work / catalog_candidate.CATALOG
+            ):
+                row, samples = catalog_candidate.plan(REPORT)
             previous = Path.cwd()
             try:
                 os.chdir(work)
@@ -112,7 +143,8 @@ class CatalogCandidateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             catalog_candidate.write_json(
-                path / "plan.json", {"evidence_key": key, "id": "chrome/test/r1"}
+                path / "plan.json",
+                {"evidence_key": key, "id": "chrome/test/r1", "action": "add"},
             )
             catalog_candidate.write_json(
                 path / "verification.json",
@@ -159,13 +191,24 @@ class CatalogCandidateTests(unittest.TestCase):
                     publish_catalog_candidate.publish(path, "main", "bywayhq/phantom")
                 run.assert_not_called()
 
+            plan, _ = catalog_candidate.document(path / "plan.json")
+            plan["action"] = "verify"
+            catalog_candidate.write_json(path / "plan.json", plan)
+            verification, _ = catalog_candidate.document(path / "verification.json")
+            verification["status"] = "match"
+            catalog_candidate.write_json(path / "verification.json", verification)
+            with patch.object(publish_catalog_candidate, "run") as run:
+                with self.assertRaisesRegex(ValueError, "new catalog row"):
+                    publish_catalog_candidate.publish(path, "main", "bywayhq/phantom")
+                run.assert_not_called()
+
     def test_publication_rejects_a_changed_resolved_profile(self):
         key = "a" * 64
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)
             output = work / "verification"
             output.mkdir()
-            plan = {"evidence_key": key, "id": "chrome/test/r1"}
+            plan = {"evidence_key": key, "id": "chrome/test/r1", "action": "add"}
             catalog_candidate.write_json(output / "plan.json", plan)
             catalog_candidate.write_json(
                 work / "fixtures" / "snapshots" / "catalog" / key / "candidate.json",

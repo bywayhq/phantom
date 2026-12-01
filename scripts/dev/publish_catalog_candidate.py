@@ -67,6 +67,8 @@ def publish(directory, base, repository):
     key = plan["evidence_key"]
     if not re.fullmatch(r"[a-f0-9]{64}", key):
         raise ValueError("invalid catalog evidence identity")
+    if plan["action"] != "add":
+        raise ValueError("only a new catalog row can be published")
     if (
         verification["status"] != "match"
         or verification["candidate_id"] != plan["id"]

@@ -79,6 +79,8 @@ jobs:
       (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
     outputs:
       captured: ${{ steps.capture.outcome == 'success' }}
+      artifact: ${{ steps.evidence.outputs.artifact-id }}
+      version: ${{ steps.chrome.outputs.version }}
     name: Chrome wire probe (macOS arm64)
     runs-on: macos-latest
     timeout-minutes: 20
@@ -172,7 +174,7 @@ jobs:
         with:
           path: target/capture-drift/completed.json
           lookup-only: true
-          key: chrome-macos-arm64-v1-${{ steps.chrome.outputs.version }}
+          key: chrome-macos-arm64-v2-${{ steps.chrome.outputs.version }}
 
       - name: Capture three samples for this Chrome build
         id: capture
@@ -187,29 +189,8 @@ jobs:
             --platform macos-arm64 --output "$output/report.json" \
             capture "$output/matrix.json" --work-dir "$output/matrix-work"
 
-      - name: Record a complete scheduled capture
-        if: github.event_name == 'schedule' && steps.seen.outputs.cache-hit != 'true'
-        run: |
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          report = Path("target/capture-drift/report.json")
-          statuses = {name: layer["status"] for name, layer in json.loads(report.read_bytes())["layers"].items()}
-          incomplete = {name: status for name, status in statuses.items() if status not in ("match", "changed")}
-          if incomplete:
-              raise SystemExit(f"Retry on the next schedule. Incomplete layers: {incomplete}")
-          Path("target/capture-drift/completed.json").write_bytes(report.read_bytes())
-          PY
-
-      - name: Remember completed Chrome build
-        if: github.event_name == 'schedule' && steps.seen.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/capture-drift/completed.json
-          key: chrome-macos-arm64-v1-${{ steps.chrome.outputs.version }}
-
       - name: Retain probe report and raw samples
+        id: evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -357,9 +338,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: inputs.probe != 'catalog-candidate'
         with:
-          name: chrome-probe-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          artifact-ids: ${{ needs.chrome.outputs.artifact }}
           path: target/catalog-source
       - name: Resolve the proposed Chrome row
+        id: plan
         env:
           PROBE: ${{ inputs.probe }}
         run: |
@@ -372,6 +354,13 @@ jobs:
           echo "CATALOG_REPORT=$source" >> "$GITHUB_ENV"
           mkdir -p target/catalog-verification
           python -m scripts.dev.catalog_candidate "$source" --apply | tee target/catalog-verification/plan.json
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+
+          plan = json.loads(Path("target/catalog-verification/plan.json").read_bytes())
+          print(f"action={plan['action']}")
+          PY
           python scripts/dev/generate_profiles.py
           python scripts/dev/generate_profiles.py --check
       - name: Install and compare candidate against the controlled peer
@@ -390,14 +379,22 @@ jobs:
           path: target/catalog-verification/
           if-no-files-found: warn
       - name: Publish a draft for human review
-        if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+        if: >-
+          steps.plan.outputs.action == 'add' &&
+          github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
         env:
           GH_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
           BASE_BRANCH: ${{ github.event.repository.default_branch }}
           REPOSITORY: ${{ github.repository }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::Candidate passed, but the catalog draft credential is unavailable"
-            exit 0
+            echo "::error::Candidate passed, but PHANTOM_CATALOG_PR_TOKEN is unavailable"
+            exit 1
           fi
           python -m scripts.dev.publish_catalog_candidate target/catalog-verification "$BASE_BRANCH" "$REPOSITORY"
+      - name: Remember verified Chrome build
+        if: github.event_name == 'schedule'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/catalog-verification/verification.json
+          key: chrome-macos-arm64-v2-${{ needs.chrome.outputs.version }}

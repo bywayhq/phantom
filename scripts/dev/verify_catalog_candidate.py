@@ -247,8 +247,8 @@ def main():
         else:
             row, samples = catalog_candidate.plan(args.source.resolve())
             result["evidence_key"] = row["evidence_key"]
-            if not catalog_candidate.eligible(row):
-                raise ValueError("report has unresolved wire layers")
+            if row["action"] != "verify":
+                raise ValueError("stage the captured catalog row before verification")
             browser = "chrome"
         result["candidate_id"] = row["id"]
         if platform.system() == "Windows":

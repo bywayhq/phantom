@@ -17,22 +17,28 @@ later. Every listener refuses a non-loopback address.
 
 Capture drift replays retained Windows and macOS Chrome fixtures on relevant
 pull requests. The weekly macOS Chrome job identifies the installed build and
-captures it once per build after a complete report. Manual captures always
-run. The monthly Chrome sweep runs TLS and QUIC resumption, proxy routing,
+captures it until verification and any required draft publication succeed.
+Manual captures always run. The monthly Chrome sweep runs TLS and QUIC
+resumption, proxy routing,
 WebSocket and EventSource serially on the same runner. The monthly Windows
 native DNS and Safari workflows report the DNS/ECH scene and Safari H1/H2
 EventSource captures in their existing artifacts.
 
-Chrome snapshots that match the pinned macOS transport baseline can stage a
-catalog candidate. The candidate report records changed, reused and unresolved
-layers plus the original browser executable, manifest, log and sample digests.
+The workflow checks a known macOS arm64 Chrome build against its existing
+catalog row. A new build whose wire layers match the pinned baseline can
+stage a catalog candidate. When its major-version selector is already in use,
+the candidate uses the full build in its selector, such as
+`chrome-158-0-8127-88-macos`. The candidate report records changed, reused and
+unresolved layers plus the browser executable, manifest, log and sample digests.
 The verification job installs the generated catalog and compares its emitted
 TCP and QUIC ClientHellos, HTTP startup and ordered request fields with all
 browser samples. A mismatch leaves the plan and peer comparison in the
 workflow artifact. A fine-grained bot credential in
 `PHANTOM_CATALOG_PR_TOKEN` enables draft publication after a matching
 comparison on the default branch. It needs repository contents and pull
-request write access and Actions read access. The workflow reports the CI
+request write access and Actions read access. A verified new build with a
+missing credential fails publication and retains its evidence for inspection.
+The workflow reports the CI
 run associated with the draft. The evidence digest identifies a single draft
 across reruns.
 
