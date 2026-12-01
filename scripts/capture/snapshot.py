@@ -1677,6 +1677,8 @@ def launch_plan(
     port: int,
     plain_port: int,
     certificate: Certificate,
+    *,
+    disable_field_trial_config: bool = False,
 ) -> LaunchPlan:
     """The launch of one run; an Android one opens its page with an intent.
 
@@ -1706,6 +1708,11 @@ def launch_plan(
                 f"EXCLUDE {HOST}",
                 "--ignore-certificate-errors-spki-list="
                 + certificate.spki_sha256_base64,
+                *(
+                    ("--disable-field-trial-config",)
+                    if disable_field_trial_config
+                    else ()
+                ),
             ),
             **options,
         )
@@ -1758,6 +1765,9 @@ async def capture_run(args: argparse.Namespace, certificate: Certificate) -> str
             run.port,
             run.plain_port,
             certificate,
+            disable_field_trial_config=getattr(
+                args, "disable_field_trial_config", False
+            ),
         )
         url = page_url(args.browser, run.port, token)
         async with BrowserDriver(plan, url):
@@ -1809,6 +1819,8 @@ async def capture(args: argparse.Namespace) -> int:
 
 def validate_capture_options(args: argparse.Namespace) -> None:
     validate_secure_port(getattr(args, "secure_port", None))
+    if getattr(args, "disable_field_trial_config", False) and args.browser != "chrome":
+        raise ValueError("--disable-field-trial-config requires --browser chrome")
     if not 1 <= args.repeat <= MAX_RUNS:
         raise ValueError(f"--repeat must be between 1 and {MAX_RUNS}")
 
@@ -1829,6 +1841,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--client-version")
     parser.add_argument("--operating-system")
     parser.add_argument("--headful", action="store_true")
+    parser.add_argument(
+        "--disable-field-trial-config",
+        action="store_true",
+        help="disable Chrome's compiled-in testing field trials",
+    )
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument(
         "--secure-port",
