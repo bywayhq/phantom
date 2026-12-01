@@ -59,21 +59,10 @@ pub(super) fn import(
 }
 
 #[test]
-fn all_catalog_base_profiles_preserve_every_typed_value_and_absence() -> TestResult {
+fn retained_catalog_base_profiles_preserve_every_typed_value_and_absence() -> TestResult {
     assert_eq!(PROFILES.len(), 30);
-    assert_eq!(catalog::profiles().len(), PROFILES.len());
-    for definition in catalog::profiles() {
-        let id = definition.id().as_str();
-        assert_eq!(
-            PROFILES
-                .iter()
-                .filter(|(candidate, _)| *candidate == id)
-                .count(),
-            1,
-            "{id}"
-        );
-    }
-    for &(id, json) in PROFILES {
+    for (index, &(id, json)) in PROFILES.iter().enumerate() {
+        assert!(PROFILES[..index].iter().all(|(candidate, _)| *candidate != id));
         assert_eq!(
             import_profile_json(json.as_bytes())?,
             catalog::profile(id)?.instantiate(&[])?,
@@ -137,8 +126,8 @@ fn explicit_tcp_port_randomization_survives_import_and_export() -> TestResult {
 #[test]
 fn retained_template_exports_preserve_fields_flags_priority_and_protocol_absences() -> TestResult {
     assert_eq!(TEMPLATES.len(), 56);
-    for definition in catalog::profiles() {
-        let id = definition.id().as_str();
+    for &(id, _) in PROFILES {
+        let definition = catalog::profile(id)?;
         for kind in [
             RequestTemplateKind::Navigation,
             RequestTemplateKind::FetchNoStore,

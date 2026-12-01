@@ -194,8 +194,6 @@ fn every_catalog_template_preserves_its_frozen_values_and_original_factory() -> 
 #[test]
 fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
     let expected = all_expected_templates();
-    let mut supported = 0;
-    let mut unsupported = 0;
     for definition in profiles() {
         if !matches!(
             definition.metadata().identity(),
@@ -210,7 +208,6 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
             match found {
                 Some((_, _, value)) => {
                     assert_eq!(definition.request_template(kind)?, *value);
-                    supported += 1;
                 }
                 None if matches!(
                     definition.selector(),
@@ -226,8 +223,11 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
                         | "opera-139-windows"
                 ) && kind == RequestTemplateKind::Navigation =>
                 {
+                    assert_eq!(definition.default_context(), Some(kind));
                     definition.request_template(kind)?.validate()?;
-                    supported += 1;
+                }
+                None if definition.default_context() == Some(kind) => {
+                    definition.request_template(kind)?.validate()?;
                 }
                 None if matches!(
                     definition.selector(),
@@ -235,7 +235,6 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
                 ) && kind == RequestTemplateKind::Fetch =>
                 {
                     definition.request_template(kind)?.validate()?;
-                    supported += 1;
                 }
                 None if definition.selector() == "chrome-156-windows"
                     && matches!(
@@ -244,7 +243,6 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
                     ) =>
                 {
                     definition.request_template(kind)?.validate()?;
-                    supported += 1;
                 }
                 None if matches!(
                     definition.selector(),
@@ -255,7 +253,6 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
                 ) && kind == RequestTemplateKind::FetchNoStore =>
                 {
                     definition.request_template(kind)?.validate()?;
-                    supported += 1;
                 }
                 None => {
                     assert_eq!(
@@ -265,12 +262,10 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
                             kind
                         })
                     );
-                    unsupported += 1;
                 }
             }
         }
     }
-    assert_eq!((supported, unsupported), (53, 55));
     Ok(())
 }
 

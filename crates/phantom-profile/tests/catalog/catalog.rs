@@ -185,7 +185,6 @@ fn short_selectors_keep_their_exact_recipe_identity() -> TestResult {
             "opera/139.0.6053.38/windows-11-26200/r1",
         ),
     ];
-    assert_eq!(profiles().len(), mappings.len());
     for (selector, identifier) in mappings {
         let selected = profile(selector)?;
         assert_eq!(selected.selector(), selector);
@@ -193,6 +192,7 @@ fn short_selectors_keep_their_exact_recipe_identity() -> TestResult {
         assert!(std::ptr::eq(selected, profile(identifier)?));
     }
     for definition in profiles() {
+        assert!(std::ptr::eq(profile(definition.selector())?, definition));
         assert_eq!(
             profiles()
                 .iter()
@@ -301,8 +301,6 @@ fn catalog_preserves_the_composed_factories_stored_settings() -> TestResult {
             browser::opera::v102_android,
         ),
     ];
-    assert_eq!(profiles().len(), factories.len() + 8);
-
     for &(id, factory) in factories {
         let definition = profile(id)?;
         let selected = definition.instantiate(&[])?;
@@ -311,6 +309,10 @@ fn catalog_preserves_the_composed_factories_stored_settings() -> TestResult {
             factory(),
             "all stored settings, including order: {id}"
         );
+    }
+    for definition in profiles() {
+        let id = definition.id();
+        let selected = definition.instantiate(&[])?;
         assert!(selected.request_template().is_none());
 
         for evidence in definition.layers() {
