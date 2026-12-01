@@ -1,0 +1,9 @@
+{
+  "version": "157.0.8103.78",
+  "archive_sha256": "9223832977a13db3646201b1341c1f9cf08afa3ceae92540116d7b0c062364fb",
+  "browser_sha256": "f60cb86024464df9740504a1584b605c2b3cf107625ff11e1da22c875c1627e8",
+  "container_base": "python:3.12.8-slim-bookworm",
+  "container_image": "sha256:7c7780efe4ea77a3b70744b5d118a39edee5ba930b975b2388108d466b0b847a",
+  "browser_source": "https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/linux64/chrome-linux64.zip",
+  "testing_field_trials": "disabled"
+}
