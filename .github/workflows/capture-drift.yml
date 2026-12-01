@@ -167,12 +167,12 @@ jobs:
           )
           PY
 
-      - name: Look up completed capture for this Chrome build
+      - name: Look up completed verification for this Chrome build
         if: github.event_name == 'schedule'
         id: seen
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: target/capture-drift/completed.json
+          path: target/catalog-verification/verification.json
           lookup-only: true
           key: chrome-macos-arm64-v2-${{ steps.chrome.outputs.version }}
 
