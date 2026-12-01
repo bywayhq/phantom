@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the observed Chrome 158.0.8127.88 macOS arm64 navigation recipe.
+
 - Add verified navigation profiles for Chrome 157 and 158 on Linux,
   macOS arm64 and Windows, Brave 157 and 158 on Windows,
   Edge 157 on Windows and Opera 139 on Windows.
