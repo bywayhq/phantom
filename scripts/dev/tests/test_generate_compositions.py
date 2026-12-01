@@ -74,14 +74,20 @@ class CompositionDeclarationTests(unittest.TestCase):
             entry
             for entry in profiles
             if entry["target"]
-            not in (
-                "EdgeWindows153",
-                "ChromeMacos154",
-                "ChromeLinux156",
-                "ChromeMacos156",
-                "ChromeMacos156Intel",
-            )
-            and entry["metadata"]["identity"]["kind"] == "Observed"
+            in {
+                "BraveAndroid153",
+                "BraveWindows154",
+                "ChromeAndroid154",
+                "ChromeWindows154",
+                "ChromeWindows156",
+                "EdgeAndroid153",
+                "EdgeWindows154",
+                "FirefoxAndroid156",
+                "FirefoxWindows157R2",
+                "FirefoxWindows157",
+                "OperaAndroid102",
+                "OperaWindows136",
+            }
         ]
         chrome156 = next(
             entry for entry in original if entry["target"] == "ChromeWindows156"
@@ -252,13 +258,14 @@ class CompositionDeclarationTests(unittest.TestCase):
     def test_generated_composition_uses_typed_values_without_complete_factory_dispatch(
         self,
     ):
-        generated = composition.generate_compositions(cli.validate(self.document))
+        profiles = cli.validate(self.document)
+        generated = composition.generate_compositions(profiles)
         self.assertIn("ConnectionProfileDefinition", generated)
         self.assertNotIn("browser::", generated)
         self.assertNotIn("RecipeBinding", generated)
         self.assertNotIn("fn()", generated)
         self.assertNotIn("random", generated)
-        self.assertEqual(generated.count("static "), 20)
+        self.assertEqual(generated.count("static "), len(profiles))
         self.assertIn("static CHROMEWINDOWS156:", generated)
 
     def test_earlier_component_growth_preserves_existing_semantic_variants_and_references(

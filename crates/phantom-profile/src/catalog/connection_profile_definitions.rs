@@ -207,18 +207,28 @@ impl Http3RequestComponent {
 pub(super) enum ClientHintsComponent {
     BraveAndroid153,
     BraveWindows154,
+    BraveWindows157,
+    BraveWindows158,
     ChromeAndroid154,
     ChromeLinux156,
+    ChromeLinux157,
+    ChromeLinux158,
     ChromeMacos154,
     ChromeMacos156,
+    ChromeMacos157,
+    ChromeMacosC770620cf0efHints,
     ChromeMacosIntel156,
     ChromeWindows154,
     ChromeWindows156,
+    ChromeWindows157,
+    ChromeWindows158,
     EdgeAndroid153,
     EdgeWindows153,
     EdgeWindows154,
+    EdgeWindows157,
     OperaAndroid102,
     OperaWindows136,
+    OperaWindows139,
 }
 
 #[rustfmt::skip]
@@ -227,18 +237,28 @@ impl ClientHintsComponent {
         match self {
             Self::BraveAndroid153 => super::client_hints_components::brave_android_153_client_hints(),
             Self::BraveWindows154 => super::client_hints_components::brave_windows_154_client_hints(),
+            Self::BraveWindows157 => super::client_hints_components::brave_windows_157_client_hints(),
+            Self::BraveWindows158 => super::client_hints_components::brave_windows_158_client_hints(),
             Self::ChromeAndroid154 => super::client_hints_components::chrome_android_154_client_hints(),
             Self::ChromeLinux156 => super::client_hints_components::chrome_linux_156_client_hints(),
+            Self::ChromeLinux157 => super::client_hints_components::chrome_linux_157_client_hints(),
+            Self::ChromeLinux158 => super::client_hints_components::chrome_linux_158_client_hints(),
             Self::ChromeMacos154 => super::client_hints_components::chrome_macos_154_client_hints(),
             Self::ChromeMacos156 => super::client_hints_components::chrome_macos_156_client_hints(),
+            Self::ChromeMacos157 => super::client_hints_components::chrome_macos_157_client_hints(),
+            Self::ChromeMacosC770620cf0efHints => super::client_hints_components::chrome_macos_c770620cf0ef_hints(),
             Self::ChromeMacosIntel156 => super::client_hints_components::chrome_macos_intel_156_client_hints(),
             Self::ChromeWindows154 => super::client_hints_components::chrome_windows_154_client_hints(),
             Self::ChromeWindows156 => super::client_hints_components::chrome_windows_156_client_hints(),
+            Self::ChromeWindows157 => super::client_hints_components::chrome_windows_157_client_hints(),
+            Self::ChromeWindows158 => super::client_hints_components::chrome_windows_158_client_hints(),
             Self::EdgeAndroid153 => super::client_hints_components::edge_android_153_client_hints(),
             Self::EdgeWindows153 => super::client_hints_components::edge_windows_153_client_hints(),
             Self::EdgeWindows154 => super::client_hints_components::edge_windows_154_client_hints(),
+            Self::EdgeWindows157 => super::client_hints_components::edge_windows_157_client_hints(),
             Self::OperaAndroid102 => super::client_hints_components::opera_android_102_client_hints(),
             Self::OperaWindows136 => super::client_hints_components::opera_windows_136_client_hints(),
+            Self::OperaWindows139 => super::client_hints_components::opera_windows_139_client_hints(),
         }
     }
 }
@@ -334,6 +354,46 @@ pub(super) static BRAVEWINDOWS154: ConnectionProfileDefinition = ConnectionProfi
     websocket: Some(WebSocketComponent::Chromium154),
     proxy_connect: Some(ProxyConnectComponent::Chromium154),
     cookie_placement: Some(CookieComponent::Chromium154),
+};
+
+#[rustfmt::skip]
+pub(super) static BRAVEWINDOWS157: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Brave154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Brave154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::BraveWindows157),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static BRAVEWINDOWS158: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Brave154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Brave154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::BraveWindows158),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
 };
 
 #[rustfmt::skip]
@@ -492,6 +552,126 @@ pub(super) static CHROMEWINDOWS156: ConnectionProfileDefinition = ConnectionProf
 };
 
 #[rustfmt::skip]
+pub(super) static CHROMELINUX157: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeLinux157),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMEMACOS157: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeMacos157),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMEWINDOWS157: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeWindows157),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMEMACOS158: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeMacosC770620cf0efHints),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMELINUX158: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeLinux158),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMEWINDOWS158: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeWindows158),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
 pub(super) static EDGEWINDOWS153: ConnectionProfileDefinition = ConnectionProfileDefinition {
     tls: TlsComponent::Edge154Tcp,
     tcp: None,
@@ -549,6 +729,26 @@ pub(super) static EDGEWINDOWS154: ConnectionProfileDefinition = ConnectionProfil
     websocket: Some(WebSocketComponent::Chromium154),
     proxy_connect: Some(ProxyConnectComponent::Chromium154),
     cookie_placement: Some(CookieComponent::Chromium154),
+};
+
+#[rustfmt::skip]
+pub(super) static EDGEWINDOWS157: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Edge154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Edge154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::EdgeWindows157),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
 };
 
 #[rustfmt::skip]
@@ -639,6 +839,26 @@ pub(super) static OPERAWINDOWS136: ConnectionProfileDefinition = ConnectionProfi
     websocket: Some(WebSocketComponent::Chromium154),
     proxy_connect: Some(ProxyConnectComponent::Chromium154),
     cookie_placement: Some(CookieComponent::Chromium154),
+};
+
+#[rustfmt::skip]
+pub(super) static OPERAWINDOWS139: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::OperaWindows139),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
 };
 
 #[rustfmt::skip]
