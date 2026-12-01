@@ -45,10 +45,10 @@ class PeerCatalogTests(unittest.TestCase):
             },
             {"TcpTls", "Http2"},
         )
-        observed = [
-            p for p in profiles if p["metadata"]["identity"]["kind"] == "Observed"
-        ]
-        self.assertEqual(len(observed), 27)
+        resolved = next(p for p in profiles if p["id"] == self.peer["id"])
+        self.assertEqual(
+            resolved["metadata"]["identity"], self.peer["metadata"]["identity"]
+        )
 
     def test_adopted_recipe_name_depends_on_browser_not_source_project(self):
         metadata = copy.deepcopy(self.peer["metadata"])

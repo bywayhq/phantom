@@ -40,9 +40,9 @@ class SafariIosPeerTests(unittest.TestCase):
         self.assertEqual(
             self.peer["templates"], {"Navigation": "safari_ios26_navigation"}
         )
+        resolved = next(p for p in restored if p["id"] == self.peer["id"])
         self.assertEqual(
-            sum(p["metadata"]["identity"]["kind"] == "Observed" for p in original),
-            27,
+            resolved["metadata"]["identity"], self.peer["metadata"]["identity"]
         )
         chrome156 = next(p for p in original if p["target"] == "ChromeWindows156")
         self.assertEqual(chrome156["metadata"]["identity"]["kind"], "Observed")
