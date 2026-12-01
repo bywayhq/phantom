@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Release completed HTTP/2 streams when an unread response is cancelled after
+  connection EOF.
+
 - Add verified navigation profiles for Chrome 157 and 158 on Linux,
   macOS arm64 and Windows, Brave 157 and 158 on Windows,
   Edge 157 on Windows and Opera 139 on Windows.
