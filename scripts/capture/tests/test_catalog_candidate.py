@@ -1,5 +1,6 @@
 """Qualify a retained Chrome candidate and its duplicate-draft lookup."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -239,3 +240,60 @@ class CatalogCandidateTests(unittest.TestCase):
                     publish_catalog_candidate.publish(output, "main", "bywayhq/phantom")
             finally:
                 os.chdir(previous)
+
+    def test_new_draft_links_to_evidence_at_the_pushed_commit(self):
+        key = "a" * 64
+        commit = "b" * 40
+        url = "https://github.com/bywayhq/phantom/pull/123"
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            output = work / "verification"
+            retained = work / publish_catalog_candidate.FIXTURES / key
+            plan = {
+                "evidence_key": key,
+                "id": "chrome/test/r1",
+                "action": "add",
+                "build": "158.0.8127.88",
+                "selector": "chrome-158-0-8127-88-macos",
+                "changed": ["build"],
+                "reused": ["TcpTls"],
+            }
+            catalog_candidate.write_json(output / "plan.json", plan)
+            catalog_candidate.write_json(retained / "candidate.json", plan)
+            for filename in ("peer-snapshot.txt", "resolved-profile.json"):
+                (output / filename).write_bytes(b"evidence")
+            artifact = {"sha256": hashlib.sha256(b"evidence").hexdigest()}
+            catalog_candidate.write_json(
+                output / "verification.json",
+                {
+                    "status": "match",
+                    "candidate_id": plan["id"],
+                    "evidence_key": key,
+                    "peer_snapshot": artifact,
+                    "resolved_profile": artifact,
+                },
+            )
+            previous = Path.cwd()
+            try:
+                os.chdir(work)
+                responses = ["[]", "", "", "", "", commit, "[]", url]
+                with patch.object(
+                    publish_catalog_candidate, "run", side_effect=responses
+                ):
+                    result = publish_catalog_candidate.publish(
+                        output, "main", "bywayhq/phantom"
+                    )
+            finally:
+                os.chdir(previous)
+            self.assertEqual(result, url)
+            body = (output / "draft.md").read_text(encoding="utf-8")
+            evidence = (
+                f"https://github.com/bywayhq/phantom/blob/{commit}/"
+                f"{publish_catalog_candidate.FIXTURES.as_posix()}/{key}"
+            )
+            for filename in (
+                "report.json",
+                "verification.json",
+                "resolved-profile.json",
+            ):
+                self.assertIn(f"]({evidence}/{filename})", body)

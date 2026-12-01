@@ -97,13 +97,14 @@ def publish(directory, base, repository):
     ref = f"refs/heads/{branch}"
     if run("git", *AUTH, "ls-remote", "--heads", "origin", ref):
         run("git", *AUTH, "fetch", "--no-tags", "origin", ref)
+        commit = run("git", "rev-parse", "FETCH_HEAD")
         remote_receipt = run(
-            "git", "show", f"FETCH_HEAD:{retained.as_posix()}/candidate.json"
+            "git", "show", f"{commit}:{retained.as_posix()}/candidate.json"
         )
         if json.loads(remote_receipt) != receipt:
             raise ValueError("the candidate branch contains different evidence")
         remote_verification = json.loads(
-            run("git", "show", f"FETCH_HEAD:{verification_path.as_posix()}")
+            run("git", "show", f"{commit}:{verification_path.as_posix()}")
         )
         if (
             remote_verification["status"] != "match"
@@ -130,20 +131,22 @@ def publish(directory, base, repository):
             f"feat(profile): add observed Chrome {plan['build']} for macOS",
         )
         run("git", *AUTH, "push", "origin", f"HEAD:{ref}")
+        commit = run("git", "rev-parse", "HEAD")
     if duplicate := existing_pr(branch, repository):
         return duplicate
     body = directory / "draft.md"
+    evidence = f"https://github.com/{repository}/blob/{commit}/{retained.as_posix()}"
     body.write_text(
         "## Summary\n\n"
         "```text\n"
         "Chrome capture → fixture and catalog declarations → compiled client → controlled peer\n"
         "```\n\n"
         f"Changed {', '.join(plan['changed'])}. Reused {', '.join(plan['reused'])}.\n\n"
-        f"Unresolved layers and contexts are recorded in [{plan['selector']} provenance]({(retained / 'candidate.json').as_posix()}).\n\n"
+        f"Unresolved layers and contexts are recorded in [{plan['selector']} provenance]({evidence}/candidate.json).\n\n"
         "## Evidence\n\n"
-        f"- [Browser capture and per-layer replay]({retained.as_posix()}/report.json)\n"
-        f"- [Compiled candidate comparison]({verification_path.as_posix()})\n"
-        f"- [Exact resolved profile]({retained.as_posix()}/resolved-profile.json)\n\n"
+        f"- [Browser capture and per-layer replay]({evidence}/report.json)\n"
+        f"- [Compiled candidate comparison]({evidence}/verification.json)\n"
+        f"- [Exact resolved profile]({evidence}/resolved-profile.json)\n\n"
         "## Merge risk\n\n"
         "The change adds one fixed selector and can be reverted as a single commit. "
         "Review the unresolved behavior and the repository's required CI before merging.\n",
