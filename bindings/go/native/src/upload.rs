@@ -144,6 +144,8 @@ impl Upload {
                 kind: "timeout",
                 protocol: original.protocol,
                 timeout_phase: Some("total"),
+                dns_cause: original.dns_cause,
+                tcp_cause: original.tcp_cause,
             }
         } else {
             original

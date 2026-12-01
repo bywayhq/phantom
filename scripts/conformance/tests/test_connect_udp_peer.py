@@ -1,9 +1,17 @@
 import unittest
 
 from aioquic.buffer import Buffer
+from aioquic.h3.connection import (
+    FrameType,
+    Setting,
+    StreamType,
+    encode_frame,
+    encode_settings,
+)
 from aioquic.h3.exceptions import InvalidStreamTypeError
 from aioquic.quic.configuration import QuicConfiguration
 from aioquic.quic.connection import QuicConnection, QuicConnectionError
+from aioquic.quic.events import StreamDataReceived
 from aioquic.quic.packet import (
     QuicFrameType,
     QuicPacketType,
@@ -11,7 +19,7 @@ from aioquic.quic.packet import (
     push_quic_transport_parameters,
 )
 from aioquic.quic.packet_builder import QuicPacketBuilder, QuicPacketBuilderStop
-from aioquic.tls import Epoch
+from aioquic.tls import Epoch, ExtensionType
 
 from scripts.conformance.connect_udp_peer import (
     MAX_OUTER_PACKET,
@@ -19,7 +27,6 @@ from scripts.conformance.connect_udp_peer import (
     Capsules,
     DatagramH3,
     H3Relay,
-    datagram_fits,
     decode,
     target,
     varint,
@@ -92,13 +99,40 @@ class DatagramTests(unittest.TestCase):
     def connection(self, packet_size=MAX_OUTER_PACKET, cid_size=8, remote_limit=65536):
         quic = QuicConnection(
             configuration=QuicConfiguration(
-                is_client=True, max_datagram_size=packet_size, alpn_protocols=["h3"]
+                is_client=True,
+                max_datagram_size=packet_size,
+                max_datagram_frame_size=65536,
+                alpn_protocols=["h3"],
             )
         )
         quic.connect(("127.0.0.1", 443), now=0)
         quic._peer_cid.cid = b"c" * cid_size
         quic._remote_max_datagram_frame_size = remote_limit
         return quic
+
+    def datagram_connection(self, quic, *streams):
+        http = DatagramH3(quic)
+        http.handle_event(
+            StreamDataReceived(
+                data=varint(StreamType.CONTROL)
+                + encode_frame(
+                    FrameType.SETTINGS, encode_settings({Setting.H3_DATAGRAM: 1})
+                ),
+                end_stream=False,
+                stream_id=3,
+            )
+        )
+        for stream in streams:
+            http.send_headers(
+                stream,
+                [
+                    (b":method", b"GET"),
+                    (b":scheme", b"https"),
+                    (b":authority", b"localhost"),
+                    (b":path", b"/"),
+                ],
+            )
+        return http
 
     def native_write(self, quic, stream, data):
         builder = QuicPacketBuilder(
@@ -118,6 +152,9 @@ class DatagramTests(unittest.TestCase):
             for cid_size in (0, 8, 20):
                 for stream in (0, 252, 256, 65532, 65536):
                     quic = self.connection(packet_size, cid_size)
+                    http = self.datagram_connection(quic, stream)
+                    capacity = http.get_datagram_capacity(stream)
+                    self.assertIsNotNone(capacity)
                     for length in range(packet_size - 45, packet_size):
                         data = bytes(length)
                         with self.subTest(
@@ -128,40 +165,46 @@ class DatagramTests(unittest.TestCase):
                                 written = True
                             except QuicPacketBuilderStop:
                                 written = False
-                            self.assertEqual(datagram_fits(quic, stream, data), written)
+                            # aioquic budgets for a 20-byte CID even when the
+                            # current packet uses a shorter one.
+                            self.assertEqual(
+                                length <= capacity + 20 - cid_size, written
+                            )
 
     def test_actual_1391_byte_http_datagram_fits_the_1472_peer_path(self):
         quic = self.connection()
-        http = DatagramH3(quic)
+        http = self.datagram_connection(quic, 0)
         data = bytes(1391)
-        self.assertTrue(http.send_datagram(0, data))
+        self.assertTrue(http.try_send_datagram(0, data))
         self.assertEqual(list(quic._datagrams_pending), [b"\x00" + data])
         self.native_write(quic, 0, data)
         old_path = self.connection(packet_size=1400)
-        self.assertFalse(datagram_fits(old_path, 0, data))
+        self.assertFalse(
+            self.datagram_connection(old_path, 0).try_send_datagram(0, data)
+        )
         with self.assertRaises(QuicPacketBuilderStop):
             self.native_write(old_path, 0, data)
 
     def test_oversized_datagram_does_not_block_a_following_sibling(self):
         quic = self.connection()
-        http = DatagramH3(quic)
-        self.assertFalse(http.send_datagram(0, bytes(MAX_OUTER_PACKET)))
+        http = self.datagram_connection(quic, 0, 4)
+        self.assertFalse(http.try_send_datagram(0, bytes(MAX_OUTER_PACKET)))
         self.assertEqual(list(quic._datagrams_pending), [])
-        self.assertTrue(http.send_datagram(4, b"\x00following"))
+        self.assertTrue(http.try_send_datagram(4, b"\x00following"))
         self.assertEqual(list(quic._datagrams_pending), [b"\x01\x00following"])
         self.native_write(quic, 4, b"\x00following")
 
     def test_remote_frame_limit_and_absence_prevent_enqueue(self):
         quic = self.connection(remote_limit=64)
-        http = DatagramH3(quic)
-        self.assertTrue(http.send_datagram(0, bytes(61)))
-        self.assertFalse(http.send_datagram(0, bytes(62)))
+        http = self.datagram_connection(quic, 0, 4)
+        self.assertTrue(http.try_send_datagram(0, bytes(61)))
+        self.assertFalse(http.try_send_datagram(0, bytes(62)))
         self.assertEqual([len(data) for data in quic._datagrams_pending], [62])
         quic._remote_max_datagram_frame_size = None
-        self.assertFalse(http.send_datagram(4, b"small"))
+        self.assertFalse(http.try_send_datagram(4, b"small"))
         self.assertEqual([len(data) for data in quic._datagrams_pending], [62])
         with self.assertRaises(InvalidStreamTypeError):
-            http.send_datagram(2, b"invalid stream")
+            http.try_send_datagram(2, b"invalid stream")
 
 
 class ReceiveLimitTests(unittest.IsolatedAsyncioTestCase):
@@ -176,7 +219,7 @@ class ReceiveLimitTests(unittest.IsolatedAsyncioTestCase):
                 max_datagram_frame_size=64,
             ),
         )
-        return buffer.data
+        return [(ExtensionType.QUIC_TRANSPORT_PARAMETERS, buffer.data)]
 
     async def test_actual_transport_parameters_lower_path_without_bypassing_validation(
         self,
@@ -186,6 +229,7 @@ class ReceiveLimitTests(unittest.IsolatedAsyncioTestCase):
                 is_client=True, max_datagram_size=MAX_OUTER_PACKET
             )
         )
+        quic.connect(("127.0.0.1", 443), now=0)
         relay = H3Relay(quic, stats=None, challenge=False)
         quic._parse_transport_parameters(self.parameters(quic, 1200))
         self.assertEqual(quic._max_datagram_size, 1200)

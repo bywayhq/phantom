@@ -286,7 +286,7 @@ impl HeaderHooks {
         }
         let mut cancellation = InvocationGuard {
             owner: Arc::clone(&self),
-            serial: if self.logical_mask != 0 {
+            serial: if self.source || self.logical_mask != 0 {
                 Some(self.next_serial().map_err(|_| redirect_error())?)
             } else {
                 None
@@ -686,6 +686,7 @@ mod tests {
             retries: None,
             codings: Vec::new(),
             error: None,
+            error_cause: None,
             origin: None,
         };
         let (failed, serial) = tokio::join!(owner.logical(invocation(0)), async {

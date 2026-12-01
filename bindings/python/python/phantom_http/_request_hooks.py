@@ -175,7 +175,7 @@ async def _dispatch(
                 synchronous or isinstance(hooks, RequestHooks),
             )
     else:
-        error = RequestErrorHookContext(request, _error(invocation[4]))
+        error = RequestErrorHookContext(request, _error(invocation[4], report=False))
         for hooks in observers:
             await _call(
                 hooks.on_error, error, synchronous or isinstance(hooks, RequestHooks)

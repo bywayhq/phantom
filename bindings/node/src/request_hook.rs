@@ -21,6 +21,7 @@ pub(crate) struct Invocation {
     pub(crate) retries: Option<u32>,
     pub(crate) codings: Vec<String>,
     pub(crate) error: Option<String>,
+    pub(crate) error_cause: Option<napi::Error>,
     pub(crate) origin: Option<(String, String, u32)>,
 }
 
@@ -114,7 +115,9 @@ impl AsyncRequestHooks for Hooks {
                 return Ok(());
             }
             let mut invocation = Invocation::request(2, context.request());
-            invocation.error = Some(crate::error::request_ref(context.error()).reason);
+            invocation.error =
+                Some(crate::error::request_without_resolver_cause(context.error()).reason);
+            invocation.error_cause = crate::resolver::cause(context.error(), false);
             invocation.origin = context.error().origin().map(|origin| {
                 (
                     origin.scheme().to_owned(),
@@ -141,6 +144,7 @@ impl Invocation {
             retries: None,
             codings: Vec::new(),
             error: None,
+            error_cause: None,
             origin: None,
         }
     }

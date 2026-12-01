@@ -26,6 +26,7 @@ use crate::support::{
     tls::{H1_ALPN, H2_ALPN, TestIdentity, TestResult, client_builder, read_head},
 };
 
+mod fork;
 mod policies;
 #[cfg(unix)]
 mod unix;

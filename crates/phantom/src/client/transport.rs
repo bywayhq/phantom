@@ -87,6 +87,39 @@ pub(crate) struct OriginConnectors<'a> {
 }
 
 impl PreparedTransport {
+    /// Replaces only stream opening, preserving every connector's TLS policy.
+    pub(crate) fn bind_tcp_connector(&mut self, connector: crate::TcpConnector) {
+        let bind = |base: Http1TlsConnector| base.with_tcp_connector(connector.clone());
+        self.http1 = self.http1.take().map(bind);
+        self.http1_or_2 = self
+            .http1_or_2
+            .take()
+            .map(|base| base.with_tcp_connector(connector.clone()));
+        self.http2 = self
+            .http2
+            .take()
+            .map(|base| base.with_tcp_connector(connector.clone()));
+        #[cfg(feature = "websocket")]
+        {
+            self.websocket_http1 = self.websocket_http1.take().map(bind);
+        }
+        for origin in &mut self.certificate_origins {
+            origin.http1 = origin.http1.take().map(bind);
+            origin.http1_or_2 = origin
+                .http1_or_2
+                .take()
+                .map(|base| base.with_tcp_connector(connector.clone()));
+            origin.http2 = origin
+                .http2
+                .take()
+                .map(|base| base.with_tcp_connector(connector.clone()));
+            #[cfg(feature = "websocket")]
+            {
+                origin.websocket_http1 = origin.websocket_http1.take().map(bind);
+            }
+        }
+    }
+
     pub(crate) fn refresh_proxy_connections(&self) {
         for connector in [&self.https_proxy, &self.forward_https_proxy]
             .into_iter()

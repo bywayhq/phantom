@@ -64,14 +64,7 @@ pub(super) fn request_ref(error: &RequestError) -> PyErr {
             if let Some(origin) = error.origin() {
                 value.setattr("origin", (origin.scheme(), origin.host(), origin.port()))?;
             }
-            let mut source = std::error::Error::source(error);
-            while let Some(cause) = source {
-                if let Some(original) = cause.downcast_ref::<PyErr>() {
-                    value.setattr("original", original.value(py))?;
-                    break;
-                }
-                source = cause.source();
-            }
+            attach_original(value.as_any(), error)?;
             if let Some(hooks) = std::error::Error::source(error)
                 .and_then(|source| source.downcast_ref::<phantom::RequestErrorHookFailure>())
             {
@@ -84,6 +77,34 @@ pub(super) fn request_ref(error: &RequestError) -> PyErr {
             Err(error) => error,
         }
     })
+}
+
+pub(super) fn attach_original(
+    value: &Bound<'_, PyAny>,
+    error: &(dyn std::error::Error + 'static),
+) -> PyResult<()> {
+    let py = value.py();
+    let mut source = Some(error);
+    while let Some(cause) = source {
+        if let Some(original) = cause.downcast_ref::<crate::resolver::CallbackFailure>() {
+            value.setattr("original", original.original().value(py))?;
+            value.setattr("dns_failure", Py::new(py, original.marker())?)?;
+            break;
+        }
+        if let Some(original) = cause.downcast_ref::<PyErr>() {
+            value.setattr("original", original.value(py))?;
+            break;
+        }
+        // io::Error::source skips its inner error and can hide its DNS marker.
+        source = match cause
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::get_ref)
+        {
+            Some(inner) => Some(inner),
+            None => cause.source(),
+        };
+    }
+    Ok(())
 }
 
 pub(super) fn timeout_phase(phase: phantom::TimeoutPhase) -> &'static str {

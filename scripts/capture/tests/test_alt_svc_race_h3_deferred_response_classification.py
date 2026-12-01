@@ -8,8 +8,9 @@ from unittest.mock import patch
 
 import h2.exceptions
 from aioquic.asyncio.protocol import QuicConnectionProtocol
-from aioquic.h3.connection import H3_ALPN, FrameUnexpected, H3Connection
+from aioquic.h3.connection import H3_ALPN, H3Connection
 from aioquic.h3.events import DataReceived, HeadersReceived
+from aioquic.h3.exceptions import InvalidStreamStateError
 from aioquic.quic.configuration import QuicConfiguration
 from aioquic.quic.connection import QuicConnection, QuicConnectionState
 from aioquic.quic.events import HandshakeCompleted
@@ -309,7 +310,7 @@ class H3DeferredPeer:
 
             try:
                 return actual_data(http, stream_id, data, end_stream)
-            except FrameUnexpected as error:
+            except InvalidStreamStateError as error:
                 if protocol is not None and http is protocol.http:
                     controls.h3_failure = error
                     resources.primary = error
@@ -685,10 +686,8 @@ class H3DeferredResponseClassificationTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIsNone(result)
         self.assertIs(observed, controls.h3_failure)
-        self.assertIsInstance(observed, FrameUnexpected)
-        self.assertEqual(
-            observed.reason_phrase, "DATA frame is not allowed in this state"
-        )
+        self.assertIsInstance(observed, InvalidStreamStateError)
+        self.assertEqual(str(observed), "Cannot send data after the trailers")
 
         protocol = self.assert_h3_owner_cleanup(controls, closed)
         self.assertTrue(protocol.origin.run.done.is_set())

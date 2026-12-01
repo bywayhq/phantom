@@ -53,6 +53,7 @@ from ._network import NetworkOptions
 from ._pool import PoolOptions
 from ._profile import Profile
 from ._request import _Context, _Headers, _Protocol, _RequestContext, _UploadPath
+from ._resolver import AsyncDnsResolver
 from ._response import AsyncResponse, RedirectHistory, ResponseTrailers
 from ._session import (
     _NO_SHARED_STATE,
@@ -223,6 +224,10 @@ class Client:
         # Keep the public constructor seam used by applications and test doubles.
         from . import AsyncClient
 
+        if isinstance(network, NetworkOptions) and isinstance(
+            network.dns, AsyncDnsResolver
+        ):
+            raise TypeError("Client requires a synchronous DNS resolver")
         if (
             request_hooks is not None
             and type(request_hooks) is not _request_hooks.RequestHooks
@@ -290,6 +295,7 @@ class Client:
 
         Client hooks precede source hooks on every GET. Callbacks must be
         synchronous. without_client_hooks skips inherited header callbacks only.
+        redirect_policy replaces the client policy for every GET. None inherits it.
         """
         self._check_thread_loop()
         opening = self._async.event_source(url, protocol=protocol, **options)

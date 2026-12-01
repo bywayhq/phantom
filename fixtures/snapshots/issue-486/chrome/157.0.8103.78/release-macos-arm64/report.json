@@ -1,0 +1,464 @@
+{
+  "format": "phantom-probe-report-v1",
+  "mode": "capture",
+  "browser": "chrome",
+  "platform": "macos-arm64",
+  "baseline": {
+    "path": "../../scripts/capture/baselines/chrome-macos-arm64.json",
+    "sha256": "263fcc91d46373d981ab59d41c4df3506b80f9b9bd35a62a210f4616a685cdcb",
+    "error": null,
+    "browser": "chrome",
+    "browser_build": "156.0.8078.48",
+    "platform": "macos-arm64",
+    "samples": [
+      {
+        "path": "../../fixtures/client-hints/chrome/156.0.8078.48/macos-26.6.2-arm64/snapshot-1.txt",
+        "sha256": "b75233eefe8bd78dd62be306166fcdd5013499f2b2847e1001c50542d9688ef9",
+        "error": null,
+        "metadata": {
+          "client": "Google Chrome",
+          "client_version": "156.0.8078.48",
+          "operating_system": "ProductName: macOS ProductVersion: 26.6.2 BuildVersion: 25G83 arm64",
+          "captured_at_unix": "1792756008",
+          "launch_mode": "headful",
+          "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --use-mock-keychain --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+          "firefox_preferences": "none",
+          "profile_files": "none",
+          "capture_tool": "python 3.10.11 h2 4.4.1 hpack 4.2.0 aioquic 1.3.0"
+        },
+        "problems": []
+      }
+    ]
+  },
+  "capture": {
+    "manifest": "/Users/runner/work/phantom/phantom/target/capture-drift/matrix.json",
+    "concurrency": 1,
+    "interrupted": false,
+    "wall_seconds": 4.096,
+    "jobs": [
+      {
+        "id": "snapshot/chrome",
+        "tool": "snapshot",
+        "browser": "chrome",
+        "browser_version": "157.0.8103.78",
+        "scenario": null,
+        "repeat": 3,
+        "exclusive": false,
+        "shared_host": false,
+        "status": "ok",
+        "seconds": 4.094,
+        "outputs": [
+          "/Users/runner/work/phantom/phantom/target/capture-drift/samples/snapshot-1.txt",
+          "/Users/runner/work/phantom/phantom/target/capture-drift/samples/snapshot-2.txt",
+          "/Users/runner/work/phantom/phantom/target/capture-drift/samples/snapshot-3.txt"
+        ],
+        "attempts": [
+          {
+            "ok": true,
+            "seconds": 4.094,
+            "detail": "",
+            "log": "/Users/runner/work/phantom/phantom/target/capture-drift/matrix-work/logs/snapshot-chrome.1.log"
+          }
+        ]
+      }
+    ],
+    "manifest_artifact": {
+      "path": "matrix.json",
+      "sha256": "30d545c6523dbd063042e51f232d335e01d41c84bfbe818e24e33dd5f6916648",
+      "error": null
+    },
+    "browser_artifact": {
+      "path": "../../../../_temp/phantom-chrome.3hdY5m/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+      "sha256": "0dc5fa1ed2364c0e4b80da73cb61a1230c57f052e18199807f0110fefce6de2d",
+      "error": null
+    },
+    "arguments": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python",
+      "-m",
+      "scripts.capture.snapshot",
+      "--browser",
+      "chrome",
+      "--browser-path",
+      "/Users/runner/work/_temp/phantom-chrome.3hdY5m/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+      "--client-version",
+      "157.0.8103.78",
+      "--operating-system",
+      "macOS 26.7.2 arm64",
+      "--headful",
+      "--allow-partial",
+      "--run-timeout",
+      "30",
+      "--disable-field-trial-config",
+      "--repeat",
+      "3",
+      "--output-dir",
+      "/Users/runner/work/phantom/phantom/target/capture-drift/samples"
+    ],
+    "hosted_runner": {
+      "image_os": "macos26",
+      "image_version": "20261123.0526.1",
+      "source_sha": "e0ee89127681ca28bec83c0bc0a03ce42ef834a7",
+      "run_id": "46512518439",
+      "run_attempt": "1"
+    },
+    "logs": [
+      {
+        "path": "matrix-work/logs/snapshot-chrome.1.log",
+        "sha256": "0b2cdf334db31d97ce11e2285a1c0afec07fdc25975980299b20860d0783fac7",
+        "error": null
+      }
+    ]
+  },
+  "capture_error": null,
+  "samples": [
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "7128a22181983d174bd873af46789e5707c63da72ff35197d13030fb24657ed6",
+      "error": null,
+      "metadata": {
+        "client": "Google Chrome",
+        "client_version": "157.0.8103.78",
+        "operating_system": "macOS 26.7.2 arm64",
+        "captured_at_unix": "1796074345",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --use-mock-keychain --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> --disable-field-trial-config 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.7.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "d6da1ca2798fd623e444f3cc523c57cab4238c86ebf77d25ba580893bda05c16",
+      "error": null,
+      "metadata": {
+        "client": "Google Chrome",
+        "client_version": "157.0.8103.78",
+        "operating_system": "macOS 26.7.2 arm64",
+        "captured_at_unix": "1796074346",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --use-mock-keychain --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> --disable-field-trial-config 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.7.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "59cc9b68c9f09454d1d8f0e111022bf5b7eeb0af716bf35e1ab11c01ded4f6d4",
+      "error": null,
+      "metadata": {
+        "client": "Google Chrome",
+        "client_version": "157.0.8103.78",
+        "operating_system": "macOS 26.7.2 arm64",
+        "captured_at_unix": "1796074347",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --use-mock-keychain --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> --disable-field-trial-config 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.7.0"
+      },
+      "problems": []
+    }
+  ],
+  "layers": {
+    "browser_version": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 156.0.8078.48, observed build 157.0.8103.78"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 156.0.8078.48, observed build 157.0.8103.78"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 156.0.8078.48, observed build 157.0.8103.78"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "tls": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2_navigation": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "quic_client_hello": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h3": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "hints": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"156.0.8078.48\"', 'accept-ch|sec-ch-ua-arch|\"arm\"', 'default|sec-ch-ua-platform|\"macOS\"', 'accept-ch|sec-ch-ua-platform-version|\"26.6.2\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Not:A-Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"156.0.8078.48\", \"Google Chrome\";v=\"156.0.8078.48\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"'], snapshot ['default|sec-ch-ua|\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"157.0.8103.78\"', 'accept-ch|sec-ch-ua-arch|\"arm\"', 'default|sec-ch-ua-platform|\"macOS\"', 'accept-ch|sec-ch-ua-platform-version|\"26.7.2\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"156.0.8078.48\"', 'accept-ch|sec-ch-ua-arch|\"arm\"', 'default|sec-ch-ua-platform|\"macOS\"', 'accept-ch|sec-ch-ua-platform-version|\"26.6.2\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Not:A-Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"156.0.8078.48\", \"Google Chrome\";v=\"156.0.8078.48\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"'], snapshot ['default|sec-ch-ua|\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"157.0.8103.78\"', 'accept-ch|sec-ch-ua-arch|\"arm\"', 'default|sec-ch-ua-platform|\"macOS\"', 'accept-ch|sec-ch-ua-platform-version|\"26.7.2\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Not:A-Brand\";v=\"8\", \"Chromium\";v=\"156\", \"Google Chrome\";v=\"156\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"156.0.8078.48\"', 'accept-ch|sec-ch-ua-arch|\"arm\"', 'default|sec-ch-ua-platform|\"macOS\"', 'accept-ch|sec-ch-ua-platform-version|\"26.6.2\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Not:A-Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"156.0.8078.48\", \"Google Chrome\";v=\"156.0.8078.48\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"'], snapshot ['default|sec-ch-ua|\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"157.0.8103.78\"', 'accept-ch|sec-ch-ua-arch|\"arm\"', 'default|sec-ch-ua-platform|\"macOS\"', 'accept-ch|sec-ch-ua-platform-version|\"26.7.2\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"']"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http1_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http2_requests": {
+      "status": "unstable",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "next: retained None, snapshot [':method,:authority,:scheme,:path,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-full-version,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-ua-form-factors,upgrade-insecure-requests,user-agent,accept,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language,priority']"
+          ],
+          "series_differences": [
+            "next: retained None, snapshot [':method,:authority,:scheme,:path,sec-ch-ua,sec-ch-ua-mobile,sec-ch-ua-full-version,sec-ch-ua-arch,sec-ch-ua-platform,sec-ch-ua-platform-version,sec-ch-ua-model,sec-ch-ua-bitness,sec-ch-ua-wow64,sec-ch-ua-full-version-list,sec-ch-ua-form-factors,upgrade-insecure-requests,user-agent,accept,sec-fetch-site,sec-fetch-mode,sec-fetch-dest,referer,accept-encoding,accept-language,priority']"
+          ]
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http3_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    }
+  }
+}

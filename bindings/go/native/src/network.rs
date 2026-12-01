@@ -31,6 +31,18 @@ struct HostOverride {
 }
 
 impl NetworkOptions {
+    pub(super) fn has_unix_socket(&self) -> bool {
+        self.unix_socket.is_some()
+    }
+    pub(super) fn prepare_caller_dns(
+        &mut self,
+        resolve: impl FnOnce(u64) -> Result<phantom::AddressResolver, Failure>,
+    ) -> Result<(), Failure> {
+        if let Some(crate::dns::Dns::Caller { resolver }) = self.dns.as_ref() {
+            self.dns = Some(crate::dns::Dns::Resolved(resolve(*resolver)?));
+        }
+        Ok(())
+    }
     pub(super) fn apply(self, profile: ClientProfile) -> Result<ClientBuilder, Failure> {
         // Check every collection before the core builder copies any supplied field.
         let mut entries = self.host_overrides.len();

@@ -542,7 +542,7 @@ impl NativeClient {
         )
     }
 
-    #[pyo3(signature = (url, protocol, headers, last_event_id_slot, maximum_line_bytes, maximum_event_bytes, idle_timeout, initial_retry, min_retry, max_reconnects, timeouts, inherit_proxy, proxy, proxy_username, proxy_password, header_hooks=None))]
+    #[pyo3(signature = (url, protocol, headers, last_event_id_slot, maximum_line_bytes, maximum_event_bytes, idle_timeout, initial_retry, min_retry, max_reconnects, timeouts, inherit_proxy, proxy, proxy_username, proxy_password, header_hooks=None, redirect_maximum_hops=None, redirect_credential_headers=None))]
     #[allow(clippy::too_many_arguments)]
     fn event_source<'py>(
         &self,
@@ -563,6 +563,8 @@ impl NativeClient {
         proxy_username: Option<&str>,
         proxy_password: Option<&str>,
         header_hooks: Option<PyRef<'_, NativeHeaderHooks>>,
+        redirect_maximum_hops: Option<usize>,
+        redirect_credential_headers: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         crate::event_source::connect(
             py,
@@ -584,6 +586,8 @@ impl NativeClient {
             proxy_username,
             proxy_password,
             header_hooks,
+            redirect_maximum_hops,
+            redirect_credential_headers,
         )
     }
 

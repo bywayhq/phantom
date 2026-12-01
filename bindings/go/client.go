@@ -4,6 +4,7 @@ package phantom
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"runtime"
 	"sync"
 	"sync/atomic"
@@ -13,6 +14,15 @@ import (
 // Config selects one named or caller-owned profile and an explicit protocol.
 // Context is raw/empty, profile, or an available named catalog context.
 type Config struct {
+	// DialContext opens a fresh plaintext TCP stream. Nil uses Phantom's socket
+	// and DNS path. The callback receives "tcp" and a host:port address. Honor
+	// cancellation; an opening slot remains held until the callback and any late
+	// connection cleanup actually return. At most eight openings run concurrently.
+	// Phantom retains TLS and pooling. Proxy, HTTP/3, DNS/source overrides and
+	// DNS-based discovery cannot be combined with this direct TCP connector.
+	// Close must unblock Read/Write. Missing CloseWrite is unsupported when a
+	// protocol requests half-close; it never falls back to closing both directions.
+	DialContext func(context.Context, string, string) (net.Conn, error)
 	// RequestHooks observes each logical Do, Events send and EventSource GET.
 	RequestHooks RequestHooks
 	// HeaderHooks edit caller fields on Do, Events and each EventSource GET.
@@ -76,6 +86,8 @@ type Client struct {
 	headerHooks    []HeaderHook
 	requestHooks   RequestHooks
 	redirectPolicy RedirectPolicy
+	dnsResolver    *DNSResolver
+	tcpConnector   *tcpConnector
 	sourceMu       sync.Mutex
 	sourceHooks    map[*eventSourceHooks]struct{}
 }
@@ -179,6 +191,17 @@ func New(config Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	var connector *tcpConnector
+	if config.DialContext != nil {
+		connector, err = newTCPConnector(config.DialContext, 8)
+		if err != nil {
+			return nil, err
+		}
+	}
+	var connectorID uint64
+	if connector != nil {
+		connectorID = connector.id
+	}
 	wire := struct {
 		Profile            string                  `json:"profile"`
 		ProfileSettings    *uint64                 `json:"profile_settings,omitempty"`
@@ -199,16 +222,27 @@ func New(config Config) (*Client, error) {
 		RetryPolicy        wireRetryPolicy         `json:"retry_policy"`
 		Network            *wireNetworkOptions     `json:"network,omitempty"`
 		Pool               *wirePoolOptions        `json:"pool,omitempty"`
-	}{config.Profile, profileID, config.Protocol, config.Context, config.Proxy, !config.DisableCookies, config.BaseURL, config.ProxyCredentials, originRoots, proxyRoots, config.ServerSPKIPins, config.ProxyServerSPKIPins, certificate, certificateOrigins, timeouts, redirects, retries, networkWire(config.Network), pool}
+		TCPConnector       uint64                  `json:"tcp_connector,omitempty"`
+	}{config.Profile, profileID, config.Protocol, config.Context, config.Proxy, !config.DisableCookies, config.BaseURL, config.ProxyCredentials, originRoots, proxyRoots, config.ServerSPKIPins, config.ProxyServerSPKIPins, certificate, certificateOrigins, timeouts, redirects, retries, networkWire(config.Network), pool, connectorID}
 	value, err := dispatch(map[string]any{"kind": "new_client", "config": wire}, nil)
 	if err != nil {
+		if connector != nil {
+			connector.beginClose()
+		}
 		return nil, err
 	}
 	client, err := clientFromReply(value)
+	if err != nil && connector != nil {
+		connector.beginClose()
+	}
 	if err == nil {
+		client.tcpConnector = connector
 		client.headerHooks = hooks
 		client.requestHooks = config.RequestHooks
 		client.redirectPolicy = redirects
+		if config.Network != nil {
+			client.dnsResolver, _ = config.Network.DNS.(*DNSResolver)
+		}
 	}
 	return client, err
 }
@@ -226,6 +260,9 @@ func clientFromReply(value json.RawMessage) (*Client, error) {
 	client := &Client{}
 	client.id.Store(result.ID)
 	runtime.SetFinalizer(client, func(owner *Client) {
+		if owner.tcpConnector != nil {
+			owner.tcpConnector.beginClose()
+		}
 		if id := owner.id.Swap(0); id != 0 {
 			_ = control("release_client", "client", id)
 		}
@@ -236,14 +273,19 @@ func clientFromReply(value json.RawMessage) (*Client, error) {
 // Shutdown closes admission, then waits for active requests and bodies. A cancelled
 // wait leaves admission closed; after closing bodies you can call Shutdown again.
 func (c *Client) Shutdown(ctx context.Context) error {
-	if c.id.Load() == 0 {
-		return c.waitSourceHooks(ctx)
-	}
 	if ctx == nil {
 		return &Error{Kind: "invalid_context"}
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if c.tcpConnector != nil {
+		if lease, ok := ctx.Value(tcpDialKey{}).(*tcpDialLease); ok && lease.owner == c.tcpConnector.id && lease.active.Load() {
+			return &Error{Kind: "tcp_close_from_callback"}
+		}
+	}
+	if c.id.Load() == 0 {
+		return c.waitOwnedCleanup(ctx)
 	}
 	c.closing.Store(true)
 	err := perform(ctx, map[string]any{"kind": "shutdown", "client": c.id.Load()}, nil, func(completion) error { return nil })
@@ -255,10 +297,20 @@ func (c *Client) Shutdown(ctx context.Context) error {
 		}
 	}
 	if err == nil {
-		err = c.waitSourceHooks(ctx)
+		err = c.waitOwnedCleanup(ctx)
 	}
 	runtime.KeepAlive(c)
 	return err
+}
+
+func (c *Client) waitOwnedCleanup(ctx context.Context) error {
+	if err := c.waitSourceHooks(ctx); err != nil {
+		return err
+	}
+	if c.tcpConnector != nil {
+		return c.tcpConnector.close(ctx)
+	}
+	return nil
 }
 
 // Close waits up to five seconds for graceful shutdown. Close response bodies first.

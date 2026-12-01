@@ -26,6 +26,7 @@ SOURCES = (
     "lib/client-native.d.cts",
     "lib/controls.cjs",
     "lib/dns.cjs",
+    "lib/environment.cjs",
     "lib/errors.cjs",
     "lib/event-source.cjs",
     "lib/events.cjs",
@@ -36,6 +37,8 @@ SOURCES = (
     "lib/request-options.cjs",
     "lib/request-hooks.cjs",
     "lib/request-preparation.cjs",
+    "lib/resolver.cjs",
+    "lib/resolver-native.d.cts",
     "lib/response.cjs",
     "lib/session.cjs",
     "lib/session-storage.cjs",
@@ -300,6 +303,24 @@ def copied_tests(destination, native_package=None):
             ),
         ),
         "header-hooks.test.cjs": (("require('..')", "require('@byway/phantom')", 1),),
+        "resolver.test.cjs": (
+            ("require('..')", "require('@byway/phantom')", 1),
+            ("require.resolve('..')", "require.resolve('@byway/phantom')", 1),
+            (
+                "require('../phantom.node')",
+                ("require(" + json.dumps(native_package) + ")")
+                if native_package
+                else "require(path.join(path.dirname(require.resolve('@byway/phantom')), 'phantom.node'))",
+                1,
+            ),
+        ),
+        "resolver-facade.test.cjs": (
+            (
+                "path.join(__dirname, '..', 'index.cjs')",
+                "require.resolve('@byway/phantom')",
+                1,
+            ),
+        ),
         "header-hooks-facade.test.cjs": (
             (
                 "path.resolve(__dirname, '../index.cjs')",
@@ -431,8 +452,8 @@ def copied_tests(destination, native_package=None):
                 1,
             ),
         ),
-        "types.cts": (("from '../index.cjs'", "from '@byway/phantom'", 1),),
-        "types.mts": (("from '../index.mjs'", "from '@byway/phantom'", 1),),
+        "types.cts": (("from '../index.cjs'", "from '@byway/phantom'", 2),),
+        "types.mts": (("from '../index.mjs'", "from '@byway/phantom'", 2),),
     }
     for name, edits in replacements.items():
         path = destination / name
@@ -587,6 +608,8 @@ def public_checks(
                 "tests/network.test.cjs",
                 "tests/dns.test.cjs",
                 "tests/dns-facade.test.cjs",
+                "tests/resolver.test.cjs",
+                "tests/resolver-facade.test.cjs",
                 "tests/event-source.test.cjs",
                 "tests/event-source-http3.test.cjs",
                 "tests/event-source-facade.test.cjs",

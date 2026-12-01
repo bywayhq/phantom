@@ -30,6 +30,25 @@ SHA-256 and ran the unmodified packaged executables.
 [Pinned Chrome 157 run](https://github.com/bywayhq/phantom/actions/runs/46238649856)
 [Pinned Chrome 158 run](https://github.com/bywayhq/phantom/actions/runs/46238649794)
 
+The catalog uses separate capture rows for Chrome for Testing with the
+compiled-in testing trials disabled. Chromium documents this switch for
+matching the release configuration. The original testing-trial captures are
+retained above. [Chromium field trial testing configuration](https://chromium.googlesource.com/chromium/src/+/main/testing/variations/README.md)
+
+| Catalog selector | Release configuration evidence |
+| --- | --- |
+| `chrome-157-windows` | [Windows captures](chrome/157.0.8103.78/release-windows-x64/) |
+| `chrome-157-macos` | [macOS arm64 captures](chrome/157.0.8103.78/release-macos-arm64/) |
+| `chrome-157-linux` | [Linux captures](chrome/157.0.8103.78/release-linux-x64/) |
+| `chrome-158-linux` | [Linux captures](chrome/158.0.8127.88/release-linux-x64/) |
+
+In the release-configuration macOS Chrome 157 run, all three samples match
+the shared transport startup. One sample also completes the follow-up
+navigation over HTTP/2 while HTTP/3 starts. The verifier compares that request
+on the HTTP/2 route and replays the subsequent HTTP/3 request using the
+observed referrer.
+[Hosted capture run](https://github.com/bywayhq/phantom/actions/runs/46512518439)
+
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout
 recorded under `capture.hosted_runner.source_sha`. The earlier headed SSE
@@ -41,6 +60,29 @@ signed enterprise MSI. Its provenance records the installer and browser
 SHA-256, the exact installed build, and the rollback and capture exit codes.
 The workflow artifact also contains the MSI log.
 [Edge 157 capture](https://github.com/bywayhq/phantom/actions/runs/46238649789)
+
+## Verify a catalog row
+
+Install the Python wheel built from this checkout, then compare the selected
+profile's traffic on the loopback peer with the three samples for that row:
+
+```sh
+python -m scripts.dev.verify_catalog_candidate \
+  fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/samples \
+  target/catalog-verification/chrome-158-macos --selector chrome-158-macos
+```
+
+Use the matching snapshot directory for the other selectors. The verifier
+checks the resolved catalog ID, TLS and QUIC ClientHello, HTTP/2 and HTTP/3
+startup, and the ordered fields of initial and follow-up requests. The H2
+comparison allows the peer SETTINGS ACK on either side of the first HEADERS
+frame and checks its count across the connection.
+
+The new navigation templates place `Sec-Fetch-User` when the caller supplies
+user activation and `Referer` when the caller supplies a referring URL. The
+Brave templates use a fallback language weight from their respective captures.
+The comparison checks the locale, header position and Brave's documented
+weight range. [Brave's Accept-Language behavior](https://github.com/brave/brave-browser/issues/20096)
 
 ## Reproduce a complete row
 

@@ -121,6 +121,7 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 	if c.closing.Load() || c.id.Load() == 0 {
 		return nil, &Error{Kind: "client_closed"}
 	}
+	ctx = c.networkContext(ctx)
 	var redirects *RedirectPolicy
 	if request.RedirectPolicy != nil {
 		snapshot, err := redirectPolicyWire(*request.RedirectPolicy)

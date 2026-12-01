@@ -119,7 +119,7 @@ impl ReadLease {
 }
 
 pub(crate) fn failure(error: &SseError) -> Failure {
-    Failure::new(match error.kind() {
+    let mut failure = Failure::new(match error.kind() {
         SseErrorKind::UnexpectedStatus => "sse_unexpected_status",
         SseErrorKind::InvalidContentType => "sse_invalid_content_type",
         SseErrorKind::UnsupportedContentEncoding => "sse_unsupported_content_encoding",
@@ -133,5 +133,7 @@ pub(crate) fn failure(error: &SseError) -> Failure {
         SseErrorKind::IdleTimeout => "sse_idle_timeout",
         SseErrorKind::ReconnectLimit => "sse_reconnect_limit",
         _ => "sse_unknown",
-    })
+    });
+    failure.tcp_cause = super::tcp_connector::find(error);
+    failure
 }

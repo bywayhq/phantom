@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use crate::Client;
+use crate::{BuildError, Client, TcpConnector, client::ClientInner};
 
 /// State selected for live sharing by [`Client::fork`].
 ///
@@ -102,7 +102,49 @@ impl Client {
     /// ```
     #[must_use]
     pub fn fork(&self, sharing: SessionSharing) -> Self {
-        let inner = Arc::new(self.inner.fork(sharing.dns, sharing.tickets));
+        self.fork_with_inner(sharing, self.inner.fork(sharing.dns, sharing.tickets))
+    }
+
+    /// Forks a custom-stream client with a different connection opener.
+    ///
+    /// Preserves the settings and selected state described by [`Self::fork`].
+    /// New connections use `connector`, including certificate-specific origins
+    /// and WebSocket openings. The source keeps its original opener and pools.
+    /// The replacement still opens plaintext streams; Phantom performs TLS.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::BuildErrorKind::InvalidPolicy`] without opening a
+    /// connection when this client has no custom TCP connector.
+    ///
+    /// ```no_run
+    /// use phantom::{Client, ConnectedStream, SessionSharing, TcpConnector};
+    /// # fn configure(source: &Client) -> Result<Client, phantom::BuildError> {
+    /// let connector = TcpConnector::from_fn(|target| async move {
+    ///     let stream = tokio::net::TcpStream::connect((target.host.as_str(), target.port)).await?;
+    ///     Ok(ConnectedStream::new(stream))
+    /// });
+    /// source.fork_with_tcp_connector(SessionSharing::none(), connector)
+    /// # }
+    /// ```
+    pub fn fork_with_tcp_connector(
+        &self,
+        sharing: SessionSharing,
+        connector: TcpConnector,
+    ) -> Result<Self, BuildError> {
+        if !self.inner.policy.custom_tcp_connector {
+            return Err(BuildError::invalid_policy(
+                "replacing a fork's TCP connector requires a custom-connector source",
+            ));
+        }
+
+        let mut inner = self.inner.fork(sharing.dns, sharing.tickets);
+        inner.transport.bind_tcp_connector(connector);
+        Ok(self.fork_with_inner(sharing, inner))
+    }
+
+    fn fork_with_inner(&self, sharing: SessionSharing, inner: ClientInner) -> Self {
+        let inner = Arc::new(inner);
         #[cfg_attr(not(feature = "cookies"), allow(unused_mut))]
         let mut options = self.state.options.clone();
         #[cfg(feature = "cookies")]

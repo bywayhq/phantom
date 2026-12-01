@@ -1338,7 +1338,7 @@ Edge, use
 `--browser edge --browser-path "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`,
 and for Firefox,
 `--browser firefox --browser-path "C:/Program Files/Mozilla Firefox/firefox.exe"`.
-The tool refuses an aioquic version other than 1.7.0.
+The tool refuses an aioquic version other than 1.9.1.
 
 Each run serves `server.phantom.test` over HTTP/3 from aioquic on a loopback
 UDP port bound to port 0. The server sends one NewSessionTicket per
@@ -1418,7 +1418,7 @@ uv run --no-project --python 3.12 --with-requirements scripts/requirements.txt  
 
 Use the other browsers' paths from [Browser launcher](#browser-launcher) and
 [QUIC resumption and 0-RTT](#quic-resumption-and-0-rtt). The tool refuses an
-aioquic version other than 1.7.0.
+aioquic version other than 1.9.1.
 
 The server is aioquic's TLS 1.3 handshake with a TLS record layer in the
 tool, on two loopback TCP listeners bound to port 0 (`a` and `b`). It serves
@@ -1495,12 +1495,12 @@ of sizes shows which host length Firefox pads by.
 Capture one TCP run and one QUIC run on Windows:
 
 ```sh
-uv run --no-project --python 3.12 --with aioquic==1.7.0 \
+uv run --no-project --python 3.12 --with aioquic==1.9.1 \
   python -m scripts.capture.ip_literal_client_hello \
   --firefox-path "C:/Program Files/Mozilla Firefox/firefox.exe" \
   --transport tcp --family ipv4 --grease-size 93 \
   --output fixtures/tls/firefox/157.0/windows-11-26200/ip-literal/tcp-ipv4-grease-size-93.txt
-uv run --no-project --python 3.12 --with aioquic==1.7.0 \
+uv run --no-project --python 3.12 --with aioquic==1.9.1 \
   python -m scripts.capture.ip_literal_client_hello \
   --firefox-path "C:/Program Files/Mozilla Firefox/firefox.exe" \
   --transport quic --family ipv4 \
@@ -2107,7 +2107,7 @@ For Edge, use
 and for Firefox,
 `--browser firefox --browser-path "C:/Program Files/Mozilla Firefox/firefox.exe"`.
 The tool refuses `h2`, `hpack`, and `aioquic` versions other than 4.4.1,
-4.2.0, and 1.7.0.
+4.2.0, and 1.9.1.
 
 Each run loads `/start`, whose response sets five probe cookies with
 `Path=/`, and navigates to `/page`, which fetches `/fetch` and then `/done`
@@ -2135,8 +2135,9 @@ For each request the fixture keeps its kind (`start`, `page`, `fetch`, or
   index, `N` bit, Huffman flags, and decoded field.
 
 For each HTTP/3 connection it also keeps the QPACK encoder stream in hex and
-parsed into instructions. The HTTP/3 server advertises aioquic's QPACK limits:
-a table capacity of 4,096 bytes and 16 blocked streams.
+parsed into instructions. The loopback HTTP/3 server advertises a 4,096-byte
+QPACK table and zero blocked streams. The browser can reference acknowledged
+insertions and cannot make request streams wait for more encoder data.
 
 The tool refuses to write any cookie other than the probes, whether in a
 field or inserted into the QPACK table, and any `authorization` or

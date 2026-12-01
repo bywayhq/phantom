@@ -150,8 +150,8 @@ class RedirectCallbackTests(unittest.IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(owner._native.calls[-1][0][9], 0)
             self.assertEqual(seen, ["headers", "redirect", "headers"] * 3)
-            with self.assertRaisesRegex(ValueError, "EventSource"):
-                client.event_source("https://local", protocol="h1")
+            opening = client.event_source("https://local", protocol="h1")
+            self.assertIs(opening._redirects, policy)
         finally:
             for owner in (*children, client):
                 await owner.close()

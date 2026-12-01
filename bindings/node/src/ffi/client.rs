@@ -162,7 +162,12 @@ impl NativeClient {
         source: &NativeEventSource,
         header_hooks: Option<&NativeHeaderHooks>,
     ) -> Result<AsyncBlock<EventSourceHead>> {
-        let builder = super::event_source::prepare(&env, &self.state, options)?;
+        let builder = super::event_source::prepare(
+            &env,
+            &self.state,
+            options,
+            header_hooks.map(|hooks| Arc::clone(&hooks.state)),
+        )?;
         let (builder, hook_lease) = if let Some(hooks) = header_hooks {
             let (builder, lease) = hooks.state.claim_source(builder)?;
             (builder, Some(lease))

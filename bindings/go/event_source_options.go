@@ -25,6 +25,10 @@ func LastEventID(name string) SSEHeader { return SSEHeader{kind: 2, field: Heade
 // cookies, trust, templates and retry/redirect policies still apply. For an
 // ordinary Request, including bodies or attempt budgets, use Client.Events.
 type EventSourceOptions struct {
+	// Nil inherits the client redirect policy; an explicit zero follows none.
+	// Callbacks run in the source's hook goroutine on every proposed hop.
+	// A stopped redirect fails the source's status check; Do returns its body.
+	RedirectPolicy *RedirectPolicy
 	// RequestHooks follows client observers for each fresh GET, including reconnects.
 	RequestHooks RequestHooks
 	// HeaderHooks run after client hooks on each fresh GET, including reconnects.
@@ -54,6 +58,17 @@ type EventSourceOptions struct {
 type eventSourceOpening struct {
 	descriptor native.EventSourceOpening
 	headers    []native.EventSourceHeader
+}
+
+func eventSourceRedirectPolicy(client RedirectPolicy, override *RedirectPolicy) (*RedirectPolicy, error) {
+	if override == nil && client.Callback == nil {
+		return nil, nil
+	}
+	if override != nil {
+		client = *override
+	}
+	value, err := redirectPolicyWire(client)
+	return &value, err
 }
 
 func eventSourceOpeningValue(client uint64, url string, options EventSourceOptions) (eventSourceOpening, error) {
