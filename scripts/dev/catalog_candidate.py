@@ -166,15 +166,41 @@ def plan(report_path: Path):
     match = re.fullmatch(
         r"macOS ([0-9]+(?:\.[0-9]+){1,2}) arm64", samples[0].values["operating_system"]
     )
-    if match is None or any(
-        sample.values["client_version"] != build
-        or sample.values["operating_system"] != match[0]
-        or sample.values["launch_mode"] != "headful"
-        for sample in samples
+    if (
+        not re.fullmatch(r"[1-9][0-9]{0,5}(?:\.[0-9]+){3}", build)
+        or match is None
+        or any(
+            sample.values["client_version"] != build
+            or sample.values["operating_system"] != match[0]
+            or sample.values["launch_mode"] != "headful"
+            for sample in samples
+        )
     ):
         raise ValueError("samples do not identify a single headed macOS arm64 row")
     major = build.split(".")[0]
     identifier = f"chrome/{build}/macos-{match[1]}-arm64/r1"
+    profiles, _ = document(CATALOG / "profiles.json")
+    selector = f"chrome-{major}-macos"
+    known_builds = [
+        item
+        for item in profiles["profiles"]
+        if item["metadata"]["browser"] == "Chrome"
+        and item["metadata"]["platform"] == "Macos"
+        and item["metadata"]["identity"].get("architecture") == "arm64"
+        and item["metadata"]["identity"].get("build") == build
+    ]
+    known = next((item for item in known_builds if item["id"] == identifier), None)
+    if not known and known_builds:
+        if len(known_builds) != 1:
+            raise ValueError("multiple catalog rows match the captured Chrome build")
+        known = known_builds[0]
+    variant = None
+    if known:
+        identifier = known["id"]
+        selector = known["selector"]
+    elif any(item["selector"] == selector for item in profiles["profiles"]):
+        selector = f"chrome-{build.replace('.', '-')}-macos"
+        variant = "b" + build.split(".", 1)[1].replace(".", "x")
     statuses = {name: item["status"] for name, item in report["layers"].items()}
     reused = [
         layer
@@ -203,7 +229,7 @@ def plan(report_path: Path):
     }
     if statuses["hints"] not in ("match", "changed"):
         unresolved["hints"] = statuses["hints"]
-    if statuses["browser_version"] != "changed":
+    if not known and statuses["browser_version"] != "changed":
         unresolved["browser_version"] = statuses["browser_version"]
     capture = report["capture"]
     key = hashlib.sha256(
@@ -214,12 +240,13 @@ def plan(report_path: Path):
     ).hexdigest()
     row = {
         "id": identifier,
-        "selector": f"chrome-{major}-macos",
+        "selector": selector,
+        "action": "verify" if known else "add",
         "platform_release": f"macos-{match[1]}-arm64",
         "build": build,
         "evidence_key": key,
-        "changed": ["build", "client_hints", "navigation template"],
-        "reused": reused,
+        "changed": [] if known else ["build", "client_hints", "navigation template"],
+        "reused": [] if known else reused,
         "unresolved": unresolved,
         "observations": statuses,
         "source": capture.get("hosted_runner"),
@@ -232,6 +259,8 @@ def plan(report_path: Path):
             for item in artifacts
         ],
     }
+    if variant:
+        row["variant"] = variant
     return row, samples
 
 
@@ -282,6 +311,8 @@ def navigation_overrides(template, user_agent):
 
 
 def stage(row, samples, report_path):
+    if row["action"] == "verify":
+        return
     if not eligible(row):
         raise ValueError(
             "unresolved wire differences require profile authoring and new verification"
@@ -391,6 +422,9 @@ def stage(row, samples, report_path):
         "templates": {"Navigation": template_id},
         "composition": composition,
     }
+    if variant := row.get("variant"):
+        candidate["variant"] = variant
+        candidate["target"] += variant.capitalize()
     for entry in row["artifacts"]:
         origin = report_root / entry["path"]
         destination = retained / entry["path"]

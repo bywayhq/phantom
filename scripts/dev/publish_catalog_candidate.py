@@ -67,6 +67,8 @@ def publish(directory, base, repository):
     key = plan["evidence_key"]
     if not re.fullmatch(r"[a-f0-9]{64}", key):
         raise ValueError("invalid catalog evidence identity")
+    if plan["action"] != "add":
+        raise ValueError("only a new catalog row can be published")
     if (
         verification["status"] != "match"
         or verification["candidate_id"] != plan["id"]
@@ -95,13 +97,14 @@ def publish(directory, base, repository):
     ref = f"refs/heads/{branch}"
     if run("git", *AUTH, "ls-remote", "--heads", "origin", ref):
         run("git", *AUTH, "fetch", "--no-tags", "origin", ref)
+        commit = run("git", "rev-parse", "FETCH_HEAD")
         remote_receipt = run(
-            "git", "show", f"FETCH_HEAD:{retained.as_posix()}/candidate.json"
+            "git", "show", f"{commit}:{retained.as_posix()}/candidate.json"
         )
         if json.loads(remote_receipt) != receipt:
             raise ValueError("the candidate branch contains different evidence")
         remote_verification = json.loads(
-            run("git", "show", f"FETCH_HEAD:{verification_path.as_posix()}")
+            run("git", "show", f"{commit}:{verification_path.as_posix()}")
         )
         if (
             remote_verification["status"] != "match"
@@ -116,6 +119,31 @@ def publish(directory, base, repository):
         shutil.copyfile(directory / "verification.json", verification_path)
         for filename in files.values():
             shutil.copyfile(directory / filename, retained / filename)
+        source = plan.get("source") or {}
+        run_id = str(source.get("run_id", ""))
+        capture_run = (
+            f"[Hosted capture](https://github.com/{repository}/actions/runs/{run_id}). "
+            f"To repeat its workflow inputs, run `gh run rerun {run_id} --repo {repository}`.\n\n"
+            if re.fullmatch(r"[0-9]+", run_id)
+            else ""
+        )
+        (retained / "README.md").write_text(
+            f"# Chrome {plan['build']} on macOS arm64\n\n"
+            "The [probe report](report.json) identifies the browser executable, "
+            "runner and sample digests. The [capture manifest](matrix.json) records "
+            "the launch settings.\n\n"
+            f"{capture_run}"
+            "From the repository root, install the Python wheel built from this "
+            "catalog and the dependencies in `scripts/requirements.txt`. Compare "
+            "the installed profile against the three retained browser samples.\n\n"
+            "```sh\n"
+            "python -m scripts.dev.verify_catalog_candidate \\\n"
+            f"  {retained.as_posix()}/report.json \\\n"
+            "  target/catalog-verification\n"
+            "```\n",
+            encoding="utf-8",
+            newline="\n",
+        )
         run("git", "add", "--", *map(str, CHANGED), str(retained))
         run(
             "git",
@@ -128,20 +156,23 @@ def publish(directory, base, repository):
             f"feat(profile): add observed Chrome {plan['build']} for macOS",
         )
         run("git", *AUTH, "push", "origin", f"HEAD:{ref}")
+        commit = run("git", "rev-parse", "HEAD")
     if duplicate := existing_pr(branch, repository):
         return duplicate
     body = directory / "draft.md"
+    evidence = f"https://github.com/{repository}/blob/{commit}/{retained.as_posix()}"
     body.write_text(
         "## Summary\n\n"
         "```text\n"
         "Chrome capture → fixture and catalog declarations → compiled client → controlled peer\n"
         "```\n\n"
         f"Changed {', '.join(plan['changed'])}. Reused {', '.join(plan['reused'])}.\n\n"
-        f"Unresolved layers and contexts are recorded in [{plan['selector']} provenance]({(retained / 'candidate.json').as_posix()}).\n\n"
+        f"Unresolved layers and contexts are recorded in [{plan['selector']} provenance]({evidence}/candidate.json).\n\n"
         "## Evidence\n\n"
-        f"- [Browser capture and per-layer replay]({retained.as_posix()}/report.json)\n"
-        f"- [Compiled candidate comparison]({verification_path.as_posix()})\n"
-        f"- [Exact resolved profile]({retained.as_posix()}/resolved-profile.json)\n\n"
+        f"- [Capture provenance and reproduction]({evidence}/README.md)\n"
+        f"- [Browser capture and per-layer replay]({evidence}/report.json)\n"
+        f"- [Compiled candidate comparison]({evidence}/verification.json)\n"
+        f"- [Exact resolved profile]({evidence}/resolved-profile.json)\n\n"
         "## Merge risk\n\n"
         "The change adds one fixed selector and can be reverted as a single commit. "
         "Review the unresolved behavior and the repository's required CI before merging.\n",

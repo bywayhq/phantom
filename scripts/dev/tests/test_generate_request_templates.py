@@ -60,8 +60,14 @@ class TemplateDeclarationTests(unittest.TestCase):
         templates = domain.validate_templates(self.actual)
         profiles = cli.load()
         domain.validate_template_bindings(profiles, templates)
-        self.assertEqual(len(templates), 55)
-        self.assertEqual(sum(len(row["templates"]) for row in profiles), 72)
+        self.assertEqual(
+            set(templates),
+            {
+                identifier
+                for row in profiles
+                for identifier in row["templates"].values()
+            },
+        )
         for target in ("FirefoxWindows157R2", "FirefoxWindows157"):
             firefox = next(row for row in profiles if row["target"] == target)
             self.assertEqual(
