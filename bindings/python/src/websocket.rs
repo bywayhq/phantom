@@ -14,8 +14,8 @@ use futures_util::{
     stream::{SplitSink, SplitStream},
 };
 use phantom::{
-    Bytes, HttpProtocol, WebSocket, WebSocketCloseFrame, WebSocketError, WebSocketLimits,
-    WebSocketMessage, WebSocketRetryPolicy,
+    Bytes, HttpProtocol, PerMessageDeflate, WebSocket, WebSocketCloseFrame, WebSocketError,
+    WebSocketLimits, WebSocketMessage, WebSocketRetryPolicy,
 };
 use pyo3::{
     prelude::*,
@@ -410,6 +410,7 @@ pub(super) fn connect<'py>(
     proxy: Option<&str>,
     proxy_username: Option<&str>,
     proxy_password: Option<&str>,
+    permessage_deflate: bool,
 ) -> PyResult<Bound<'py, PyAny>> {
     if url.len() > 65536 {
         return Err(error::input("url_limit"));
@@ -437,6 +438,9 @@ pub(super) fn connect<'py>(
     }
     .map_err(websocket_error)?
     .limits(limits);
+    if permessage_deflate {
+        request = request.permessage_deflate(PerMessageDeflate::new());
+    }
 
     if !inherit_proxy {
         request = request.route(configuration::route(proxy, proxy_username, proxy_password)?);

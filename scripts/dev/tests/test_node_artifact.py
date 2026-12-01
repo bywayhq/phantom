@@ -297,10 +297,20 @@ class NodeArtifactTests(unittest.TestCase):
             "header-hooks-facade",
             "request-hooks-facade",
             "event-source-hooks-facade",
+            "resolver-facade",
         ):
             copied = (destination / f"{name}.test.cjs").read_text()
             self.assertIn("require.resolve('@byway/phantom')", copied)
             self.assertNotIn("path.resolve(__dirname, '../index.cjs')", copied)
+
+        resolver = (destination / "resolver.test.cjs").read_text()
+        self.assertIn("require.resolve('@byway/phantom')", resolver)
+        self.assertNotIn("require.resolve('..')", resolver)
+        self.assertNotIn("require('../phantom.node')", resolver)
+        self.assertNotIn(
+            "path.join(__dirname, '..', 'index.cjs')",
+            (destination / "resolver-facade.test.cjs").read_text(),
+        )
 
     def test_public_checks_reject_checkout_resolution_before_dev_installation(self):
         calls = []
@@ -386,6 +396,8 @@ class NodeArtifactTests(unittest.TestCase):
             "multipart",
             "multipart-facade",
             "network-facade",
+            "resolver",
+            "resolver-facade",
             "socks4-facade",
             "pool-facade",
             "request-controls-facade",

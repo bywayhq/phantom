@@ -110,13 +110,27 @@ func (h *requestHooks) invokeRedirect(operation uint64, call *redirectCall) erro
 	}
 	// A closed invocation still needs handback after a race, bad reply or panic.
 	defer func() { _ = replyRedirectCall(operation, call.ticket, 2, 0) }()
-	if h.redirect == nil || call.attempt.Hop != h.redirectHop+1 {
-		return &Error{Kind: "native_abi"}
-	}
 	if h.ctx.Err() != nil {
 		return nil
 	}
-	h.redirectHop = call.attempt.Hop
+	if h.source {
+		var reply native.Reply
+		if err := native.EventSourceHooksActive(operation, call.ticket, &reply); err != nil {
+			return nativeBoundaryError(err)
+		}
+		if err := nativeRecordError(reply.Error); err != nil {
+			return err
+		}
+		if reply.Operation == 0 {
+			return nil
+		}
+		if reply.Operation != 1 {
+			return &Error{Kind: "native_abi"}
+		}
+	}
+	if h.redirect == nil || !h.acceptRedirectHop(call.attempt.Hop) {
+		return &Error{Kind: "native_abi"}
+	}
 	decision, err := h.redirectDecision(call.attempt)
 	if h.ctx.Err() != nil {
 		return nil
@@ -133,6 +147,18 @@ func (h *requestHooks) invokeRedirect(operation uint64, call *redirectCall) erro
 		return err
 	}
 	return nil
+}
+
+func (h *requestHooks) acceptRedirectHop(hop uint64) bool {
+	// The core starts a new hop sequence for each reconnecting GET.
+	if h.source && hop == 1 {
+		h.redirectHop = 0
+	}
+	if hop == 0 || hop != h.redirectHop+1 {
+		return false
+	}
+	h.redirectHop = hop
+	return true
 }
 
 func (h *requestHooks) redirectDecision(attempt RedirectAttempt) (RedirectDecision, error) {

@@ -66,6 +66,10 @@ pub struct LogicalHookInvocation {
     pub decoded_content_codings: Vec<String>,
     /// Redacted typed native request error.
     pub error: Option<String>,
+    /// Exact caller-DNS failure, including an explicitly thrown undefined.
+    pub error_cause: Option<napi::Error>,
+    /// Distinguishes an absent cause from an undefined thrown value.
+    pub has_error_cause: bool,
     /// Canonical error origin scheme.
     pub origin_scheme: Option<String>,
     /// Canonical error origin host, excluding credentials/path/query.
@@ -210,6 +214,8 @@ impl NativeHeaderHooks {
                         retries: logical.retries,
                         decoded_content_codings: logical.codings,
                         error: logical.error,
+                        has_error_cause: logical.error_cause.is_some(),
+                        error_cause: logical.error_cause,
                         origin_scheme: scheme,
                         origin_host: host,
                         origin_port: port,

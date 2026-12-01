@@ -190,6 +190,7 @@ func (c *Client) RestoreSession(ctx context.Context, snapshot []byte, key [32]by
 		restored.headerHooks = c.headerHooks
 		restored.requestHooks = c.requestHooks
 		restored.redirectPolicy = c.redirectPolicy
+		restored.dnsResolver = c.dnsResolver
 	}
 	return restored, err
 }

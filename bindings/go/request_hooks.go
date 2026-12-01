@@ -231,6 +231,9 @@ func replyLogicalCall(operation, ticket, outcome uint64) error {
 	return nativeRecordError(reply.Error)
 }
 func (h *requestHooks) invokeLogical(operation uint64, call *logicalCall) error {
+	if call != nil && call.err != nil {
+		call.err = networkError(h.ctx, operation, call.err, false)
+	}
 	if call == nil || h.phases&call.phase == 0 {
 		return &Error{Kind: "native_abi"}
 	}

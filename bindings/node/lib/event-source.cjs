@@ -9,7 +9,7 @@ const { requestHookBundles, logicalMask, requestFailure, consumeCallbackFailure 
 const { eventLimits } = require('./events.cjs');
 const native = require('./native.cjs');
 const { mergeHeaders, requestUrl } = require('./request-preparation.cjs');
-const { phaseTimeouts, requestFields } = require('./request-options.cjs');
+const { phaseTimeouts, requestFields, redirectPolicy, nativeRedirectPolicy } = require('./request-options.cjs');
 const { receivingRoutes } = require('./session.cjs');
 const { integer, orderedDataArray, policyFields } = require('./validation.cjs');
 
@@ -33,7 +33,7 @@ function sourceFailure(error, hooks) {
   if (hooks?.outcome.logical && request instanceof PhantomError) {
     caused(failure, requestFailure(request, hooks.outcome));
   }
-  if (hooks?.outcome.failed && request instanceof PhantomError && request.code === 'HeaderHook') {
+  if (hooks?.outcome.failed && request instanceof PhantomError && (request.code === 'HeaderHook' || request.code === 'Redirect')) {
     caused(request, hooks.outcome.error);
     const retained = hooks.outcome.bridgeFailure;
     if (retained && retained.serial === hooks.outcome.failureSerial) retained.observed = true;
@@ -228,16 +228,18 @@ function sourceHeaders(input, defaults, protocol) {
 /** @param {{eventSource(settings: object, source: NativeSource, hooks?: import('./client-native.cjs').NativeHeaderHooks): Promise<NativeHead>}} client
  * @param {CallbackClient} owner @param {string | URL} input @param {EventSourceOptions} options
  * @param {readonly Header[]} defaults @param {readonly import('../index.js').HeaderHook[]} inherited
- * @param {Readonly<import('../index.js').RequestHooks>} [inheritedLogical] */
-async function openEventSource(client, owner, input, options, defaults, inherited, inheritedLogical) {
+ * @param {Readonly<import('../index.js').RequestHooks>} [inheritedLogical]
+ * @param {ReturnType<typeof redirectPolicy>} [inheritedRedirect] */
+async function openEventSource(client, owner, input, options, defaults, inherited, inheritedLogical, inheritedRedirect) {
   const fields = /** @type {EventSourceOptions} */ (policyFields(options, [
     'protocol', 'headers', 'limits', 'idleTimeoutMs', 'initialRetryMs', 'minimumRetryMs',
-    'maximumReconnects', 'timeouts', 'route', 'signal', 'headerHooks', 'skipClientHeaderHooks', 'requestHooks',
+    'maximumReconnects', 'timeouts', 'route', 'signal', 'headerHooks', 'skipClientHeaderHooks', 'requestHooks', 'redirectPolicy',
   ]));
   if (fields.skipClientHeaderHooks !== undefined && typeof fields.skipClientHeaderHooks !== 'boolean') throw new PhantomError('InvalidArgument', 'skipClientHeaderHooks must be boolean');
   const callbacks = [...(fields.skipClientHeaderHooks ? [] : inherited), ...headerHooks(fields.headerHooks)];
   const logicalBundles = requestHookBundles(inheritedLogical, fields.requestHooks);
   const phases = logicalMask(logicalBundles);
+  const redirects = fields.redirectPolicy === undefined ? inheritedRedirect : redirectPolicy(fields.redirectPolicy);
   if (callbacks.length > 256) throw new PhantomError('InputLimit', 'headerHooks exceed 256 callbacks');
   const protocol = fields.protocol;
   if (!['http1', 'http2', 'http3'].includes(protocol)) throw new PhantomError('InvalidProtocol', 'event source requires http1, http2 or http3');
@@ -258,6 +260,7 @@ async function openEventSource(client, owner, input, options, defaults, inherite
     maximumReconnects: integer(fields.maximumReconnects === undefined ? 3 : fields.maximumReconnects, 'maximumReconnects'),
     timeouts: phaseTimeouts(timeoutFields),
     route: fields.route === undefined ? undefined : receivingRoutes({receivingRoutes: [fields.route]}, 'InputLimit')[0],
+    redirectPolicy: fields.redirectPolicy === undefined && !redirects?.callback ? undefined : nativeRedirectPolicy(redirects),
   };
   /** @type {NativeSource} */
   const source = new native.NativeEventSource();
@@ -278,16 +281,17 @@ async function openEventSource(client, owner, input, options, defaults, inherite
     if (fields.signal) listener = addAbortListener(fields.signal, () => source.close());
     if (fields.signal?.aborted) throw new PhantomError('Cancelled', 'event source was aborted');
     let pending;
-    if (callbacks.length || phases) {
+    if (callbacks.length || phases || redirects?.callback) {
       if (typeof native.NativeHeaderHooks !== 'function') throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for header hooks');
       const created = /** @type {import('./client-native.cjs').NativeHeaderHooks} */ (phases ? new native.NativeHeaderHooks(callbacks.length, true, phases) : new native.NativeHeaderHooks(callbacks.length, true));
       mailbox = created;
       if (typeof created.nextCancelled !== 'function' || typeof created.isActive !== 'function' || typeof source.waitClosed !== 'function') throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for EventSource hooks');
       if (phases && typeof created.completeLogical !== 'function') throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for logical hooks');
+      if (redirects?.callback && (typeof created.completeRedirect !== 'function' || typeof created.failRedirect !== 'function')) throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for redirect callbacks');
       /** @type {import('./header-hooks.cjs').HookOutcome} */
       const outcome = phases ? {failed: false, logical: {}} : {failed: false};
       pending = client.eventSource(settings, source, created);
-      const pumping = pumpHeaderHooks(owner, created, callbacks, outcome, undefined, true, logicalBundles);
+      const pumping = pumpHeaderHooks(owner, created, callbacks, outcome, redirects?.callback, true, logicalBundles);
       hooks = {native: created, pumping, outcome};
       owner._trackHeaderPump(pumping, outcome);
     } else pending = client.eventSource(settings, source);

@@ -14,6 +14,7 @@ mod profile;
 mod request;
 mod request_diagnostics;
 mod request_hook;
+mod resolver;
 mod response;
 mod retry;
 mod session;
@@ -30,18 +31,19 @@ mod ffi;
 pub use ffi::{
     AltSvcEntry, ClientCertificateOrigin, ClientOptions, ConnectionRetryOptions,
     ContentDecodingOptions, CookieEntry, DiagnosticConnectionInfo, DiagnosticEventInfo,
-    DiagnosticTimelineInfo, DiagnosticTlsInfo, DiagnosticTlsState, DnsOptions, EventSourceEvent,
-    EventSourceHead, EventSourceHeader, EventSourceOptions, FileUpload, FormField, HeaderHookEdit,
-    HeaderHookInvocation, HostOverrideOptions, LogicalHookInvocation, MultipartField,
-    NativeAttemptBudget, NativeCancellation, NativeClient, NativeClientCertificate,
-    NativeEnvironment, NativeEventSource, NativeEventStream, NativeHeaderHooks,
-    NativeImportedProfile, NativePreparedBody, NativeProfile, NativeRequestDiagnostics,
-    NativeResponse, NativeTransferControl, NativeUpload, NativeWebSocket, NetworkOptions,
-    PoolOptions, RedirectHistoryInfo, RedirectHookInvocation, RedirectHopInfo,
+    DiagnosticTimelineInfo, DiagnosticTlsInfo, DiagnosticTlsState, DnsLookup, DnsOptions,
+    EventSourceEvent, EventSourceHead, EventSourceHeader, EventSourceOptions, FileUpload,
+    FormField, HeaderHookEdit, HeaderHookInvocation, HostOverrideOptions, LogicalHookInvocation,
+    MultipartField, NativeAttemptBudget, NativeCancellation, NativeClient, NativeClientCertificate,
+    NativeDnsAnswer, NativeDnsResolver, NativeEnvironment, NativeEventSource, NativeEventStream,
+    NativeHeaderHooks, NativeImportedProfile, NativePreparedBody, NativeProfile,
+    NativeRequestDiagnostics, NativeResponse, NativeTransferControl, NativeUpload, NativeWebSocket,
+    NetworkOptions, PoolOptions, RedirectHistoryInfo, RedirectHookInvocation, RedirectHopInfo,
     RedirectPolicyOptions, RequestOptions, ResponseTrailersInfo, RetryPolicyOptions,
     SessionRouteOptions, SseEvent, StatusRetryOptions, StreamingMultipartField,
     TransferLimitsOptions, TransferSnapshotInfo, WebSocketEvent, WebSocketHandshake,
     WebSocketOptions, WebSocketRejection, WireHeader, client_certificate_der,
-    client_certificate_pem, prepared_encoded, prepared_form, prepared_multipart, profile_browser,
-    profile_catalog, profile_custom, profile_ids, profile_import_json,
+    client_certificate_pem, dns_answer_negative, dns_answer_positive, prepared_encoded,
+    prepared_form, prepared_multipart, profile_browser, profile_catalog, profile_custom,
+    profile_ids, profile_import_json,
 };

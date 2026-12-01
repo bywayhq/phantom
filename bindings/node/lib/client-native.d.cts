@@ -40,6 +40,7 @@ export interface NativeLogicalInvocation {
   protocol?: 'http1' | 'http2' | 'http3' | null; headers: NativeHeader[];
   effectiveUrl?: string | null; redirects?: number | null; retries?: number | null;
   decodedContentCodings: string[]; error?: string | null;
+  errorCause?: unknown; hasErrorCause?: boolean;
   originScheme?: string | null; originHost?: string | null; originPort?: number | null;
 }
 export type NativeHeaderEdit = {action: 'append' | 'set'; name: string; value: Buffer; sensitive?: boolean}
@@ -121,7 +122,8 @@ export interface NativeClient {
 }
 
 export interface NativeEnvironment {
-  client(options: NativeClientOptions, profile?: NativeProfile): NativeClient;
+  client(options: NativeClientOptions, profile?: NativeProfile, resolver?: import('./resolver-native.cjs').NativeDnsResolver): NativeClient;
+  resolver(timeoutMs: number, maximum: bigint): import('./resolver-native.cjs').NativeDnsResolver;
   fork(source: NativeClient, sharing: SessionSharing): NativeClient;
   restoreSession(source: NativeClient, snapshot: Buffer, key: Buffer,
     routes: readonly SessionRoute[]): Promise<NativeClient>;

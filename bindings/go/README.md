@@ -146,6 +146,14 @@ DoH requires HTTP/2; neither resolver follows redirects or falls back to system
 DNS. Application proxies keep their own DNS boundary. Host overrides bypass
 lookups. `DisableDNSCache` disables address caching; otherwise DNS TTLs apply.
 
+For caller DNS, attach a shared `DNSResolver` created with
+`NewDNSResolver(func(context.Context, string) (DNSAnswer, error), options)`.
+Return `PositiveDNSAnswer(ips, ttl)` or `NegativeDNSAnswer(DNSNXDomain, ttl)`.
+Answers keep their construction-time TTL. Defaults bound lookups to two seconds
+and eight callbacks. Errors preserve `errors.Is`; there is no fallback. Close
+clients first, then call the resolver's `CloseContext`. It waits for callbacks to
+return even after timeout; cancelling that wait keeps cleanup owned.
+
 ## Read server-sent events
 
 Use the same request options for an event-stream response, including POST bodies:
@@ -354,6 +362,11 @@ On Unix, set `NetworkOptions.UnixSocket` to a socket path for direct HTTP/1 or
 HTTP/2, retaining the URL's HTTP and verified TLS identity. Use an absolute path;
 host overrides, source bindings, proxies, HTTP/3 and session checkpoints are
 unsupported with this transport. Windows returns `unsupported_platform`.
+For a caller-owned stream, set `Config.DialContext` to a function with the same
+signature as `net.Dialer.DialContext`. Return plaintext `net.Conn`; Phantom
+retains TLS and pooling. Forks have independent pools and shutdown. Honor
+cancellation and let `Close` unblock reads and writes. This direct TCP path has
+the same route restrictions as Unix sockets and requires a matching native payload.
 `ServerSPKIPins` and `ProxyServerSPKIPins` add separate origin/proxy policies.
 Supply one to 32 `[32]byte` SHA-256 digests of the leaf DER SubjectPublicKeyInfo;
 normal certificate and hostname verification still apply. Nil omits a policy;
@@ -366,8 +379,8 @@ creates an immutable origin identity from bytes, without file I/O. Set
 normal server verification remains enabled. Close the owner after constructing
 clients; their identities remain valid. Parsing allows 8 MiB aggregate input,
 1..256 DER certificates and 64 open owners; configuration allows 256 origin
-mappings within its 64 KiB command. Keys must be unencrypted. Outer proxy mTLS,
-custom connectors and CONNECT-UDP are not exposed.
+mappings within its 64 KiB command. Keys must be unencrypted. Outer proxy mTLS
+and CONNECT-UDP are not exposed.
 
 ## Cookies and checkpoints
 
@@ -450,9 +463,10 @@ counter covers caller-enabled setup retries only.
 `CredentialHeaders: []string{"x-api-key"}` to strip custom secrets permanently
 when a redirect changes origin. Standard credentials are always stripped.
 Set `Callback` to return `RedirectFollow`, `RedirectStop` (the unread response),
-or `RedirectReject`. Callbacks run in your calling goroutine and must honor
-cancellation. Errors retain their cause through `errors.Is` and `errors.As`.
-Custom redirect defaults are not yet supported by reconnecting `EventSource`.
+or `RedirectReject`. Callbacks run in your calling goroutine, or the source's
+hook goroutine for `EventSource`, and must honor cancellation. Errors retain
+their cause through `errors.Is` and `errors.As`. `EventSourceOptions.RedirectPolicy`
+replaces the client policy for each GET; an explicit zero disables redirects.
 Use `NetworkOptions{PublicOnly: true}` to admit only public IPs for new direct
 connections. Proxies and custom streams are unsupported; live pools stay usable.
 Use `StatusRetry` or

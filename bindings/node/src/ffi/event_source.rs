@@ -12,7 +12,7 @@ use phantom::{HttpProtocol, RequestHeader, SseHeader, SseLimits, SseRequestBuild
 use super::{
     buffer::copy_buffer,
     controls::NativeCancellation,
-    options::{PhaseTimeouts, SessionRouteOptions, WireHeader},
+    options::{PhaseTimeouts, RedirectPolicyOptions, SessionRouteOptions, WireHeader},
 };
 use crate::{client::ClientState, error::failure, event_source::Source};
 
@@ -62,6 +62,8 @@ pub struct EventSourceOptions {
     pub timeouts: Option<PhaseTimeouts>,
     /// Absence inherits the client route on every reconnect.
     pub route: Option<SessionRouteOptions>,
+    /// Omission inherits the client policy on every GET.
+    pub redirect_policy: Option<RedirectPolicyOptions>,
 }
 
 impl fmt::Debug for EventSourceOptions {
@@ -230,12 +232,13 @@ pub(super) fn prepare(
     env: &Env,
     client: &ClientState,
     options: EventSourceOptions,
+    hooks: Option<Arc<crate::header_hook::HeaderHooks>>,
 ) -> Result<SseRequestBuilder> {
     client.check_open()?;
-    if client.custom_redirect {
+    if client.custom_redirect && options.redirect_policy.is_none() {
         return Err(failure(
             "InvalidArgument",
-            "dedicated EventSource does not support custom redirect callbacks",
+            "custom redirect defaults require a source callback owner",
         ));
     }
     if options.url.is_empty() || options.url.len() > 65536 {
@@ -322,6 +325,15 @@ pub(super) fn prepare(
             route.proxy_password.as_deref(),
             route.proxy_user_id.as_deref(),
         )?);
+    }
+    if let Some(policy) = options.redirect_policy {
+        if policy.mode == "custom" && hooks.is_none() {
+            return Err(failure(
+                "InvalidArgument",
+                "custom redirects require a source callback owner",
+            ));
+        }
+        builder = builder.redirect_policy(policy.policy_with_owner(hooks)?);
     }
     Ok(builder)
 }

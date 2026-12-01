@@ -33,6 +33,12 @@ func eventCompletion(event native.Event, fields []native.OutputField, hops []nat
 	if event.Kind == 7 {
 		return readRedirectCall(event, arena)
 	}
+	if event.Kind == 9 || event.Kind == 10 {
+		if event.ArenaLength != 0 || event.FieldCount != 0 || event.DataLength != 0 {
+			return invalid()
+		}
+		return result, nil
+	}
 	arena = arena[:event.ArenaLength]
 	slice := func(span native.Slice) ([]byte, error) {
 		if span.Offset > uint64(len(arena)) || span.Length > uint64(len(arena))-span.Offset {

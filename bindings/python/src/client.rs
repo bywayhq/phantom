@@ -499,7 +499,7 @@ impl NativeClient {
         })
     }
 
-    #[pyo3(signature = (url, protocol, headers, maximum_frame_bytes, maximum_message_bytes, maximum_fragments, inherit_handshake_timeout, handshake_timeout_ms, maximum_connection_failures, retry_delay_ms, inherit_proxy=true, proxy=None, proxy_username=None, proxy_password=None))]
+    #[pyo3(signature = (url, protocol, headers, maximum_frame_bytes, maximum_message_bytes, maximum_fragments, inherit_handshake_timeout, handshake_timeout_ms, maximum_connection_failures, retry_delay_ms, inherit_proxy=true, proxy=None, proxy_username=None, proxy_password=None, permessage_deflate=false))]
     #[allow(clippy::too_many_arguments)]
     fn websocket<'py>(
         &self,
@@ -518,6 +518,7 @@ impl NativeClient {
         proxy: Option<&str>,
         proxy_username: Option<&str>,
         proxy_password: Option<&str>,
+        permessage_deflate: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
         crate::websocket::connect(
             &self.client,
@@ -537,10 +538,11 @@ impl NativeClient {
             proxy,
             proxy_username,
             proxy_password,
+            permessage_deflate,
         )
     }
 
-    #[pyo3(signature = (url, protocol, headers, last_event_id_slot, maximum_line_bytes, maximum_event_bytes, idle_timeout, initial_retry, min_retry, max_reconnects, timeouts, inherit_proxy, proxy, proxy_username, proxy_password, header_hooks=None))]
+    #[pyo3(signature = (url, protocol, headers, last_event_id_slot, maximum_line_bytes, maximum_event_bytes, idle_timeout, initial_retry, min_retry, max_reconnects, timeouts, inherit_proxy, proxy, proxy_username, proxy_password, header_hooks=None, redirect_maximum_hops=None, redirect_credential_headers=None))]
     #[allow(clippy::too_many_arguments)]
     fn event_source<'py>(
         &self,
@@ -561,6 +563,8 @@ impl NativeClient {
         proxy_username: Option<&str>,
         proxy_password: Option<&str>,
         header_hooks: Option<PyRef<'_, NativeHeaderHooks>>,
+        redirect_maximum_hops: Option<usize>,
+        redirect_credential_headers: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
         crate::event_source::connect(
             py,
@@ -582,6 +586,8 @@ impl NativeClient {
             proxy_username,
             proxy_password,
             header_hooks,
+            redirect_maximum_hops,
+            redirect_credential_headers,
         )
     }
 

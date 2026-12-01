@@ -2,6 +2,21 @@
 
 package native
 
+func LoadTCP() error                                                                { return &Failure{Kind: "unsupported_platform"} }
+func TCPNew(uint64, *Reply) error                                                   { return LoadTCP() }
+func TCPControl(uint64, uint64, uint64, *Reply) error                               { return LoadTCP() }
+func TCPPoll(uint64, *TCPNotice, []byte, []byte, *Reply) error                      { return LoadTCP() }
+func TCPReply(uint64, uint64, uint64, uint64, uint64, uint64, []byte, *Reply) error { return LoadTCP() }
+func TCPCauseFor(uint64, uint64, *TCPCause, *Reply) error                           { return LoadTCP() }
+
+func LoadDNS() error                                            { return &Failure{Kind: "unsupported_platform"} }
+func DNSClock(*Reply) error                                     { return LoadDNS() }
+func DNSNew(uint64, uint64, *Reply) error                       { return LoadDNS() }
+func DNSControl(uint64, uint64, uint64, *Reply) error           { return LoadDNS() }
+func DNSPoll(uint64, *DNSNotice, []byte, *Reply) error          { return LoadDNS() }
+func DNSReply(uint64, uint64, uint64, *DNSAnswer, *Reply) error { return LoadDNS() }
+func DNSCauseFor(uint64, uint64, *DNSCause, *Reply) error       { return LoadDNS() }
+
 func LoadRedirectHooks() error { return &Failure{Kind: "unsupported_platform"} }
 func RedirectHookRequest(*Request, []byte, uint64, *CallbackSSELimits, *Reply) error {
 	return &Failure{Kind: "unsupported_platform"}
@@ -96,7 +111,11 @@ func EventSourceCopy(uint64, *EventSourceResult, []byte) error {
 	return &Failure{Kind: "unsupported_platform"}
 }
 
-func LoadEventSourceHooks() error { return &Failure{Kind: "unsupported_platform"} }
+func LoadEventSourceHooks() error     { return &Failure{Kind: "unsupported_platform"} }
+func LoadEventSourceRedirects() error { return &Failure{Kind: "unsupported_platform"} }
+func EventSourceRedirectOpen(*EventSourceOpening, *EventSourceRedirectOptions, *EventSourceHooksReply) error {
+	return LoadEventSourceRedirects()
+}
 func EventSourceHooksOpen(*EventSourceOpening, uint64, *EventSourceHooksReply) error {
 	return &Failure{Kind: "unsupported_platform"}
 }

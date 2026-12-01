@@ -7,9 +7,9 @@ import (
 	"unicode/utf8"
 )
 
-// DNSOptions selects one native encrypted resolver. Nil uses the profile default.
-// Configure it with *DNSOverHTTPS or *DNSOverTLS.
-type DNSOptions interface{ encryptedDNS() }
+// DNSOptions selects an encrypted endpoint or shared *DNSResolver.
+// Nil uses the profile default.
+type DNSOptions interface{ dnsOptions() }
 
 // DNSAddressFamilies controls each complete lookup. The zero value queries both
 // families concurrently and returns IPv6 addresses first.
@@ -68,8 +68,8 @@ type DNSOverTLS struct {
 	PaddingBlock *uint16
 }
 
-func (*DNSOverHTTPS) encryptedDNS() {}
-func (*DNSOverTLS) encryptedDNS()   {}
+func (*DNSOverHTTPS) dnsOptions() {}
+func (*DNSOverTLS) dnsOptions()   {}
 
 func (DNSOverHTTPS) String() string   { return "phantom.DNSOverHTTPS([redacted])" }
 func (DNSOverHTTPS) GoString() string { return "phantom.DNSOverHTTPS([redacted])" }
@@ -102,6 +102,11 @@ func dnsInputSize(input DNSOptions, entries, bytes int) (int, error) {
 	var roots [][]byte
 	var addresses int
 	switch value := input.(type) {
+	case *DNSResolver:
+		if value == nil || value.id == 0 || value.closed.Load() {
+			return 0, &Error{Kind: "dns_resolver_closed"}
+		}
+		return 0, nil
 	case *DNSOverHTTPS:
 		if value == nil {
 			return 0, &Error{Kind: "invalid_dns"}
@@ -187,9 +192,15 @@ func dnsInputSize(input DNSOptions, entries, bytes int) (int, error) {
 }
 
 // Called only after networkInputSize validates the complete configuration.
-func dnsWire(input DNSOptions) *wireDNS {
+func dnsWire(input DNSOptions) any {
 	if input == nil {
 		return nil
+	}
+	if owner, ok := input.(*DNSResolver); ok {
+		return struct {
+			Kind     string `json:"kind"`
+			Resolver uint64 `json:"resolver"`
+		}{"caller", owner.id}
 	}
 	result := &wireDNS{Families: "dual"}
 	var roots [][]byte

@@ -28,7 +28,7 @@ type NetworkOptions struct {
 	// Nil omits the option; an empty path is invalid. It cannot be combined with
 	// host overrides, source bindings or proxies, and checkpoints are unsupported.
 	UnixSocket *string
-	// DNS selects a verified encrypted resolver. Nil retains the profile default.
+	// DNS selects an encrypted endpoint or shared caller resolver. Nil keeps the profile default.
 	// It resolves only names handled locally, independently of application proxies.
 	DNS DNSOptions
 	// DisableDNSCache resolves each new connection without an address cache.
@@ -56,7 +56,7 @@ type wireNetworkOptions struct {
 	LocalAddresses   []netip.Addr       `json:"local_addresses,omitempty"`
 	Interface        string             `json:"interface,omitempty"`
 	UnixSocket       *string            `json:"unix_socket,omitempty"`
-	DNS              *wireDNS           `json:"dns,omitempty"`
+	DNS              any                `json:"dns,omitempty"`
 	DisableDNSCache  bool               `json:"disable_dns_cache,omitempty"`
 	MaxAltSvcOrigins int                `json:"max_alt_svc_origins,omitempty"`
 }

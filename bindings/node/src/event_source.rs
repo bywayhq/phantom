@@ -305,10 +305,14 @@ pub(crate) fn error(error: phantom::SseError) -> napi::Error {
     let cause = error
         .source()
         .and_then(|source| source.downcast_ref::<phantom::RequestError>())
-        .map(crate::error::request_ref);
+        .map(crate::error::request_without_resolver_cause);
     let suffix = cause.map_or_else(String::new, |cause| format!("\n{}", cause.reason));
-    napi::Error::new(
+    let mut projected = napi::Error::new(
         napi::Status::GenericFailure,
         format!("PHANTOM_EVENT_SOURCE:{:?}:{error}{suffix}", error.kind()),
-    )
+    );
+    if let Some(cause) = crate::resolver::cause(&error, true) {
+        projected.set_cause(cause);
+    }
+    projected
 }

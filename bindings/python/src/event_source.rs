@@ -367,6 +367,8 @@ pub(super) fn connect<'py>(
     proxy_username: Option<&str>,
     proxy_password: Option<&str>,
     header_hooks: Option<PyRef<'_, header_hook::NativeHeaderHooks>>,
+    redirect_maximum_hops: Option<usize>,
+    redirect_credential_headers: Option<&Bound<'_, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let protocol = match protocol {
         "h1" => HttpProtocol::Http1,
@@ -434,8 +436,19 @@ pub(super) fn connect<'py>(
         return Err(error::input("invalid_sse_proxy"));
     }
     let mut hook_guard = header_hook::Guard(None);
+    let redirect_owner = header_hooks
+        .as_ref()
+        .filter(|hooks| hooks.redirects)
+        .map(|hooks| Arc::clone(&hooks.owner));
+    if let Some(policy) = configuration::redirect_policy(
+        redirect_maximum_hops,
+        redirect_credential_headers,
+        redirect_owner,
+    )? {
+        request = request.redirect_policy(policy);
+    }
     if let Some(hooks) = header_hooks {
-        if !hooks.owner.is_source() || hooks.redirects {
+        if !hooks.owner.is_source() {
             return Err(error::input("invalid_sse_header_hooks"));
         }
         for index in 0..hooks.count {

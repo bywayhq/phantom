@@ -323,18 +323,14 @@ class AsyncClient:
         reconnects. request_hooks observes that GET across redirects and retries.
         without_client_hooks skips inherited header hooks only. Header hooks
         cannot edit managed Last-Event-ID.
+        redirect_policy replaces the client policy for every GET. None inherits it.
         Cancelled reads retain the source and its callback. Close it when done.
         Callbacks retain the opening task's loop and context.
-        Header, request and response callback failures end reconnects. An error
-        observer does not change the original failure's reconnect policy.
+        Header, redirect, request and response callback failures end reconnects.
+        An error observer does not change the original failure's reconnect policy.
         SseError.original holds the request error,
         whose original preserves the Python callback exception.
         """
-        if (
-            self._redirect_policy is not None
-            and self._redirect_policy._callback is not None
-        ):
-            raise ValueError("EventSource does not support redirect callbacks")
         return _EventSourceConnect(self, url, protocol, **options)
 
     def websocket(
@@ -347,6 +343,7 @@ class AsyncClient:
         handshake_timeout_ms: int | None | _Inherit = INHERIT,
         retry: WebSocketRetry | None = None,
         proxy: str | Proxy | None | _Inherit = INHERIT,
+        permessage_deflate: bool = False,
     ) -> _WebSocketConnect:
         """Open with await or async with; HTTP/1.1 is the default, as in Rust."""
         return _WebSocketConnect(
@@ -358,6 +355,7 @@ class AsyncClient:
             handshake_timeout_ms,
             retry,
             proxy,
+            permessage_deflate,
         )
 
     def fork(self, *, sharing: SessionSharing = _NO_SHARED_STATE) -> AsyncClient:

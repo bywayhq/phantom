@@ -275,7 +275,7 @@ export interface NetworkOptions {
   /** Positive capacity opts into Alt-Svc discovery; omission keeps it disabled. */
   readonly maxAltSvcOrigins?: number | bigint;
   /** Separate direct, verified encrypted address resolver. */
-  readonly dns?: EncryptedDns;
+  readonly dns?: EncryptedDns | DnsResolver;
   /** Disable address caching; omission retains the profile policy. */
   readonly dnsCache?: false;
   /** Restrict new direct connections to public IPs; proxies/custom streams are unsupported. */
@@ -289,6 +289,32 @@ export interface NetworkOptions {
   /** Fixed UTF-8 Unix socket path. Direct H1/H2 only; URL authority and TLS identity stay unchanged.
    * Unsupported on Windows and with host/source overrides, proxies, discovery or encrypted session checkpoints. */
   readonly unixSocket?: string;
+}
+export interface DnsResolverOptions {
+  /** Whole lookup deadline, including callback work; default 2000 ms. */
+  readonly timeoutMs?: number;
+  /** Admitted callbacks, including cancelled work still exiting; default 8. */
+  readonly maxConcurrent?: number | bigint;
+}
+export type DnsLookup = (host: string, options: Readonly<{signal: AbortSignal}>) => DnsAnswer | PromiseLike<DnsAnswer>;
+/** Validated complete address answer; factories anchor TTL on the native monotonic clock. */
+export class DnsAnswer {
+  private constructor();
+  private readonly _answer: void;
+  /** IP literals only, in caller order (duplicates retained), at most 1024 / 64 KiB UTF-8.
+   * Finite nonnegative TTL milliseconds retain subsecond precision; zero/expired serves only the current lookup. */
+  static positive(addresses: readonly string[], options: {readonly ttlMs: number}): DnsAnswer;
+  /** Missing TTL supplies no negative cache lifetime; the core also applies its configured negative cap. */
+  static negative(kind: 'nxdomain' | 'no_data', options?: {readonly ttlMs?: number}): DnsAnswer;
+}
+/** Explicit shared caller DNS owner. Client/fork/restore retain it without closing it.
+ * Callbacks run on the registering JS context; errors retain their original cause and are never cached.
+ * Close clients, then close this provider to cancel and join its actual callbacks. */
+export class DnsResolver {
+  constructor(lookup: DnsLookup, options?: DnsResolverOptions);
+  /** Stops admission and awaits callback exit under one deadline; timeout permits retrying close. */
+  close(options?: {readonly timeoutMs?: number}): Promise<void>;
+  [Symbol.asyncDispose](): Promise<void>;
 }
 /** DNS endpoint settings share 1024 bootstrap/root entries and 65536 UTF-8/DER bytes. */
 export interface DnsLookupOptions {
@@ -466,6 +492,8 @@ export interface SseEvent {
 }
 export type EventSourceHeader = Header | Readonly<{lastEventId: string}>;
 export interface EventSourceOptions {
+  /** Reused on every GET; omission inherits the client policy, none disables following. */
+  readonly redirectPolicy?: RedirectPolicy;
   /** Client-first logical callbacks for each GET; redirects/retries stay inside it. */
   readonly requestHooks?: RequestHooks;
   /** Client hooks precede these hooks on every fresh GET, once across redirects/retries. Managed Last-Event-ID cannot be edited. */
@@ -565,6 +593,8 @@ export class Response implements AsyncIterable<Buffer> {
 export interface WebSocketOptions {
   /** Default http1; profile uses the recipe's connection policy. */
   readonly protocol?: 'profile' | 'http1' | 'http2' | 'http3';
+  /** Offer permessage-deflate for this opening. Defaults to false. */
+  readonly perMessageDeflate?: boolean;
   /** Omission inherits the client route; this changes only the opening. */
   readonly route?: SessionRoute;
   /** Fills the Rust opening template; also inherits client headers. */

@@ -218,7 +218,8 @@ and raises `WebSocketClosed` on a peer Close. `receive()` also exposes
 `WebSocketPing`, `WebSocketPong` and `WebSocketClose`. Ping replies are automatic.
 Iteration ends on normal closure. One async reader and writer may run together.
 `WebSocketLimits` bounds frames, reassembled messages and fragment counts.
-Compression is currently off.
+Compression is off by default. Pass `permessage_deflate=True` to offer it for
+an opening. The message limit also bounds decompressed data.
 
 Reads pull messages without a background Python reader. Cancelling an operation
 aborts that socket. `close()` or async `aclose()` completes the peer handshake
@@ -321,8 +322,8 @@ callback receives a `RedirectAttempt` and returns `RedirectDecision.FOLLOW`,
 `STOP` (return the unread redirect response), or `REJECT`. AsyncClient also
 awaits async callbacks on your event loop. Client requires synchronous callbacks.
 Callback failures keep the original exception in `Error.original`. Callbacks
-share the request deadline and cannot restore stripped credentials. Dedicated
-EventSource clients do not yet support custom redirect callbacks.
+share the request deadline and cannot restore stripped credentials. EventSource
+inherits the client policy; pass `redirect_policy=` to replace it for every GET.
 Use `network=NetworkOptions(public_only=True)` to admit only public destination
 IPs for new direct connections. Proxies and custom streams are unsupported;
 existing connections remain reusable.
@@ -398,6 +399,14 @@ IP:port bootstrap strings. Both connect directly, independently of application
 proxy/source settings, with no system or cleartext fallback. `roots` adds DNS-only
 DER trust anchors. `dns_cache=None` disables address caching; omission keeps the
 profile policy and record lifetimes. HTTPS-record discovery is not enabled.
+
+For your own DNS implementation, pass `DnsResolver(callback)` in `network.dns`,
+or `AsyncDnsResolver(callback)` for an async callback on the creating event loop.
+The callback receives a hostname and returns `DnsAnswer.positive(ips, ttl=30)`
+or `DnsAnswer.negative("nxdomain")`. One owner can serve several clients and
+forks. Callback failures retain their original exception; there is no fallback.
+Close the resolver after its clients (`close` or `await aclose`). It waits for
+callbacks even after lookup timeout; `timeout_ms` bounds this retryable wait.
 
 On Linux and macOS, `NetworkOptions(unix_socket="/run/service.sock")` opens
 direct H1/H2 connections through that path while retaining the request URL's

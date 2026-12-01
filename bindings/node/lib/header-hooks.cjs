@@ -191,19 +191,31 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
         continue;
       }
       if (invocation.redirect) {
+        if (source) {
+          outcome.failed = false;
+          outcome.error = undefined;
+          outcome.failureSerial = undefined;
+        }
         const attempt = Object.freeze(Object.defineProperty({...invocation.redirect, signal: controller.signal}, inspect.custom, {
           value: () => 'RedirectAttempt { URLs redacted }',
         }));
         try {
           controller.signal.throwIfAborted();
           if (!redirect) throw new PhantomError('Internal', 'redirect callback is unavailable');
-          const decision = await runCallback(client, undefined, () => redirect(attempt));
+          const decision = await runCallback(client, source ? owner : undefined, () => redirect(attempt));
           controller.signal.throwIfAborted();
           if (decision !== 'follow' && decision !== 'stop' && decision !== 'reject') {
             throw new PhantomError('InvalidArgument', 'redirect callbacks must return Follow, Stop or Reject');
           }
-          owner.completeRedirect(attempt.hop, decision, serial);
+          try { owner.completeRedirect(attempt.hop, decision, serial); }
+          catch (delivery) {
+            if (!source || owner.isActive(/** @type {bigint} */ (serial)) || translated(delivery).code !== 'InvalidOperation') throw delivery;
+          }
         } catch (error) {
+          if (source && !owner.isActive(/** @type {bigint} */ (serial))) {
+            if (!controller.signal.aborted || error !== controller.signal.reason) outcome.bridgeFailure ??= {error, serial};
+            continue;
+          }
           outcome.failed = true;
           outcome.error = error;
           outcome.failureSerial = serial;

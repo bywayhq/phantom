@@ -262,11 +262,15 @@ pub(crate) fn error_details(error: &phantom::WebSocketError) -> napi::Error {
         .response()
         .map(|response| response.status().as_u16().to_string())
         .unwrap_or_default();
-    napi::Error::new(
+    let mut projected = napi::Error::new(
         napi::Status::GenericFailure,
         format!(
             "PHANTOM_WEBSOCKET:{:?}:{phase}:{status}:{error}",
             error.kind()
         ),
-    )
+    );
+    if let Some(cause) = crate::resolver::cause(error, true) {
+        projected.set_cause(cause);
+    }
+    projected
 }

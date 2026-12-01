@@ -213,6 +213,11 @@ async function openWebSocket(client, owner, input, options = {}, defaults = []) 
 
     /** @type {{-readonly [K in keyof WebSocketOptions]?: WebSocketOptions[K]}} */
     const settings = {};
+    const perMessageDeflate = options.perMessageDeflate;
+    if (perMessageDeflate !== undefined) {
+      if (typeof perMessageDeflate !== 'boolean') throw new PhantomError('InvalidArgument', 'perMessageDeflate must be a boolean');
+      settings.perMessageDeflate = perMessageDeflate;
+    }
     const route = Object.getOwnPropertyDescriptor(options, 'route');
     if (route !== undefined) {
       if (!Object.hasOwn(route, 'value')) throw new PhantomError('InvalidArgument', 'WebSocket route must be a data field');
