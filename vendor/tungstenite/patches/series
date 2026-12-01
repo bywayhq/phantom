@@ -5,4 +5,6 @@ message-fragment-limit.patch
 deprecated-max-value.patch
 deflate-http-whitespace-tests.patch
 deflate-http-whitespace.patch
+rfc7692-receive.patch
+deflate-sync-flush.patch
 publish-identity.patch

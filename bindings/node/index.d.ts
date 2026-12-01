@@ -593,6 +593,8 @@ export class Response implements AsyncIterable<Buffer> {
 export interface WebSocketOptions {
   /** Default http1; profile uses the recipe's connection policy. */
   readonly protocol?: 'profile' | 'http1' | 'http2' | 'http3';
+  /** Offer permessage-deflate for this opening. Defaults to false. */
+  readonly perMessageDeflate?: boolean;
   /** Omission inherits the client route; this changes only the opening. */
   readonly route?: SessionRoute;
   /** Fills the Rust opening template; also inherits client headers. */

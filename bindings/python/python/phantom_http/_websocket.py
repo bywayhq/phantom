@@ -324,6 +324,7 @@ class _WebSocketConnect:
         handshake_timeout_ms: int | None | _Inherit,
         retry: WebSocketRetry | None,
         proxy: str | Proxy | None | _Inherit,
+        permessage_deflate: bool,
     ) -> None:
         if not isinstance(url, str):
             raise TypeError("WebSocket url must be str")
@@ -333,6 +334,8 @@ class _WebSocketConnect:
             raise ValueError("WebSocket protocol must be profile, h1, h2 or h3")
         if not isinstance(limits, WebSocketLimits):
             raise TypeError("limits must be WebSocketLimits")
+        if type(permessage_deflate) is not bool:
+            raise TypeError("permessage_deflate must be bool")
         if (
             handshake_timeout_ms is not INHERIT
             and handshake_timeout_ms is not None
@@ -369,6 +372,7 @@ class _WebSocketConnect:
             selected_proxy.url if isinstance(selected_proxy, Proxy) else None,
             selected_proxy.username if isinstance(selected_proxy, Proxy) else None,
             selected_proxy.password if isinstance(selected_proxy, Proxy) else None,
+            permessage_deflate,
         )
         self._used = False
         self._socket: AsyncWebSocket | None = None

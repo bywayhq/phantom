@@ -343,6 +343,7 @@ class NativeClient:
         proxy: str | None = None,
         proxy_username: str | None = None,
         proxy_password: str | None = None,
+        permessage_deflate: bool = False,
     ) -> Awaitable[NativeWebSocket]: ...
     def __init__(
         self,

@@ -9,6 +9,11 @@
 - Allow custom-stream clients to fork with independent connection openers.
 - Allow EventSource to override the client redirect policy for each GET.
 
+- Let Python and Node clients opt into WebSocket permessage-deflate.
+- Accept RFC 7692 final DEFLATE blocks with context takeover and reject
+  truncated compressed WebSocket messages before delivery.
+- Reduce CPU and allocation overhead when sending short compressed WebSocket messages.
+
 - Validate hosted Windows DNS captures against the Frida version pinned by
   the capture workflow and retain the installed version in the run report.
 - Replay retained browser fixtures on relevant pull requests. Capture new

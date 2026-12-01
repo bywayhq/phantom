@@ -1,0 +1,281 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 925c6bf0e..d847d4eb4 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -65,6 +65,7 @@ __rustls-tls = [
+ default = ["handshake"]
+ deflate = [
+     "dep:flate2",
++    "dep:libz-rs-sys",
+     "dep:http",
+ ]
+ handshake = [
+@@ -152,6 +153,10 @@ harness = false
+ [dependencies.bytes]
+ version = "1.9.0"
+ 
++[dependencies.libz-rs-sys]
++version = "0.6.9"
++optional = true
++
+ [dependencies.flate2]
+ version = "1.0.31"
+ features = ["zlib-rs"]
+diff --git a/src/protocol/deflate/codec.rs b/src/protocol/deflate/codec.rs
+index e175f429c..7d6d27ed0 100644
+--- a/src/protocol/deflate/codec.rs
++++ b/src/protocol/deflate/codec.rs
+@@ -1,5 +1,8 @@
+ use bytes::Bytes;
+-use flate2::{Compress, Decompress, FlushCompress, FlushDecompress, Status};
++use flate2::{Compress, FlushCompress, Status};
++use self::decoder::ConfiguredDecoder;
++
++mod decoder;
+ 
+ use super::Settings;
+ use crate::{
+@@ -15,58 +18,6 @@ pub(crate) struct Context {
+     reset_decoder: bool,
+ }
+ 
+-/// An inflater that remembers the window it was built with.
+-///
+-/// `Decompress::reset` takes no width and restores a 15-bit window on every backend flate2
+-/// admits, so resetting a negotiated narrower decoder silently widens it. Reconstructing keeps
+-/// the memory reduction those parameters exist for -- RFC 7692 §7.1.2.1 for a client's decoder,
+-/// §7.1.2.2 for a server's -- across the whole connection, not until the first reset.
+-#[derive(Debug)]
+-struct ConfiguredDecoder {
+-    stream: Decompress,
+-    window_bits: u8,
+-}
+-
+-/// A 15-bit inflater is what `Decompress::reset` produces anyway, so only a narrower one
+-/// has to be rebuilt. Keeping the rule here rather than at the reset sites means both of
+-/// them share it.
+-fn reconstructs_on_reset(window_bits: u8) -> bool {
+-    window_bits < 15
+-}
+-
+-impl ConfiguredDecoder {
+-    fn new(role: Role, settings: Settings) -> Self {
+-        let peer_window = match role {
+-            Role::Client => settings.server_max_window_bits,
+-            Role::Server => settings.client_max_window_bits,
+-        };
+-        // flate2 asserts 9..=15 in both constructors and RFC 7692 permits a negotiated 8, which
+-        // neither accept path bounds from below -- hence the clamp. Inflating wider than the
+-        // peer encoded with is always safe.
+-        let window_bits = peer_window.max(9);
+-        Self { stream: Decompress::new_with_window_bits(false, window_bits), window_bits }
+-    }
+-
+-    fn decompress(&mut self, input: &[u8], output: &mut [u8]) -> Result<(Status, usize, usize)> {
+-        let before = (self.stream.total_in(), self.stream.total_out());
+-        let status = self
+-            .stream
+-            .decompress(input, output, FlushDecompress::None)
+-            .map_err(|_| ProtocolError::Compression)?;
+-        let consumed = (self.stream.total_in() - before.0) as usize;
+-        let produced = (self.stream.total_out() - before.1) as usize;
+-        Ok((status, consumed, produced))
+-    }
+-
+-    fn reset(&mut self) {
+-        if reconstructs_on_reset(self.window_bits) {
+-            self.stream = Decompress::new_with_window_bits(false, self.window_bits);
+-        } else {
+-            self.stream.reset(false);
+-        }
+-    }
+-}
+-
+ impl Context {
+     pub(crate) fn new(role: Role, settings: Settings) -> Self {
+         let (own_window, reset_encoder, reset_decoder) = match role {
+@@ -150,6 +101,10 @@ impl Context {
+         let mut output = Vec::new();
+         self.inflate(input, already, max_size, &mut output)?;
+         if final_frame {
++            // The four omitted LEN/NLEN bytes must complete an empty stored block.
++            if !self.decoder.at_sync_point() {
++                return Err(ProtocolError::Compression.into());
++            }
+             self.inflate(TRAILER, already, max_size, &mut output)?;
+             if self.reset_decoder {
+                 self.decoder.reset();
+@@ -180,9 +135,6 @@ impl Context {
+                 .into());
+             }
+             input = &input[consumed..];
+-            if status == Status::StreamEnd {
+-                return Err(ProtocolError::Compression.into());
+-            }
+             if !progress(status, consumed, produced)? {
+                 return Ok(());
+             }
+@@ -213,7 +165,7 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn rejects_a_final_deflate_block() {
++    fn rejects_a_final_deflate_block_missing_the_empty_stored_block() {
+         let mut context = Context::new(Role::Client, Settings::default());
+         let error = context
+             .decompress(&[0xcb, 0x48, 0xcd, 0xc9, 0xc9, 0x07, 0x00], true, 0, Some(64))
+@@ -221,37 +173,25 @@ mod tests {
+         assert!(matches!(error, Error::Protocol(ProtocolError::Compression)));
+     }
+ 
+-    /// The decoder's width is the *peer's* agreed window, never the endpoint's own, and an
+-    /// agreed 8 -- legal under RFC 7692, unconstructible in flate2 -- is stored as the
+-    /// effective 9. Both cases set the two windows apart, because equal values would pass
+-    /// whichever field the mapping read.
+     #[test]
+-    fn the_configured_decoder_stores_the_peers_effective_window() {
+-        let server = ConfiguredDecoder::new(
+-            Role::Server,
+-            Settings {
+-                server_max_window_bits: 10,
+-                client_max_window_bits: 15,
+-                ..Settings::default()
+-            },
+-        );
+-        assert_eq!(server.window_bits, 15);
++    fn final_blocks_preserve_history_and_may_end_at_a_fragment_boundary() {
++        let mut client = Context::new(Role::Client, Settings::default());
++        let first =
++            client.decompress(&[0xf3, 0x48, 0xcd, 0xc9, 0xc9, 0x07, 0x00], false, 0, None).unwrap();
++        assert_eq!(first.as_ref(), b"Hello");
++        assert!(client.decompress(&[0], true, first.len(), None).unwrap().is_empty());
++        let repeated = client.decompress(&[0xf2, 0x00, 0x11, 0x00, 0x00], true, 0, None).unwrap();
++        assert_eq!(repeated.as_ref(), b"Hello");
++    }
+ 
+-        let client = ConfiguredDecoder::new(
+-            Role::Client,
+-            Settings {
+-                client_max_window_bits: 10,
+-                server_max_window_bits: 8,
+-                ..Settings::default()
+-            },
+-        );
+-        assert_eq!(client.window_bits, 9, "an agreed 8 is stored as the constructible 9");
+-
+-        for bits in 9..=14 {
+-            assert!(reconstructs_on_reset(bits), "a {bits}-bit decoder must be rebuilt");
+-        }
+-        assert!(!reconstructs_on_reset(15), "a 15-bit decoder keeps the in-place reset");
++    #[test]
++    fn rejects_a_truncated_sync_flush_message() {
++        let mut client = Context::new(Role::Client, Settings::default());
++        assert!(client.decompress(&[0xf2, 0x48, 0xcd], true, 0, None).is_err());
++    }
+ 
++    #[test]
++    fn decodes_with_the_negotiated_peer_window() {
+         let mut client = Context::new(
+             Role::Client,
+             Settings { server_max_window_bits: 8, ..Settings::default() },
+diff --git a/src/protocol/deflate/codec/decoder.rs b/src/protocol/deflate/codec/decoder.rs
+new file mode 100644
+index 000000000..08e64b3cc
+--- /dev/null
++++ b/src/protocol/deflate/codec/decoder.rs
+@@ -0,0 +1,95 @@
++use super::{ProtocolError, Result, Role, Settings, Status};
++use libz_rs_sys as zlib;
++
++/// Raw inflater with access to zlib's sync-point and history-preserving reset.
++pub(super) struct ConfiguredDecoder {
++    stream: zlib::z_stream,
++}
++
++// SAFETY: The decoder exclusively owns its zlib-rs allocation and uses the
++// process allocator. Input and output slices are borrowed only inside decompress.
++unsafe impl Send for ConfiguredDecoder {}
++unsafe impl Sync for ConfiguredDecoder {}
++
++impl std::fmt::Debug for ConfiguredDecoder {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.debug_struct("ConfiguredDecoder").finish_non_exhaustive()
++    }
++}
++
++impl ConfiguredDecoder {
++    pub(super) fn new(role: Role, settings: Settings) -> Self {
++        let peer_window = match role {
++            Role::Client => settings.server_max_window_bits,
++            Role::Server => settings.client_max_window_bits,
++        };
++        let mut stream = zlib::z_stream::default();
++        // SAFETY: The default stream supplies a matching allocator pair. The
++        // version and size come from the same library that initializes it.
++        let status = unsafe {
++            zlib::inflateInit2_(
++                &mut stream,
++                -i32::from(peer_window),
++                zlib::zlibVersion(),
++                std::mem::size_of::<zlib::z_stream>() as i32,
++            )
++        };
++        assert_eq!(status, zlib::Z_OK);
++        Self { stream }
++    }
++
++    pub(super) fn decompress(
++        &mut self,
++        input: &[u8],
++        output: &mut [u8],
++    ) -> Result<(Status, usize, usize)> {
++        let input_len = input.len().min(u32::MAX as usize) as u32;
++        let output_len = u32::try_from(output.len()).expect("bounded inflate scratch buffer");
++        self.stream.next_in = input.as_ptr();
++        self.stream.avail_in = input_len;
++        self.stream.next_out = output.as_mut_ptr();
++        self.stream.avail_out = output_len;
++        // SAFETY: Both buffers cover the indicated lengths and live through this
++        // call. Clear their pointers before either borrow can end.
++        let status = unsafe { zlib::inflate(&mut self.stream, zlib::Z_NO_FLUSH) };
++        let consumed = input_len - self.stream.avail_in;
++        let produced = output_len - self.stream.avail_out;
++        self.stream.next_in = std::ptr::null();
++        self.stream.next_out = std::ptr::null_mut();
++        self.stream.avail_in = 0;
++        self.stream.avail_out = 0;
++        let status = match status {
++            zlib::Z_OK => Status::Ok,
++            zlib::Z_BUF_ERROR => Status::BufError,
++            zlib::Z_STREAM_END => {
++                // RFC 7692 section 7.2.1 permits BFINAL before another block.
++                // SAFETY: The stream is initialized and exclusively borrowed.
++                let reset = unsafe { zlib::inflateResetKeep(&mut self.stream) };
++                if reset != zlib::Z_OK {
++                    return Err(ProtocolError::Compression.into());
++                }
++                Status::StreamEnd
++            }
++            _ => return Err(ProtocolError::Compression.into()),
++        };
++        Ok((status, consumed as usize, produced as usize))
++    }
++
++    pub(super) fn at_sync_point(&mut self) -> bool {
++        // SAFETY: The stream is initialized and exclusively borrowed.
++        unsafe { zlib::inflateSyncPoint(&mut self.stream) == 1 }
++    }
++
++    pub(super) fn reset(&mut self) {
++        // SAFETY: The stream is initialized and exclusively borrowed. inflateReset
++        // clears the window contents while preserving its negotiated width.
++        assert_eq!(unsafe { zlib::inflateReset(&mut self.stream) }, zlib::Z_OK);
++    }
++}
++
++impl Drop for ConfiguredDecoder {
++    fn drop(&mut self) {
++        // SAFETY: Each successful initialization has exactly one owner.
++        unsafe { zlib::inflateEnd(&mut self.stream) };
++    }
++}

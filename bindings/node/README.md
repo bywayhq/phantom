@@ -347,7 +347,9 @@ ping and pong. Close events have `code` and `reason`. Async iteration also
 works. Await sends for backpressure; one send and one receive may run together.
 Concurrent reads or writes fail. Ping replies are automatic. `close()` flushes
 a Close frame; receive its reply before aborting for graceful shutdown.
-The signal and `client.destroy()` cancel the connection. Compression is off.
+The signal and `client.destroy()` cancel the connection. Pass
+`perMessageDeflate: true` to offer compression for an opening. Compression is
+off by default, and the message limit also bounds decompressed data.
 Rejected openings throw a `PhantomError` with `response`: the original headers
 and readable HTTP body. Read it within a byte limit or call `response.close()`.
 
