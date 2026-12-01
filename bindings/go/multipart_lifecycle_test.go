@@ -99,6 +99,7 @@ func TestEarlyFinalMultipartResponseRetainsUnstartedCleanupFailure(t *testing.T)
 func TestEarlyHTTP2MultipartCloseCancelAndUnreadDeadlinePreserveSibling(t *testing.T) {
 	for _, action := range []string{"close", "cancel", "deadline"} {
 		t.Run(action, func(t *testing.T) {
+			first := newGatedUpload()
 			cancelled := make(chan error, 1)
 			healthyLive := make(chan struct{})
 			releaseHealthy := make(chan struct{})
@@ -122,6 +123,12 @@ func TestEarlyHTTP2MultipartCloseCancelAndUnreadDeadlinePreserveSibling(t *testi
 					}
 					return
 				}
+				// Send the early response once the first reader is blocked in Read.
+				select {
+				case <-first.started:
+				case <-r.Context().Done():
+					return
+				}
 				_, _ = io.WriteString(w, "head")
 				w.(http.Flusher).Flush()
 				_, _ = io.Copy(io.Discard, r.Body)
@@ -143,7 +150,6 @@ func TestEarlyHTTP2MultipartCloseCancelAndUnreadDeadlinePreserveSibling(t *testi
 			if _, err = warm.Body.ReadAll(2); err != nil {
 				t.Fatal(err)
 			}
-			first := newGatedUpload()
 			later := &ownedUpload{Reader: strings.NewReader("unread")}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -156,11 +162,6 @@ func TestEarlyHTTP2MultipartCloseCancelAndUnreadDeadlinePreserveSibling(t *testi
 				t.Fatal(err)
 			}
 			defer selected.Body.Close()
-			select {
-			case <-first.started:
-			case <-time.After(3 * time.Second):
-				t.Fatal("multipart reader not demanded")
-			}
 			healthy, err := client.Do(context.Background(), Request{Method: "GET", URL: peer.URL + "/healthy", Timeouts: Timeouts{Total: Timeout{Mode: TimeoutDisabled}}})
 			if err != nil {
 				t.Fatal(err)
