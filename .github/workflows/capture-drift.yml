@@ -381,10 +381,11 @@ jobs:
       - name: Publish a draft for human review
         if: >-
           steps.plan.outputs.action == 'add' &&
-          github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+          github.event_name == 'workflow_dispatch' &&
+          github.ref_type == 'branch' && github.ref_name == 'codex/catalog-publisher-check'
         env:
           GH_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
-          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          BASE_BRANCH: codex/catalog-publisher-check
           REPOSITORY: ${{ github.repository }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
