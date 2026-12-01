@@ -1,0 +1,41 @@
+--- a/src/proto/streams/streams.rs
++++ b/src/proto/streams/streams.rs
+@@ -129,6 +129,9 @@
+ 
+     /// If the connection errors, a copy is kept for any StreamRefs.
+     conn_error: Option<proto::Error>,
++
++    /// The stream queues have been cleared by connection teardown.
++    connection_eof: bool,
+ }
+ 
+ /// Contains the buffer of frames to be written to the wire.
+@@ -551,6 +554,7 @@
+                 send: Send::new(&config),
+                 task: None,
+                 conn_error: None,
++                connection_eof: false,
+             },
+             initial_stream_window_target: config.initial_stream_window_target,
+             unacknowledged_initial_window_size: config
+@@ -1082,6 +1086,7 @@
+         });
+ 
+         actions.clear_queues(clear_pending_accept, &mut self.store, counts);
++        actions.connection_eof = true;
+         for waiter in self.initial_peer_settings_waiters.drain(..) {
+             waiter.wake();
+         }
+@@ -1903,9 +1908,9 @@
+         send_buffer: &mut Buffer<Frame<B>>,
+     ) -> Result<(), crate::proto::error::GoAway> {
+         counts.transition(stream, |counts, stream| {
+-            if stream.state.is_reset() {
+-                // A completed reset or connection error must not re-enter the
+-                // expiration queue after the connection has cleared it.
++            if stream.state.is_reset() || self.connection_eof {
++                // Teardown has cleared the reset expiration queue and the
++                // connection can no longer drain it.
+                 return Ok(());
+             }
+ 
