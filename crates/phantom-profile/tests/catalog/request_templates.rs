@@ -214,6 +214,23 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
                 }
                 None if matches!(
                     definition.selector(),
+                    "chrome-157-linux"
+                        | "chrome-157-macos"
+                        | "chrome-157-windows"
+                        | "chrome-158-linux"
+                        | "chrome-158-macos"
+                        | "chrome-158-windows"
+                        | "brave-157-windows"
+                        | "brave-158-windows"
+                        | "edge-157-windows"
+                        | "opera-139-windows"
+                ) && kind == RequestTemplateKind::Navigation =>
+                {
+                    definition.request_template(kind)?.validate()?;
+                    supported += 1;
+                }
+                None if matches!(
+                    definition.selector(),
                     "brave-154-windows" | "opera-136-windows"
                 ) && kind == RequestTemplateKind::Fetch =>
                 {
@@ -253,7 +270,7 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
             }
         }
     }
-    assert_eq!((supported, unsupported), (43, 25));
+    assert_eq!((supported, unsupported), (53, 55));
     Ok(())
 }
 

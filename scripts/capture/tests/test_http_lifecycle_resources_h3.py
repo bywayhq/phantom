@@ -301,6 +301,14 @@ class WireQuic:
         if end_stream:
             self.ended.add(stream)
 
+    def is_closing(self) -> bool:
+        return bool(self.closes)
+
+    def can_send_stream_data(self, stream: int) -> bool:
+        return (
+            not self.is_closing() and stream % 4 in (0, 3) and stream not in self.ended
+        )
+
     def close(self, **kwargs) -> None:
         self.closes.append(kwargs)
 

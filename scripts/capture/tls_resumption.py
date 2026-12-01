@@ -33,7 +33,9 @@ from pathlib import Path
 import aioquic
 from aioquic import tls
 from aioquic.buffer import Buffer
+from cryptography import x509
 from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
 
 from .browser_failures import CleanupFailures
@@ -1524,8 +1526,8 @@ def websocket_server_settings():
 
 def load_certificate(certificate: Certificate) -> tuple[object, object]:
     return (
-        tls.load_pem_x509_certificates(certificate.certificate_pem)[0],
-        tls.load_pem_private_key(certificate.private_key_pem),
+        x509.load_pem_x509_certificate(certificate.certificate_pem),
+        serialization.load_pem_private_key(certificate.private_key_pem, password=None),
     )
 
 
