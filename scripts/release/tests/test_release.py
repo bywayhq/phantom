@@ -406,7 +406,8 @@ class ReleaseChecks(unittest.TestCase):
 
     def test_advisories_include_forks_outside_the_publication_plan(self):
         identities = advisories.upstream_identities()
-        self.assertEqual(len(identities), 12)
+        self.assertEqual(len(identities), 13)
+        self.assertEqual(identities["phantom-napi"], ("napi", "3.16.2"))
         self.assertEqual(identities["phantom-http2"][0], "http2")
         self.assertEqual(identities["phantom-btls-sys"][0], "btls-sys")
         self.assertEqual(identities["phantom-quinn-proto"][0], "quinn-proto")
