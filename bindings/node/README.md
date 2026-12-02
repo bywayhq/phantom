@@ -319,7 +319,8 @@ For caller DNS, use `network: {dns: resolver}` with an explicitly shared
 TTL starts when the answer is constructed. The default lookup timeout is 2 s
 with eight admitted callbacks; cancellation does not free a slot until the
 callback exits. Client forks retain the resolver, including after client close.
-Close clients, then `await resolver.close()` to join callbacks. Provider closure
+An idle resolver lets the process or Worker exit naturally. Close clients, then
+`await resolver.close()` to join callbacks explicitly. Provider closure
 affects every attached client; operational callback errors retain their cause
 and are never cached. Closing the provider stops new callbacks; existing pooled
 connections and cached answers remain usable.

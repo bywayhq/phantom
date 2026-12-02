@@ -310,7 +310,7 @@ export class DnsAnswer {
 }
 /** Explicit shared caller DNS owner. Client/fork/restore retain it without closing it.
  * Callbacks run on the registering JS context; errors retain their original cause and are never cached.
- * Close clients, then close this provider to cancel and join its actual callbacks. */
+ * An idle resolver lets the Node event loop exit. Close clients, then close the resolver to join its callbacks. */
 export class DnsResolver {
   constructor(lookup: DnsLookup, options?: DnsResolverOptions);
   /** Stops admission and awaits callback exit under one deadline; timeout permits retrying close. */

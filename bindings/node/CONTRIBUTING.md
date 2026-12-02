@@ -40,9 +40,13 @@ Checkpoint workers hold a client admission slot through CPU work and restore
 registration. Native shutdown drains those slots. A closed client can
 still serve as a checkpoint source or restore template.
 
+Caller DNS uses an unrefed Node-API notification to wake the facade when
+the bounded native mailbox can be read. Keep the notification bounded as
+well. Test natural process and Worker exit with an idle resolver, and
+Worker termination while a lookup is active.
+
 Exercise deadline, cancellation, re-entrancy, and shutdown before sharing
-mailbox setup across request types. Exercise idle and active caller DNS
-providers during process and Worker shutdown.
+mailbox setup across request types.
 
 ## Rust capability coverage
 

@@ -1,5 +1,6 @@
 export interface NativeDnsResolver {
-  next(): Promise<{ticket: bigint; host: string} | null>;
+  subscribe(onReady: () => void): void;
+  take(): {ticket: bigint; host: string} | null;
   isActive(ticket: bigint): boolean;
   cancelled(ticket: bigint): Promise<void>;
   complete(ticket: bigint, answer: object): void;

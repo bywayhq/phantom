@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const {execFileSync} = require('node:child_process');
+const {execFile, execFileSync} = require('node:child_process');
 const {X509Certificate} = require('node:crypto');
 const {once} = require('node:events');
 const fs = require('node:fs');
@@ -11,8 +11,98 @@ const path = require('node:path');
 const tls = require('node:tls');
 const {test} = require('node:test');
 const {setTimeout: delay} = require('node:timers/promises');
+const {promisify} = require('node:util');
+
 const {Client, DnsAnswer, DnsResolver} = require('..');
 const native = require('../phantom.node');
+
+const modulePath = require.resolve('..');
+const execChild = promisify(execFile);
+const resolverScenario = `
+  async function exerciseResolver(modulePath, url, mode, report) {
+    const assert = require('node:assert/strict');
+    const {Client, DnsAnswer, DnsResolver} = require(modulePath);
+    let lookups = 0;
+    globalThis.retainedResolver = new DnsResolver((host) => {
+      assert.equal(host, 'caller-dns.invalid');
+      lookups++;
+      if (mode === 'blocked') {
+        const pending = new Promise(() => {});
+        report('lookup entered');
+        return pending;
+      }
+      return DnsAnswer.positive(['127.0.0.1'], {ttlMs: 0});
+    }, {timeoutMs: 60000});
+    if (mode === 'idle') {
+      report('resolver retained');
+      return;
+    }
+
+    const client = new Client({
+      profile: 'chrome-154-windows', route: 'direct', network: {dns: globalThis.retainedResolver},
+    });
+    const response = await client.get(url, {context: 'raw', protocol: 'http1'});
+    assert.equal(lookups, 1);
+    assert.equal(await response.text(2), 'ok');
+    report('request completed');
+  }
+`;
+const resolverWorker = `
+  const {parentPort, workerData} = require('node:worker_threads');
+  ${resolverScenario}
+  exerciseResolver(workerData.modulePath, workerData.url, workerData.mode, (message) => {
+    parentPort.postMessage(message);
+  }).catch((error) => {
+    parentPort.postMessage({error: String(error)});
+    process.exitCode = 1;
+  });
+`;
+
+async function runChild(source, args, timeout) {
+  try {
+    return await execChild(process.execPath, ['-e', source, modulePath, ...args], {timeout});
+  } catch (error) {
+    if (!error.killed) throw error;
+    const output = (error.stdout + error.stderr).trim();
+    assert.fail(`subprocess did not exit within ${timeout} ms. Output was ${JSON.stringify(output)}`);
+  }
+}
+
+function runResolverChild(mode, url = '') {
+  const source = `
+    ${resolverScenario}
+    exerciseResolver(process.argv[1], process.argv[2], process.argv[3], console.log)
+      .catch((error) => {console.error(error); process.exitCode = 1;});
+  `;
+  return runChild(source, [url, mode], 10000);
+}
+
+function runWorkerScenario(scenario, url = '') {
+  const source = `
+    const assert = require('node:assert/strict');
+    const {once} = require('node:events');
+    const {Worker} = require('node:worker_threads');
+    const start = (mode) => new Worker(${JSON.stringify(resolverWorker)}, {
+      eval: true, workerData: {modulePath: process.argv[1], url: process.argv[2], mode},
+    });
+    async function expectCleanExit(mode, expectedMessage) {
+      const worker = start(mode);
+      const messages = [];
+      worker.on('message', (message) => {
+        messages.push(message);
+        console.log(message);
+      });
+      const [code] = await once(worker, 'exit');
+      assert.deepEqual(messages, [expectedMessage]);
+      assert.equal(code, 0);
+    }
+    (async () => {
+      ${scenario}
+      console.log('worker checks completed');
+    })().catch((error) => {console.error(error); process.exitCode = 1;});
+  `;
+  return runChild(source, [url], 15000);
+}
 
 function deferred() {let resolve; const promise = new Promise((done) => {resolve = done;}); return {promise, resolve};}
 const options = (resolver, extra = {}) => ({profile: 'chrome-154-windows', route: 'direct', network: {dns: resolver}, ...extra});
@@ -174,8 +264,45 @@ test('caller DNS keeps Rust TLS hostname verification and original HTTP2 authori
   assert.deepEqual(peer.requests, [{host: new URL(peer.url).host, path: '/'}]);
 });
 
+test('a retained idle caller DNS resolver allows normal process exit', async () => {
+  const {stdout} = await runResolverChild('idle');
+  assert.equal(stdout.trim(), 'resolver retained');
+});
+
+test('caller DNS and HTTP complete without extra JS handles in a subprocess', async (t) => {
+  const peer = await origin(t);
+  const url = peer.url.replace('localhost', 'caller-dns.invalid');
+  const {stdout} = await runResolverChild('request', url);
+  assert.equal(stdout.trim(), 'request completed');
+  assert.deepEqual(peer.requests, [{host: new URL(url).host, path: '/'}]);
+});
+
+test('a Worker with a retained idle caller DNS resolver can exit naturally', async () => {
+  const {stdout} = await runWorkerScenario("await expectCleanExit('idle', 'resolver retained');");
+  assert.deepEqual(stdout.trim().split(/\r?\n/), ['resolver retained', 'worker checks completed']);
+});
+
+test('a Worker blocked in caller DNS can terminate and a fresh Worker can resolve', async (t) => {
+  const peer = await origin(t);
+  const url = peer.url.replace('localhost', 'caller-dns.invalid');
+  const {stdout} = await runWorkerScenario(`
+    const blocked = start('blocked');
+    const exited = once(blocked, 'exit').then(([code]) => {
+      throw new Error('Worker exited before entering DNS with code ' + code);
+    });
+    const [message] = await Promise.race([once(blocked, 'message'), exited]);
+    assert.equal(message, 'lookup entered');
+    assert.equal(await blocked.terminate(), 1);
+    console.log('blocked worker terminated');
+    await expectCleanExit('request', 'request completed');
+  `, url);
+  assert.deepEqual(stdout.trim().split(/\r?\n/), [
+    'blocked worker terminated', 'request completed', 'worker checks completed',
+  ]);
+  assert.deepEqual(peer.requests, [{host: new URL(url).host, path: '/'}]);
+});
+
 test('idle caller DNS owner can be collected after its final public owner disappears', () => {
-  const modulePath = require.resolve('..');
   execFileSync(process.execPath, ['--expose-gc', '-e', `
     const assert = require('node:assert/strict');
     const {setImmediate: turn} = require('node:timers/promises');

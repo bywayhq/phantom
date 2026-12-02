@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow Node processes and Workers to exit naturally with idle caller DNS resolvers.
+
 - Drain admitted Node checkpoint exports and restores during client shutdown.
   Both use the client admission limit and remain available after shutdown.
 
