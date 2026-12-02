@@ -197,11 +197,11 @@ Both APIs require a matching native payload. Older payloads return
 Fetch the module from a Go 1.26 or newer project:
 
 ```sh
-go get github.com/bywayhq/phantom/bindings/go@v0.6.0
+go get github.com/bywayhq/phantom/bindings/go@v0.7.0
 ```
 
 Download the matching native archive from the
-[Go bindings release](https://github.com/bywayhq/phantom/releases/tag/bindings/go/v0.6.0).
+[Go bindings release](https://github.com/bywayhq/phantom/releases/tag/bindings/go/v0.7.0).
 Verify its checksum, extract it, and set `PHANTOM_GO_LIBRARY` to the absolute
 path of the native library in `lib/`. The bundled `module/` is available for
 local installation when you cannot fetch the tag.

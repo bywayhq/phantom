@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0 - 2026-12-01
+
 - Release completed HTTP/2 streams when an unread response is cancelled after
   connection EOF.
 
@@ -41,7 +43,7 @@
 - Keep encrypted DNS binding checks from stalling on Python 3.12.
 
 - Refresh public-suffix and CA data, Tokio, Brotli and native binding dependencies.
-- Update QUIC tooling to aioquic 1.7 and Ruff to 0.17.3. Capture and protocol
+- Update QUIC tooling to aioquic 1.9.1 and Ruff to 0.17.6. Capture and protocol
   tests now use Python 3.12. Migrate: use Python 3.11 or newer for capture
   tools instead of 3.10. Python bindings continue to support 3.10.
 - Add awaited logical request, response and error hooks that share the request
