@@ -93,6 +93,8 @@ test('hooks see prepared fields, run client first and retain ordered native edit
   let retained;
   const hooks = [(context) => {
     assert(context instanceof HeaderHookContext);
+    assert.equal(Reflect.has(context, '_finish'), false);
+    context._finish = () => { throw new Error('callback property must not control completion'); };
     assert.equal(context.method, 'POST');
     assert.equal(context.url, 'http://example.test/private');
     assert.equal(context.headers[0].value.toString(), 'text/plain');
@@ -143,13 +145,16 @@ test('cancellation settles the send but shutdown waits for the actual callback',
   const abort = new AbortController();
   const client = new Client({profile: 'exact', route: 'direct', context: 'raw'});
   const send = client.get('http://example.test/', {signal: abort.signal, headerHooks: [async (context) => {
-    entered.resolve(context.signal);
+    context.append(field('X-Pending', 'discarded'));
+    entered.resolve(context);
     await release.promise;
   }]});
-  const signal = await entered.promise;
+  const context = await entered.promise;
   abort.abort();
   await assert.rejects(send, {code: 'Cancelled'});
-  assert(signal.aborted);
+  assert(context.signal.aborted);
+  assert.throws(() => context.append(field('X-Late', 'discarded')), (error) => error === context.signal.reason);
+  assert.deepEqual(owners[0].replies, []);
   assert.equal(owners[0].acknowledged, undefined);
   const close = client.close();
   let closed = false;
@@ -159,6 +164,7 @@ test('cancellation settles the send but shutdown waits for the actual callback',
   release.resolve();
   await close;
   assert.equal(owners[0].acknowledged, true);
+  assert.throws(() => context.append(field('X-Late', 'discarded')), {code: 'InvalidOperation'});
 });
 
 test('hook self-shutdown fails promptly instead of waiting for itself', async () => {

@@ -88,6 +88,17 @@ class Client {
     pumping.then(settled, settled);
   }
 
+  /** @param {Promise<void>} pumping @param {import('./header-hooks.cjs').HookOutcome} outcome */
+  #trackHeaderPump(pumping, outcome) {
+    this.#headerPumps.add(pumping);
+    const finished = () => {
+      this.#headerPumps.delete(pumping);
+      if (!pendingCallbackFailure(this.#headerCleanupError)) this.#headerCleanupError = undefined;
+      if (pendingCallbackFailure(outcome)) this.#headerCleanupError ??= outcome;
+    };
+    pumping.then(finished, (error) => { outcome.bridgeFailure ??= {error}; finished(); });
+  }
+
   /** @overload @param {ClientOptions} options */
   /** @overload @param {NativeClient} options @param {object} token
    * @param {RequestDefaults} defaults @param {import('../index.js').DnsResolver | undefined} resolver */
@@ -325,7 +336,7 @@ class Client {
         const outcome = hookOutcome;
         const pumping = pumpHeaderHooks(this, hookOwner, hooks, outcome, redirects?.callback, false, logicalBundles);
         hookPump = pumping;
-        this._trackHeaderPump(pumping, outcome);
+        this.#trackHeaderPump(pumping, outcome);
       }
 
       if (upload) {
@@ -379,20 +390,12 @@ class Client {
   /** @param {string | URL} url @param {import('../index.js').WebSocketOptions} [options] */
   websocket(url, options) { return openWebSocket(this.#native, this, url, options, this.#defaults.headers); }
 
-  /** @param {Promise<void>} pumping @param {import('./header-hooks.cjs').HookOutcome} outcome */
-  _trackHeaderPump(pumping, outcome) {
-    this.#headerPumps.add(pumping);
-    const finished = () => {
-      this.#headerPumps.delete(pumping);
-      if (!pendingCallbackFailure(this.#headerCleanupError)) this.#headerCleanupError = undefined;
-      if (pendingCallbackFailure(outcome)) this.#headerCleanupError ??= outcome;
-    };
-    pumping.then(finished, (error) => { outcome.bridgeFailure ??= {error}; finished(); });
-  }
-
   /** @param {string | URL} url @param {import('../index.js').EventSourceOptions} options */
   eventSource(url, options) {
-    return openEventSource(this.#native, this, url, options, this.#defaults.headers, this.#defaults.headerHooks, this.#defaults.requestHooks, this.#defaults.redirectPolicy);
+    return openEventSource(
+      this.#native, this, url, options, this.#defaults,
+      (pumping, outcome) => this.#trackHeaderPump(pumping, outcome),
+    );
   }
   /** @param {string | URL} url @param {MethodOptions} [options] */
   get(url, options) { return this.#requestMethod('GET', url, options); }

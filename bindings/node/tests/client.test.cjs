@@ -10,7 +10,7 @@ const { test: run } = require('node:test');
 const { Worker } = require('node:worker_threads');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { Client, AttemptBudget, PhantomError, profiles } = require('..');
+const { Client, AttemptBudget, HeaderHookContext, PhantomError, profiles } = require('..');
 const test = (name, action) => run(name, { timeout: 30000 }, action);
 
 const profile = process.platform === 'win32'
@@ -41,6 +41,9 @@ test('CJS and ESM share the native catalog and classes', async () => {
   const esm = await import('../index.mjs');
   assert.equal(esm.Client, Client);
   assert.equal(esm.AttemptBudget, AttemptBudget);
+  assert.equal(esm.HeaderHookContext, HeaderHookContext);
+  assert.equal('_trackHeaderPump' in Client.prototype, false);
+  assert.equal('_finish' in HeaderHookContext.prototype, false);
   assert.ok(profiles().includes(profile));
   assert.deepEqual(esm.profiles(), profiles());
 });

@@ -32,11 +32,14 @@ Preserve ordered byte fields across the JavaScript and native calls.
 Keep response reads pull-driven and upload queues bounded.
 
 HTTP, EventSource, WebSocket, and session restoration share route field
-validation in `lib/route.cjs`. Give callback coordination a private interface
-next. Exercise deadline, cancellation, re-entrancy, and shutdown
-before sharing callback setup across request types. Check checkpoint work
-against the client drain contract and exercise idle and active caller DNS
-providers during process and Worker shutdown.
+validation in `lib/route.cjs`. The callback pump owns the lifecycle of
+each header-editing context. The client tracks HTTP and EventSource pumps
+through private registration so shutdown can wait for callbacks to exit.
+
+Exercise deadline, cancellation, re-entrancy, and shutdown before sharing
+mailbox setup across request types. Check checkpoint work against the client
+drain contract and exercise idle and active caller DNS providers during
+process and Worker shutdown.
 
 ## Rust capability coverage
 

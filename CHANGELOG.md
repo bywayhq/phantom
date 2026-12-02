@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep Node callback registration and header edit finalization internal.
 - Add per-request direct and proxy route overrides to the Node bindings.
 - Resolve Node package types through the matching ESM or CommonJS entry point.
 - Add `Response.ok` and case-insensitive, duplicate-preserving response header

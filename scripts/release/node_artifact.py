@@ -44,6 +44,7 @@ SOURCES = (
     "lib/route.cjs",
     "lib/session.cjs",
     "lib/session-storage.cjs",
+    "lib/header-hook-context.cjs",
     "lib/header-hooks.cjs",
     "lib/tls.cjs",
     "lib/upload.cjs",
