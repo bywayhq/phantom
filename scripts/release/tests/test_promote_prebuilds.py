@@ -228,6 +228,24 @@ class FakeGitHub:
 
 
 class PromotionTests(unittest.TestCase):
+    def test_python_wheel_qualification_accepts_only_named_platform_skips(self):
+        skip = (
+            "test_dns_cache.DnsCacheTests."
+            "test_unix_socket_rejects_custom_cache_before_opening"
+        )
+        complete = {"tests": 13, "skipped": 1, "skip_ids": [skip]}
+        promotion.passed_python_tests(complete, "Windows", full=True)
+        for system, full in [("Linux", True), ("Darwin", True), ("Windows", False)]:
+            with (
+                self.subTest(system=system, full=full),
+                self.assertRaisesRegex(ValueError, "unexpected skip"),
+            ):
+                promotion.passed_python_tests(complete, system, full=full)
+        with self.assertRaisesRegex(ValueError, "unexpected skip"):
+            promotion.passed_python_tests(
+                complete | {"skip_ids": ["test_unknown.case"]}, "Windows", full=True
+            )
+
     def run_promotion(self, api, root, *, publish=False):
         return promotion.promote(api, f"v{VERSION}", RUNS, root, publish=publish)
 

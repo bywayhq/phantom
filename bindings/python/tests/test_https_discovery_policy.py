@@ -158,7 +158,18 @@ class HttpsDiscoveryPolicyTests(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises(SessionSnapshotError) as caught:
                         await receiver.restore_session(checkpoint, key)
                     self.assertEqual(caught.exception.kind, "incompatible")
-                    self.assertEqual(await receiver.export_alt_svc(), prior)
+                    after = await receiver.export_alt_svc()
+                    (before_entry,) = prior.entries
+                    (after_entry,) = after.entries
+                    self.assertEqual(
+                        replace(after_entry, expires_at_ns=before_entry.expires_at_ns),
+                        before_entry,
+                    )
+                    # Snapshot expiry reconstructs wall time from a monotonic deadline.
+                    self.assertLess(
+                        abs(after_entry.expires_at_ns - before_entry.expires_at_ns),
+                        1_000_000_000,
+                    )
 
                 disabled = replace(
                     network,

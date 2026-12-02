@@ -266,6 +266,30 @@ def checked_run(api, family, run_id, revision):
     return run, selected
 
 
+def passed_python_tests(value, system, *, full):
+    allowed = set()
+    if full and system in {"Darwin", "Windows"}:
+        allowed.add(
+            "test_transport_diagnostics.TransportDiagnosticsTests."
+            "test_failed_sink_write_consumes_one_line_and_leaves_later_lines_queued"
+        )
+    if full and system == "Windows":
+        allowed.add(
+            "test_dns_cache.DnsCacheTests."
+            "test_unix_socket_rejects_custom_cache_before_opening"
+        )
+    skipped = value.get("skip_ids", [])
+    require(
+        type(value["tests"]) is int
+        and isinstance(skipped, list)
+        and len(skipped) == value["skipped"]
+        and all(isinstance(test, str) and test in allowed for test in skipped)
+        and len(set(skipped)) == len(skipped)
+        and value["tests"] - len(skipped) >= 12,
+        "installed Python candidate tests are incomplete or have an unexpected skip",
+    )
+
+
 def passed_tests(value, *, minimum, node=False):
     require(
         type(value["tests"]) is int
@@ -371,7 +395,7 @@ def validate_receipt(
             and identity["profile"] == "release",
             "Python wheel hash or profile differs",
         )
-        passed_tests(identity["loopback_checks"], minimum=12)
+        passed_python_tests(identity["loopback_checks"], system, full=True)
     else:
         package = {"cli": "phantom-cli", "go": "phantom-go", "node": "@byway/phantom"}[
             family

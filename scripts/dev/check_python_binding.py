@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -45,6 +46,16 @@ def h3_peer_environment(root, directory, environment=None):
 def artifact_tools():
     spec = importlib.util.spec_from_file_location(
         "phantom_cli_artifact", ROOT / "scripts/release/cli_artifact.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def promotion_tools():
+    spec = importlib.util.spec_from_file_location(
+        "phantom_promote_prebuilds",
+        Path(__file__).resolve().parents[1] / "release/promote_prebuilds.py",
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -470,13 +481,17 @@ def installed_checks(wheel, commands, interpreter=None):
                         else "suite=unittest.defaultTestLoader.discover('tests',pattern='test_client.py'); "
                     )
                     + "r=unittest.TextTestRunner(verbosity=2).run(suite); "
-                    "print(json.dumps({'tests':r.testsRun,'skipped':len(r.skipped)})); "
-                    "sys.exit(0 if r.wasSuccessful() and r.testsRun>=12 and not r.skipped else 1)",
+                    "print(json.dumps({'tests':r.testsRun,'skipped':len(r.skipped),"
+                    "'skip_ids':[test.id() for test,_ in r.skipped]})); "
+                    "sys.exit(0 if r.wasSuccessful() else 1)",
                 ],
                 cwd=directory,
                 timeout=300,
                 env=peer_environment,
             )
+        )
+        promotion_tools().passed_python_tests(
+            checks, platform.system(), full=interpreter is None
         )
         return {
             "installation": identity,
@@ -717,6 +732,7 @@ def verify_candidate(
 def assemble_candidates(source_directory, wheel_directories, output):
     """Compose one exact source and three installed consumer receipts; never publish."""
     tools = artifact_tools()
+    promotion = promotion_tools()
     source_receipt = source_directory / "receipt.json"
     receipt = json.loads(source_receipt.read_bytes())
     archives = list(source_directory.glob("*.tar.gz"))
@@ -756,20 +772,16 @@ def assemble_candidates(source_directory, wheel_directories, output):
             project_licenses=source["licenses"],
         )
         inspect_source_notices(wheels[0], info["dist_info"], source)
-        if (
-            consumer["loopback_checks"]["tests"] < 12
-            or consumer["loopback_checks"]["skipped"]
-        ):
-            raise ValueError("consumer installed checks are incomplete")
+        system = tools.TARGETS[consumer["target"]][0]
+        promotion.passed_python_tests(consumer["loopback_checks"], system, full=True)
         additional = consumer["additional_installations"]
-        if (
-            len(additional) != 1
-            or additional[0]["loopback_checks"]["tests"] < 12
-            or additional[0]["loopback_checks"]["skipped"]
-        ):
+        if len(additional) != 1:
             raise ValueError(
                 "consumer current-stable installation checks are incomplete"
             )
+        promotion.passed_python_tests(
+            additional[0]["loopback_checks"], system, full=False
+        )
         receipts.append(consumer)
         payloads.append(wheels[0])
     if targets:
