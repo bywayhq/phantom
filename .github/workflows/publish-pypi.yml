@@ -64,6 +64,15 @@ jobs:
         with:
           name: phantom-pypi-distributions
           path: dist
-      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          print-hash: true
+          python-version: "3.12"
+      - name: Install pinned uv on Linux x64
+        shell: bash
+        run: |
+          python -m pip install --no-deps --only-binary=:all: --require-hashes \
+            -r <(printf '%s\n' 'uv==0.11.14 --hash=sha256:379e64b236cf55f762a8308d7efe4365d5296ba29f3a4868761bc45b4e915a71')
+      - name: Upload the verified distributions
+        run: |
+          uv publish --trusted-publishing always --check-url https://pypi.org/simple/ \
+            --publish-url https://upload.pypi.org/legacy/ dist/*
