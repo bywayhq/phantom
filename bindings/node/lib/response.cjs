@@ -1,6 +1,14 @@
 // @ts-check
 'use strict';
 
+const { validateHeaderName } = require('node:http');
+const { inspect, TextDecoder } = require('node:util');
+
+const { PhantomError, translated } = require('./errors.cjs');
+const { EventStream, eventLimits } = require('./events.cjs');
+const { isUploadContext, uploadError } = require('./upload.cjs');
+const { integer } = require('./validation.cjs');
+
 /** @typedef {import('../index.js').ResponseHeader} ResponseHeader */
 /** @typedef {import('../index.js').ResponseTrailers} ResponseTrailers */
 /** @typedef {import('./events.cjs').NativeEvents} NativeEvents */
@@ -16,14 +24,6 @@
  * events(maximumLineBytes: number, maximumEventBytes: number): NativeEvents,
  * close(): void
  * }} NativeResponse */
-
-const { inspect, TextDecoder } = require('node:util');
-
-const { bytes } = require('./bytes.cjs');
-const { PhantomError, translated } = require('./errors.cjs');
-const { EventStream, eventLimits } = require('./events.cjs');
-const { isUploadContext, uploadError } = require('./upload.cjs');
-const { integer } = require('./validation.cjs');
 
 /** @type {FinalizationRegistry<() => void>} */
 const abandonedResponses = new FinalizationRegistry((cleanup) => cleanup());
@@ -68,6 +68,23 @@ class Response {
 
     this.headers = Object.freeze(response.headers.map(({ name, value, sensitive }) =>
       Object.freeze({ name, value, sensitive })));
+  }
+
+  get ok() {
+    return this.status >= 200 && this.status < 300;
+  }
+
+  /** @param {string} name */
+  headerValues(name) {
+    validateHeaderName(name);
+    const key = name.toLowerCase();
+    const values = [];
+    for (const header of this.headers) {
+      if (header.name.toLowerCase() === key) {
+        values.push(Buffer.from(header.value));
+      }
+    }
+    return values;
   }
 
   /** @returns {ResponseTrailers} */

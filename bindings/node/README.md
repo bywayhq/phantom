@@ -139,6 +139,11 @@ WebSocket openings do not use hooks.
 
 ## Read a response
 
+`response.ok` is true for status codes 200 through 299.
+`response.headerValues('content-type')` returns an array of matching buffers in
+wire order. Lookups ignore case, preserve duplicate values, and return copies.
+Use `response.headers` for the full ordered list of fields.
+
 `read(maximumBytes)` pulls up to 65,536 bytes; `null` means EOF. Only one reader
 can be pending. `bytes(maximumBytes)`, `text(maximumBytes)` and
 `json(maximumBytes)` consume the remaining body within your byte limit and

@@ -372,8 +372,7 @@ export type RedirectPolicy = (Readonly<{mode: 'none'}>
   & Readonly<{credentialHeaders?: readonly string[]}>;
 export const RedirectDecision: Readonly<{Follow: 'follow'; Stop: 'stop'; Reject: 'reject'}>;
 export type RedirectDecision = 'follow' | 'stop' | 'reject';
-/** Owned immutable metadata for an eligible hop in an ordinary HTTP request.
- * Dedicated EventSource does not support custom redirect defaults. */
+/** Owned immutable metadata for an eligible redirect hop in HTTP or EventSource. */
 export interface RedirectAttempt {
   readonly fromUrl: string;
   readonly toUrl: string;
@@ -563,6 +562,8 @@ export class EventStream implements AsyncIterableIterator<SseEvent> {
 export class Response implements AsyncIterable<Buffer> {
   private constructor();
   readonly status: number;
+  /** True for HTTP status codes 200 through 299. */
+  readonly ok: boolean;
   readonly protocol: 'http1' | 'http2' | 'http3';
   readonly url: string;
   readonly redirects: number;
@@ -572,6 +573,8 @@ export class Response implements AsyncIterable<Buffer> {
   readonly decodedContentCodings: readonly ContentCoding[];
   readonly redirectHistory: RedirectHistory | null;
   readonly headers: readonly ResponseHeader[];
+  /** Returns copies of matching values in wire order using a case-insensitive field name. */
+  headerValues(name: string): Buffer[];
   /** Non-draining snapshot. Complete requires validated body EOF; Buffers are owned copies. */
   readonly trailers: ResponseTrailers;
   /** Reads up to 1–65,536 bytes (default 65,536); returns null at EOF. */

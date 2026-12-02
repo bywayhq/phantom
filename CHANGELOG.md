@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Resolve Node package types through the matching ESM or CommonJS entry point.
+- Add `Response.ok` and case-insensitive, duplicate-preserving response header
+  lookup to the Node bindings.
+
 ## 0.7.0 - 2026-12-01
 
 - Release completed HTTP/2 streams when an unread response is cancelled after

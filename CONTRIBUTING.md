@@ -55,6 +55,9 @@ worktrees. Run Cargo through `scripts/dev/with-cargo-lock.sh` when several
 worktrees are active. Never use `cargo fmt --all`: it formats vendored path
 dependencies as well.
 
+For Node changes, see the [Node binding contributor guide](bindings/node/CONTRIBUTING.md)
+for source layout, lifecycle ownership, and Rust feature coverage.
+
 ## Tests and evidence
 
 Test observable behavior at the narrowest useful boundary. Keep a reduced fuzz

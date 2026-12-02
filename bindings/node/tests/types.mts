@@ -1,5 +1,12 @@
-import { AttemptBudget, TransferControl, Client, ClientCertificate, PreparedBody, Profile, RedirectDecision, RequestDiagnostics, type PoolOptions, type RequestTimeline, type Response, type ResponseTrailers } from '../index.mjs';
-import {DnsAnswer, DnsResolver} from '../index.mjs';
+import {
+  AttemptBudget, Client, ClientCertificate, DnsAnswer, DnsResolver, PreparedBody, Profile,
+  RedirectDecision, RequestDiagnostics, TransferControl,
+  type PoolOptions, type RequestTimeline, type Response, type ResponseTrailers,
+} from '@byway/phantom';
+// @ts-expect-error The ESM entry point has named exports only.
+import phantom from '@byway/phantom';
+
+void phantom;
 
 async function negativeCallerDns(): Promise<void> {
   await using resolver = new DnsResolver((_host, {signal}) => {
@@ -68,6 +75,8 @@ async function use(): Promise<void> {
     file: {path: 'input.bin', maximumBytes: 1024},
   });
   const bytes: Buffer = await response.bytes(1024);
+  const ok: boolean = response.ok;
+  const headerValues: Buffer[] = response.headerValues('content-type');
   const text: string = await response.text(1024);
   const value: unknown = await response.json(1024);
   // @ts-expect-error The input byte limit is mandatory.
@@ -77,7 +86,7 @@ async function use(): Promise<void> {
   // @ts-expect-error Text is not a byte buffer.
   const binary: Buffer = await response.text(1024);
   void text; void value; void unchecked; void binary;
-  void bytes;
+  void bytes; void ok; void headerValues;
 }
 void use;
 async function requestConveniences(): Promise<void> {

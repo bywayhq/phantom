@@ -24,6 +24,7 @@ SOURCES = (
     "lib/bytes.d.cts",
     "lib/client.cjs",
     "lib/client-native.d.cts",
+    "lib/client-options.cjs",
     "lib/controls.cjs",
     "lib/dns.cjs",
     "lib/environment.cjs",
@@ -452,8 +453,6 @@ def copied_tests(destination, native_package=None):
                 1,
             ),
         ),
-        "types.cts": (("from '../index.cjs'", "from '@byway/phantom'", 2),),
-        "types.mts": (("from '../index.mjs'", "from '@byway/phantom'", 2),),
     }
     for name, edits in replacements.items():
         path = destination / name

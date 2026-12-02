@@ -1,6 +1,11 @@
-import { AttemptBudget, TransferControl, Client, ClientCertificate, PhantomError, PreparedBody, Profile, RedirectDecision, RequestDiagnostics, Response, profiles, type ClientOptions, type EncryptedDns, type NetworkOptions, type PoolOptions, type ProfileValue, type RequestTimeline, type ResponseTrailers, type StreamingMultipartOptions, type StreamingMultipartPart } from '../index.cjs';
-import {Readable} from 'node:stream';
-import {DnsAnswer, DnsResolver} from '../index.cjs';
+import { Readable } from 'node:stream';
+
+import {
+  AttemptBudget, Client, ClientCertificate, DnsAnswer, DnsResolver, PhantomError, PreparedBody,
+  Profile, RedirectDecision, RequestDiagnostics, Response, TransferControl, profiles,
+  type ClientOptions, type EncryptedDns, type NetworkOptions, type PoolOptions, type ProfileValue,
+  type RequestTimeline, type ResponseTrailers, type StreamingMultipartOptions, type StreamingMultipartPart,
+} from '@byway/phantom';
 
 async function callerDns(): Promise<void> {
   const provider = new DnsResolver(async (host, {signal}) => {
@@ -43,10 +48,12 @@ async function use(): Promise<void> {
   });
   for await (const bytes of response) bytes.toString();
   const actual: 'http1' | 'http2' | 'http3' = response.protocol;
+  const ok: boolean = response.ok;
+  const headerValues: Buffer[] = response.headerValues('content-type');
   const finalUrl: string = response.url;
   const redirects: number = response.redirects;
   const retries: number | null = response.connectionRetries;
-  void actual; void finalUrl; void redirects; void retries;
+  void actual; void ok; void headerValues; void finalUrl; void redirects; void retries;
   await client.closeIdleConnections(); await client.refreshConnections();
   client.clearDnsCache(); client.clearAltSvc(); client.clearAltSvcRacingHistory(); client.clearClientHints();
   client.clearCookies(); client.clearSessionTickets();
