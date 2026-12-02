@@ -13,8 +13,14 @@ const maxSessionSnapshot = 32 * 1024 * 1024
 // SessionRoute identifies a request-only ticket route accepted during restore.
 // Its zero value is direct. Proxy and credentials follow Config's route rules.
 type SessionRoute struct {
-	Proxy            string            `json:"proxy,omitempty"`
+	Proxy string `json:"proxy,omitempty"`
+	// ProxyProtocol optionally requires HTTP/2 to the explicit HTTPS proxy.
+	ProxyProtocol    ProxyProtocol     `json:"proxy_protocol,omitempty"`
 	ProxyCredentials *ProxyCredentials `json:"proxy_credentials,omitempty"`
+	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
+	ProxyDigestCredentials *ProxyDigestCredentials `json:"proxy_digest_credentials,omitempty"`
+	// ConnectUDP selects a CONNECT-UDP receiving route.
+	ConnectUDP *ConnectUDPProxy `json:"connect_udp,omitempty"`
 }
 
 func (SessionRoute) String() string   { return "phantom.SessionRoute([redacted])" }
@@ -162,11 +168,32 @@ func (c *Client) RestoreSession(ctx context.Context, snapshot []byte, key [32]by
 		return nil, &Error{Kind: "input_limit"}
 	}
 	size := 0
+	var proxyProtocol ProxyProtocol
+	hasConnectUDP := false
+	hasProxyDigest := false
 	for _, route := range receivingRoutes {
+		if err := validateConnectUDP(route.ConnectUDP, route.Proxy != "" || route.ProxyProtocol != "" || route.ProxyCredentials != nil || route.ProxyDigestCredentials != nil); err != nil {
+			return nil, err
+		}
+		if err := validateProxyDigest(route.ProxyDigestCredentials, &route.Proxy, route.ProxyCredentials); err != nil {
+			return nil, err
+		}
+		if err := validateProxyProtocol(route.ProxyProtocol, &route.Proxy); err != nil {
+			return nil, err
+		}
+		if route.ProxyProtocol != "" {
+			proxyProtocol = route.ProxyProtocol
+		}
 		values := []string{route.Proxy}
 		if route.ProxyCredentials != nil {
 			values = append(values, route.ProxyCredentials.Username, route.ProxyCredentials.Password)
 		}
+		if digest := route.ProxyDigestCredentials; digest != nil {
+			values = append(values, digest.Username, digest.Password)
+			hasProxyDigest = true
+		}
+		values = connectUDPCommandValues(values, route.ConnectUDP)
+		hasConnectUDP = hasConnectUDP || route.ConnectUDP != nil
 		for _, value := range values {
 			if len(value) > 64*1024-size {
 				return nil, &Error{Kind: "input_limit"}
@@ -177,6 +204,19 @@ func (c *Client) RestoreSession(ctx context.Context, snapshot []byte, key [32]by
 	// Materialize the bounded wire command before borrowing the native buffers.
 	if receivingRoutes == nil {
 		receivingRoutes = []SessionRoute{}
+	}
+	err := loadConnectUDP(hasConnectUDP)
+	if err == nil {
+		err = loadProxyDigest(hasProxyDigest)
+	}
+	if err == nil {
+		err = loadProxyProtocol(proxyProtocol)
+	}
+	if err != nil {
+		if cancelled := ctx.Err(); cancelled != nil {
+			return nil, cancelled
+		}
+		return nil, err
 	}
 	value, err := sessionCall(ctx, map[string]any{"kind": "restore", "client": c.id.Load(), "receiving_routes": receivingRoutes}, key[:], snapshot, nil)
 	if err != nil {

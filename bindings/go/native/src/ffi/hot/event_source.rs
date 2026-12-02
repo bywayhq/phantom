@@ -8,7 +8,9 @@ use std::{
 
 use phantom::{HttpProtocol, SseHeader};
 
-use super::{Field, Reply, Span, Timeout, fields, sse, submitted, text, timeout};
+use super::{
+    Field, ProxyAuth, Reply, Span, Timeout, fields, proxy_texts, sse, submitted, text, timeout,
+};
 use crate::{
     client,
     error::Failure,
@@ -59,7 +61,10 @@ extern "C" fn phantom_go_event_source_version() -> u64 {
 // SAFETY: All pointers lend aligned readable descriptors and bounded spans for
 // this call only. Every nested value is copied before native work is admitted.
 pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, Failure> {
-    if value.flags & !63 != 0
+    const PROXY_HTTP2: u64 = 64;
+    const PROXY_DIGEST: u64 = 512;
+    const PROXY_LEGACY_MD5: u64 = 1024;
+    if value.flags & !2047 != 0
         || value.headers_present > 1
         || value.header_count > 256
         || (value.header_count != 0 && value.headers.is_null())
@@ -73,14 +78,40 @@ pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, F
         3 => HttpProtocol::Http3,
         _ => return Err(Failure::new("invalid_event_source_protocol")),
     };
+    let connect_udp = client::ConnectUdpTransport::from_code((value.flags >> 7) & 3)?;
+    let proxy_http2 = value.flags & PROXY_HTTP2 != 0;
+    if connect_udp.is_some() {
+        if proxy_http2 || value.flags & PROXY_DIGEST != 0 {
+            return Err(Failure::new("conflicting_proxy_route"));
+        }
+        if value.flags & 16 == 0 {
+            return Err(Failure::new("invalid_event_source_options"));
+        }
+        if value.proxy.length == 0 {
+            return Err(Failure::new("invalid_connect_udp_proxy"));
+        }
+    }
+    if proxy_http2 && (value.flags & 16 == 0 || value.proxy.length == 0) {
+        return Err(Failure::new("invalid_proxy_protocol"));
+    }
+    let auth = ProxyAuth::decode(
+        value.flags & 32 != 0,
+        value.flags & PROXY_DIGEST != 0,
+        value.flags & PROXY_LEGACY_MD5 != 0,
+    )?;
     let mut remaining = operations::MAX_COMMAND;
     // SAFETY: All spans follow the entry point's synchronous readable contract.
-    let (url, proxy, username, password) = unsafe {
+    let (url, (proxy, username, password)) = unsafe {
         (
             text(value.url, &mut remaining)?,
-            text(value.proxy, &mut remaining)?,
-            text(value.username, &mut remaining)?,
-            text(value.password, &mut remaining)?,
+            proxy_texts(
+                value.proxy,
+                value.username,
+                value.password,
+                &mut remaining,
+                connect_udp.is_some(),
+                auth,
+            )?,
         )
     };
     let headers = if value.headers_present == 1 {
@@ -136,11 +167,11 @@ pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, F
         return Err(Failure::new("invalid_proxy_credentials"));
     }
     let route = if value.flags & 16 != 0 {
-        let credentials =
-            (value.flags & 32 != 0).then(|| client::ProxyCredentials::new(username, password));
-        Some(client::route(
+        Some(client::selected_route(
             (!proxy.is_empty()).then_some(proxy.as_str()),
-            credentials,
+            client::ProxyProtocol::from_http2_flag(proxy_http2),
+            auth.credentials(username, password),
+            connect_udp,
         )?)
     } else {
         None
@@ -342,6 +373,106 @@ mod tests {
         assert!(
             matches!(&fields[1],SseHeader::LastEventId { name } if name.as_ref()=="last-event-id")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn source_connect_udp_route_uses_the_selected_transport() -> Result<(), Failure> {
+        let mut value = wire(b"https://example.test/events");
+        value.protocol = 3;
+        let template = b"https://proxy.example/udp/{target_host}/{target_port}/";
+        value.proxy = Span {
+            pointer: template.as_ptr(),
+            length: template.len(),
+        };
+        for (code, protocol) in [(1, "h3"), (2, "h2"), (3, "http/1.1")] {
+            value.flags = 16 | (code << 7);
+            // SAFETY: The opening and all active spans are live for this copy.
+            let opening = unsafe { opening(&value)? };
+            assert!(matches!(opening.route, Some(phantom::Route::ConnectUdp(_))));
+            assert!(
+                format!("{:?}", opening.route)
+                    .contains(format!("proxy_protocol: {protocol:?}").as_str())
+            );
+        }
+        value.flags = 16 | 64 | (1 << 7);
+        // SAFETY: All spans are live although the route selection conflicts.
+        let invalid = unsafe { opening(&value) };
+        assert_eq!(
+            invalid.err().map(|error| error.kind),
+            Some("conflicting_proxy_route")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn source_proxy_http2_flag_requires_an_explicit_https_route() -> Result<(), Failure> {
+        if size_of::<usize>() == 8 {
+            assert_eq!(size_of::<Opening>(), 240);
+            assert_eq!(align_of::<Opening>(), 8);
+            assert_eq!(std::mem::offset_of!(Opening, flags), 72);
+        }
+        let mut value = wire(b"https://example.test/events");
+        value.flags = 64;
+        // SAFETY: The full opening and all nonempty spans are live and readable.
+        let result = unsafe { opening(&value) };
+        assert_eq!(
+            result.err().map(|error| error.kind),
+            Some("invalid_proxy_protocol")
+        );
+        value.flags = 16 | 64;
+        // SAFETY: Empty spans are valid for this call and the descriptor is live.
+        let result = unsafe { opening(&value) };
+        assert_eq!(
+            result.err().map(|error| error.kind),
+            Some("invalid_proxy_protocol")
+        );
+
+        let proxy = b"https://proxy.example:8443";
+        value.proxy = Span {
+            pointer: proxy.as_ptr(),
+            length: proxy.len(),
+        };
+        // SAFETY: The proxy URI is live through decode and copied before return.
+        let selected = unsafe { opening(&value)? }.route;
+        value.flags = 16;
+        // SAFETY: The same descriptor's spans are valid for this separate call.
+        let default = unsafe { opening(&value)? }.route;
+        assert!(selected.is_some());
+        assert_ne!(selected, default);
+        Ok(())
+    }
+
+    #[test]
+    fn source_digest_uses_existing_credential_presence_and_rejects_connect_udp()
+    -> Result<(), Failure> {
+        let span = |bytes: &'static [u8]| Span {
+            pointer: bytes.as_ptr(),
+            length: bytes.len(),
+        };
+        let mut value = wire(b"https://example.test/events");
+        value.proxy = span(b"https://proxy.example:8443");
+        value.username = span(b"user");
+        value.password = span(b"pass");
+        value.flags = 16 | 32 | 64 | 512;
+        // SAFETY: All route and URL spans point to live static text.
+        let sha2 = unsafe { opening(&value)? }.route;
+        value.flags |= 1024;
+        // SAFETY: All spans still point to live static text for this call.
+        let legacy = unsafe { opening(&value)? }.route;
+        assert!(sha2.is_some());
+        assert_ne!(legacy, sha2);
+        for (flags, kind) in [
+            (16 | 512, "invalid_proxy_credentials"),
+            (16 | 32 | 1024, "invalid_proxy_credentials"),
+            (16 | 32 | 512 | (1 << 7), "conflicting_proxy_route"),
+            (16 | (1 << 11), "invalid_event_source_options"),
+        ] {
+            value.flags = flags;
+            // SAFETY: The call borrows the same live descriptor and static text.
+            let error = unsafe { opening(&value) };
+            assert_eq!(error.err().map(|error| error.kind), Some(kind));
+        }
         Ok(())
     }
 

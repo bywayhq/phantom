@@ -7,6 +7,21 @@
 
 - Restore fresh Cargo installs by updating the yanked `pin-project-lite` pin.
 
+- Go supports challenge-driven Digest authentication for HTTP and HTTPS
+  proxies, with SHA-2 by default and an explicit legacy MD5 option.
+- Go supports CONNECT-UDP for HTTP/3 through HTTPS proxy templates, with
+  HTTP/1.1, HTTP/2, and HTTP/3 as outer transports.
+- Go supports explicit HTTP/2 transport to HTTPS proxies with
+  `ProxyProtocol: phantom.ProxyHTTP2`, including route overrides and session
+  receiving routes.
+- Go `Do` and `Events` can skip the client's header hooks for an individual
+  request with `Request.SkipClientHeaderHooks`.
+- Go requests can override the client's HTTP protocol or proxy route for one
+  `Do` or `Events` call, including selecting a direct route or supplying proxy
+  credentials.
+- Document Go client setup and required protocol settings, and verify the
+  first request example against a loopback server.
+
 ## 0.7.0 - 2026-12-01
 
 - Release completed HTTP/2 streams when an unread response is cancelled after

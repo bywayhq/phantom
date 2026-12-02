@@ -2,10 +2,11 @@ use crate::error::Failure;
 use crate::policy::{RedirectPolicy, RequestPolicy};
 use crate::timeouts::Timeouts;
 use phantom::{
-    Client, HttpAttemptBudget, HttpProtocol, Method, RequestBuilder, RequestHeader, Route,
-    ServerSpkiPins,
+    Client, ConnectUdpProxy, DigestPolicy, HttpAttemptBudget, HttpDigestCredentials, HttpProtocol,
+    Method, RequestBuilder, RequestHeader, Route, ServerSpkiPins,
 };
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroize;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -16,6 +17,8 @@ pub(super) struct Config {
     protocol: String,
     context: Option<String>,
     proxy: Option<String>,
+    proxy_protocol: Option<String>,
+    connect_udp: Option<Box<ConnectUdpConfig>>,
     base_url: Option<String>,
     network: Option<Box<crate::network::NetworkOptions>>,
     tcp_connector: Option<u64>,
@@ -23,6 +26,7 @@ pub(super) struct Config {
     tcp_owner: Option<std::sync::Arc<crate::operations::tcp_connector::Provider>>,
     pool: Option<Box<crate::pool::PoolOptions>>,
     proxy_credentials: Option<ProxyCredentials>,
+    proxy_digest_credentials: Option<Box<ProxyDigestCredentials>>,
     #[serde(default)]
     additional_roots_der: Vec<Vec<u8>>,
     #[serde(default)]
@@ -87,6 +91,74 @@ impl ProxyCredentials {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ProxyDigestCredentials {
+    username: String,
+    password: String,
+    #[serde(default)]
+    allow_legacy_md5: bool,
+}
+
+impl Drop for ProxyDigestCredentials {
+    fn drop(&mut self) {
+        self.username.zeroize();
+        self.password.zeroize();
+    }
+}
+
+pub(super) enum RouteCredentials {
+    Basic(ProxyCredentials),
+    Digest(ProxyDigestCredentials),
+}
+
+impl RouteCredentials {
+    pub(super) fn digest(username: String, password: String, allow_legacy_md5: bool) -> Self {
+        Self::Digest(ProxyDigestCredentials {
+            username,
+            password,
+            allow_legacy_md5,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ConnectUdpConfig {
+    #[serde(default)]
+    template: String,
+    transport: Option<String>,
+    credentials: Option<ProxyCredentials>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum ConnectUdpTransport {
+    Http3,
+    Http2,
+    Http1,
+}
+
+impl ConnectUdpTransport {
+    fn parse(value: Option<&str>) -> Result<Self, Failure> {
+        match value {
+            None | Some("" | "h3") => Ok(Self::Http3),
+            Some("h2") => Ok(Self::Http2),
+            Some("h1") => Ok(Self::Http1),
+            _ => Err(Failure::new("invalid_connect_udp_transport")),
+        }
+    }
+
+    pub(super) fn from_code(value: u64) -> Result<Option<Self>, Failure> {
+        match value {
+            0 => Ok(None),
+            1 => Ok(Some(Self::Http3)),
+            2 => Ok(Some(Self::Http2)),
+            3 => Ok(Some(Self::Http1)),
+            _ => Err(Failure::new("invalid_connect_udp_transport")),
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Header {
@@ -113,6 +185,12 @@ pub(super) struct NativeClient {
     protocol: String,
     pub(super) closing: bool,
     pub(super) tcp_owner: Option<std::sync::Arc<crate::operations::tcp_connector::Provider>>,
+}
+
+#[derive(Default)]
+pub(super) struct RequestSelection {
+    pub(super) protocol: Option<&'static str>,
+    pub(super) route: Option<Route>,
 }
 
 #[derive(Default, Deserialize)]
@@ -145,24 +223,71 @@ pub(super) fn protocol_name(protocol: HttpProtocol) -> &'static str {
     }
 }
 
-pub(super) fn route(
+#[derive(Clone, Copy)]
+pub(super) enum ProxyProtocol {
+    Default,
+    Http2,
+}
+
+impl ProxyProtocol {
+    pub(super) fn parse(value: Option<&str>) -> Result<Self, Failure> {
+        match value {
+            None | Some("") => Ok(Self::Default),
+            Some("h2") => Ok(Self::Http2),
+            _ => Err(Failure::new("invalid_proxy_protocol")),
+        }
+    }
+
+    pub(super) const fn from_http2_flag(http2: bool) -> Self {
+        if http2 { Self::Http2 } else { Self::Default }
+    }
+}
+
+fn route(
     uri: Option<&str>,
-    credentials: Option<ProxyCredentials>,
+    credentials: Option<RouteCredentials>,
+    protocol: ProxyProtocol,
 ) -> Result<Route, Failure> {
+    let scheme = uri
+        .and_then(|uri| uri.split_once("://"))
+        .map(|(scheme, _)| scheme);
+    if matches!(protocol, ProxyProtocol::Http2) && scheme != Some("https") {
+        return Err(Failure::new("invalid_proxy_protocol"));
+    }
+    if matches!(credentials, Some(RouteCredentials::Digest(_)))
+        && !matches!(scheme, Some("http" | "https"))
+    {
+        return Err(Failure::new("invalid_proxy_credentials"));
+    }
     let Some(uri) = uri else {
         if credentials.is_some() {
             return Err(Failure::new("invalid_proxy_credentials"));
         }
         return Ok(Route::direct());
     };
-    match uri.split_once("://").map(|(scheme, _)| scheme) {
+    match scheme {
         Some("http" | "https") => {
             let mut proxy =
                 phantom::HttpProxy::new(uri).map_err(|_| Failure::new("invalid_http_proxy"))?;
-            if let Some(credentials) = credentials {
-                proxy = proxy
+            proxy = match credentials {
+                None => proxy,
+                Some(RouteCredentials::Basic(credentials)) => proxy
                     .with_basic_auth(credentials.username, credentials.password)
-                    .map_err(|_| Failure::new("invalid_proxy_credentials"))?;
+                    .map_err(|_| Failure::new("invalid_proxy_credentials"))?,
+                Some(RouteCredentials::Digest(credentials)) => {
+                    let mut digest =
+                        HttpDigestCredentials::new(&credentials.username, &credentials.password)
+                            .map_err(|_| Failure::new("invalid_proxy_credentials"))?;
+                    if credentials.allow_legacy_md5 {
+                        digest = digest.with_policy(DigestPolicy::AllowLegacyMd5);
+                    }
+                    proxy.with_digest_credentials(digest)
+                }
+            };
+            if matches!(protocol, ProxyProtocol::Http2) {
+                proxy = proxy
+                    .with_http2_transport()
+                    .map_err(|_| Failure::new("invalid_proxy_protocol"))?;
             }
             Ok(Route::http_proxy(proxy))
         }
@@ -177,7 +302,7 @@ pub(super) fn route(
         Some("socks5" | "socks5h") => {
             let mut proxy =
                 phantom::Socks5Proxy::new(uri).map_err(|_| Failure::new("invalid_socks5_proxy"))?;
-            if let Some(credentials) = credentials {
+            if let Some(RouteCredentials::Basic(credentials)) = credentials {
                 proxy = proxy
                     .with_username_password(credentials.username, credentials.password)
                     .map_err(|_| Failure::new("invalid_proxy_credentials"))?;
@@ -186,6 +311,71 @@ pub(super) fn route(
         }
         _ => Err(Failure::new("invalid_proxy_scheme")),
     }
+}
+
+fn connect_udp_route(
+    template: &str,
+    transport: ConnectUdpTransport,
+    credentials: Option<ProxyCredentials>,
+) -> Result<Route, Failure> {
+    let proxy =
+        ConnectUdpProxy::new(template).map_err(|_| Failure::new("invalid_connect_udp_proxy"))?;
+    let mut proxy = match transport {
+        ConnectUdpTransport::Http3 => proxy,
+        ConnectUdpTransport::Http2 => proxy.with_http2_transport(),
+        ConnectUdpTransport::Http1 => proxy.with_http1_transport(),
+    };
+    if let Some(credentials) = credentials {
+        proxy = proxy
+            .with_basic_auth(credentials.username, credentials.password)
+            .map_err(|_| Failure::new("invalid_proxy_credentials"))?;
+    }
+    Ok(Route::connect_udp(proxy))
+}
+
+pub(super) fn selected_route(
+    uri: Option<&str>,
+    protocol: ProxyProtocol,
+    credentials: Option<RouteCredentials>,
+    connect_udp: Option<ConnectUdpTransport>,
+) -> Result<Route, Failure> {
+    if let Some(transport) = connect_udp {
+        let credentials = match credentials {
+            None => None,
+            Some(RouteCredentials::Basic(credentials)) => Some(credentials),
+            Some(RouteCredentials::Digest(_)) => {
+                return Err(Failure::new("conflicting_proxy_route"));
+            }
+        };
+        return connect_udp_route(uri.unwrap_or_default(), transport, credentials);
+    }
+    route(uri, credentials, protocol)
+}
+
+pub(super) fn configured_route(
+    proxy: Option<&str>,
+    protocol: Option<&str>,
+    credentials: Option<ProxyCredentials>,
+    digest: Option<ProxyDigestCredentials>,
+    connect_udp: Option<ConnectUdpConfig>,
+) -> Result<Route, Failure> {
+    if let Some(config) = connect_udp {
+        if proxy.is_some() || protocol.is_some() || credentials.is_some() || digest.is_some() {
+            return Err(Failure::new("conflicting_proxy_route"));
+        }
+        return connect_udp_route(
+            &config.template,
+            ConnectUdpTransport::parse(config.transport.as_deref())?,
+            config.credentials,
+        );
+    }
+    let credentials = match (credentials, digest) {
+        (Some(_), Some(_)) => return Err(Failure::new("invalid_proxy_credentials")),
+        (Some(basic), None) => Some(RouteCredentials::Basic(basic)),
+        (None, Some(digest)) => Some(RouteCredentials::Digest(digest)),
+        (None, None) => None,
+    };
+    route(proxy, credentials, ProxyProtocol::parse(protocol)?)
 }
 
 impl NativeClient {
@@ -251,7 +441,13 @@ impl NativeClient {
             Some(network) => (*network).apply(profile)?,
             None => Client::builder(profile),
         }
-        .route(route(config.proxy.as_deref(), config.proxy_credentials)?);
+        .route(configured_route(
+            config.proxy.as_deref(),
+            config.proxy_protocol.as_deref(),
+            config.proxy_credentials,
+            config.proxy_digest_credentials.map(|digest| *digest),
+            config.connect_udp.map(|proxy| *proxy),
+        )?);
         if let Some(owner) = &config.tcp_owner {
             builder = builder.tcp_connector(owner.connector());
         }
@@ -309,13 +505,18 @@ impl NativeClient {
         headers: Vec<Header>,
         budget: Option<HttpAttemptBudget>,
         policy: RequestPolicy,
+        selection: RequestSelection,
     ) -> Result<RequestBuilder, Failure> {
         if self.closing {
             return Err(Failure::new("client_closed"));
         }
         let method =
             Method::from_bytes(method.as_bytes()).map_err(|_| Failure::new("invalid_method"))?;
-        let request = match self.protocol.as_str() {
+        let protocol = match selection.protocol {
+            Some(protocol) => protocol,
+            None => self.protocol.as_str(),
+        };
+        let request = match protocol {
             "h1" => self
                 .client
                 .request_with_protocol(HttpProtocol::Http1, method, url),
@@ -334,6 +535,9 @@ impl NativeClient {
         if let Some(budget) = budget {
             request = request.attempt_budget(budget);
         }
+        if let Some(route) = selection.route {
+            request = request.route(route);
+        }
         policy.apply(request)
     }
 }
@@ -341,6 +545,237 @@ impl NativeClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const CONNECT_UDP_TEMPLATE: &str =
+        "https://proxy.example:8443/.well-known/masque/udp/{target_host}/{target_port}/";
+
+    #[test]
+    fn cold_digest_credentials_require_an_explicit_ordinary_proxy() -> Result<(), serde_json::Error>
+    {
+        use serde_json::json;
+
+        for (proxy, extra, kind) in [
+            (None, json!({}), "invalid_proxy_credentials"),
+            (Some(""), json!({}), "invalid_proxy_credentials"),
+            (
+                Some("socks5://proxy.example"),
+                json!({}),
+                "invalid_proxy_credentials",
+            ),
+            (Some("https://"), json!({}), "invalid_http_proxy"),
+            (
+                Some("https://proxy.example"),
+                json!({"proxy_credentials": {"username": "user", "password": "pass"}}),
+                "invalid_proxy_credentials",
+            ),
+            (
+                None,
+                json!({"connect_udp": {"template": CONNECT_UDP_TEMPLATE}}),
+                "conflicting_proxy_route",
+            ),
+        ] {
+            let mut command = extra;
+            command["profile"] = json!("chrome/154.0.8037.97/windows-11-26200/r1");
+            command["protocol"] = json!("h1");
+            command["cookies"] = json!(false);
+            command["proxy"] = json!(proxy);
+            command["proxy_digest_credentials"] = json!({"username": "user", "password": "pass"});
+            let config = serde_json::from_value(command)?;
+            assert_eq!(
+                NativeClient::new(config).err().map(|error| error.kind),
+                Some(kind)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn digest_policy_defaults_to_sha2_and_is_part_of_the_route_identity()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let proxy = "https://proxy.example:8443";
+        let digest_route = |digest| -> Result<Route, Box<dyn std::error::Error>> {
+            configured_route(Some(proxy), Some("h2"), None, Some(digest), None)
+                .map_err(|error| error.kind.into())
+        };
+        let default = digest_route(serde_json::from_str(
+            r#"{"username":"user","password":"pass"}"#,
+        )?)?;
+        let sha2 = HttpDigestCredentials::new("user", "pass")?;
+        assert_eq!(sha2.policy(), DigestPolicy::Sha2Only);
+        let expected_proxy = phantom::HttpProxy::new(proxy)?.with_http2_transport()?;
+        assert_eq!(
+            default,
+            Route::http_proxy(expected_proxy.with_digest_credentials(sha2))
+        );
+        let legacy = digest_route(serde_json::from_str(
+            r#"{"username":"user","password":"pass","allow_legacy_md5":true}"#,
+        )?)?;
+        assert_ne!(legacy, default);
+        let invalid: ProxyDigestCredentials =
+            serde_json::from_str(r#"{"username":"bad:user","password":"pass"}"#)?;
+        assert_eq!(
+            configured_route(Some(proxy), Some("h2"), None, Some(invalid), None)
+                .err()
+                .map(|error| error.kind),
+            Some("invalid_proxy_credentials"),
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cold_connect_udp_rejects_conflicting_routes_and_invalid_options()
+    -> Result<(), serde_json::Error> {
+        use serde_json::json;
+
+        for (connect_udp, ordinary, expected) in [
+            (json!({}), json!({}), "invalid_connect_udp_proxy"),
+            (
+                json!({"template": "https://proxy.example/no-variables"}),
+                json!({}),
+                "invalid_connect_udp_proxy",
+            ),
+            (
+                json!({"template": CONNECT_UDP_TEMPLATE, "transport": "h4"}),
+                json!({}),
+                "invalid_connect_udp_transport",
+            ),
+            (
+                json!({"template": CONNECT_UDP_TEMPLATE, "credentials": {"username": "bad:user", "password": "secret"}}),
+                json!({}),
+                "invalid_proxy_credentials",
+            ),
+            (
+                json!({"template": CONNECT_UDP_TEMPLATE}),
+                json!({"proxy": "https://ordinary.example"}),
+                "conflicting_proxy_route",
+            ),
+            (
+                json!({"template": CONNECT_UDP_TEMPLATE}),
+                json!({"proxy_protocol": "h2"}),
+                "conflicting_proxy_route",
+            ),
+            (
+                json!({"template": CONNECT_UDP_TEMPLATE}),
+                json!({"proxy_credentials": {"username": "user", "password": "secret"}}),
+                "conflicting_proxy_route",
+            ),
+        ] {
+            let mut command = ordinary;
+            command["profile"] = json!("chrome/154.0.8037.97/windows-11-26200/r1");
+            command["protocol"] = json!("h3");
+            command["cookies"] = json!(false);
+            command["connect_udp"] = connect_udp;
+            let config = serde_json::from_value(command)?;
+            assert_eq!(
+                NativeClient::new(config).err().map(|error| error.kind),
+                Some(expected)
+            );
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn cloned_native_client_keeps_the_configured_connect_udp_route()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let client = |transport: &str| -> Result<NativeClient, Box<dyn std::error::Error>> {
+            let config = serde_json::from_value(serde_json::json!({
+                "profile": "chrome/154.0.8037.97/windows-11-26200/r1",
+                "protocol": "h3",
+                "cookies": false,
+                "connect_udp": {"template": CONNECT_UDP_TEMPLATE, "transport": transport},
+            }))?;
+            NativeClient::new(config).map_err(|error| error.kind.into())
+        };
+        let source = client("h3")?;
+        let clone = source.clone();
+        let key = [11; 32];
+        let snapshot = source.client.export_session(&key)?;
+        let _ = clone.client.restore_session(&snapshot, &key, &[])?;
+        let wrong_transport = client("h2")?;
+        assert_eq!(
+            wrong_transport
+                .client
+                .restore_session(&snapshot, &key, &[])
+                .err()
+                .map(|error| error.kind()),
+            Some(phantom::SessionSnapshotErrorKind::Incompatible),
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn proxy_protocol_selects_a_distinct_https_route_and_preserves_errors() -> Result<(), Failure> {
+        let uri = Some("https://proxy.example:8443");
+        let credentials = || {
+            Some(RouteCredentials::Basic(ProxyCredentials::new(
+                "user".into(),
+                "pass".into(),
+            )))
+        };
+        let default = route(uri, credentials(), ProxyProtocol::parse(None)?)?;
+        assert_eq!(
+            default,
+            route(uri, credentials(), ProxyProtocol::parse(Some(""))?)?
+        );
+        let h2 = ProxyProtocol::parse(Some("h2"))?;
+        let selected = route(uri, credentials(), h2)?;
+        assert_ne!(selected, default);
+        assert!(format!("{selected:?}").contains("proxy_protocol: \"h2\""));
+        assert_eq!(
+            ProxyProtocol::parse(Some("h1"))
+                .err()
+                .map(|error| error.kind),
+            Some("invalid_proxy_protocol")
+        );
+        for (uri, kind) in [
+            (None, "invalid_proxy_protocol"),
+            (Some(""), "invalid_proxy_protocol"),
+            (Some("http://proxy.example"), "invalid_proxy_protocol"),
+            (
+                Some("socks5://proxy.example:1080"),
+                "invalid_proxy_protocol",
+            ),
+            (Some("https://"), "invalid_http_proxy"),
+            (Some("https://proxy.example/path"), "invalid_http_proxy"),
+        ] {
+            assert_eq!(
+                route(uri, None, h2).err().map(|error| error.kind),
+                Some(kind)
+            );
+        }
+        assert_eq!(
+            route(
+                uri,
+                Some(RouteCredentials::Basic(ProxyCredentials::new(
+                    "bad:user".into(),
+                    "secret".into()
+                ))),
+                h2
+            )
+            .err()
+            .map(|error| error.kind),
+            Some("invalid_proxy_credentials")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cold_client_rejects_invalid_proxy_protocol() -> Result<(), serde_json::Error> {
+        for (proxy, protocol) in [(None, "h2"), (Some("https://proxy.example"), "unknown")] {
+            let config = serde_json::from_value(serde_json::json!({
+                "profile": "chrome/154.0.8037.97/windows-11-26200/r1",
+                "protocol": "h1",
+                "cookies": false,
+                "proxy": proxy,
+                "proxy_protocol": protocol,
+            }))?;
+            assert_eq!(
+                NativeClient::new(config).err().map(|error| error.kind),
+                Some("invalid_proxy_protocol")
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     fn native_pin_policies_reject_empty_and_oversized_supplied_sets()

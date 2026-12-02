@@ -97,6 +97,15 @@ func (c *Client) WebSocket(ctx context.Context, url string, options WebSocketOpt
 	if err != nil {
 		return nil, err
 	}
+	if err := loadConnectUDP(options.ConnectUDP != nil); err != nil {
+		return nil, err
+	}
+	if err := loadProxyDigest(options.ProxyDigestCredentials != nil); err != nil {
+		return nil, err
+	}
+	if err := loadProxyProtocol(options.ProxyProtocol); err != nil {
+		return nil, err
+	}
 	if err := ensureNativeIdentity(); err != nil {
 		return nil, err
 	}

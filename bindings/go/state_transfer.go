@@ -232,6 +232,25 @@ func (c *Client) ImportSessionTickets(ctx context.Context, snapshot []byte, key 
 	if err != nil {
 		return err
 	}
+	var proxyProtocol ProxyProtocol
+	hasConnectUDP := false
+	hasProxyDigest := false
+	for _, route := range routes {
+		hasConnectUDP = hasConnectUDP || route.Credentials&native.RouteConnectUDPMask != 0
+		hasProxyDigest = hasProxyDigest || route.Credentials&native.RouteProxyDigest != 0
+		if route.Credentials&native.RouteProxyHTTP2 != 0 {
+			proxyProtocol = ProxyHTTP2
+		}
+	}
+	if err := loadConnectUDP(hasConnectUDP); err != nil {
+		return err
+	}
+	if err := loadProxyDigest(hasProxyDigest); err != nil {
+		return err
+	}
+	if err := loadProxyProtocol(proxyProtocol); err != nil {
+		return err
+	}
 	defer runtime.KeepAlive(routes)
 	defer runtime.KeepAlive(receivingRoutes)
 	_, err = c.transferState(ctx, &native.StateTransfer{Kind: 6, Key: native.BorrowedBytes(key[:]),

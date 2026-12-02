@@ -16,7 +16,10 @@ pub(super) const MAX_SNAPSHOT: usize = 32 * 1024 * 1024;
 #[serde(deny_unknown_fields)]
 struct ReceivingRoute {
     proxy: Option<String>,
+    proxy_protocol: Option<String>,
     proxy_credentials: Option<client::ProxyCredentials>,
+    proxy_digest_credentials: Option<client::ProxyDigestCredentials>,
+    connect_udp: Option<client::ConnectUdpConfig>,
 }
 
 #[derive(Deserialize)]
@@ -116,7 +119,15 @@ pub(super) fn dispatch(
                 let key = key(secret)?;
                 let routes = receiving_routes
                     .into_iter()
-                    .map(|route| client::route(route.proxy.as_deref(), route.proxy_credentials))
+                    .map(|route| {
+                        client::configured_route(
+                            route.proxy.as_deref(),
+                            route.proxy_protocol.as_deref(),
+                            route.proxy_credentials,
+                            route.proxy_digest_credentials,
+                            route.connect_udp,
+                        )
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 let mut lease = SessionLease::new(client)?;
                 let snapshot = SessionSnapshot::from_bytes(bytes).map_err(snapshot_error)?;
@@ -141,6 +152,91 @@ pub(super) fn dispatch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restore_accepts_digest_receiving_routes_before_handle_admission()
+    -> Result<(), serde_json::Error> {
+        for (proxy, protocol, kind) in [
+            (Some("http://proxy.example"), None, "client_closed"),
+            (Some("https://proxy.example"), Some("h2"), "client_closed"),
+            (
+                Some("socks5://proxy.example"),
+                None,
+                "invalid_proxy_credentials",
+            ),
+            (None, None, "invalid_proxy_credentials"),
+        ] {
+            let command = serde_json::to_vec(&json!({
+                "kind": "restore", "client": 0,
+                "receiving_routes": [{
+                    "proxy": proxy, "proxy_protocol": protocol,
+                    "proxy_digest_credentials": {
+                        "username": "user", "password": "pass", "allow_legacy_md5": true,
+                    },
+                }],
+            }))?;
+            let (reply, _) = dispatch(&command, &[0; 32], b"opaque", 0);
+            let reply: Value = serde_json::from_slice(&reply)?;
+            assert_eq!(reply["error"]["kind"].as_str(), Some(kind));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn restore_accepts_connect_udp_receiving_routes_and_rejects_conflicts()
+    -> Result<(), serde_json::Error> {
+        let template = "https://proxy.example/udp/{target_host}/{target_port}/";
+        for (route, kind) in [
+            (
+                json!({"connect_udp": {"template": template}}),
+                "client_closed",
+            ),
+            (
+                json!({"connect_udp": {"template": template, "transport": "h2"}}),
+                "client_closed",
+            ),
+            (
+                json!({"connect_udp": {"template": template, "transport": "h1"}}),
+                "client_closed",
+            ),
+            (
+                json!({"proxy": "https://ordinary.example", "connect_udp": {"template": template}}),
+                "conflicting_proxy_route",
+            ),
+        ] {
+            let command = serde_json::to_vec(&json!({
+                "kind": "restore", "client": 0, "receiving_routes": [route],
+            }))?;
+            let (reply, _) = dispatch(&command, &[0; 32], b"opaque", 0);
+            let reply: Value = serde_json::from_slice(&reply)?;
+            assert_eq!(reply["error"]["kind"].as_str(), Some(kind));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn restore_receiving_routes_accept_only_https_for_explicit_h2() -> Result<(), serde_json::Error>
+    {
+        for (proxy, protocol, kind) in [
+            (Some("https://proxy.example"), "h2", "client_closed"),
+            (Some("http://proxy.example"), "h2", "invalid_proxy_protocol"),
+            (None, "h2", "invalid_proxy_protocol"),
+            (
+                Some("https://proxy.example"),
+                "h1",
+                "invalid_proxy_protocol",
+            ),
+        ] {
+            let command = serde_json::to_vec(&json!({
+                "kind": "restore", "client": 0,
+                "receiving_routes": [{"proxy": proxy, "proxy_protocol": protocol}],
+            }))?;
+            let (reply, _) = dispatch(&command, &[0; 32], b"opaque", 0);
+            let reply: Value = serde_json::from_slice(&reply)?;
+            assert_eq!(reply["error"]["kind"].as_str(), Some(kind));
+        }
+        Ok(())
+    }
 
     #[test]
     fn commands_reject_unknown_fields_and_key_never_enters_json() -> Result<(), serde_json::Error> {

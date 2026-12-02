@@ -3,25 +3,30 @@ package phantom_test
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"time"
 
 	phantom "github.com/bywayhq/phantom/bindings/go"
 )
 
 func ExampleClient_Do() {
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, "hello")
+	}))
+	defer origin.Close()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	client, err := phantom.New(phantom.Config{
-		Profile: "chrome-154-windows", Protocol: "negotiated", Context: "navigation",
-	})
+	client, err := phantom.NewBrowser("chrome-154-windows")
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
 	defer client.Close()
 
-	response, err := client.Do(ctx, phantom.Request{Method: "GET", URL: "https://example.com/"})
+	response, err := client.Do(ctx, phantom.Request{Method: http.MethodGet, URL: origin.URL})
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -32,7 +37,8 @@ func ExampleClient_Do() {
 		fmt.Println(err)
 		return
 	}
-	fmt.Println(response.Status, len(data))
+	fmt.Printf("%d %s\n", response.Status, data)
+	// Output: 200 hello
 }
 
 func ExampleClient_Do_requestContext() {
@@ -71,7 +77,9 @@ func ExampleClient_Do_requestContext() {
 func ExampleClient_WebSocket() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	client, err := phantom.New(phantom.Config{Profile: "chrome-154-windows"})
+	client, err := phantom.New(phantom.Config{
+		Profile: "chrome-154-windows", Protocol: "negotiated",
+	})
 	if err != nil {
 		fmt.Println(err)
 		return

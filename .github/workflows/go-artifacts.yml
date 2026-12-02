@@ -19,6 +19,9 @@ on:
       - scripts/dev/binding_h3_peer.py
       - scripts/conformance/binding_upload_h3.py
       - scripts/conformance/binding_headers_h3.py
+      - scripts/conformance/binding_connect_udp_h3.py
+      - scripts/conformance/connect_udp_peer.py
+      - scripts/capture/reserved_ports.py
       - scripts/conformance/aioquic_versions.py
       - scripts/conformance/loopback_tls.py
       - .github/workflows/go-artifacts.yml
@@ -80,7 +83,7 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.9.1
+          "$peer" -m pip install --disable-pip-version-check aioquic==1.9.1 h2==4.4.1 hpack==4.2.0
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Install Go

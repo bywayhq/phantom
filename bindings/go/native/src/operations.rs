@@ -1,5 +1,5 @@
 use crate::{
-    client::{Config, Header, NativeClient, SessionSharing},
+    client::{Config, Header, NativeClient, RequestSelection, SessionSharing},
     client_certificate,
     error::Failure,
     header_hook,
@@ -1318,6 +1318,24 @@ pub(crate) fn execute_with_logical_hooks(
     redirects: bool,
     phases: u8,
 ) -> Result<Execution, Failure> {
+    execute_with_request_options(
+        command,
+        bytes,
+        hooks,
+        redirects,
+        phases,
+        RequestSelection::default(),
+    )
+}
+
+pub(super) fn execute_with_request_options(
+    command: Command,
+    bytes: &[u8],
+    hooks: usize,
+    redirects: bool,
+    phases: u8,
+    selection: RequestSelection,
+) -> Result<Execution, Failure> {
     let mut closed_sources = Vec::new();
     if phases > 7
         || hooks > 256
@@ -1733,6 +1751,7 @@ pub(crate) fn execute_with_logical_hooks(
                             history: redirect_history_limit,
                             retries: retry_policy,
                         },
+                        selection,
                     )?;
                 if !trailers.is_empty() {
                     request =

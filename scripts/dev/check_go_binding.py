@@ -15,7 +15,7 @@ def h3_peer_environment(root, directory, environment=None):
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.peer_environment(root, directory, environment)
+    return module.peer_environment(root, directory, environment, connect_udp=True)
 
 
 def run(*command: str, **options) -> None:

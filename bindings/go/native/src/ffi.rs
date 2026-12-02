@@ -182,4 +182,72 @@ pub(super) unsafe extern "C" fn phantom_go_session(
     reply.len()
 }
 
+// SAFETY: This pointer-free symbol negotiates explicit HTTPS proxy HTTP/2.
+#[unsafe(no_mangle)]
+extern "C" fn phantom_go_proxy_protocol_version() -> u64 {
+    1
+}
+
+// SAFETY: This pointer-free symbol negotiates the CONNECT-UDP route extension.
+#[unsafe(no_mangle)]
+extern "C" fn phantom_go_connect_udp_version() -> u64 {
+    1
+}
+
+// SAFETY: This pointer-free symbol negotiates the Digest proxy credential extension.
+#[unsafe(no_mangle)]
+extern "C" fn phantom_go_proxy_digest_version() -> u64 {
+    1
+}
+
 mod hot;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const _: extern "C" fn() -> u64 = phantom_go_proxy_protocol_version;
+    const _: extern "C" fn() -> u64 = phantom_go_connect_udp_version;
+    const _: extern "C" fn() -> u64 = phantom_go_proxy_digest_version;
+
+    #[test]
+    fn reports_connect_udp_version_one() {
+        assert_eq!(phantom_go_connect_udp_version(), 1);
+    }
+
+    #[test]
+    fn reports_proxy_protocol_version_one() {
+        assert_eq!(phantom_go_proxy_protocol_version(), 1);
+    }
+
+    #[test]
+    fn reports_proxy_digest_version_one() {
+        assert_eq!(phantom_go_proxy_digest_version(), 1);
+    }
+
+    // The pointer and size_t signatures declared in bindings/go/native.h.
+    const _: unsafe extern "C" fn(*const u8, usize, *const u8, usize, *mut u8, usize) -> usize =
+        phantom_go_dispatch;
+    const _: unsafe extern "C" fn(
+        *const u8,
+        usize,
+        *const u8,
+        usize,
+        *mut u8,
+        usize,
+        *mut u8,
+        usize,
+    ) -> usize = phantom_go_profile;
+    const _: unsafe extern "C" fn(
+        *const u8,
+        usize,
+        *const u8,
+        usize,
+        *const u8,
+        usize,
+        *mut u8,
+        usize,
+        *mut u8,
+        usize,
+    ) -> usize = phantom_go_session;
+}

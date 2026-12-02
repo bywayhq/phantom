@@ -26,7 +26,7 @@ def h3_peer_environment(root, directory, environment=None):
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.peer_environment(root, directory, environment)
+    return module.peer_environment(root, directory, environment, connect_udp=True)
 
 
 def checked_module_version(source, native_version):
@@ -301,11 +301,13 @@ def completed_tests(raw):
                 package_passed = True
     if (
         not package_passed
-        or len(passed) < 11
+        or len(passed) < 12
         or "TestHTTP3UploadCancellation" not in passed
+        or "TestConnectUDPProxyForwardsHTTP3" not in passed
+        or "TestPackagedNativeABISymbols" not in passed
     ):
         raise ValueError(
-            "extracted Go tests did not complete all controls including HTTP/3"
+            "extracted Go tests did not complete all HTTP/3, CONNECT-UDP and native ABI controls"
         )
     return sorted(passed)
 

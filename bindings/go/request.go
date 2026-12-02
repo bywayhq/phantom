@@ -5,25 +5,39 @@ import (
 	"io"
 	"runtime"
 	"time"
-	"unsafe"
-
-	"github.com/bywayhq/phantom/bindings/go/internal/native"
 )
 
 // Request holds one logical request. Body is replayable and limited to 8 MiB.
 type Request struct {
 	// RequestHooks runs after client observers for this logical send.
 	RequestHooks RequestHooks
-	// HeaderHooks run after client hooks for this logical Do or Events send.
-	// They run once across redirects and retries; the list is snapshotted by Do.
+	// HeaderHooks run after any client header hooks. Do and Events snapshot this
+	// list and run the hooks once across redirects and retries.
 	HeaderHooks []HeaderHook
-	Method      string
-	URL         string
-	Headers     []Header
+	// SkipClientHeaderHooks disables inherited header hooks for this logical send.
+	SkipClientHeaderHooks bool
+
+	Method  string
+	URL     string
+	Headers []Header
 	// Context selects this request's named template: navigation, fetch,
 	// fetchNoStore, fetchUpload, script, stylesheet, image or font.
 	// Empty inherits the client default; raw sends without a template.
 	Context string
+	// Protocol overrides the client protocol with "h1", "h2", "h3", or
+	// "negotiated". Empty inherits the client protocol.
+	Protocol string
+	// Proxy selects an ordinary proxy route. A pointer to an empty string selects
+	// direct routing. If Proxy and ConnectUDP are nil, the client route applies.
+	Proxy *string
+	// ProxyProtocol optionally requires HTTP/2 to an explicit HTTPS Proxy.
+	ProxyProtocol ProxyProtocol
+	// ProxyCredentials belongs to the explicitly selected nonempty Proxy.
+	ProxyCredentials *ProxyCredentials
+	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
+	ProxyDigestCredentials *ProxyDigestCredentials
+	// ConnectUDP overrides the route with a CONNECT-UDP proxy.
+	ConnectUDP *ConnectUDPProxy
 	// Trailers are emitted after the body, in order. HTTP/1 uses chunked coding;
 	// HTTP/2 and HTTP/3 require lowercase names. Invalid framing fails before I/O.
 	Trailers []Header
@@ -121,6 +135,15 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 	if c.closing.Load() || c.id.Load() == 0 {
 		return nil, &Error{Kind: "client_closed"}
 	}
+	if err := validateConnectUDP(request.ConnectUDP, request.Proxy != nil || request.ProxyProtocol != "" || request.ProxyCredentials != nil || request.ProxyDigestCredentials != nil); err != nil {
+		return nil, err
+	}
+	if err := validateProxyDigest(request.ProxyDigestCredentials, request.Proxy, request.ProxyCredentials); err != nil {
+		return nil, err
+	}
+	if err := validateProxyProtocol(request.ProxyProtocol, request.Proxy); err != nil {
+		return nil, err
+	}
 	ctx = c.networkContext(ctx)
 	var redirects *RedirectPolicy
 	if request.RedirectPolicy != nil {
@@ -137,41 +160,19 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 	if redirects != nil {
 		redirect = redirects.Callback
 	}
-	hookOwner, err := newRequestHooks(ctx, c.headerHooks, request.HeaderHooks, redirect, c.requestHooks, request.RequestHooks)
+	inherited := c.headerHooks
+	if request.SkipClientHeaderHooks {
+		inherited = nil
+	}
+	hookOwner, err := newRequestHooks(ctx, inherited, request.HeaderHooks, redirect, c.requestHooks, request.RequestHooks)
 	if err != nil {
 		return nil, err
 	}
 	if hookOwner != nil {
 		defer hookOwner.cancel()
-		if err := ensureNativeIdentity(); err != nil {
-			return nil, err
-		}
-		if err := native.LoadHeaderHooks(); err != nil {
-			return nil, nativeBoundaryError(err)
-		}
-		if hookOwner.phases != 0 {
-			if err := native.LoadLogicalHooks(); err != nil {
-				return nil, nativeBoundaryError(err)
-			}
-		}
-		if redirect != nil && hookOwner.phases == 0 {
-			if err := native.LoadRedirectHooks(); err != nil {
-				return nil, nativeBoundaryError(err)
-			}
-		}
 	}
-	if events != nil {
-		if err := validateSSELimits(*events); err != nil {
-			return nil, err
-		}
-		if err := loadSSE(); err != nil {
-			return nil, err
-		}
-		if hookOwner != nil && redirect == nil && hookOwner.phases == 0 {
-			if err := native.LoadSSEHeaderHooks(); err != nil {
-				return nil, nativeBoundaryError(err)
-			}
-		}
+	if err := loadRequestCapabilities(hookOwner, events); err != nil {
+		return nil, err
 	}
 	contextFlags, err := requestContextFlags(request.Context)
 	if err != nil {
@@ -214,140 +215,41 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 		}
 		history = &snapshot
 	}
-	if len(request.Trailers) > 256 || len(request.Headers) > 256-len(request.Trailers) {
-		return nil, &Error{Kind: "input_limit"}
-	}
-	size := len(request.URL) + len(request.Method)
-	if size > 64*1024 {
-		return nil, &Error{Kind: "input_limit"}
-	}
-	encodeHeaders := func(input []Header) ([]native.Field, error) {
-		fields := make([]native.Field, 0, len(input))
-		for _, header := range input {
-			if len(header.Name) > 64*1024-size || len(header.Value) > 64*1024-size-len(header.Name) {
-				return nil, &Error{Kind: "input_limit"}
-			}
-			size += len(header.Name) + len(header.Value)
-			fields = append(fields, native.Field{Name: native.BorrowedString(header.Name), Value: native.BorrowedBytes(header.Value), Sensitive: boolean(header.Sensitive)})
-		}
-		return fields, nil
-	}
-	headers, err := encodeHeaders(request.Headers)
-	if err != nil {
+	var submission requestSubmission
+	if err := submission.prepare(c, &request, requestWireOptions{
+		prepared: prepared, contextFlags: contextFlags, timeouts: timeouts,
+		expectContinue: expectContinue, decoding: decoding, redirects: redirects,
+		history: history, retries: retries,
+	}); err != nil {
 		return nil, err
 	}
-	trailers, err := encodeHeaders(request.Trailers)
-	if err != nil {
+	if err := loadConnectUDP(request.ConnectUDP != nil); err != nil {
 		return nil, err
 	}
-	var budget *uint64
-	if request.Budget != nil {
-		value := request.Budget.id.Load()
-		if value == 0 {
-			return nil, &Error{Kind: "invalid_handle"}
-		}
-		budget = &value
+	if err := loadProxyDigest(request.ProxyDigestCredentials != nil); err != nil {
+		return nil, err
 	}
-	var transfer *uint64
-	if request.TransferControl != nil {
-		value := request.TransferControl.id.Load()
-		if value == 0 {
-			return nil, &Error{Kind: "invalid_handle"}
-		}
-		transfer = &value
+	if err := loadProxyProtocol(request.ProxyProtocol); err != nil {
+		return nil, err
 	}
-	descriptor := native.Request{
-		Client: c.id.Load(), Method: native.BorrowedString(request.Method), URL: native.BorrowedString(request.URL),
-		Headers: unsafe.Pointer(unsafe.SliceData(headers)), HeaderCount: uint64(len(headers)),
-		Trailers: unsafe.Pointer(unsafe.SliceData(trailers)), TrailerCount: uint64(len(trailers)),
-		Flags: boolean(request.Body != nil) | contextFlags, Budget: pointed(budget), Transfer: pointed(transfer), PreparedBody: pointed(prepared),
-	}
-	for i, value := range []wireTimeout{timeouts.PoolAdmission, timeouts.Connect, timeouts.ResponseHead, timeouts.ReadIdle, timeouts.Total} {
-		mode := uint64(0)
-		switch value.Mode {
-		case "disabled":
-			mode = 1
-		case "limit":
-			mode = 2
-		}
-		descriptor.Timeouts[i] = native.Timeout{Mode: mode, Nanoseconds: pointed(value.Nanoseconds)}
-	}
-	if expectContinue != nil {
-		descriptor.Flags |= 2
-		descriptor.ExpectContinue = *expectContinue
-	}
-	if decoding.Mode == "advertised" {
-		descriptor.Flags |= 4
-		descriptor.DecodedMaximum = pointed(decoding.MaximumDecodedBytes)
-	}
-	var credentials []native.Span
-	if redirects != nil {
-		descriptor.Flags |= 8
-		descriptor.RedirectMaximum = redirects.MaximumHops
-		for _, name := range redirects.CredentialHeaders {
-			credentials = append(credentials, native.BorrowedString(name))
-		}
-		descriptor.CredentialHeaders = unsafe.Pointer(unsafe.SliceData(credentials))
-		descriptor.CredentialHeaderCount = uint64(len(credentials))
-	}
-	if history != nil {
-		descriptor.Flags |= 16
-		descriptor.RedirectHistory = *history
-	}
-	var statuses []uint16
-	if retries != nil {
-		descriptor.Retry, statuses = nativeRetryValue(*retries)
-	}
-	if request.Diagnostics != nil {
-		descriptor.Diagnostics = request.Diagnostics.id.Load()
-		if descriptor.Diagnostics == 0 {
-			return nil, &Error{Kind: "invalid_handle"}
+	if submission.options != nil {
+		if err := loadRequestOptions(); err != nil {
+			return nil, err
 		}
 	}
+	var uploadID uint64
 	if upload != nil {
 		if err := upload.prepare(ctx, c.id.Load()); err != nil {
 			return nil, err
 		}
-		descriptor.Upload = upload.id
+		uploadID = upload.id
 	}
 	err = performSubmittedWithHooks(ctx, func() (uint64, error) {
-		var result native.Reply
-		var err error
-		if hookOwner != nil {
-			if hookOwner.phases != 0 {
-				options := native.LogicalHookOptions{Headers: uint64(len(hookOwner.hooks)), Redirect: boolean(redirect != nil), Phases: hookOwner.phases}
-				if events != nil {
-					options.Limits = &native.CallbackSSELimits{Line: uint64(events.MaxLineBytes), Event: uint64(events.MaxEventBytes)}
-				}
-				err = native.LogicalHookRequest(&descriptor, request.Body, &options, &result)
-			} else if redirect != nil {
-				var limits *native.CallbackSSELimits
-				if events != nil {
-					limits = &native.CallbackSSELimits{Line: uint64(events.MaxLineBytes), Event: uint64(events.MaxEventBytes)}
-				}
-				err = native.RedirectHookRequest(&descriptor, request.Body, uint64(len(hookOwner.hooks)), limits, &result)
-			} else if events == nil {
-				err = native.HeaderHookRequest(&descriptor, request.Body, uint64(len(hookOwner.hooks)), &result)
-			} else {
-				err = native.SSEHeaderHookRequest(&descriptor, request.Body, uint64(events.MaxLineBytes), uint64(events.MaxEventBytes), uint64(len(hookOwner.hooks)), &result)
-			}
-			err = nativeBoundaryError(err)
-		} else if events == nil {
-			err = nativeSubmit(&descriptor, request.Body, &result)
-		} else {
-			err = nativeSSESubmit(&descriptor, request.Body, *events, &result)
-		}
-		runtime.KeepAlive(headers)
-		runtime.KeepAlive(trailers)
-		runtime.KeepAlive(credentials)
-		runtime.KeepAlive(statuses)
+		operation, err := submission.submit(request.Body, uploadID, hookOwner, events)
 		runtime.KeepAlive(request)
 		runtime.KeepAlive(redirects)
 		runtime.KeepAlive(retries)
-		if err != nil {
-			return 0, err
-		}
-		return result.Operation, nativeRecordError(result.Error)
+		return operation, err
 	}, upload.start, func(event completion) error {
 		head := event.head
 		if head == nil {

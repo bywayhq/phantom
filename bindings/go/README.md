@@ -109,6 +109,10 @@ Client hooks run first, then request hooks, once per `Do` or `Events`. Retries
 and redirects reuse their result. Cross-origin redirects still strip registered
 credentials.
 
+Set `Request.SkipClientHeaderHooks` to `true` to skip the client's header hooks
+for one `Do` or `Events` call. Any `Request.HeaderHooks` still run, and logical
+observers retain their usual order.
+
 Use `RequestHooks{OnRequest: ..., OnResponse: ..., OnError: ...}` on `Config`
 or `Request` to observe a logical send without reading its body. Client
 observers run first. Retries and redirects share one invocation per phase;
@@ -240,10 +244,13 @@ Set `PHANTOM_GO_LIBRARY` before the first native operation.
 
 ## Request settings
 
-`Protocol` accepts `h1`, `h2`, `h3` or `negotiated`. Exact protocols fail when
-unsupported by a route. Direct H2 with an HTTP URL uses cleartext prior
-knowledge. Add `Context: "navigation"` or `"fetch"` for the catalog's template;
-an empty context uses caller headers only.
+`Config.Protocol` accepts `h1`, `h2`, `h3` or `negotiated`. Set
+`Request.Protocol` to any of those values to override the client default for one
+`Do` or `Events` call. An empty value inherits the client setting. The selected
+profile must support the requested protocol, and the route must be able to carry
+it. Direct H2 with an HTTP URL uses cleartext prior knowledge. Add
+`Context: "navigation"` or `"fetch"` for the catalog's template. An empty context
+uses caller headers only.
 
 Headers are ordered `[]Header` values, including duplicates. Names and byte
 values retain template placement rules; use lowercase caller names for H2/H3.
@@ -354,6 +361,115 @@ SOCKS5(h). Proxy environment variables are ignored. Set `ProxyCredentials` for
 HTTP Basic or SOCKS5 username/password auth, separately from the URI.
 `AdditionalRootsDER` and `ProxyAdditionalRootsDER` separately extend origin
 and HTTPS-proxy trust while retaining certificate verification.
+
+Set `ProxyProtocol: phantom.ProxyHTTP2` with an explicit `https://` proxy
+URL to speak HTTP/2 to the proxy. This option is available in `Config`,
+`Request`, `EventSourceOptions`, and `WebSocketOptions`. A nil proxy override
+with an empty `ProxyProtocol` inherits the configured route. An explicit
+proxy URL with an empty `ProxyProtocol` uses the default proxy transport.
+
+```go
+client, err := phantom.New(phantom.Config{
+    Profile:       profile,
+    Protocol:      "negotiated",
+    Proxy:         "https://proxy.example:8443",
+    ProxyProtocol: phantom.ProxyHTTP2,
+})
+```
+
+The selected profile must support HTTP/2 and offer `h2` in ALPN. The proxy
+must select `h2`. For `https://` origins, Phantom opens an HTTP/2 CONNECT
+stream and uses the selected HTTP/1 or HTTP/2 origin protocol inside it.
+For `http://` origins, exact `h2` and `negotiated` use HTTP/2 forwarding.
+Exact `h1` on plain HTTP and exact `h3` are unsupported over this route.
+Set `ProxyCredentials` for HTTP Basic authentication. An older paired library
+returns `native_proxy_protocol_unavailable` when HTTP/2 proxy transport is
+explicitly selected.
+
+`Request.Proxy` overrides the route for one `Do` or `Events` call. Nil inherits
+the client route and a pointer to an empty string selects direct routing. Set
+`Request.ProxyCredentials` only with an explicit proxy URL on that request.
+The override applies across redirects and retries for the same request. The
+client's trust and connection-pooling policies still apply.
+
+```go
+direct := ""
+response, err := client.Do(ctx, phantom.Request{
+    Method:   "GET",
+    URL:      "https://example.com/",
+    Protocol: "h2",
+    Proxy:    &direct,
+})
+if err != nil {
+    return err
+}
+defer response.Body.Close()
+```
+
+Request protocol and proxy overrides require a native library with request
+options support. A paired library from before this feature returns
+`native_request_options_unavailable` when an override is set.
+
+### Digest proxy authentication
+
+Set `ProxyDigestCredentials` with an explicit `http://` or `https://` proxy.
+The option works with client defaults, `Do`, `Events`, EventSource, and
+WebSocket route overrides. For HTTP/2 to an HTTPS proxy, also set
+`ProxyProtocol: phantom.ProxyHTTP2`.
+
+```go
+client, err := phantom.New(phantom.Config{
+    Profile:  profile,
+    Protocol: "negotiated",
+    Proxy:    "https://proxy.example:8443",
+    ProxyDigestCredentials: &phantom.ProxyDigestCredentials{
+        Username: username,
+        Password: password,
+    },
+})
+```
+
+Digest responds to the proxy's challenge and accepts SHA-2 algorithms by
+default. Set `AllowLegacyMD5` only for a proxy that requires legacy MD5.
+`ProxyDigestCredentials` is exclusive with `ProxyCredentials` and
+`ConnectUDP`. A paired library without this capability returns
+`native_proxy_digest_unavailable`. [HTTP Digest proxy authentication](https://www.rfc-editor.org/rfc/rfc7616.html#section-3.8).
+
+### CONNECT-UDP
+
+Set `ConnectUDP` to a `*ConnectUDPProxy` with an HTTPS URI template that
+contains `{target_host}` and `{target_port}`. For example, this client sends
+HTTPS requests over HTTP/3 through an HTTP/2 CONNECT-UDP proxy.
+
+```go
+client, err := phantom.New(phantom.Config{
+    Profile:  profile,
+    Protocol: "h3",
+    ConnectUDP: &phantom.ConnectUDPProxy{
+        Template:  "https://proxy.example/.well-known/masque/udp/{target_host}/{target_port}/",
+        Transport: phantom.ConnectUDPHTTP2,
+    },
+})
+```
+
+An empty `Transport` selects HTTP/3 for the outer proxy connection. The
+explicit choices are `ConnectUDPHTTP1`, `ConnectUDPHTTP2`, and
+`ConnectUDPHTTP3`. The selected profile and peer must support the chosen
+transport. The HTTP/2 leg requires extended CONNECT support. The HTTP/3 leg
+requires a profile with `http3.request.extended_connect_pseudo_header_order`.
+For a recipe that omits it, a sparse profile can supply the order `Method`,
+`Protocol`, `Scheme`, `Authority`, `Path`.
+Set `ConnectUDPProxy.Credentials` for challenge-driven HTTP Basic authentication.
+Use the existing proxy roots and pins for the proxy's TLS identity and the
+origin roots and pins for the destination's identity.
+
+`Request`, `EventSourceOptions`, and `WebSocketOptions` also accept
+`ConnectUDP`. Select exact `h3` for the request or opening. A route can use
+one of `ConnectUDP` or `Proxy`. Each explicit CONNECT-UDP override creates its
+own proxy route. Set it on `Config` to share the route across requests.
+Published libraries without the CONNECT-UDP capability return
+`native_connect_udp_unavailable` when the option is set.
+
 `Config.Network` selects ordered `HostOverrides` (host plus `[]netip.Addr`),
 `LocalAddresses` and an optional `Interface`. Overrides retain the original
 host for TLS and HTTP; the last duplicate wins, and an empty address list fails
@@ -380,7 +496,7 @@ normal server verification remains enabled. Close the owner after constructing
 clients; their identities remain valid. Parsing allows 8 MiB aggregate input,
 1..256 DER certificates and 64 open owners; configuration allows 256 origin
 mappings within its 64 KiB command. Keys must be unencrypted. Outer proxy mTLS
-and CONNECT-UDP are not exposed.
+is outside the Go API.
 
 ## Cookies and checkpoints
 
@@ -411,8 +527,19 @@ random `[32]byte`. `RestoreSession(ctx, bytes, key, receivingRoutes)` returns
 independent pools using the receiver's compatible settings, never changing it.
 Checkpoints contain enabled cookies, direct Alt-Svc and TLS tickets, within
 32 MiB. Address DNS, client hints and racing history start empty.
-`SessionRoute{}` means direct; its proxy fields follow `Config` rules. Expiry,
-capacity and isolation are checked on restore. `SessionSnapshotError`
+`SessionRoute{}` means direct. Its proxy fields follow `Config` rules.
+Include `ProxyProtocol: phantom.ProxyHTTP2` for a request-only HTTP/2 proxy
+route when restoring a checkpoint or importing tickets. The proxy transport
+is part of the route identity. `SessionRoute.ConnectUDP` supplies the
+CONNECT-UDP template, transport and credentials for matching an imported
+ticket route. Use a configured default for a reusable CONNECT-UDP route.
+For Digest-authenticated routes, `SessionRoute.ProxyDigestCredentials` must
+match the credentials and algorithm policy used to create the tickets.
+Ticket export requires populated ticket stores for credentialed routes. Plain
+HTTP forwarding over an HTTPS proxy can leave the origin store empty and return
+`session_ticket_unsupported`. Full checkpoint export requires a default route
+without configured proxy credentials. Expiry, capacity and isolation are
+checked on restore. `SessionSnapshotError`
 retains the typed core kind and wraps `*Error`; unsupported state is rejected.
 These CPU-only calls cannot be preempted once running; context cancellation
 discards any unpublished result. Configuration and file I/O are not serialized.

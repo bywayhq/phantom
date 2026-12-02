@@ -94,6 +94,42 @@ class H3PeerEnvironmentTests(unittest.TestCase):
                 )
             self.assertFalse((self.directory / "h3-peer").exists())
 
+    def test_connect_udp_stages_the_origin_and_peer_module(self):
+        versions = json.dumps({"h2": "4.4.1", "hpack": "4.2.0"}).encode()
+        with patch.object(
+            peer.subprocess, "check_output", side_effect=[self.identity(), versions]
+        ):
+            result = peer.peer_environment(
+                ROOT,
+                self.directory,
+                {"PHANTOM_H3_PEER_PYTHON": str(self.python)},
+                connect_udp=True,
+            )
+        module = Path(result["PHANTOM_CONNECT_UDP_PEER_ROOT"])
+        for name in peer.CONNECT_UDP_PEER_FILES:
+            self.assertEqual((module / name).read_bytes(), (ROOT / name).read_bytes())
+        origin = ROOT / "scripts/conformance" / peer.CONNECT_UDP_ORIGIN
+        self.assertEqual(
+            Path(result["PHANTOM_CONNECT_UDP_ORIGIN_SCRIPT"]).read_bytes(),
+            origin.read_bytes(),
+        )
+
+    def test_connect_udp_rejects_an_unpinned_peer_runtime(self):
+        versions = json.dumps({"h2": "4.0.0", "hpack": "4.2.0"}).encode()
+        with (
+            patch.object(
+                peer.subprocess, "check_output", side_effect=[self.identity(), versions]
+            ),
+            self.assertRaisesRegex(ValueError, "CONNECT-UDP peer requires"),
+        ):
+            peer.peer_environment(
+                ROOT,
+                self.directory,
+                {"PHANTOM_H3_PEER_PYTHON": str(self.python)},
+                connect_udp=True,
+            )
+        self.assertFalse((self.directory / "h3-peer").exists())
+
     def test_local_fallback_creates_a_stable_owned_venv_not_a_uv_run_path(self):
         commands = []
 
@@ -130,7 +166,8 @@ class H3PeerEnvironmentTests(unittest.TestCase):
         seen = []
         failure = subprocess.CalledProcessError(73, ["node", "test"])
 
-        def environment(_root, directory):
+        def environment(_root, directory, *, connect_udp=False):
+            self.assertFalse(connect_udp)
             seen.append(directory)
             self.assertTrue(directory.is_dir())
             return {"peer": "owned"}

@@ -7,9 +7,8 @@ use std::{
 
 use zeroize::Zeroizing;
 
-use super::{Error, Reply, Span, bytes, submitted, text};
+use super::{Error, Reply, Span, bytes, proxy_route_with_flags, submitted};
 use crate::{
-    client,
     error::Failure,
     operations,
     state_transfer::{self, Alternative, Cookie, Input},
@@ -125,26 +124,16 @@ unsafe fn decode(value: &Transfer) -> Result<Input, Failure> {
             let mut remaining = operations::MAX_COMMAND;
             let mut routes = Vec::with_capacity(rows.len());
             for row in rows {
-                if row.credentials > 1 {
-                    return Err(Failure::new("invalid_proxy_credentials"));
-                }
-                // SAFETY: Each nested span remains readable through this call.
-                let (proxy, username, password) = unsafe {
-                    (
-                        text(row.proxy, &mut remaining)?,
-                        text(row.username, &mut remaining)?,
-                        text(row.password, &mut remaining)?,
-                    )
-                };
-                if row.credentials == 0 && (!username.is_empty() || !password.is_empty()) {
-                    return Err(Failure::new("invalid_proxy_credentials"));
-                }
-                let credentials = (row.credentials == 1)
-                    .then(|| client::ProxyCredentials::new(username, password));
-                routes.push(client::route(
-                    (!proxy.is_empty()).then_some(proxy.as_str()),
-                    credentials,
-                )?);
+                // SAFETY: Each row's nested spans live through this call.
+                routes.push(unsafe {
+                    proxy_route_with_flags(
+                        row.proxy,
+                        row.username,
+                        row.password,
+                        row.credentials,
+                        &mut remaining,
+                    )?
+                });
             }
             Ok(Input::ImportTickets(snapshot, key, routes))
         }
@@ -342,7 +331,103 @@ mod tests {
     }
 
     #[test]
+    fn typed_ticket_import_preserves_explicit_https_h2_route_identity() -> Result<(), Failure> {
+        let empty = Span {
+            pointer: ptr::null(),
+            length: 0,
+        };
+        let proxy = b"https://proxy.example:8443";
+        let key = [0u8; 32];
+        let username = b"user";
+        let password = b"pass";
+        let mut route = Route {
+            proxy: Span {
+                pointer: proxy.as_ptr(),
+                length: proxy.len(),
+            },
+            username: Span {
+                pointer: username.as_ptr(),
+                length: username.len(),
+            },
+            password: Span {
+                pointer: password.as_ptr(),
+                length: password.len(),
+            },
+            credentials: 3,
+        };
+        let mut value = Transfer {
+            client: 1,
+            kind: 6,
+            cookies: ptr::null(),
+            cookie_count: 0,
+            alternatives: ptr::null(),
+            alternative_count: 0,
+            arena: empty,
+            key: Span {
+                pointer: key.as_ptr(),
+                length: key.len(),
+            },
+            routes: &route,
+            route_count: 1,
+        };
+        // SAFETY: The ticket route, proxy URI and key are live and readable.
+        let Input::ImportTickets(_, _, selected) = (unsafe { decode(&value)? }) else {
+            return Err(Failure::new("test_input"));
+        };
+        route.credentials = 1;
+        value.routes = &route;
+        // SAFETY: The descriptors and all nested spans are live in this call.
+        let Input::ImportTickets(_, _, default) = (unsafe { decode(&value)? }) else {
+            return Err(Failure::new("test_input"));
+        };
+        assert_eq!(selected.len(), 1);
+        assert_ne!(selected, default);
+        let selected = format!("{selected:?}");
+        assert!(selected.contains("proxy_protocol: \"h2\""));
+        assert!(selected.contains("credentials_configured: true"));
+
+        route.credentials = 1 | 2 | 16 | 32;
+        value.routes = &route;
+        // SAFETY: All descriptor fields borrow live storage during decode.
+        let Input::ImportTickets(_, _, digest) = (unsafe { decode(&value)? }) else {
+            return Err(Failure::new("test_input"));
+        };
+        let expected = crate::client::selected_route(
+            Some("https://proxy.example:8443"),
+            crate::client::ProxyProtocol::Http2,
+            Some(crate::client::RouteCredentials::digest(
+                "user".into(),
+                "pass".into(),
+                true,
+            )),
+            None,
+        )?;
+        assert_eq!(digest, [expected]);
+
+        let template = b"https://proxy.example/udp/{target_host}/{target_port}/";
+        route.proxy = Span {
+            pointer: template.as_ptr(),
+            length: template.len(),
+        };
+        route.credentials = 1 | (3 << 2);
+        value.routes = &route;
+        // SAFETY: The descriptors and their static template/credential spans are live.
+        let Input::ImportTickets(_, _, connect_udp) = (unsafe { decode(&value)? }) else {
+            return Err(Failure::new("test_input"));
+        };
+        assert!(matches!(
+            connect_udp.as_slice(),
+            [phantom::Route::ConnectUdp(_)]
+        ));
+        assert!(format!("{connect_udp:?}").contains("proxy_protocol: \"http/1.1\""));
+        Ok(())
+    }
+
+    #[test]
     fn typed_state_layout_matches_supported_64_bit_go_abi() {
+        assert_eq!(size_of::<Route>(), 56);
+        assert_eq!(align_of::<Route>(), 8);
+        assert_eq!(std::mem::offset_of!(Route, credentials), 48);
         assert_eq!(std::mem::size_of::<Cookie>(), 120);
         assert_eq!(std::mem::size_of::<Alternative>(), 56);
         assert_eq!(std::mem::size_of::<Transfer>(), 96);

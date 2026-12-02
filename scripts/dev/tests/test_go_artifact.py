@@ -73,6 +73,7 @@ class GoArtifactTests(unittest.TestCase):
         artifact.copy_module(artifact.ROOT / "bindings/go", destination)
         self.assertTrue((destination / "client_test.go").is_file())
         self.assertTrue((destination / "http2_test.go").is_file())
+        self.assertTrue((destination / "native_abi_test.go").is_file())
         self.assertTrue((destination / "native.h").is_file())
         for source in (artifact.ROOT / "bindings/go/internal").rglob("*.go"):
             relative = source.relative_to(artifact.ROOT / "bindings/go")
@@ -206,22 +207,34 @@ class GoArtifactTests(unittest.TestCase):
                 "Package": artifact.MODULE,
                 "Test": f"TestControl{index}",
             }
-            for index in range(10)
+            for index in range(9)
         ] + [
             {
                 "Action": "pass",
                 "Package": artifact.MODULE,
                 "Test": "TestHTTP3UploadCancellation",
             },
+            {
+                "Action": "pass",
+                "Package": artifact.MODULE,
+                "Test": "TestConnectUDPProxyForwardsHTTP3",
+            },
+            {
+                "Action": "pass",
+                "Package": artifact.MODULE,
+                "Test": "TestPackagedNativeABISymbols",
+            },
             {"Action": "pass", "Package": artifact.MODULE},
         ]
 
-    def test_existing_controls_and_http3_must_pass_with_no_skips(self):
+    def test_named_controls_must_pass_with_no_skips(self):
         events = self.events()
         passed = artifact.completed_tests(
             "\n".join(json.dumps(event) for event in events)
         )
-        self.assertEqual(len(passed), 11)
+        self.assertEqual(len(passed), 12)
+        self.assertIn("TestPackagedNativeABISymbols", passed)
+        self.assertIn("TestConnectUDPProxyForwardsHTTP3", passed)
         for mutation in (
             "skip",
             "fail",
@@ -229,6 +242,8 @@ class GoArtifactTests(unittest.TestCase):
             "missing-package",
             "duplicate-test",
             "missing-http3",
+            "missing-connect-udp",
+            "missing-native-abi",
             "foreign-control",
         ):
             changed = self.events()
@@ -239,6 +254,10 @@ class GoArtifactTests(unittest.TestCase):
             elif mutation == "missing-package":
                 changed.pop()
             elif mutation == "missing-http3":
+                changed[-4]["Test"] = "TestDifferentControl"
+            elif mutation == "missing-connect-udp":
+                changed[-3]["Test"] = "TestDifferentControl"
+            elif mutation == "missing-native-abi":
                 changed[-2]["Test"] = "TestDifferentControl"
             elif mutation == "foreign-control":
                 changed[0]["Package"] = artifact.MODULE + "/internal/native"

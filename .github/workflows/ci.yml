@@ -125,7 +125,7 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.9.1
+          "$peer" -m pip install --disable-pip-version-check aioquic==1.9.1 h2==4.4.1 hpack==4.2.0
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Install Python tooling
@@ -480,7 +480,7 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.9.1
+          "$peer" -m pip install --disable-pip-version-check aioquic==1.9.1 h2==4.4.1 hpack==4.2.0
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Lint

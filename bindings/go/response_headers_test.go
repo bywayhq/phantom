@@ -6,6 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -82,7 +85,7 @@ func TestHTTP3ResponseHeadersRetainRawQPACKMarkers(t *testing.T) {
 	if err := json.Unmarshal(data, &ready); err != nil {
 		t.Fatal(err)
 	}
-	client, err := New(Config{Profile: "chrome/154.0.8037.97/windows-11-26200/r1", Protocol: "h3", Timeout: 10 * time.Second, AdditionalRootsDER: [][]byte{ready.RootDER}})
+	client, err := New(Config{Profile: profile, Protocol: "h1", Timeout: 10 * time.Second, AdditionalRootsDER: [][]byte{ready.RootDER}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,13 +96,13 @@ func TestHTTP3ResponseHeadersRetainRawQPACKMarkers(t *testing.T) {
 	}()
 	expected := []Header{{Name: "x-a", Value: []byte("first")}, {Name: "x-b", Value: []byte{0x80, 'B'}, Sensitive: true}, {Name: "x-a", Value: []byte("last")}}
 	for _, target := range []string{"/one", "/two"} {
-		response, err := client.Do(ctx, Request{Method: "GET", URL: ready.URL + target})
+		response, err := client.Do(ctx, Request{Method: http.MethodGet, URL: ready.URL + target, Protocol: "h3"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !reflect.DeepEqual(response.Headers, expected) {
+		if response.Protocol != "h3" || !reflect.DeepEqual(response.Headers, expected) {
 			_ = response.Body.Close()
-			t.Fatalf("response headers: %#v", response.Headers)
+			t.Fatalf("response protocol=%s headers=%#v", response.Protocol, response.Headers)
 		}
 		body, err := response.Body.ReadAll(2)
 		if err != nil || string(body) != "ok" {
@@ -124,4 +127,10 @@ func TestHTTP3ResponseHeadersRetainRawQPACKMarkers(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("peer did not settle")
 	}
+
+	defaultPeer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.Proto)
+	}))
+	defer defaultPeer.Close()
+	checkRequestOptionsResponse(t, ctx, client, Request{Method: http.MethodGet, URL: defaultPeer.URL}, "h1", "HTTP/1.1")
 }

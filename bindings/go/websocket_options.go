@@ -13,9 +13,16 @@ import (
 type WebSocketOptions struct {
 	Protocol string
 	Headers  []Header
-	// Nil inherits the client route; a pointer to "" selects direct routing.
-	Proxy            *string
+	// Proxy selects an ordinary proxy route. A pointer to an empty string selects
+	// direct routing. If Proxy and ConnectUDP are nil, the client route applies.
+	Proxy *string
+	// ProxyProtocol optionally requires HTTP/2 to an explicit HTTPS Proxy.
+	ProxyProtocol    ProxyProtocol
 	ProxyCredentials *ProxyCredentials
+	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
+	ProxyDigestCredentials *ProxyDigestCredentials
+	// ConnectUDP overrides the route with a CONNECT-UDP proxy.
+	ConnectUDP *ConnectUDPProxy
 	// Template replaces the opening fields in order. Nil keeps profile fields.
 	// An empty, non-nil template is validated as an explicit replacement.
 	Template []WebSocketHeader
@@ -113,17 +120,42 @@ func websocketOpeningValue(client uint64, url string, options WebSocketOptions) 
 		return result, &Error{Kind: "input_limit"}
 	}
 	size := len(url)
-	if options.ProxyCredentials != nil && (options.Proxy == nil || *options.Proxy == "") {
+	proxy, credentials := options.Proxy, options.ProxyCredentials
+	if err := validateConnectUDP(options.ConnectUDP, proxy != nil || options.ProxyProtocol != "" || credentials != nil || options.ProxyDigestCredentials != nil); err != nil {
+		return result, err
+	}
+	if err := validateProxyDigest(options.ProxyDigestCredentials, proxy, credentials); err != nil {
+		return result, err
+	}
+	if err := validateProxyProtocol(options.ProxyProtocol, proxy); err != nil {
+		return result, err
+	}
+	var routeBits uint64
+	if route := options.ConnectUDP; route != nil {
+		proxy, credentials = &route.Template, route.Credentials
+		routeBits = route.Transport.code() << native.RouteConnectUDPShift
+	}
+	if digest := options.ProxyDigestCredentials; digest != nil {
+		credentials = digest.wirePair()
+		routeBits |= native.RouteProxyDigest
+		if digest.AllowLegacyMD5 {
+			routeBits |= native.RouteDigestMD5
+		}
+	}
+	if credentials != nil && (proxy == nil || *proxy == "") {
 		return result, &Error{Kind: "invalid_proxy_credentials"}
 	}
-	if options.Proxy != nil {
-		result.route = &native.WebSocketRoute{Proxy: native.BorrowedString(*options.Proxy)}
-		size += len(*options.Proxy)
-		if options.ProxyCredentials != nil {
-			result.route.Credentials = 1
-			result.route.Username = native.BorrowedString(options.ProxyCredentials.Username)
-			result.route.Password = native.BorrowedString(options.ProxyCredentials.Password)
-			size += len(options.ProxyCredentials.Username) + len(options.ProxyCredentials.Password)
+	if proxy != nil {
+		result.route = &native.WebSocketRoute{Proxy: native.BorrowedString(*proxy), Credentials: routeBits}
+		size += len(*proxy)
+		if options.ProxyProtocol == ProxyHTTP2 {
+			result.route.Credentials |= native.RouteProxyHTTP2
+		}
+		if credentials != nil {
+			result.route.Credentials |= native.RouteHasCredentials
+			result.route.Username = native.BorrowedString(credentials.Username)
+			result.route.Password = native.BorrowedString(credentials.Password)
+			size += len(credentials.Username) + len(credentials.Password)
 		}
 	}
 	for _, header := range options.Headers {

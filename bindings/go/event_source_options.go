@@ -37,7 +37,8 @@ type EventSourceOptions struct {
 	HeaderHooks []HeaderHook
 	// SkipClientHeaderHooks leaves only this source's hooks enabled.
 	SkipClientHeaderHooks bool
-	Protocol              string
+	// Protocol is required. Use "h1", "h2", or "h3".
+	Protocol string
 	// Nil keeps the default Accept and Cache-Control fields; non-nil replaces
 	// the whole ordered template. Literal Last-Event-ID fields are invalid.
 	Headers []SSEHeader
@@ -50,9 +51,16 @@ type EventSourceOptions struct {
 	// Limits apply per attempt through its response head. ReadIdle must inherit;
 	// use IdleTimeout for the event stream. Total does not cover its lifetime.
 	Timeouts Timeouts
-	// Nil inherits the client route; a pointer to "" selects direct routing.
-	Proxy            *string
+	// Proxy selects an ordinary proxy route. A pointer to an empty string selects
+	// direct routing. If Proxy and ConnectUDP are nil, the client route applies.
+	Proxy *string
+	// ProxyProtocol optionally requires HTTP/2 to an explicit HTTPS Proxy.
+	ProxyProtocol    ProxyProtocol
 	ProxyCredentials *ProxyCredentials
+	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
+	ProxyDigestCredentials *ProxyDigestCredentials
+	// ConnectUDP overrides the route with a CONNECT-UDP proxy.
+	ConnectUDP *ConnectUDPProxy
 }
 
 type eventSourceOpening struct {
@@ -127,20 +135,44 @@ func eventSourceOpeningValue(client uint64, url string, options EventSourceOptio
 		}
 		value.Timeouts[i] = native.Timeout{Mode: mode, Nanoseconds: pointed(field.Nanoseconds)}
 	}
-	if options.ProxyCredentials != nil && (options.Proxy == nil || *options.Proxy == "") {
+	proxy, credentials := options.Proxy, options.ProxyCredentials
+	if err := validateConnectUDP(options.ConnectUDP, proxy != nil || options.ProxyProtocol != "" || credentials != nil || options.ProxyDigestCredentials != nil); err != nil {
+		return result, err
+	}
+	if err := validateProxyDigest(options.ProxyDigestCredentials, proxy, credentials); err != nil {
+		return result, err
+	}
+	if err := validateProxyProtocol(options.ProxyProtocol, proxy); err != nil {
+		return result, err
+	}
+	if route := options.ConnectUDP; route != nil {
+		proxy, credentials = &route.Template, route.Credentials
+		value.Flags |= route.Transport.code() << native.EventSourceConnectUDPShift
+	}
+	if digest := options.ProxyDigestCredentials; digest != nil {
+		credentials = digest.wirePair()
+		value.Flags |= native.EventSourceProxyDigest
+		if digest.AllowLegacyMD5 {
+			value.Flags |= native.EventSourceDigestMD5
+		}
+	}
+	if credentials != nil && (proxy == nil || *proxy == "") {
 		return result, &Error{Kind: "invalid_proxy_credentials"}
 	}
 	size := len(url)
-	if options.Proxy != nil {
+	if proxy != nil {
 		value.Flags |= 16
-		value.Proxy = native.BorrowedString(*options.Proxy)
-		size += len(*options.Proxy)
+		value.Proxy = native.BorrowedString(*proxy)
+		size += len(*proxy)
 	}
-	if options.ProxyCredentials != nil {
+	if options.ProxyProtocol == ProxyHTTP2 {
+		value.Flags |= native.EventSourceProxyHTTP2
+	}
+	if credentials != nil {
 		value.Flags |= 32
-		value.Username = native.BorrowedString(options.ProxyCredentials.Username)
-		value.Password = native.BorrowedString(options.ProxyCredentials.Password)
-		size += len(options.ProxyCredentials.Username) + len(options.ProxyCredentials.Password)
+		value.Username = native.BorrowedString(credentials.Username)
+		value.Password = native.BorrowedString(credentials.Password)
+		size += len(credentials.Username) + len(credentials.Password)
 	}
 	if len(options.Headers) > 256 {
 		return result, &Error{Kind: "input_limit"}

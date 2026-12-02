@@ -3,7 +3,9 @@
 
 use super::{input, output};
 use crate::{
-    client::Header,
+    client::{
+        self, ConnectUdpTransport, Header, ProxyCredentials, ProxyProtocol, RouteCredentials,
+    },
     error::Failure,
     operations::{self, Command, Completed},
     policy, retry, timeouts,
@@ -20,6 +22,7 @@ mod event_source_redirect;
 mod header_hook;
 mod logical_hook;
 mod redirect_hook;
+mod request_options;
 mod sse;
 mod state_transfer;
 mod tcp_connector;
@@ -175,11 +178,137 @@ unsafe fn bytes<'a>(value: Span, maximum: usize) -> Result<&'a [u8], Failure> {
     Ok(unsafe { input(value.pointer, value.length) })
 }
 unsafe fn text(value: Span, remaining: &mut usize) -> Result<String, Failure> {
+    // SAFETY: The caller provides the bounded readable span.
+    unsafe { text_or_error(value, remaining, "invalid_command") }
+}
+
+unsafe fn text_or_error(
+    value: Span,
+    remaining: &mut usize,
+    kind: &'static str,
+) -> Result<String, Failure> {
     // SAFETY: The entry point's borrowed storage contract is checked by bytes.
     let bytes = unsafe { bytes(value, *remaining)? };
     *remaining -= bytes.len();
-    String::from_utf8(bytes.to_vec()).map_err(|_| Failure::new("invalid_command"))
+    String::from_utf8(bytes.to_vec()).map_err(|_| Failure::new(kind))
 }
+
+unsafe fn proxy_texts(
+    proxy: Span,
+    username: Span,
+    password: Span,
+    remaining: &mut usize,
+    connect_udp: bool,
+    auth: ProxyAuth,
+) -> Result<(String, String, String), Failure> {
+    let proxy_kind = if connect_udp {
+        "invalid_connect_udp_proxy"
+    } else {
+        "invalid_command"
+    };
+    let credential_kind = if connect_udp || auth.is_digest() {
+        "invalid_proxy_credentials"
+    } else {
+        "invalid_command"
+    };
+    // SAFETY: All route spans are borrowed through the call and share its bound.
+    unsafe {
+        Ok((
+            text_or_error(proxy, remaining, proxy_kind)?,
+            text_or_error(username, remaining, credential_kind)?,
+            text_or_error(password, remaining, credential_kind)?,
+        ))
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ProxyAuth {
+    None,
+    Basic,
+    Digest { allow_legacy_md5: bool },
+}
+
+impl ProxyAuth {
+    fn decode(present: bool, digest: bool, legacy_md5: bool) -> Result<Self, Failure> {
+        match (present, digest, legacy_md5) {
+            (true, true, allow_legacy_md5) => Ok(Self::Digest { allow_legacy_md5 }),
+            (true, false, false) => Ok(Self::Basic),
+            (false, false, false) => Ok(Self::None),
+            _ => Err(Failure::new("invalid_proxy_credentials")),
+        }
+    }
+
+    fn is_digest(self) -> bool {
+        matches!(self, Self::Digest { .. })
+    }
+
+    fn credentials(self, username: String, password: String) -> Option<RouteCredentials> {
+        match self {
+            Self::None => None,
+            Self::Basic => Some(RouteCredentials::Basic(ProxyCredentials::new(
+                username, password,
+            ))),
+            Self::Digest { allow_legacy_md5 } => Some(RouteCredentials::digest(
+                username,
+                password,
+                allow_legacy_md5,
+            )),
+        }
+    }
+}
+
+// WebSocket overrides and ticket routes share this flag word and span layout.
+unsafe fn proxy_route_with_flags(
+    proxy: Span,
+    username: Span,
+    password: Span,
+    flags: u64,
+    remaining: &mut usize,
+) -> Result<phantom::Route, Failure> {
+    const DIGEST: u64 = 16;
+    const LEGACY_MD5: u64 = 32;
+    if flags & !63 != 0 {
+        return Err(Failure::new("invalid_proxy_credentials"));
+    }
+    let connect_udp = ConnectUdpTransport::from_code((flags >> 2) & 3)?;
+    let proxy_http2 = flags & 2 != 0;
+    if connect_udp.is_some() && (proxy_http2 || flags & DIGEST != 0) {
+        return Err(Failure::new("conflicting_proxy_route"));
+    }
+    if connect_udp.is_some() && proxy.length == 0 {
+        return Err(Failure::new("invalid_connect_udp_proxy"));
+    }
+    if proxy_http2 && proxy.length == 0 {
+        return Err(Failure::new("invalid_proxy_protocol"));
+    }
+    let has_credentials = flags & 1 != 0;
+    let auth = ProxyAuth::decode(
+        has_credentials,
+        flags & DIGEST != 0,
+        flags & LEGACY_MD5 != 0,
+    )?;
+    // SAFETY: All spans live through this call and share one owned copy bound.
+    let (proxy, username, password) = unsafe {
+        proxy_texts(
+            proxy,
+            username,
+            password,
+            remaining,
+            connect_udp.is_some(),
+            auth,
+        )?
+    };
+    if !has_credentials && (!username.is_empty() || !password.is_empty()) {
+        return Err(Failure::new("invalid_proxy_credentials"));
+    }
+    client::selected_route(
+        (!proxy.is_empty()).then_some(proxy.as_str()),
+        ProxyProtocol::from_http2_flag(proxy_http2),
+        auth.credentials(username, password),
+        connect_udp,
+    )
+}
+
 unsafe fn fields(
     pointer: *const Field,
     count: usize,
@@ -264,6 +393,12 @@ unsafe fn retries(pointer: *const Retry) -> Result<Option<retry::RetryPolicy>, F
     }))
 }
 unsafe fn request(value: &Request) -> Result<Command, Failure> {
+    let mut remaining = operations::MAX_COMMAND;
+    // SAFETY: The caller lends every nested span for this call.
+    unsafe { request_with_budget(value, &mut remaining) }
+}
+
+unsafe fn request_with_budget(value: &Request, remaining: &mut usize) -> Result<Command, Failure> {
     if value.flags & !511 != 0
         || value.trailer_count > 256
         || value.header_count > 256 - value.trailer_count
@@ -273,14 +408,13 @@ unsafe fn request(value: &Request) -> Result<Command, Failure> {
         return Err(Failure::new("input_limit"));
     }
     let context = policy::RequestContext::from_code((value.flags >> 5) & 15)?;
-    let mut remaining = operations::MAX_COMMAND;
     // SAFETY: Every nested span is lent only for this call; helpers copy it.
     let (method, url, headers, trailers) = unsafe {
         (
-            text(value.method, &mut remaining)?,
-            text(value.url, &mut remaining)?,
-            fields(value.headers, value.header_count, &mut remaining)?,
-            fields(value.trailers, value.trailer_count, &mut remaining)?,
+            text(value.method, remaining)?,
+            text(value.url, remaining)?,
+            fields(value.headers, value.header_count, remaining)?,
+            fields(value.trailers, value.trailer_count, remaining)?,
         )
     };
     let credentials = if value.credential_header_count == 0 {
@@ -293,7 +427,7 @@ unsafe fn request(value: &Request) -> Result<Command, Failure> {
         .iter()
         .map(|span| {
             // SAFETY: text validates/copies this call-scoped nested span.
-            unsafe { text(*span, &mut remaining) }
+            unsafe { text(*span, remaining) }
         })
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Command::Request {
@@ -631,6 +765,23 @@ unsafe extern "C" fn phantom_go_wait_event(
 mod tests {
     use super::*;
 
+    // The typed request and completion signatures declared in bindings/go/native.h.
+    const _: unsafe extern "C" fn(*const Request, *const u8, usize, *mut Reply) -> u64 =
+        phantom_go_request;
+    const _: unsafe extern "C" fn(u64, u64, u64, *const u8, usize, *mut Reply) -> u64 =
+        phantom_go_operation;
+    const _: unsafe extern "C" fn(
+        *mut Event,
+        *mut OutputField,
+        usize,
+        *mut Hop,
+        usize,
+        *mut u8,
+        usize,
+        *mut u8,
+        usize,
+    ) -> u64 = phantom_go_wait_event;
+
     #[test]
     fn typed_request_copies_borrowed_fields_and_keeps_zero_limits() -> Result<(), Failure> {
         let mut method = b"POST".to_vec();
@@ -753,17 +904,95 @@ mod tests {
         assert_eq!(remaining, operations::MAX_COMMAND);
     }
 
+    #[cfg(target_pointer_width = "64")]
     #[test]
     fn typed_layout_matches_the_64_bit_c_contract() {
-        if size_of::<usize>() == 8 {
-            assert_eq!(size_of::<Span>(), 16);
-            assert_eq!(size_of::<Field>(), 40);
-            assert_eq!(size_of::<Request>(), 256);
-            assert_eq!(size_of::<Retry>(), 96);
-            assert_eq!(size_of::<Reply>(), 200);
-            assert_eq!(size_of::<Event>(), 336);
-            assert_eq!(size_of::<OutputField>(), 40);
-            assert_eq!(size_of::<Hop>(), 72);
+        macro_rules! assert_layout {
+            ($record:ident, $size:literal, $alignment:literal, {
+                $($field:ident: $offset:literal),+ $(,)?
+            }) => {
+                assert_eq!(
+                    size_of::<$record>(),
+                    $size,
+                    concat!(stringify!($record), " size"),
+                );
+                assert_eq!(
+                    align_of::<$record>(),
+                    $alignment,
+                    concat!(stringify!($record), " alignment"),
+                );
+                $(assert_eq!(
+                    std::mem::offset_of!($record, $field),
+                    $offset,
+                    concat!(stringify!($record), ".", stringify!($field), " offset"),
+                );)+
+            };
         }
+
+        assert_layout!(Span, 16, 8, { pointer: 0, length: 8 });
+        assert_layout!(Field, 40, 8, { name: 0, value: 16, sensitive: 32 });
+        assert_layout!(Timeout, 16, 8, { mode: 0, nanoseconds: 8 });
+        assert_layout!(Retry, 96, 8, {
+            flags: 0,
+            connection_maximum: 8,
+            connection_delay: 16,
+            connection_maximum_delay: 24,
+            statuses: 32,
+            status_count: 40,
+            status_maximum: 48,
+            status_delay: 56,
+            status_maximum_delay: 64,
+            retry_after: 72,
+            unprocessed: 80,
+            maximum: 88,
+        });
+        assert_layout!(Request, 256, 8, {
+            client: 0,
+            method: 8,
+            url: 24,
+            headers: 40,
+            header_count: 48,
+            trailers: 56,
+            trailer_count: 64,
+            flags: 72,
+            expect_continue: 80,
+            budget: 88,
+            transfer: 96,
+            diagnostics: 104,
+            prepared_body: 112,
+            upload: 120,
+            timeouts: 128,
+            decoded_maximum: 208,
+            redirect_maximum: 216,
+            credential_headers: 224,
+            credential_header_count: 232,
+            redirect_history: 240,
+            retry: 248,
+        });
+        assert_layout!(Error, 192, 1, { kind: 0, protocol: 64, timeout_phase: 128 });
+        assert_layout!(Reply, 200, 8, { operation: 0, error: 8 });
+        assert_layout!(Slice, 16, 8, { offset: 0, length: 8 });
+        assert_layout!(OutputField, 40, 8, { name: 0, value: 16, sensitive: 32 });
+        assert_layout!(Hop, 72, 8, { from: 0, to: 16, method: 32, next_method: 48, status: 64 });
+        assert_layout!(Event, 336, 8, {
+            operation: 0,
+            kind: 8,
+            body: 16,
+            status: 24,
+            protocol: 32,
+            redirects: 40,
+            setup_retries: 48,
+            history_present: 56,
+            history_omitted: 64,
+            part: 72,
+            trailer_state: 80,
+            field_count: 88,
+            hop_count: 96,
+            coding_count: 104,
+            arena_length: 112,
+            data_length: 120,
+            effective_url: 128,
+            error: 144,
+        });
     }
 }

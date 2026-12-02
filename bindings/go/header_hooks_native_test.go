@@ -85,6 +85,128 @@ func TestHeaderHooksRunOnceAcrossRetriesAndCrossOriginRedirects(t *testing.T) {
 	}
 }
 
+func TestSkipClientHeaderHooksAppliesOnlyToOneRequest(t *testing.T) {
+	const eventBody = "data: ready\n\n"
+	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		want := []string{"request"}
+		switch r.URL.Path {
+		case "/later":
+			want = []string{"client"}
+		case "/unhooked":
+			want = nil
+		}
+		if got := r.Header.Values("X-Hook"); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s hook headers = %v; want %v", r.URL.Path, got, want)
+		}
+		if r.URL.Path == "/start" {
+			w.Header().Set("Location", "/final")
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, eventBody)
+	}))
+	defer peer.Close()
+
+	var phases []string
+	client := hookClient(t, Config{
+		HeaderHooks: []HeaderHook{func(_ context.Context, headers *HeaderHookContext) error {
+			phases = append(phases, "client-header")
+			return headers.Append(Header{Name: "X-Hook", Value: []byte("client")})
+		}},
+		RequestHooks: RequestHooks{
+			OnRequest: func(context.Context, RequestHookContext) error {
+				phases = append(phases, "client-request")
+				return nil
+			},
+			OnResponse: func(context.Context, ResponseHookContext) error {
+				phases = append(phases, "client-response")
+				return nil
+			},
+		},
+		RedirectPolicy: RedirectPolicy{MaximumHops: 1, Callback: func(_ context.Context, attempt RedirectAttempt) (RedirectDecision, error) {
+			phases = append(phases, "redirect")
+			if attempt.ToURL != peer.URL+"/final" {
+				return RedirectStop, errors.New("unexpected redirect destination")
+			}
+			return RedirectFollow, nil
+		}},
+	})
+	request := Request{
+		Method: http.MethodGet, URL: peer.URL + "/start", SkipClientHeaderHooks: true,
+		HeaderHooks: []HeaderHook{func(_ context.Context, headers *HeaderHookContext) error {
+			phases = append(phases, "request-header")
+			return headers.Append(Header{Name: "X-Hook", Value: []byte("request")})
+		}},
+		RequestHooks: RequestHooks{
+			OnRequest: func(context.Context, RequestHookContext) error {
+				phases = append(phases, "request-request")
+				return nil
+			},
+			OnResponse: func(context.Context, ResponseHookContext) error {
+				phases = append(phases, "request-response")
+				return nil
+			},
+		},
+	}
+	ctx := context.Background()
+	for _, method := range []string{"Do", "Events"} {
+		t.Run(method, func(t *testing.T) {
+			phases = nil
+			if method == "Do" {
+				response, err := client.Do(ctx, request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, err := response.Body.ReadAll(len(eventBody))
+				if err != nil || string(body) != eventBody || response.EffectiveURL != peer.URL+"/final" {
+					t.Fatalf("Do body=%q effective URL=%q error=%v", body, response.EffectiveURL, err)
+				}
+			} else {
+				response, err := client.Events(ctx, request, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer response.Events.Close()
+				if event, err := response.Events.Next(); err != nil || event.Data != "ready" || response.EffectiveURL != peer.URL+"/final" {
+					t.Fatalf("Events event=%+v effective URL=%q error=%v", event, response.EffectiveURL, err)
+				}
+				if _, err := response.Events.Next(); !errors.Is(err, io.EOF) {
+					t.Fatalf("Events completion: %v; want EOF", err)
+				}
+			}
+			want := []string{"client-request", "request-request", "request-header", "redirect", "client-response", "request-response"}
+			if !reflect.DeepEqual(phases, want) {
+				t.Fatalf("callback phases = %v; want %v", phases, want)
+			}
+		})
+	}
+	phases = nil
+	response, err := client.Do(ctx, Request{Method: http.MethodGet, URL: peer.URL + "/later"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := response.Body.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"client-request", "client-header", "client-response"}; !reflect.DeepEqual(phases, want) {
+		t.Fatalf("later callback phases = %v; want %v", phases, want)
+	}
+
+	t.Run("no selected callbacks", func(t *testing.T) {
+		client := hookClient(t, Config{HeaderHooks: []HeaderHook{func(context.Context, *HeaderHookContext) error {
+			return errors.New("client header hook must be skipped")
+		}}})
+		response, err := client.Do(ctx, Request{Method: http.MethodGet, URL: peer.URL + "/unhooked", SkipClientHeaderHooks: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body, err := response.Body.ReadAll(len(eventBody)); err != nil || string(body) != eventBody {
+			t.Fatalf("unhooked body=%q error=%v", body, err)
+		}
+	})
+}
+
 func TestHeaderHookCancellationAndTotalTimeoutDoNotSpendAttempts(t *testing.T) {
 	for _, total := range []bool{false, true} {
 		name := "context"

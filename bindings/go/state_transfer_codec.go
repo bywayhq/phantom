@@ -136,9 +136,25 @@ func ticketRoutes(input []SessionRoute) ([]native.StateRoute, error) {
 	}
 	size := 0
 	for _, route := range input {
-		values := []string{route.Proxy}
-		if route.ProxyCredentials != nil {
-			values = append(values, route.ProxyCredentials.Username, route.ProxyCredentials.Password)
+		if err := validateConnectUDP(route.ConnectUDP, route.Proxy != "" || route.ProxyProtocol != "" || route.ProxyCredentials != nil || route.ProxyDigestCredentials != nil); err != nil {
+			return nil, err
+		}
+		if err := validateProxyDigest(route.ProxyDigestCredentials, &route.Proxy, route.ProxyCredentials); err != nil {
+			return nil, err
+		}
+		if err := validateProxyProtocol(route.ProxyProtocol, &route.Proxy); err != nil {
+			return nil, err
+		}
+		proxy, credentials := route.Proxy, route.ProxyCredentials
+		if udp := route.ConnectUDP; udp != nil {
+			proxy, credentials = udp.Template, udp.Credentials
+		}
+		if digest := route.ProxyDigestCredentials; digest != nil {
+			credentials = digest.wirePair()
+		}
+		values := []string{proxy}
+		if credentials != nil {
+			values = append(values, credentials.Username, credentials.Password)
 		}
 		for _, value := range values {
 			if len(value) > 64*1024-size {
@@ -152,11 +168,26 @@ func ticketRoutes(input []SessionRoute) ([]native.StateRoute, error) {
 	}
 	rows := make([]native.StateRoute, len(input))
 	for index, route := range input {
-		rows[index].Proxy = native.BorrowedString(route.Proxy)
-		if route.ProxyCredentials != nil {
-			rows[index].Credentials = 1
-			rows[index].Username = native.BorrowedString(route.ProxyCredentials.Username)
-			rows[index].Password = native.BorrowedString(route.ProxyCredentials.Password)
+		proxy, credentials := route.Proxy, route.ProxyCredentials
+		if udp := route.ConnectUDP; udp != nil {
+			proxy, credentials = udp.Template, udp.Credentials
+			rows[index].Credentials |= udp.Transport.code() << native.RouteConnectUDPShift
+		}
+		if digest := route.ProxyDigestCredentials; digest != nil {
+			credentials = digest.wirePair()
+			rows[index].Credentials |= native.RouteProxyDigest
+			if digest.AllowLegacyMD5 {
+				rows[index].Credentials |= native.RouteDigestMD5
+			}
+		}
+		rows[index].Proxy = native.BorrowedString(proxy)
+		if route.ProxyProtocol == ProxyHTTP2 {
+			rows[index].Credentials |= native.RouteProxyHTTP2
+		}
+		if credentials != nil {
+			rows[index].Credentials |= native.RouteHasCredentials
+			rows[index].Username = native.BorrowedString(credentials.Username)
+			rows[index].Password = native.BorrowedString(credentials.Password)
 		}
 	}
 	return rows, nil

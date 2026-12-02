@@ -6,9 +6,10 @@ use std::{
     time::Duration,
 };
 
-use super::{Error, Field, Reply, Span, Timeout, bytes, fields, submitted, text};
+use super::{
+    Error, Field, Reply, Span, Timeout, bytes, fields, proxy_route_with_flags, submitted, text,
+};
 use crate::{
-    client,
     error::Failure,
     operations::{self, websocket},
 };
@@ -306,23 +307,16 @@ unsafe fn opening_with_budget(
 }
 
 unsafe fn route(value: &RouteOverride, remaining: &mut usize) -> Result<phantom::Route, Failure> {
-    if value.credentials > 1 {
-        return Err(Failure::new("invalid_proxy_credentials"));
-    }
-    // SAFETY: Every span is call-scoped and checked before its owned copy.
-    let (proxy, username, password) = unsafe {
-        (
-            text(value.proxy, remaining)?,
-            text(value.username, remaining)?,
-            text(value.password, remaining)?,
+    // SAFETY: The caller supplies call-scoped spans; proxy_route_with_flags copies them.
+    unsafe {
+        proxy_route_with_flags(
+            value.proxy,
+            value.username,
+            value.password,
+            value.credentials,
+            remaining,
         )
-    };
-    if value.credentials == 0 && (!username.is_empty() || !password.is_empty()) {
-        return Err(Failure::new("invalid_proxy_credentials"));
     }
-    let credentials =
-        (value.credentials == 1).then(|| client::ProxyCredentials::new(username, password));
-    client::route((!proxy.is_empty()).then_some(proxy.as_str()), credentials)
 }
 
 // SAFETY: This pointer-free symbol negotiates the separate route extension.
@@ -419,6 +413,94 @@ mod tests {
     }
 
     #[test]
+    fn equal_connect_udp_overrides_create_independent_live_scopes() -> Result<(), Failure> {
+        let template = b"https://proxy.example/udp/{target_host}/{target_port}/";
+        let mut descriptor = route_wire(template);
+        for (code, protocol) in [(1, "h3"), (2, "h2"), (3, "http/1.1")] {
+            descriptor.credentials = code << 2;
+            let mut remaining = operations::MAX_COMMAND;
+            // SAFETY: The descriptor borrows only live static template text.
+            let first = unsafe { route(&descriptor, &mut remaining)? };
+            let mut remaining = operations::MAX_COMMAND;
+            // SAFETY: The same descriptor's bytes are live through this call.
+            let second = unsafe { route(&descriptor, &mut remaining)? };
+            assert!(matches!(first, phantom::Route::ConnectUdp(_)));
+            assert!(
+                format!("{first:?}").contains(format!("proxy_protocol: {protocol:?}").as_str())
+            );
+            assert_eq!(first, first.clone());
+            assert_ne!(first, second);
+            assert_eq!(remaining, operations::MAX_COMMAND - template.len());
+        }
+        descriptor.credentials = (1 << 2) | 2;
+        let mut remaining = operations::MAX_COMMAND;
+        // SAFETY: The active spans are live, although the route bits conflict.
+        let invalid = unsafe { route(&descriptor, &mut remaining) };
+        assert_eq!(
+            invalid.err().map(|error| error.kind),
+            Some("conflicting_proxy_route")
+        );
+        assert_eq!(remaining, operations::MAX_COMMAND);
+        Ok(())
+    }
+
+    #[test]
+    fn route_extension_accepts_the_https_proxy_http2_flag() -> Result<(), Failure> {
+        if size_of::<usize>() == 8 {
+            assert_eq!(size_of::<RouteOverride>(), 56);
+            assert_eq!(align_of::<RouteOverride>(), 8);
+            assert_eq!(std::mem::offset_of!(RouteOverride, credentials), 48);
+        }
+        let mut remaining = operations::MAX_COMMAND;
+        let mut descriptor = route_wire(b"https://proxy.example:8443");
+        // SAFETY: The route's spans are all live for this call.
+        let default = unsafe { route(&descriptor, &mut remaining)? };
+        descriptor.credentials = 2;
+        // SAFETY: The same descriptor's spans live for this second call.
+        let h2 = unsafe { route(&descriptor, &mut remaining)? };
+        assert_ne!(h2, default);
+        let mut descriptor = route_wire(b"");
+        descriptor.credentials = 2;
+        // SAFETY: The descriptor is live and empty spans need no readable bytes.
+        let invalid = unsafe { route(&descriptor, &mut remaining) };
+        assert_eq!(
+            invalid.err().map(|error| error.kind),
+            Some("invalid_proxy_protocol")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn route_extension_selects_digest_with_the_existing_credentials_word() -> Result<(), Failure> {
+        let span = |bytes: &'static [u8]| Span {
+            pointer: bytes.as_ptr(),
+            length: bytes.len(),
+        };
+        let mut descriptor = route_wire(b"https://proxy.example:8443");
+        descriptor.username = span(b"user");
+        descriptor.password = span(b"pass");
+        descriptor.credentials = 1 | 2 | 16;
+        let mut remaining = operations::MAX_COMMAND;
+        // SAFETY: All route spans point to live static text.
+        let sha2 = unsafe { route(&descriptor, &mut remaining)? };
+        descriptor.credentials |= 32;
+        // SAFETY: All spans still point to live static text for this call.
+        let legacy = unsafe { route(&descriptor, &mut remaining)? };
+        assert_ne!(legacy, sha2);
+        for (flags, kind) in [
+            (16, "invalid_proxy_credentials"),
+            (1 | 32, "invalid_proxy_credentials"),
+            (1 | (1 << 2) | 16, "conflicting_proxy_route"),
+        ] {
+            descriptor.credentials = flags;
+            // SAFETY: This borrows the same live descriptor and static text.
+            let error = unsafe { route(&descriptor, &mut remaining) };
+            assert_eq!(error.err().map(|error| error.kind), Some(kind));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn route_extension_rejects_bad_spans_and_credential_combinations() {
         let direct = route_wire(b"");
         let mut remaining = operations::MAX_COMMAND;
@@ -433,7 +515,7 @@ mod tests {
             failure.map(|error| error.kind),
             Some("invalid_proxy_credentials")
         );
-        descriptor.credentials = 2;
+        descriptor.credentials = 64;
         // SAFETY: Invalid flags are rejected before any span access.
         let failure = unsafe { route(&descriptor, &mut remaining) }.err();
         assert_eq!(

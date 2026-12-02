@@ -76,6 +76,15 @@ unsafe extern "C" fn phantom_go_sse_request(
     1
 }
 
+pub(super) fn limits(line: u64, event: u64) -> Result<sse::Limits, Failure> {
+    let limits = sse::Limits {
+        line: usize::try_from(line).map_err(|_| Failure::new("invalid_sse_limits"))?,
+        event: usize::try_from(event).map_err(|_| Failure::new("invalid_sse_limits"))?,
+    };
+    limits.core()?;
+    Ok(limits)
+}
+
 /// Copies the request and validates SSE limits before runtime admission.
 ///
 /// # Safety
@@ -85,11 +94,7 @@ pub(super) unsafe fn request_with_limits(
     line: u64,
     event: u64,
 ) -> Result<Command, Failure> {
-    let limits = sse::Limits {
-        line: usize::try_from(line).map_err(|_| Failure::new("invalid_sse_limits"))?,
-        event: usize::try_from(event).map_err(|_| Failure::new("invalid_sse_limits"))?,
-    };
-    limits.core()?;
+    let limits = limits(line, event)?;
     // SAFETY: The caller lends all nested input spans; request bounds and copies them.
     let mut command = unsafe { request(value)? };
     if let Command::Request { events, .. } = &mut command {
