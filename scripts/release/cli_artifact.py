@@ -30,6 +30,12 @@ ALLOC_STDLIB_LICENSE_SHA256 = (
     "c0c56f26d9c051cac4d200c34c84e7ae9aaa853e01a982a1df08b09931e518ae"
 )
 ALLOC_STDLIB_LICENSE_PATH = "scripts/release/notices/alloc-stdlib-0.3.0.LICENSE"
+QLOG_LICENSE_SOURCE = (
+    "https://raw.githubusercontent.com/cloudflare/quiche/"
+    "516b8e3b499df96f79b4d7c9f972a045875e640f/COPYING"
+)
+QLOG_LICENSE_SHA256 = "2ef4b5abfce387a83933bda738e72467a79d15c1c17679143ec55011dae66b84"
+QLOG_LICENSE_PATH = "scripts/release/notices/qlog-0.15.2.LICENSE"
 NAPI_RS_LICENSE_REVISIONS = {
     ("napi", "3.16.2"): "cda88ea649a2e182e0b6f7ec9cb8a6db7758b47d",
     ("napi-build", "2.6.0"): "a94cef33f62e74682963dd085e283f52dcec2600",
@@ -202,6 +208,16 @@ def package_notices(package, root):
         if not pinned.is_file() or digest(pinned) != NAPI_RS_LICENSE_SHA256:
             raise ValueError("missing or modified pinned napi-rs license")
         files = [pinned]
+    if not files and (
+        package["name"],
+        package.get("version"),
+        package.get("license"),
+    ) == ("qlog", "0.15.2", "BSD-2-Clause"):
+        # The published qlog crate omits its repository-root COPYING notice.
+        pinned = root / QLOG_LICENSE_PATH
+        if not pinned.is_file() or digest(pinned) != QLOG_LICENSE_SHA256:
+            raise ValueError("missing or modified pinned qlog license")
+        files = [pinned]
     if not files:
         raise ValueError(f"no retained license/notice text for {package['name']}")
     return sorted(set(files))
@@ -247,6 +263,11 @@ def copy_notices(metadata, package_ids, destination, root=ROOT):
             inventory[-1]["supplementary_notice"] = {
                 "source": ALLOC_STDLIB_LICENSE_SOURCE,
                 "sha256": ALLOC_STDLIB_LICENSE_SHA256,
+            }
+        if files == [root / QLOG_LICENSE_PATH]:
+            inventory[-1]["supplementary_notice"] = {
+                "source": QLOG_LICENSE_SOURCE,
+                "sha256": QLOG_LICENSE_SHA256,
             }
         if files == [root / NAPI_RS_LICENSE_PATH]:
             revision = NAPI_RS_LICENSE_REVISIONS[name, version]

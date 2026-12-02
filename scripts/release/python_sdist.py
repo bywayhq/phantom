@@ -319,11 +319,11 @@ def repair(args):
             )
             package, target_inputs = binding.dependency_closure(target_metadata)
             selected.update(target_inputs)
-        # The shared collector's one pinned supplemental notice is not supplied
-        # by its published crate. Keep the exact checked-in fallback available.
-        supplemental = source / tools.ALLOC_STDLIB_LICENSE_PATH
-        supplemental.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / tools.ALLOC_STDLIB_LICENSE_PATH, supplemental)
+        # Retain the pinned notices omitted by published crates in this closure.
+        for path in (tools.ALLOC_STDLIB_LICENSE_PATH, tools.QLOG_LICENSE_PATH):
+            supplemental = source / path
+            supplemental.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / path, supplemental)
         notices = source / "third-party-notices"
         inventory = tools.copy_notices(metadata, selected, notices, root=source)
         for item in inventory:

@@ -70,6 +70,36 @@ def lock(packages):
 
 
 class SourceArchiveTests(unittest.TestCase):
+    def test_records_upstream_notice_for_qlog_without_an_archive_license(self):
+        tools = sdist.load_module(
+            "cli_artifact", sdist.ROOT / "scripts/release/cli_artifact.py"
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary)
+            registry = path / "registry"
+            registry.mkdir()
+            package = {
+                "id": "qlog",
+                "name": "qlog",
+                "version": "0.15.2",
+                "license": "BSD-2-Clause",
+                "manifest_path": str(registry / "Cargo.toml"),
+            }
+            notices = path / "notices"
+            notices.mkdir()
+            (item,) = tools.copy_notices({"packages": [package]}, {"qlog"}, notices)
+            (notice,) = item["notices"]
+            self.assertEqual(
+                tools.digest(notices / notice["file"]), tools.QLOG_LICENSE_SHA256
+            )
+            self.assertEqual(
+                item["supplementary_notice"],
+                {
+                    "source": tools.QLOG_LICENSE_SOURCE,
+                    "sha256": tools.QLOG_LICENSE_SHA256,
+                },
+            )
+
     def test_project_metadata_selects_binding_readme_and_official_links(self):
         directory = sdist.ROOT / "bindings/python"
         project = tomllib.loads((directory / "pyproject.toml").read_text())["project"]
@@ -482,6 +512,7 @@ class RepairFlowTests(unittest.TestCase):
                     name: getattr(tools, name)
                     for name in [
                         "ALLOC_STDLIB_LICENSE_PATH",
+                        "QLOG_LICENSE_PATH",
                         "copy_notices",
                         "copy_rust_notices",
                         "write_json",
