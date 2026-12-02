@@ -27,6 +27,7 @@ from ._errors import (
     _primary_error,
     _upload_error,
 )
+from ._links import Link, _parse_links
 from ._sse import _DEFAULT_SSE_LIMITS, AsyncEventStream, SseLimits
 
 
@@ -88,6 +89,13 @@ class ResponseHeaders(tuple[ResponseHeader, ...]):
             raise TypeError("header name must be str")
         key = name.lower()
         return [field.value for field in self if field.name.lower() == key]
+
+    def links(self, *, max_bytes: int) -> tuple[Link, ...]:
+        """Parse ordered Link fields within a byte limit including separators."""
+        return _parse_links(
+            (field.value for field in self if field.name.lower() == "link"),
+            max_bytes,
+        )
 
 
 @dataclass(frozen=True)

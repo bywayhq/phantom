@@ -15,6 +15,7 @@ use tokio::sync::Notify;
 use crate::{
     configuration, error, header_hook,
     lifecycle::{Admission, Lifecycle, Registration},
+    proxy_route::NativeRoute,
     request_fields, response,
 };
 
@@ -369,6 +370,7 @@ pub(super) fn connect<'py>(
     header_hooks: Option<PyRef<'_, header_hook::NativeHeaderHooks>>,
     redirect_maximum_hops: Option<usize>,
     redirect_credential_headers: Option<&Bound<'_, PyAny>>,
+    route: Option<&NativeRoute>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let protocol = match protocol {
         "h1" => HttpProtocol::Http1,
@@ -430,10 +432,15 @@ pub(super) fn connect<'py>(
         }
         request = request.request_timeouts(configuration::request_timeouts(None, Some(timeouts))?);
     }
-    if !inherit_proxy {
-        request = request.route(configuration::route(proxy, proxy_username, proxy_password)?);
-    } else if proxy.is_some() || proxy_username.is_some() || proxy_password.is_some() {
-        return Err(error::input("invalid_sse_proxy"));
+    if let Some(route) = configuration::opening_route(
+        inherit_proxy,
+        proxy,
+        proxy_username,
+        proxy_password,
+        route,
+        "invalid_sse_proxy",
+    )? {
+        request = request.route(route);
     }
     let mut hook_guard = header_hook::Guard(None);
     let redirect_owner = header_hooks

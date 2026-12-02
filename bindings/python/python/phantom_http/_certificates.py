@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from dataclasses import field as _field
 from typing import (
     TYPE_CHECKING,
+    TypedDict,
 )
 
 from . import _native
@@ -13,6 +14,16 @@ from ._errors import Error, _call
 
 if TYPE_CHECKING:
     from ._native import NativeClientCertificate as _NativeClientCertificate
+
+
+class _CertificateFields(TypedDict, total=False):
+    client_certificate: _NativeClientCertificate
+    client_certificates_for: tuple[tuple[str, _NativeClientCertificate], ...]
+
+
+_MAX_ORIGINS = 256
+_MAX_ORIGIN_BYTES = 65536
+_MAX_TOTAL_ORIGIN_BYTES = 16 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True, init=False, eq=False, repr=False)
@@ -74,3 +85,43 @@ class ClientCertificate:
 
     def __repr__(self) -> str:
         return "ClientCertificate()"
+
+
+def _certificate_fields(
+    default: ClientCertificate | None,
+    origins: tuple[tuple[str, ClientCertificate], ...],
+) -> _CertificateFields:
+    if default is not None and not isinstance(default, ClientCertificate):
+        raise TypeError("client_certificate must be ClientCertificate")
+    if not isinstance(origins, tuple):
+        raise TypeError("client_certificates_for must be an ordered tuple of pairs")
+    if len(origins) > _MAX_ORIGINS:
+        raise Error("input", "too_many_client_certificate_origins")
+    total = 0
+    for pair in origins:
+        if (
+            not isinstance(pair, tuple)
+            or len(pair) != 2
+            or not isinstance(pair[0], str)
+            or not isinstance(pair[1], ClientCertificate)
+        ):
+            raise TypeError(
+                "client_certificates_for requires (origin, certificate) pairs"
+            )
+        if len(pair[0]) > _MAX_ORIGIN_BYTES:
+            raise Error("input", "client_certificate_origins_too_large")
+        try:
+            size = len(pair[0].encode("utf-8"))
+        except UnicodeError:
+            raise Error("input", "invalid_client_certificates_for") from None
+        total += size
+        if size > _MAX_ORIGIN_BYTES or total > _MAX_TOTAL_ORIGIN_BYTES:
+            raise Error("input", "client_certificate_origins_too_large")
+    result: _CertificateFields = {}
+    if default is not None:
+        result["client_certificate"] = default._native
+    if origins:
+        result["client_certificates_for"] = tuple(
+            (origin, certificate._native) for origin, certificate in origins
+        )
+    return result

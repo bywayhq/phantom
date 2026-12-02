@@ -170,6 +170,12 @@ def invalid_prepared(client: Client) -> None:
     client.request("POST", "/", body=body)
 
 
+def invalid_prepared_requests(client: Client, url: str) -> None:
+    client.build_request("POST", url, upload="body")  # E: call-arg
+    client.build_request("POST", url, body=iter([b"body"]))  # E: arg-type
+    client.send(url)  # E: arg-type
+
+
 def invalid_diagnostics(client: Client) -> None:
     from phantom_http import RequestDiagnostics
 

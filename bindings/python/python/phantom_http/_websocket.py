@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, TypeAlias, cast
 
 from . import _native
-from ._configuration import INHERIT, Proxy, _Inherit
+from ._configuration import INHERIT, _Inherit
 from ._errors import Error, TimeoutError, _error, _primary_error
+from ._proxy import _proxy_fields, _ProxyInput
 from ._request import _Headers, _request_fields
 from ._response import AsyncResponse, ResponseHeader, ResponseHeaders
 
@@ -323,7 +324,7 @@ class _WebSocketConnect:
         limits: WebSocketLimits,
         handshake_timeout_ms: int | None | _Inherit,
         retry: WebSocketRetry | None,
-        proxy: str | Proxy | None | _Inherit,
+        proxy: _ProxyInput | _Inherit,
         permessage_deflate: bool,
     ) -> None:
         if not isinstance(url, str):
@@ -349,13 +350,8 @@ class _WebSocketConnect:
             )
         if retry is not None and not isinstance(retry, WebSocketRetry):
             raise TypeError("retry must be WebSocketRetry or None")
-        if (
-            not isinstance(proxy, _Inherit)
-            and proxy is not None
-            and not isinstance(proxy, (str, Proxy))
-        ):
-            raise TypeError("proxy must be str, Proxy, None or INHERIT")
-        selected_proxy = Proxy(proxy) if isinstance(proxy, str) else proxy
+        proxy_fields, self._route = _proxy_fields(proxy, allow_inherit=True)
+        proxy_url, proxy_username, proxy_password = proxy_fields or (None, None, None)
         self._native = native
         self._arguments = (
             url,
@@ -369,9 +365,9 @@ class _WebSocketConnect:
             retry.maximum if retry is not None else None,
             retry.delay_ms if retry is not None else 0,
             isinstance(proxy, _Inherit),
-            selected_proxy.url if isinstance(selected_proxy, Proxy) else None,
-            selected_proxy.username if isinstance(selected_proxy, Proxy) else None,
-            selected_proxy.password if isinstance(selected_proxy, Proxy) else None,
+            proxy_url,
+            proxy_username,
+            proxy_password,
             permessage_deflate,
         )
         self._used = False
@@ -382,9 +378,13 @@ class _WebSocketConnect:
             raise RuntimeError("a WebSocket opening can only be awaited once")
         self._used = True
         try:
-            self._socket = AsyncWebSocket(
-                await self._native.websocket(*self._arguments)
-            )
+            if self._route is None:
+                native = await self._native.websocket(*self._arguments)
+            else:
+                native = await self._native.websocket(
+                    *self._arguments, route=self._route
+                )
+            self._socket = AsyncWebSocket(native)
         except _native.NativeError as error:
             raise _failure(error) from None
         return self._socket

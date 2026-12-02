@@ -26,15 +26,26 @@ pub(super) fn headers<'py>(
     headers: &Bound<'py, PyList>,
     trailers: Option<&Bound<'py, PyList>>,
 ) -> PyResult<(Vec<RequestHeader>, Vec<RequestHeader>)> {
-    let count = headers
-        .len()
-        .checked_add(trailers.map_or(0, |list| list.len()))
+    let (headers, trailers, _) = headers_with_slots(headers, trailers, None)?;
+    Ok((headers, trailers))
+}
+
+pub(super) fn headers_with_slots<'py>(
+    headers: &Bound<'py, PyList>,
+    trailers: Option<&Bound<'py, PyList>>,
+    slots: Option<&Bound<'py, PyList>>,
+) -> PyResult<(Vec<RequestHeader>, Vec<RequestHeader>, Vec<RequestHeader>)> {
+    let groups = [Some(headers), trailers, slots];
+    let count = groups
+        .into_iter()
+        .flatten()
+        .try_fold(0usize, |count, list| count.checked_add(list.len()))
         .ok_or_else(|| error::input("request_fields_limit"))?;
     if count > MAXIMUM_FIELDS {
         return Err(error::input("request_fields_limit"));
     }
     let mut remaining = MAXIMUM_BYTES;
-    for fields in [Some(headers), trailers].into_iter().flatten() {
+    for fields in groups.into_iter().flatten() {
         for value in fields.iter() {
             let (name, value, _) = field(&value)?;
             if name.len()? > remaining || value.as_bytes().len() > remaining {
@@ -72,7 +83,7 @@ pub(super) fn headers<'py>(
             })
             .collect()
     };
-    Ok((copy(Some(headers))?, copy(trailers)?))
+    Ok((copy(Some(headers))?, copy(trailers)?, copy(slots)?))
 }
 
 pub(super) fn expect_wait(value: Option<Bound<'_, PyAny>>) -> PyResult<Option<Duration>> {
@@ -141,6 +152,37 @@ mod tests {
                     ("x-repeat", b"two".as_slice(), false),
                 ]
             );
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn slot_headers_share_both_aggregate_field_limits() -> PyResult<()> {
+        Python::initialize();
+        Python::attach(|py| {
+            let header = ("X", PyBytes::new(py, b"a"), false);
+            let trailers = PyList::new(py, [("Y", PyBytes::new(py, b"b"), false)])?;
+            let slots = PyList::new(py, [("Z", PyBytes::new(py, b"c"), true)])?;
+            let headers = PyList::new(py, std::iter::repeat_n(header.clone(), MAXIMUM_FIELDS - 2))?;
+            let (request, trailing, filled) =
+                headers_with_slots(&headers, Some(&trailers), Some(&slots))?;
+            assert_eq!(
+                request.len() + trailing.len() + filled.len(),
+                MAXIMUM_FIELDS
+            );
+            assert_eq!(filled[0].name(), "Z");
+            assert_eq!(filled[0].value(), b"c");
+            assert!(filled[0].is_sensitive());
+            headers.append(header)?;
+            assert!(headers_with_slots(&headers, Some(&trailers), Some(&slots)).is_err());
+
+            for (length, accepted) in [(MAXIMUM_BYTES - 5, true), (MAXIMUM_BYTES - 4, false)] {
+                let headers = PyList::new(py, [("X", PyBytes::new(py, &vec![0; length]), false)])?;
+                assert_eq!(
+                    headers_with_slots(&headers, Some(&trailers), Some(&slots)).is_ok(),
+                    accepted,
+                );
+            }
             Ok(())
         })
     }

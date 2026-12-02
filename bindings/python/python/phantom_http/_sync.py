@@ -29,18 +29,14 @@ from ._configuration import (
     TimeoutOverrides,
     Timeouts,
     Trust,
+    _Http1WriteStrategy,
     _Inherit,
 )
-from ._convenience import (
-    _DEFAULT_BODY_LIMIT,
-    _JSON_UNSET,
-    _Form,
-    _Params,
-    _SyncRequestOptions,
-)
+from ._cookie_limits import CookieLimits
 from ._diagnostics import (
     RequestDiagnostics,
 )
+from ._environment_proxy import EnvironmentProxies
 from ._errors import (
     _T,
     ClientClosed,
@@ -49,10 +45,22 @@ from ._errors import (
     _primary_error,
 )
 from ._event_source import EventSource, _SseProtocol, _SyncEventSourceOptions
+from ._http3 import AltSvcAlternative
 from ._network import NetworkOptions
 from ._pool import PoolOptions
+from ._prepared_request import PreparedRequest, _build_request
 from ._profile import Profile
+from ._proxy import _ProxyInput
 from ._request import _Context, _Headers, _Protocol, _RequestContext, _UploadPath
+from ._request_options import (
+    _DEFAULT_BODY_LIMIT,
+    _JSON_UNSET,
+    _BuildRequestOptions,
+    _Form,
+    _Params,
+    _SyncRequestOptions,
+)
+from ._request_template import RequestTemplate
 from ._resolver import AsyncDnsResolver
 from ._response import AsyncResponse, RedirectHistory, ResponseTrailers
 from ._session import (
@@ -70,6 +78,7 @@ from ._state_transfer import (
 )
 from ._sync_websocket import WebSocket
 from ._transfer import TransferControl
+from ._transport_diagnostics import TlsKeyLog, TransportDiagnostics
 from ._websocket import (
     _DEFAULT_WEBSOCKET_LIMITS,
     AsyncWebSocket,
@@ -205,9 +214,11 @@ class Client:
         *,
         profile: str | Profile,
         protocol: _Protocol = "negotiated",
+        http1_write_strategy: _Http1WriteStrategy = "automatic",
         context: _Context | None = None,
-        proxy: str | Proxy | None = None,
-        cookies: bool = True,
+        proxy: _ProxyInput | _Inherit = INHERIT,
+        environment_proxies: EnvironmentProxies | None = None,
+        cookies: bool | CookieLimits = True,
         timeout_ms: int | None = None,
         base_url: str | None = None,
         trust: Trust | None = None,
@@ -218,6 +229,7 @@ class Client:
         client_certificates_for: tuple[tuple[str, ClientCertificate], ...] = (),
         network: NetworkOptions | None = None,
         pool: PoolOptions | None = None,
+        transport_diagnostics: TransportDiagnostics | None = None,
         header_hooks: Iterable[_header_hooks.HeaderHook] = (),
         request_hooks: _request_hooks.RequestHooks | None = None,
     ) -> None:
@@ -238,8 +250,10 @@ class Client:
         self._async = AsyncClient(
             profile=profile,
             protocol=protocol,
+            http1_write_strategy=http1_write_strategy,
             context=context,
             proxy=proxy,
+            environment_proxies=environment_proxies,
             cookies=cookies,
             timeout_ms=timeout_ms,
             base_url=base_url,
@@ -251,6 +265,7 @@ class Client:
             client_certificates_for=client_certificates_for,
             network=network,
             pool=pool,
+            transport_diagnostics=transport_diagnostics,
             header_hooks=header_hooks,
             request_hooks=request_hooks,
         )
@@ -284,6 +299,11 @@ class Client:
     def is_closed(self) -> bool:
         return self._async.is_closed
 
+    @property
+    def key_log(self) -> TlsKeyLog | None:
+        """The client-owned TLS secrets queue, if enabled."""
+        return self._async.key_log
+
     def event_source(
         self,
         url: str,
@@ -310,7 +330,7 @@ class Client:
         limits: WebSocketLimits = _DEFAULT_WEBSOCKET_LIMITS,
         handshake_timeout_ms: int | None | _Inherit = INHERIT,
         retry: WebSocketRetry | None = None,
-        proxy: str | Proxy | None | _Inherit = INHERIT,
+        proxy: _ProxyInput | _Inherit = INHERIT,
         permessage_deflate: bool = False,
     ) -> WebSocket:
         """Open a socket on this client's profile and synchronous loop."""
@@ -536,17 +556,56 @@ class Client:
         ):
             yield events
 
+    def build_request(
+        self, method: str, url: str, **options: Unpack[_BuildRequestOptions]
+    ) -> PreparedRequest:
+        """Snapshot a reusable request without sending it."""
+        return _build_request(method, url, **options)
+
+    def send(
+        self,
+        request: PreparedRequest,
+        *,
+        budget: AttemptBudget | None = None,
+        header_hooks: Iterable[_header_hooks.HeaderHook] = (),
+        request_hooks: _request_hooks.RequestHooks | None = None,
+        transfer_control: TransferControl | None = None,
+        diagnostics: RequestDiagnostics | None = None,
+    ) -> Response:
+        """Send a prepared request with this client's current defaults."""
+        if not isinstance(request, PreparedRequest):
+            raise TypeError("request must be a PreparedRequest")
+        return self.request(
+            request.method,
+            request.url,
+            headers=request.headers,
+            trailers=request.trailers,
+            slot_headers=request.slot_headers,
+            body=request.body,
+            **request._request_controls(),
+            budget=budget,
+            header_hooks=header_hooks,
+            request_hooks=request_hooks,
+            transfer_control=transfer_control,
+            diagnostics=diagnostics,
+        )
+
     def request(
         self,
         method: str,
         url: str,
         *,
         context: _RequestContext | None = None,
+        template: RequestTemplate | None = None,
+        protocol: _Protocol | None = None,
+        proxy: _ProxyInput | _Inherit = INHERIT,
+        alt_svc_alternative: AltSvcAlternative | None = None,
         params: _Params | None = None,
         json: object = _JSON_UNSET,
         form: _Form | None = None,
         maximum_body_bytes: int = _DEFAULT_BODY_LIMIT,
         headers: _Headers = (),
+        slot_headers: _Headers = (),
         header_hooks: Iterable[_header_hooks.HeaderHook] = (),
         request_hooks: _request_hooks.RequestHooks | None = None,
         trailers: _Headers = (),
@@ -588,11 +647,16 @@ class Client:
                     method,
                     url,
                     context=context,
+                    template=template,
+                    protocol=protocol,
+                    proxy=proxy,
+                    alt_svc_alternative=alt_svc_alternative,
                     params=params,
                     json=json,
                     form=form,
                     maximum_body_bytes=maximum_body_bytes,
                     headers=headers,
+                    slot_headers=slot_headers,
                     header_hooks=header_hooks,
                     request_hooks=request_hooks,
                     trailers=trailers,

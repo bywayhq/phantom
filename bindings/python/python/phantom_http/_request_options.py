@@ -1,4 +1,4 @@
-"""Python request encoding and typed method forwarding."""
+"""Request options and preparation before native dispatch."""
 
 from __future__ import annotations
 
@@ -7,45 +7,67 @@ from collections.abc import AsyncIterable, Iterable, Mapping
 from typing import TypeAlias, TypedDict, cast
 from urllib.parse import urlencode
 
-from . import _header_hooks, _native, _request_hooks
+from . import _header_hooks, _native, _request_hooks, _upload
 from ._bodies import PreparedBody, StreamingMultipartBody, _encoded_maximum
 from ._configuration import (
     ContentDecoding,
+    Header,
     RedirectPolicy,
     RetryPolicy,
     TimeoutOverrides,
+    _Inherit,
+    _redirect_count,
 )
 from ._diagnostics import RequestDiagnostics
 from ._errors import _call
-from ._request import _Headers, _RequestContext, _UploadPath
+from ._http3 import AltSvcAlternative
+from ._proxy import _ProxyInput
+from ._request import _Headers, _Protocol, _request_fields, _RequestContext, _UploadPath
+from ._request_template import RequestTemplate
 from ._session import AttemptBudget
 from ._transfer import TransferControl
 
 _QueryValue: TypeAlias = str | int | float | bool | None
 _Params: TypeAlias = Mapping[str, _QueryValue] | Iterable[tuple[str, _QueryValue]]
 _Form: TypeAlias = Mapping[str, str] | Iterable[tuple[str, str]]
-_DEFAULT_BODY_LIMIT = 16 * 1024 * 1024
-_JSON_UNSET = object()
+_AsyncBody: TypeAlias = (
+    bytes | PreparedBody | StreamingMultipartBody | AsyncIterable[bytes] | None
+)
 
 
-class _RequestOptions(TypedDict, total=False):
+class _RequestControls(TypedDict, total=False):
     context: _RequestContext | None
-    params: _Params | None
-    json: object
-    form: _Form | None
-    maximum_body_bytes: int
-    headers: _Headers
-    trailers: _Headers
+    template: RequestTemplate | None
+    protocol: _Protocol | None
+    proxy: _ProxyInput | _Inherit
+    alt_svc_alternative: AltSvcAlternative | None
     expect_continue_ms: int | None
     body_length: int | None
-    upload: _UploadPath | None
-    budget: AttemptBudget | None
     timeout_ms: int | None
     timeouts: TimeoutOverrides | None
     content_decoding: ContentDecoding | None
     redirect_policy: RedirectPolicy | None
     redirect_history_limit: int | None
     retry_policy: RetryPolicy | None
+
+
+class _RequestContent(TypedDict, total=False):
+    params: _Params | None
+    json: object
+    form: _Form | None
+    maximum_body_bytes: int
+    headers: _Headers
+    slot_headers: _Headers
+    trailers: _Headers
+
+
+class _BuildRequestOptions(_RequestControls, _RequestContent, total=False):
+    body: bytes | PreparedBody | None
+
+
+class _RequestOptions(_RequestControls, _RequestContent, total=False):
+    upload: _UploadPath | None
+    budget: AttemptBudget | None
     transfer_control: TransferControl | None
     diagnostics: RequestDiagnostics | None
 
@@ -53,13 +75,17 @@ class _RequestOptions(TypedDict, total=False):
 class _AsyncRequestOptions(_RequestOptions, total=False):
     request_hooks: _request_hooks.Observers | None
     header_hooks: Iterable[_header_hooks.AsyncHeaderHook]
-    body: bytes | PreparedBody | StreamingMultipartBody | AsyncIterable[bytes] | None
+    body: _AsyncBody
 
 
 class _SyncRequestOptions(_RequestOptions, total=False):
     request_hooks: _request_hooks.RequestHooks | None
     header_hooks: Iterable[_header_hooks.HeaderHook]
     body: bytes | PreparedBody | StreamingMultipartBody | Iterable[bytes] | None
+
+
+_DEFAULT_BODY_LIMIT = 16 * 1024 * 1024
+_JSON_UNSET = object()
 
 
 def _query_url(url: str, params: _Params | None) -> str:
@@ -124,9 +150,6 @@ def _json_body(value: object, maximum: int) -> bytes:
 
 
 def _encoded_headers(headers: _Headers, content_type: str) -> _Headers:
-    from ._configuration import Header
-    from ._request import _request_fields
-
     ordered, _ = _request_fields(headers, ())
     matching = [value for name, value, _ in ordered if name.lower() == "content-type"]
     if matching and matching != [content_type.encode("ascii")]:
@@ -141,17 +164,13 @@ def _encoded_headers(headers: _Headers, content_type: str) -> _Headers:
 def _prepare_request(
     url: str,
     headers: _Headers,
-    body: bytes | PreparedBody | StreamingMultipartBody | AsyncIterable[bytes] | None,
+    body: _AsyncBody,
     upload: _UploadPath | None,
     params: _Params | None,
     json: object,
     form: _Form | None,
     maximum_body_bytes: int,
-) -> tuple[
-    str,
-    _Headers,
-    bytes | PreparedBody | StreamingMultipartBody | AsyncIterable[bytes] | None,
-]:
+) -> tuple[str, _Headers, _AsyncBody]:
     if (
         sum(
             (
@@ -181,3 +200,85 @@ def _prepare_request(
         body = PreparedBody.form(pairs, maximum_bytes=maximum_body_bytes)
         headers = _encoded_headers(headers, body.content_type)
     return url, headers, body
+
+
+def _validate_expect_continue(value: int | None) -> None:
+    if value is None:
+        return
+    if type(value) is not int:
+        raise TypeError("expect_continue_ms must be an integer")
+    if not 0 <= value <= 2**64 - 1:
+        raise ValueError("expect_continue_ms must fit an unsigned 64-bit integer")
+
+
+def _validate_request_template(
+    template: RequestTemplate | None, context: _RequestContext | None
+) -> None:
+    if template is not None:
+        if context is not None:
+            raise ValueError("pass context or template, not both")
+        if not isinstance(template, RequestTemplate):
+            raise TypeError("template must be a RequestTemplate")
+
+
+def _validate_request_controls(
+    *,
+    timeout_ms: int | None,
+    timeouts: TimeoutOverrides | None,
+    content_decoding: ContentDecoding | None,
+    retry_policy: RetryPolicy | None,
+    transfer_control: TransferControl | None,
+    diagnostics: RequestDiagnostics | None,
+    redirect_policy: RedirectPolicy | None,
+    redirect_history_limit: int | None,
+    alt_svc_alternative: AltSvcAlternative | None,
+) -> None:
+    if timeouts is not None and not isinstance(timeouts, TimeoutOverrides):
+        raise TypeError("request timeouts must be TimeoutOverrides")
+    if timeout_ms is not None and timeouts is not None:
+        raise ValueError("pass timeout_ms or timeouts, not both")
+    if content_decoding is not None and not isinstance(
+        content_decoding, ContentDecoding
+    ):
+        raise TypeError("content_decoding must be ContentDecoding")
+    if retry_policy is not None and not isinstance(retry_policy, RetryPolicy):
+        raise TypeError("retry_policy must be RetryPolicy")
+    if transfer_control is not None and not isinstance(
+        transfer_control, TransferControl
+    ):
+        raise TypeError("transfer_control must be TransferControl")
+    if diagnostics is not None and not isinstance(diagnostics, RequestDiagnostics):
+        raise TypeError("diagnostics must be RequestDiagnostics")
+    if redirect_policy is not None and not isinstance(redirect_policy, RedirectPolicy):
+        raise TypeError("redirect_policy must be RedirectPolicy")
+    if redirect_history_limit is not None:
+        _redirect_count(redirect_history_limit, positive=True)
+    if alt_svc_alternative is not None and not isinstance(
+        alt_svc_alternative, AltSvcAlternative
+    ):
+        raise TypeError("alt_svc_alternative must be an AltSvcAlternative")
+
+
+def _request_body_sources(
+    body: _AsyncBody,
+    body_length: int | None,
+    upload: _UploadPath | None,
+) -> tuple[PreparedBody | None, AsyncIterable[bytes] | None]:
+    prepared = body if isinstance(body, PreparedBody) else None
+    producer = body is not None and not isinstance(
+        body, (bytes, PreparedBody, StreamingMultipartBody)
+    )
+    if body is not None and upload is not None:
+        raise ValueError("pass body or upload, not both")
+    if producer and not isinstance(body, AsyncIterable):
+        raise TypeError(
+            "AsyncClient body must be bytes, PreparedBody or AsyncIterable[bytes]"
+        )
+    if isinstance(body, StreamingMultipartBody) and body_length is not None:
+        raise ValueError("body_length is not available for streaming multipart")
+    if prepared is not None and body_length is not None:
+        if type(body_length) is not int or body_length != prepared.length:
+            raise ValueError("body_length must equal the prepared encoded length")
+    else:
+        _upload.length(body_length, producer)
+    return prepared, cast(AsyncIterable[bytes], body) if producer else None

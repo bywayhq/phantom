@@ -18,7 +18,7 @@ from typing_extensions import Unpack
 
 from . import _header_hooks, _multipart, _native, _request_hooks, _storage, _upload
 from ._bodies import PreparedBody, StreamingMultipartBody
-from ._certificates import ClientCertificate
+from ._certificates import ClientCertificate, _certificate_fields
 from ._configuration import (
     INHERIT,
     ContentDecoding,
@@ -29,20 +29,14 @@ from ._configuration import (
     TimeoutOverrides,
     Timeouts,
     Trust,
+    _Http1WriteStrategy,
     _Inherit,
-    _redirect_count,
 )
-from ._convenience import (
-    _DEFAULT_BODY_LIMIT,
-    _JSON_UNSET,
-    _AsyncRequestOptions,
-    _Form,
-    _Params,
-    _prepare_request,
-)
+from ._cookie_limits import CookieLimits
 from ._diagnostics import (
     RequestDiagnostics,
 )
+from ._environment_proxy import EnvironmentProxies
 from ._errors import (
     Error,
     TimeoutError,
@@ -52,17 +46,34 @@ from ._errors import (
     _upload_error,
 )
 from ._event_source import _EventSourceConnect, _EventSourceOptions, _SseProtocol
+from ._http3 import AltSvcAlternative
 from ._network import NetworkOptions
 from ._pool import PoolOptions
+from ._prepared_request import PreparedRequest, _build_request
 from ._profile import Profile
+from ._proxy import _proxy_fields, _ProxyFields, _ProxyInput
 from ._request import (
     _Context,
     _Headers,
     _Protocol,
-    _request_fields,
+    _request_fields_with_slots,
     _RequestContext,
     _UploadPath,
 )
+from ._request_options import (
+    _DEFAULT_BODY_LIMIT,
+    _JSON_UNSET,
+    _AsyncRequestOptions,
+    _BuildRequestOptions,
+    _Form,
+    _Params,
+    _prepare_request,
+    _request_body_sources,
+    _validate_expect_continue,
+    _validate_request_controls,
+    _validate_request_template,
+)
+from ._request_template import RequestTemplate
 from ._response import AsyncResponse
 from ._session import (
     _NO_SHARED_STATE,
@@ -79,6 +90,7 @@ from ._state_transfer import (
     _ticket_key,
 )
 from ._transfer import TransferControl
+from ._transport_diagnostics import TlsKeyLog, TransportDiagnostics
 from ._websocket import (
     _DEFAULT_WEBSOCKET_LIMITS,
     WebSocketLimits,
@@ -97,6 +109,12 @@ def _shutdown_timeout(timeout_ms: int) -> None:
 
 class _RequestFields(TypedDict, total=False):
     context: _RequestContext
+    template: _native.NativeRequestTemplate
+    slot_headers: list[tuple[str, bytes, bool]]
+    protocol: _Protocol
+    proxy: _ProxyFields
+    route: _native.NativeRoute
+    alt_svc_alternative: tuple[str, int]
     redirect_credential_headers: tuple[str, ...]
     diagnostics: _native.NativeRequestDiagnostics
     multipart: _native.NativeStreamingMultipart
@@ -110,53 +128,16 @@ class _RequestFields(TypedDict, total=False):
 
 
 class _ClientFields(TypedDict, total=False):
+    http1_write_strategy: _Http1WriteStrategy
+    route: _native.NativeRoute
+    environment_proxies: _native.NativeEnvironmentProxies
+    cookie_limits: CookieLimits
     redirect_credential_headers: tuple[str, ...]
     network: NetworkOptions
     pool: PoolOptions
+    transport_diagnostics: TransportDiagnostics
     server_spki_pins: tuple[bytes, ...]
     proxy_server_spki_pins: tuple[bytes, ...]
-    client_certificate: _native.NativeClientCertificate
-    client_certificates_for: tuple[tuple[str, _native.NativeClientCertificate], ...]
-
-
-def _certificates(
-    default: ClientCertificate | None,
-    origins: tuple[tuple[str, ClientCertificate], ...],
-) -> _ClientFields:
-    if default is not None and not isinstance(default, ClientCertificate):
-        raise TypeError("client_certificate must be ClientCertificate")
-    if not isinstance(origins, tuple):
-        raise TypeError("client_certificates_for must be an ordered tuple of pairs")
-    if len(origins) > 256:
-        raise Error("input", "too_many_client_certificate_origins")
-    total = 0
-    for pair in origins:
-        if (
-            not isinstance(pair, tuple)
-            or len(pair) != 2
-            or not isinstance(pair[0], str)
-            or not isinstance(pair[1], ClientCertificate)
-        ):
-            raise TypeError(
-                "client_certificates_for requires (origin, certificate) pairs"
-            )
-        if len(pair[0]) > 65536:
-            raise Error("input", "client_certificate_origins_too_large")
-        try:
-            size = len(pair[0].encode("utf-8"))
-        except UnicodeError:
-            raise Error("input", "invalid_client_certificates_for") from None
-        total += size
-        if size > 65536 or total > 16 * 1024 * 1024:
-            raise Error("input", "client_certificate_origins_too_large")
-    result: _ClientFields = {}
-    if default is not None:
-        result["client_certificate"] = default._native
-    if origins:
-        result["client_certificates_for"] = tuple(
-            (origin, certificate._native) for origin, certificate in origins
-        )
-    return result
 
 
 class AsyncClient:
@@ -172,9 +153,11 @@ class AsyncClient:
         *,
         profile: str | Profile,
         protocol: _Protocol = "negotiated",
+        http1_write_strategy: _Http1WriteStrategy = "automatic",
         context: _Context | None = None,
-        proxy: str | Proxy | None = None,
-        cookies: bool = True,
+        proxy: _ProxyInput | _Inherit = INHERIT,
+        environment_proxies: EnvironmentProxies | None = None,
+        cookies: bool | CookieLimits = True,
         timeout_ms: int | None = None,
         base_url: str | None = None,
         trust: Trust | None = None,
@@ -185,6 +168,7 @@ class AsyncClient:
         client_certificates_for: tuple[tuple[str, ClientCertificate], ...] = (),
         network: NetworkOptions | None = None,
         pool: PoolOptions | None = None,
+        transport_diagnostics: TransportDiagnostics | None = None,
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
         request_hooks: _request_hooks.Observers | None = None,
     ) -> None:
@@ -201,7 +185,13 @@ class AsyncClient:
             raise TypeError("network must be NetworkOptions")
         if network is not None:
             network._validate()
-        client_fields = _certificates(client_certificate, client_certificates_for)
+        if transport_diagnostics is not None:
+            if type(transport_diagnostics) is not TransportDiagnostics:
+                raise TypeError("transport_diagnostics must be TransportDiagnostics")
+            transport_diagnostics._validate()
+        certificate_fields = _certificate_fields(
+            client_certificate, client_certificates_for
+        )
         if retry_policy is not None and not isinstance(retry_policy, RetryPolicy):
             raise TypeError("retry_policy must be RetryPolicy")
         if redirect_policy is not None and not isinstance(
@@ -216,12 +206,32 @@ class AsyncClient:
             raise ValueError("pass timeout_ms or timeouts, not both")
         if trust is not None and not isinstance(trust, Trust):
             raise TypeError("trust must be Trust")
-        if proxy is not None and not isinstance(proxy, (str, Proxy)):
-            raise TypeError("proxy must be a URI string or Proxy")
-        if isinstance(proxy, str):
-            proxy = Proxy(proxy)
-        route = proxy
+        if (
+            environment_proxies is not None
+            and type(environment_proxies) is not EnvironmentProxies
+        ):
+            raise TypeError("environment_proxies must be EnvironmentProxies")
+        if type(cookies) is not bool and type(cookies) is not CookieLimits:
+            raise TypeError("cookies must be a bool or CookieLimits")
+        if type(http1_write_strategy) is not str:
+            raise TypeError("http1_write_strategy must be a string")
+        if http1_write_strategy not in ("automatic", "queued"):
+            raise ValueError("http1_write_strategy must be automatic or queued")
+        proxy_fields, native_route = _proxy_fields(proxy, allow_inherit=True)
+        proxy_uri, proxy_username, proxy_password = proxy_fields or (None, None, None)
         roots = Trust() if trust is None else trust
+        client_fields: _ClientFields = {}
+        if http1_write_strategy != "automatic":
+            client_fields["http1_write_strategy"] = http1_write_strategy
+        if environment_proxies is not None:
+            client_fields["environment_proxies"] = environment_proxies._native
+            if proxy is None:
+                native_route = _native.NativeRoute.direct()
+        if native_route is not None:
+            client_fields["route"] = native_route
+        if isinstance(cookies, CookieLimits):
+            cookies._validate()
+            client_fields["cookie_limits"] = cookies
         if roots.server_spki_pins is not None:
             client_fields["server_spki_pins"] = roots.server_spki_pins
         if roots.proxy_server_spki_pins is not None:
@@ -230,6 +240,8 @@ class AsyncClient:
             client_fields["pool"] = pool
         if network is not None:
             client_fields["network"] = network
+        if transport_diagnostics is not None:
+            client_fields["transport_diagnostics"] = transport_diagnostics
         if redirect_policy is not None and redirect_policy.credential_headers:
             client_fields["redirect_credential_headers"] = (
                 redirect_policy.credential_headers
@@ -239,17 +251,18 @@ class AsyncClient:
             profile._native if isinstance(profile, Profile) else profile,
             protocol,
             context,
-            None if route is None else route.url,
-            cookies,
+            proxy_uri,
+            cookies is not False,
             timeout_ms,
             base_url,
             list(roots.roots),
             list(roots.proxy_roots),
-            None if route is None else route.username,
-            None if route is None else route.password,
+            proxy_username,
+            proxy_password,
             None if timeouts is None else timeouts._native_fields(),
             None if redirect_policy is None else redirect_policy.maximum_hops,
             retry_policy,
+            **certificate_fields,
             **client_fields,
         )
         self.cookies = Cookies(self._native.cookies)
@@ -258,6 +271,12 @@ class AsyncClient:
     @property
     def is_closed(self) -> bool:
         return self._native.is_closed
+
+    @property
+    def key_log(self) -> TlsKeyLog | None:
+        """The client-owned TLS secrets queue, if enabled."""
+        native = self._native.key_log
+        return None if native is None else TlsKeyLog(native)
 
     def _settle_header_hooks(self, hooks: _header_hooks.Hooks) -> None:
         # A callback may fail after a cancelled send's bounded cleanup wait.
@@ -342,7 +361,7 @@ class AsyncClient:
         limits: WebSocketLimits = _DEFAULT_WEBSOCKET_LIMITS,
         handshake_timeout_ms: int | None | _Inherit = INHERIT,
         retry: WebSocketRetry | None = None,
-        proxy: str | Proxy | None | _Inherit = INHERIT,
+        proxy: _ProxyInput | _Inherit = INHERIT,
         permessage_deflate: bool = False,
     ) -> _WebSocketConnect:
         """Open with await or async with; HTTP/1.1 is the default, as in Rust."""
@@ -579,17 +598,56 @@ class AsyncClient:
         ):
             yield events
 
+    def build_request(
+        self, method: str, url: str, **options: Unpack[_BuildRequestOptions]
+    ) -> PreparedRequest:
+        """Snapshot a reusable request without sending it."""
+        return _build_request(method, url, **options)
+
+    async def send(
+        self,
+        request: PreparedRequest,
+        *,
+        budget: AttemptBudget | None = None,
+        header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
+        request_hooks: _request_hooks.Observers | None = None,
+        transfer_control: TransferControl | None = None,
+        diagnostics: RequestDiagnostics | None = None,
+    ) -> AsyncResponse:
+        """Send a prepared request with this client's current defaults."""
+        if not isinstance(request, PreparedRequest):
+            raise TypeError("request must be a PreparedRequest")
+        return await self.request(
+            request.method,
+            request.url,
+            headers=request.headers,
+            trailers=request.trailers,
+            slot_headers=request.slot_headers,
+            body=request.body,
+            **request._request_controls(),
+            budget=budget,
+            header_hooks=header_hooks,
+            request_hooks=request_hooks,
+            transfer_control=transfer_control,
+            diagnostics=diagnostics,
+        )
+
     async def request(
         self,
         method: str,
         url: str,
         *,
         context: _RequestContext | None = None,
+        template: RequestTemplate | None = None,
+        protocol: _Protocol | None = None,
+        proxy: _ProxyInput | _Inherit = INHERIT,
+        alt_svc_alternative: AltSvcAlternative | None = None,
         params: _Params | None = None,
         json: object = _JSON_UNSET,
         form: _Form | None = None,
         maximum_body_bytes: int = _DEFAULT_BODY_LIMIT,
         headers: _Headers = (),
+        slot_headers: _Headers = (),
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
         request_hooks: _request_hooks.Observers | None = None,
         trailers: _Headers = (),
@@ -616,16 +674,24 @@ class AsyncClient:
         params appends ordered query fields. Choose one of json, form, body or
         upload. maximum_body_bytes bounds encoded JSON and form bodies.
         context overrides the client default for this request; "raw" omits it.
+        Use template to replace it with a reusable template. Supply slot_headers
+        to fill declared caller fields in the effective template.
+        protocol and proxy apply to this request. None for proxy selects direct routing.
         """
         return await self._request(
             method,
             url,
             context=context,
+            template=template,
+            protocol=protocol,
+            proxy=proxy,
+            alt_svc_alternative=alt_svc_alternative,
             params=params,
             json=json,
             form=form,
             maximum_body_bytes=maximum_body_bytes,
             headers=headers,
+            slot_headers=slot_headers,
             header_hooks=header_hooks,
             request_hooks=request_hooks,
             trailers=trailers,
@@ -650,11 +716,16 @@ class AsyncClient:
         url: str,
         *,
         context: _RequestContext | None = None,
+        template: RequestTemplate | None = None,
+        protocol: _Protocol | None = None,
+        proxy: _ProxyInput | _Inherit = INHERIT,
+        alt_svc_alternative: AltSvcAlternative | None = None,
         params: _Params | None = None,
         json: object = _JSON_UNSET,
         form: _Form | None = None,
         maximum_body_bytes: int = _DEFAULT_BODY_LIMIT,
         headers: _Headers = (),
+        slot_headers: _Headers = (),
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
         request_hooks: _request_hooks.Observers | None = None,
         trailers: _Headers = (),
@@ -693,82 +764,58 @@ class AsyncClient:
                 lambda _: self._uploads.discard(multipart_pump)
             )
         try:
+            native_fields: _RequestFields = {}
+            if protocol is not None:
+                native_fields["protocol"] = protocol
+            if not isinstance(proxy, _Inherit):
+                proxy_fields, native_route = _proxy_fields(proxy, allow_inherit=True)
+                if proxy_fields is not None:
+                    native_fields["proxy"] = proxy_fields
+                if native_route is not None:
+                    native_fields["route"] = native_route
+
             if (
                 redirect_policy is None
                 and self._redirect_policy is not None
                 and self._redirect_policy._callback is not None
             ):
                 redirect_policy = self._redirect_policy
+            if template is not None:
+                _validate_request_template(template, context)
+                native_fields["template"] = template._native
             url, headers, body = _prepare_request(
                 url, headers, body, upload, params, json, form, maximum_body_bytes
             )
-            if timeouts is not None and not isinstance(timeouts, TimeoutOverrides):
-                raise TypeError("request timeouts must be TimeoutOverrides")
-            if timeout_ms is not None and timeouts is not None:
-                raise ValueError("pass timeout_ms or timeouts, not both")
-            if content_decoding is not None and not isinstance(
-                content_decoding, ContentDecoding
-            ):
-                raise TypeError("content_decoding must be ContentDecoding")
-            if retry_policy is not None and not isinstance(retry_policy, RetryPolicy):
-                raise TypeError("retry_policy must be RetryPolicy")
-            if transfer_control is not None and not isinstance(
-                transfer_control, TransferControl
-            ):
-                raise TypeError("transfer_control must be TransferControl")
-            if diagnostics is not None and not isinstance(
-                diagnostics, RequestDiagnostics
-            ):
-                raise TypeError("diagnostics must be RequestDiagnostics")
-            if redirect_policy is not None and not isinstance(
-                redirect_policy, RedirectPolicy
-            ):
-                raise TypeError("redirect_policy must be RedirectPolicy")
-            if redirect_history_limit is not None:
-                _redirect_count(redirect_history_limit, positive=True)
+            _validate_request_controls(
+                timeout_ms=timeout_ms,
+                timeouts=timeouts,
+                content_decoding=content_decoding,
+                retry_policy=retry_policy,
+                transfer_control=transfer_control,
+                diagnostics=diagnostics,
+                redirect_policy=redirect_policy,
+                redirect_history_limit=redirect_history_limit,
+                alt_svc_alternative=alt_svc_alternative,
+            )
+            if alt_svc_alternative is not None:
+                native_fields["alt_svc_alternative"] = (
+                    alt_svc_alternative._native_fields()
+                )
             for active in self._uploads:
                 active.check_loop()
-            prepared = body if isinstance(body, PreparedBody) else None
-            producer = body is not None and not isinstance(
-                body, (bytes, PreparedBody, StreamingMultipartBody)
+            prepared, producer = _request_body_sources(body, body_length, upload)
+            ordered, ordered_trailers, ordered_slots = _request_fields_with_slots(
+                headers, trailers, slot_headers
             )
-            if body is not None and upload is not None:
-                raise ValueError("pass body or upload, not both")
-            if producer and not isinstance(body, AsyncIterable):
-                raise TypeError(
-                    "AsyncClient body must be bytes, PreparedBody or AsyncIterable[bytes]"
-                )
-            if multipart is not None and body_length is not None:
-                raise ValueError("body_length is not available for streaming multipart")
-            if prepared is not None and body_length is not None:
-                if type(body_length) is not int or body_length != prepared.length:
-                    raise ValueError(
-                        "body_length must equal the prepared encoded length"
-                    )
-            else:
-                _upload.length(body_length, producer)
-            ordered, ordered_trailers = _request_fields(headers, trailers)
-            if expect_continue_ms is not None:
-                if type(expect_continue_ms) is not int:
-                    raise TypeError("expect_continue_ms must be an integer")
-                if not 0 <= expect_continue_ms <= 2**64 - 1:
-                    raise ValueError(
-                        "expect_continue_ms must fit an unsigned 64-bit integer"
-                    )
+            if ordered_slots:
+                native_fields["slot_headers"] = ordered_slots
+            _validate_expect_continue(expect_continue_ms)
             if multipart is not None:
                 multipart._prepare(cast(_multipart.Upload, pump))
-            else:
-                pump = (
-                    _upload.Upload(cast(AsyncIterable[bytes], body), body_length)
-                    if producer
-                    else None
-                )
-                if pump is not None:
-                    self._uploads.add(pump)
-                    pump.settled.add_done_callback(
-                        lambda _: self._uploads.discard(pump)
-                    )
-            native_fields: _RequestFields = {}
+            elif producer is not None:
+                pump = _upload.Upload(producer, body_length)
+                self._uploads.add(pump)
+                pump.settled.add_done_callback(lambda _: self._uploads.discard(pump))
             callbacks = self._header_hooks + _header_hooks._snapshot(header_hooks)
             if len(callbacks) > 256:
                 raise ValueError("header hooks exceed 256 callbacks")
@@ -826,7 +873,7 @@ class AsyncClient:
                 url,
                 ordered,
                 None
-                if producer or prepared is not None or multipart is not None
+                if producer is not None or prepared is not None or multipart is not None
                 else cast(bytes | None, body),
                 upload,
                 None if budget is None else budget._native,

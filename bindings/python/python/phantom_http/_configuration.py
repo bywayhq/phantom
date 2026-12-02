@@ -6,7 +6,7 @@ import math
 import sys
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TypeAlias
+from typing import Literal, TypeAlias
 
 from ._redirect import AsyncRedirectCallback
 
@@ -16,6 +16,7 @@ class _Inherit(Enum):
 
 
 INHERIT = _Inherit.VALUE
+_Http1WriteStrategy: TypeAlias = Literal["automatic", "queued"]
 _TimeoutValue: TypeAlias = float | None | _Inherit
 _TimeoutFields: TypeAlias = list[tuple[str, float | None]]
 

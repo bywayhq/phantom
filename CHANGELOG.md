@@ -37,6 +37,28 @@
 - Add `Response.ok` and case-insensitive, duplicate-preserving response header
   lookup to the Node bindings.
 
+- Load offline profile bundles in Python with exact-name lookup, digest and
+  provenance. Use named client contexts retained in portable profiles.
+- Override the protocol and proxy on individual Python HTTP requests.
+- Reuse prepared profile request templates in Python and fill declared header slots.
+- Set DNS address cache capacity, lifetimes, and failure history in Python.
+- Parse ordered Link response headers in Python with an explicit byte limit.
+- Prepare and inspect reusable Python requests before sending them.
+- Race learned HTTP/3 alternatives against the origin from Python.
+- Select a QUIC alternative explicitly for an exact Python HTTP/3 request.
+- Configure typed HTTP and CONNECT-UDP proxy routes for Python HTTP requests.
+- Opt in to HTTPS-record discovery through Python's encrypted DNS endpoint.
+- Select typed proxy routes on individual Python WebSocket and EventSource openings.
+- Configure SOCKS4 user IDs and SOCKS5 username/password through typed Python routes.
+- Look up HTTPS records for learned Alt-Svc destinations and transfer completed
+  HTTPS answers through encrypted Python checkpoints with a matching namespace.
+- Opt Python clients into environment proxy routing through a reusable snapshot.
+- Override profile HTTP/3 early-data settings in Python.
+- Configure the Python cookie jar's field size, per-domain count and total count.
+- Select automatic or queued HTTP/1.1 writes in Python.
+- Set HTTP/2 proxy connection capacity and retained client-hint origins in Python.
+- Opt Python clients into bounded TLS key logging and per-connection qlog.
+
 ## 0.7.0 - 2026-12-01
 
 - Release completed HTTP/2 streams when an unread response is cancelled after

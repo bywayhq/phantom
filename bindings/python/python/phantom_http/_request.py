@@ -30,20 +30,38 @@ _Context: TypeAlias = _CatalogContext | Literal["profile", "raw"]
 _RequestContext: TypeAlias = _CatalogContext | Literal["raw"]
 _Headers: TypeAlias = Iterable[Header | tuple[str, str | bytes]]
 _UploadPath: TypeAlias = str | PathLike[str]
+_NativeField: TypeAlias = tuple[str, bytes, bool]
 
 
 def _request_fields(
     headers: _Headers, trailers: _Headers
-) -> tuple[list[tuple[str, bytes, bool]], list[tuple[str, bytes, bool]]]:
+) -> tuple[list[_NativeField], list[_NativeField]]:
+    ordered, trailing = _ordered_fields((headers, trailers))
+    return ordered, trailing
+
+
+def _request_fields_with_slots(
+    headers: _Headers, trailers: _Headers, slot_headers: _Headers
+) -> tuple[list[_NativeField], list[_NativeField], list[_NativeField]]:
+    ordered, trailing, slots = _ordered_fields((headers, trailers, slot_headers))
+    return ordered, trailing, slots
+
+
+def _ordered_fields(groups: tuple[_Headers, ...]) -> list[list[_NativeField]]:
     remaining = 65536
     count = 0
-    result: list[list[tuple[str, bytes, bool]]] = []
-    for fields in (headers, trailers):
+    result: list[list[_NativeField]] = []
+    for index, fields in enumerate(groups):
+        name_of_group = (
+            "headers and trailers"
+            if index < 2
+            else "headers, trailers and slot headers"
+        )
         ordered = []
         for field in fields:
             count += 1
             if count > 256:
-                raise ValueError("headers and trailers exceed 256 fields")
+                raise ValueError(f"{name_of_group} exceed 256 fields")
             if isinstance(field, Header):
                 name, value, sensitive = field.name, field.value, field.sensitive
             else:
@@ -54,10 +72,10 @@ def _request_fields(
             if not isinstance(value, (str, bytes)):
                 raise TypeError("header and trailer values must be str or bytes")
             if len(name) + len(value) > remaining:
-                raise ValueError("headers and trailers exceed 65536 bytes")
+                raise ValueError(f"{name_of_group} exceed 65536 bytes")
             remaining -= len(name.encode("utf-8")) + len(value)
             if remaining < 0:
-                raise ValueError("headers and trailers exceed 65536 bytes")
+                raise ValueError(f"{name_of_group} exceed 65536 bytes")
             if isinstance(value, str):
                 try:
                     value = value.encode("latin-1")
@@ -67,4 +85,4 @@ def _request_fields(
                     ) from None
             ordered.append((name, value, sensitive))
         result.append(ordered)
-    return result[0], result[1]
+    return result

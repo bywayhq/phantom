@@ -1,9 +1,12 @@
 //! Owned profiles and validated custom settings.
 
 use crate::error;
-use phantom::fingerprint::{self, FingerprintImportErrorKind};
+use phantom::{
+    PreparedRequestTemplate,
+    fingerprint::{self, FingerprintImportErrorKind},
+};
 use phantom_profile::{
-    ClientProfile,
+    ClientProfile, RequestTemplate,
     catalog::{self, ProfileDefinition, ProfileId, RequestTemplateKind},
 };
 use pyo3::{
@@ -14,6 +17,13 @@ use pyo3::{
 };
 
 create_exception!(_native, NativeProfileError, PyException);
+
+enum ProfileSource {
+    Catalog(&'static ProfileDefinition),
+    Declaration(ProfileId),
+    Document,
+    Observation,
+}
 
 fn document_error(kind: FingerprintImportErrorKind, field: &str) -> PyErr {
     let kind = match kind {
@@ -32,6 +42,50 @@ fn document_error(kind: FingerprintImportErrorKind, field: &str) -> PyErr {
     NativeProfileError::new_err((kind, field.to_owned()))
 }
 
+type BundleEntry = (String, NativeProfile, Vec<(String, String)>);
+type BundleFields = (String, u64, String, Vec<BundleEntry>);
+
+#[pyfunction]
+pub(super) fn parse_profile_bundle(
+    py: Python<'_>,
+    document: &Bound<'_, PyBytes>,
+) -> PyResult<BundleFields> {
+    let document = document.as_bytes();
+    let bundle = py
+        .detach(|| fingerprint::ProfileBundle::from_json(document))
+        .map_err(|error| document_error(error.kind(), error.field()))?;
+    let profiles = bundle.profiles();
+    let mut entries = Vec::with_capacity(profiles.len());
+    for name in profiles.names() {
+        let (inner, provenance) = profiles
+            .get(name)
+            .zip(bundle.provenance(name))
+            .ok_or_else(|| error::input("invalid_profile_bundle_entry"))?;
+        entries.push((
+            name.to_owned(),
+            NativeProfile {
+                inner: inner.clone(),
+                source: ProfileSource::Document,
+            },
+            provenance
+                .iter()
+                .map(|reference| {
+                    (
+                        reference.source().to_owned(),
+                        reference.revision().to_owned(),
+                    )
+                })
+                .collect(),
+        ));
+    }
+    Ok((
+        bundle.id().to_owned(),
+        bundle.revision(),
+        bundle.sha256().to_owned(),
+        entries,
+    ))
+}
+
 pub(super) fn template_kind(context: &str) -> PyResult<RequestTemplateKind> {
     fingerprint::parse_profile_context(context).ok_or_else(|| error::input("invalid_context"))
 }
@@ -39,8 +93,25 @@ pub(super) fn template_kind(context: &str) -> PyResult<RequestTemplateKind> {
 #[pyclass(frozen)]
 pub(super) struct NativeProfile {
     inner: ClientProfile,
-    definition: Option<&'static ProfileDefinition>,
-    base: Option<ProfileId>,
+    source: ProfileSource,
+}
+
+#[pyclass(frozen)]
+pub(super) struct NativeRequestTemplate {
+    pub(super) inner: PreparedRequestTemplate,
+}
+
+#[pymethods]
+impl NativeRequestTemplate {
+    #[staticmethod]
+    fn from_profile(py: Python<'_>, profile: &NativeProfile, context: &str) -> PyResult<Self> {
+        let inner = py.detach(|| {
+            let template = profile.select_request_template(context)?;
+            PreparedRequestTemplate::new(template)
+                .map_err(|_| error::input("invalid_request_template"))
+        })?;
+        Ok(Self { inner })
+    }
 }
 
 #[pymethods]
@@ -62,8 +133,7 @@ impl NativeProfile {
         }
         Ok(Self {
             inner,
-            definition: Some(definition),
-            base: None,
+            source: ProfileSource::Catalog(definition),
         })
     }
 
@@ -75,8 +145,7 @@ impl NativeProfile {
             .map_err(|_| error::input("context_unavailable"))?;
         Ok(Self {
             inner,
-            definition: Some(definition),
-            base: None,
+            source: ProfileSource::Catalog(definition),
         })
     }
 
@@ -95,15 +164,18 @@ impl NativeProfile {
             .detach(|| fingerprint::CustomProfile::from_declaration(input))
             .map_err(|error| document_error(error.kind(), error.field()))?;
         Ok(Self {
-            base: Some(custom.base()),
+            source: ProfileSource::Declaration(custom.base()),
             inner: custom.into_profile(),
-            definition: None,
         })
     }
 
     fn inspect_json(&self, py: Python<'_>) -> PyResult<Vec<u8>> {
+        let base = match self.source {
+            ProfileSource::Declaration(base) => Some(base),
+            _ => None,
+        };
         py.detach(|| {
-            fingerprint::inspect_profile(&self.inner, self.base)
+            fingerprint::inspect_profile(&self.inner, base)
                 .map(|value| value.to_string().into_bytes())
         })
         .map_err(|error| document_error(error.kind(), error.field()))
@@ -118,8 +190,7 @@ impl NativeProfile {
             .map_err(|error| document_error(error.kind(), error.field()))?;
         Ok(Self {
             inner,
-            definition: None,
-            base: None,
+            source: ProfileSource::Document,
         })
     }
 
@@ -190,7 +261,10 @@ impl NativeProfile {
 
     #[getter]
     fn catalog_id(&self) -> Option<&'static str> {
-        self.definition.map(|definition| definition.id().as_str())
+        match self.source {
+            ProfileSource::Catalog(definition) => Some(definition.id().as_str()),
+            _ => None,
+        }
     }
 }
 
@@ -202,8 +276,7 @@ fn import_result(imported: fingerprint::ImportedProfile) -> ImportResult {
     (
         NativeProfile {
             inner: imported.into_profile(),
-            definition: None,
-            base: None,
+            source: ProfileSource::Observation,
         },
         observed,
         supplemented,
@@ -217,21 +290,31 @@ impl NativeProfile {
             Some("profile") if self.inner.request_template().is_some() => Ok(self.inner.clone()),
             Some("profile") => Err(error::input("context_unavailable")),
             Some(context) => {
-                let kind = template_kind(context)?;
-                let template = if let Some(definition) = self.definition {
-                    definition.request_template(kind).ok()
-                } else if self.base.is_some() {
-                    self.inner
-                        .request_contexts()
-                        .find(|(context, _)| *context == kind)
-                        .map(|(_, template)| template.as_ref().clone())
-                } else {
-                    None
-                }
-                .ok_or_else(|| error::input("context_unavailable"))?;
+                let template = self.select_request_template(context)?;
                 Ok(self.inner.clone().with_request_template(template))
             }
         }
+    }
+
+    fn select_request_template(&self, context: &str) -> PyResult<RequestTemplate> {
+        if context == "profile" {
+            return self
+                .inner
+                .request_template()
+                .cloned()
+                .ok_or_else(|| error::input("context_unavailable"));
+        }
+        let kind = template_kind(context)?;
+        match self.source {
+            ProfileSource::Catalog(definition) => definition.request_template(kind).ok(),
+            ProfileSource::Declaration(_) | ProfileSource::Document => self
+                .inner
+                .request_contexts()
+                .find(|(context, _)| *context == kind)
+                .map(|(_, template)| template.as_ref().clone()),
+            ProfileSource::Observation => None,
+        }
+        .ok_or_else(|| error::input("context_unavailable"))
     }
 }
 

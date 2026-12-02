@@ -9,16 +9,18 @@ from collections.abc import Generator, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, TypedDict, cast
 
+from typing_extensions import NotRequired
+
 from . import _header_hooks, _native, _request_hooks
 from ._configuration import (
     INHERIT,
     Header,
-    Proxy,
     RedirectPolicy,
     TimeoutOverrides,
     _Inherit,
 )
 from ._errors import Error, TimeoutError, _call, _error, _primary_error
+from ._proxy import _proxy_fields, _ProxyInput
 from ._request import _request_fields
 from ._sse import _DEFAULT_SSE_LIMITS, Event, SseLimits
 
@@ -48,7 +50,7 @@ class _EventSourceBaseOptions(TypedDict, total=False):
     min_retry: float | None
     max_reconnects: int
     timeouts: TimeoutOverrides | None
-    proxy: str | Proxy | None | _Inherit
+    proxy: _ProxyInput | _Inherit
     without_client_hooks: bool
     redirect_policy: RedirectPolicy | None
 
@@ -77,6 +79,7 @@ class _NativeOptions(TypedDict):
     proxy: str | None
     proxy_username: str | None
     proxy_password: str | None
+    route: NotRequired[_native.NativeRoute]
     redirect_maximum_hops: int | None
     redirect_credential_headers: tuple[str, ...] | None
 
@@ -341,7 +344,7 @@ class _EventSourceConnect:
         min_retry: float | None = None,
         max_reconnects: int = 3,
         timeouts: TimeoutOverrides | None = None,
-        proxy: str | Proxy | None | _Inherit = INHERIT,
+        proxy: _ProxyInput | _Inherit = INHERIT,
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
         without_client_hooks: bool = False,
         request_hooks: _request_hooks.Observers | None = None,
@@ -392,13 +395,8 @@ class _EventSourceConnect:
             raise ValueError(
                 "EventSource uses idle_timeout instead of timeouts.read_idle"
             )
-        if (
-            not isinstance(proxy, _Inherit)
-            and proxy is not None
-            and not isinstance(proxy, (str, Proxy))
-        ):
-            raise TypeError("proxy must be str, Proxy, None or INHERIT")
-        selected_proxy = Proxy(proxy) if isinstance(proxy, str) else proxy
+        proxy_fields, route = _proxy_fields(proxy, allow_inherit=True)
+        proxy_url, proxy_username, proxy_password = proxy_fields or (None, None, None)
         slot: int | None = None
 
         def fields(
@@ -430,13 +428,9 @@ class _EventSourceConnect:
             "max_reconnects": max_reconnects,
             "timeouts": None if timeouts is None else timeouts._native_fields(),
             "inherit_proxy": isinstance(proxy, _Inherit),
-            "proxy": selected_proxy.url if isinstance(selected_proxy, Proxy) else None,
-            "proxy_username": selected_proxy.username
-            if isinstance(selected_proxy, Proxy)
-            else None,
-            "proxy_password": selected_proxy.password
-            if isinstance(selected_proxy, Proxy)
-            else None,
+            "proxy": proxy_url,
+            "proxy_username": proxy_username,
+            "proxy_password": proxy_password,
             "redirect_maximum_hops": self._redirects.maximum_hops
             if self._redirects is not None
             else None,
@@ -444,6 +438,8 @@ class _EventSourceConnect:
             if self._redirects is not None
             else None,
         }
+        if route is not None:
+            self._options["route"] = route
         self._native = client._native
         self._url = url
         self._protocol = protocol

@@ -1,13 +1,17 @@
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Iterable, Mapping
 from os import PathLike
 from typing import Literal, TypeAlias
 
-from ._configuration import RetryPolicy
+from ._configuration import RetryPolicy, _Http1WriteStrategy
+from ._cookie_limits import CookieLimits
 from ._network import NetworkOptions
 from ._pool import PoolOptions
 from ._state_transfer import _AltSvcFields, _CookieFields
+from ._transport_diagnostics import TransportDiagnostics
 
 class NativeError(Exception): ...
+class NativeEnvironmentProxyError(Exception): ...
+class NativeLinkParseError(Exception): ...
 class NativeProfileError(Exception): ...
 
 _HeaderInvocation: TypeAlias = tuple[int, int, str, str, list[tuple[str, bytes, bool]]]
@@ -229,6 +233,17 @@ class NativeProfile:
     @property
     def catalog_id(self) -> str | None: ...
 
+class NativeRequestTemplate:
+    @staticmethod
+    def from_profile(profile: NativeProfile, context: str) -> NativeRequestTemplate: ...
+
+def parse_profile_bundle(
+    document: bytes,
+) -> tuple[str, int, str, list[tuple[str, NativeProfile, list[tuple[str, str]]]]]: ...
+def parse_response_links(
+    values: Iterable[bytes], max_bytes: int
+) -> list[tuple[str, list[tuple[str, bytes | None]], list[str], str | None]]: ...
+
 class AttemptBudget:
     def __init__(self, maximum: int) -> None: ...
     @property
@@ -304,7 +319,49 @@ class NativeEventStream:
     def retry_ms(self) -> int | None: ...
     def next_event(self) -> Awaitable[tuple[str, str, str] | None]: ...
 
+class NativeRoute:
+    @staticmethod
+    def direct() -> NativeRoute: ...
+    @staticmethod
+    def http(
+        url: str,
+        transport: str,
+        auth: str,
+        username: str | None,
+        password: str | None,
+        connect_headers: list[tuple[str, bytes, bool]] | None,
+        speculative_tls: bool,
+    ) -> NativeRoute: ...
+    @staticmethod
+    def socks4(url: str, user_id: str | None = None) -> NativeRoute: ...
+    @staticmethod
+    def socks5(
+        url: str, username: str | None = None, password: str | None = None
+    ) -> NativeRoute: ...
+
+def connect_udp_route(
+    template: str,
+    transport: str,
+    username: str | None,
+    password: str | None,
+    headers: list[tuple[str, bytes, bool]],
+    tunnel_limits: tuple[int, int] | None,
+) -> NativeRoute: ...
+
+class NativeEnvironmentProxies:
+    @staticmethod
+    def from_env() -> NativeEnvironmentProxies: ...
+    @staticmethod
+    def from_values(values: Mapping[str, str]) -> NativeEnvironmentProxies: ...
+
+class NativeTlsKeyLog:
+    @property
+    def dropped_line_count(self) -> int: ...
+    def write_pending(self, path: str) -> int: ...
+
 class NativeClient:
+    @property
+    def key_log(self) -> NativeTlsKeyLog | None: ...
     def event_source(
         self,
         url: str,
@@ -325,6 +382,8 @@ class NativeClient:
         header_hooks: NativeHeaderHooks | None = None,
         redirect_maximum_hops: int | None = None,
         redirect_credential_headers: tuple[str, ...] | None = None,
+        *,
+        route: NativeRoute | None = None,
     ) -> Awaitable[NativeEventSource]: ...
     def abort(self) -> None: ...
     def websocket(
@@ -344,6 +403,8 @@ class NativeClient:
         proxy_username: str | None = None,
         proxy_password: str | None = None,
         permessage_deflate: bool = False,
+        *,
+        route: NativeRoute | None = None,
     ) -> Awaitable[NativeWebSocket]: ...
     def __init__(
         self,
@@ -369,6 +430,12 @@ class NativeClient:
         network: NetworkOptions | None = None,
         pool: PoolOptions | None = None,
         redirect_credential_headers: tuple[str, ...] | None = None,
+        *,
+        route: NativeRoute | None = None,
+        environment_proxies: NativeEnvironmentProxies | None = None,
+        cookie_limits: CookieLimits | None = None,
+        http1_write_strategy: _Http1WriteStrategy | None = None,
+        transport_diagnostics: TransportDiagnostics | None = None,
     ) -> None: ...
     @property
     def cookies(self) -> NativeCookies: ...
@@ -425,6 +492,13 @@ class NativeClient:
         redirect_credential_headers: tuple[str, ...] | None = None,
         context: str | None = None,
         header_hooks: NativeHeaderHooks | None = None,
+        *,
+        protocol: str | None = None,
+        proxy: tuple[str | None, str | None, str | None] | None = None,
+        template: NativeRequestTemplate | None = None,
+        slot_headers: list[tuple[str, bytes, bool]] | None = None,
+        alt_svc_alternative: tuple[str, int] | None = None,
+        route: NativeRoute | None = None,
     ) -> Awaitable[NativeResponse]: ...
     def close_idle_connections(self) -> Awaitable[None]: ...
     def refresh_connections(self) -> Awaitable[None]: ...

@@ -1,14 +1,19 @@
 //! Bounded synchronous ownership of network settings before client construction.
 
-use std::{net::IpAddr, num::NonZeroUsize};
+use std::{net::IpAddr, num::NonZeroUsize, time::Duration};
 
-use phantom::ClientBuilder;
+use phantom::{
+    AltSvcHttpsPolicy, AltSvcPolicy, AltSvcRace, ClientBuilder, dns::HttpsRecordResolver,
+};
 use pyo3::{
     prelude::*,
-    types::{PyBool, PyInt, PyString, PyTuple},
+    types::{PyBool, PyFloat, PyInt, PyString, PyTuple},
 };
 
 use crate::{dns, error};
+
+mod alt_svc;
+mod dns_cache;
 
 const MAXIMUM_ENTRIES: usize = 1024;
 const MAXIMUM_BYTES: usize = 65536;
@@ -21,8 +26,14 @@ pub(super) struct Network {
     unix_socket: Option<String>,
     public_only: bool,
     dns: Option<dns::Dns>,
-    disable_dns_cache: bool,
+    dns_cache: dns_cache::Cache,
     max_alt_svc_origins: Option<NonZeroUsize>,
+    alt_svc_race: Option<AltSvcRace>,
+    https_records: bool,
+    https_record_resolver: Option<HttpsRecordResolver>,
+    alt_svc_https_policy: Option<AltSvcHttpsPolicy>,
+    https_record_checkpoint_namespace: Option<Box<str>>,
+    http3_early_data: Option<bool>,
 }
 
 #[derive(FromPyObject)]
@@ -64,6 +75,52 @@ fn account(value: &Bound<'_, PyAny>, remaining: &mut usize, kind: &'static str) 
     Ok(())
 }
 
+fn capacity(value: &Bound<'_, PyAny>, kind: &'static str) -> PyResult<NonZeroUsize> {
+    value
+        .cast_exact::<PyInt>()
+        .ok()
+        .and_then(|integer| integer.extract::<usize>().ok())
+        .and_then(NonZeroUsize::new)
+        .ok_or_else(|| error::input(kind))
+}
+
+fn duration(value: &Bound<'_, PyAny>, kind: &'static str) -> PyResult<Duration> {
+    if let Ok(seconds) = value.cast_exact::<PyInt>() {
+        return seconds
+            .extract::<u64>()
+            .map(Duration::from_secs)
+            .map_err(|_| error::input(kind));
+    }
+    let seconds = value
+        .cast_exact::<PyFloat>()
+        .map_err(|_| error::input(kind))?;
+    Duration::try_from_secs_f64(seconds.value()).map_err(|_| error::input(kind))
+}
+
+fn alt_svc_https_policy(value: &Bound<'_, PyAny>) -> PyResult<AltSvcHttpsPolicy> {
+    const INVALID: &str = "invalid_alt_svc_https_lookup_timeout";
+    let lookup_timeout = duration(value, INVALID)?;
+    if lookup_timeout.is_zero() {
+        return Err(error::input(INVALID));
+    }
+    Ok(AltSvcHttpsPolicy::Destination { lookup_timeout })
+}
+
+fn https_checkpoint_namespace(value: &Bound<'_, PyAny>) -> PyResult<Box<str>> {
+    const INVALID: &str = "invalid_https_record_checkpoint_namespace";
+    let value = value
+        .cast_exact::<PyString>()
+        .map_err(|_| error::input(INVALID))?;
+    if !(1..=256).contains(&value.len()?) {
+        return Err(error::input(INVALID));
+    }
+    let namespace = value.to_str().map_err(|_| error::input(INVALID))?;
+    if namespace.len() > 256 || namespace.chars().any(char::is_control) {
+        return Err(error::input(INVALID));
+    }
+    Ok(namespace.into())
+}
+
 pub(super) fn parse(value: Option<&Bound<'_, PyAny>>) -> PyResult<Network> {
     let Some(value) = value else {
         return Ok(Network::default());
@@ -87,21 +144,53 @@ pub(super) fn parse(value: Option<&Bound<'_, PyAny>>) -> PyResult<Network> {
     let max_alt_svc_origins = if max_alt_svc_origins.is_none() {
         None
     } else {
-        Some(
-            max_alt_svc_origins
-                .cast_exact::<PyInt>()
-                .map_err(|_| error::input("invalid_alt_svc_capacity"))?
-                .extract::<usize>()
-                .ok()
-                .and_then(NonZeroUsize::new)
-                .filter(|value| value.get() <= usize::MAX / 2)
-                .ok_or_else(|| error::input("invalid_alt_svc_capacity"))?,
-        )
+        let capacity = capacity(&max_alt_svc_origins, "invalid_alt_svc_capacity")?;
+        if capacity.get() > usize::MAX / 2 {
+            return Err(error::input("invalid_alt_svc_capacity"));
+        }
+        Some(capacity)
     };
-    let disable_dns_cache = dns_cache.is_none();
-    if !disable_dns_cache && !dns::is_inherit(&dns_cache, "invalid_dns_cache")? {
-        return Err(error::input("invalid_dns_cache"));
-    }
+    let alt_svc_race = value
+        .getattr_opt("alt_svc_race")
+        .map_err(|_| error::input("invalid_alt_svc_race"))?
+        .filter(|value| !value.is_none())
+        .map(|value| alt_svc::parse(&value))
+        .transpose()?;
+    let https_records = value
+        .getattr_opt("https_records")
+        .map_err(|_| error::input("invalid_https_records"))?
+        .map(|value| {
+            value
+                .cast_exact::<PyBool>()
+                .map(PyBoolMethods::is_true)
+                .map_err(|_| error::input("invalid_https_records"))
+        })
+        .transpose()?
+        .unwrap_or_default();
+    let alt_svc_https_policy = value
+        .getattr_opt("alt_svc_https_lookup_timeout")
+        .map_err(|_| error::input("invalid_alt_svc_https_lookup_timeout"))?
+        .filter(|value| !value.is_none())
+        .map(|value| alt_svc_https_policy(&value))
+        .transpose()?;
+    let https_record_checkpoint_namespace = value
+        .getattr_opt("https_record_checkpoint_namespace")
+        .map_err(|_| error::input("invalid_https_record_checkpoint_namespace"))?
+        .filter(|value| !value.is_none())
+        .map(|value| https_checkpoint_namespace(&value))
+        .transpose()?;
+    let http3_early_data = value
+        .getattr_opt("http3_early_data")
+        .map_err(|_| error::input("invalid_http3_early_data"))?
+        .filter(|value| !value.is_none())
+        .map(|value| {
+            value
+                .cast_exact::<PyBool>()
+                .map(PyBoolMethods::is_true)
+                .map_err(|_| error::input("invalid_http3_early_data"))
+        })
+        .transpose()?;
+    let dns_cache = dns_cache::Cache::parse(&dns_cache)?;
     let dns = if dns.is_none() {
         None
     } else {
@@ -177,8 +266,14 @@ pub(super) fn parse(value: Option<&Bound<'_, PyAny>>) -> PyResult<Network> {
     Ok(Network {
         public_only,
         dns,
-        disable_dns_cache,
+        dns_cache,
         max_alt_svc_origins,
+        alt_svc_race,
+        https_records,
+        https_record_resolver: None,
+        alt_svc_https_policy,
+        https_record_checkpoint_namespace,
+        http3_early_data,
         overrides,
         locals,
         interface,
@@ -194,15 +289,36 @@ impl Network {
         &mut self,
         profile: &phantom::profile::ClientProfile,
     ) -> PyResult<Option<phantom::AddressResolver>> {
-        self.dns.take().map(|dns| dns.build(profile)).transpose()
+        let Some(dns) = self.dns.take() else {
+            return if self.https_records {
+                Err(error::input("https_records_requires_encrypted_dns"))
+            } else {
+                Ok(None)
+            };
+        };
+        let (addresses, https_records) = dns.build(profile, self.https_records)?;
+        self.https_record_resolver = https_records;
+        Ok(Some(addresses))
     }
 
     pub(super) fn apply(self, mut builder: ClientBuilder) -> PyResult<ClientBuilder> {
-        if self.disable_dns_cache {
-            builder = builder.no_dns_cache();
-        }
         if let Some(capacity) = self.max_alt_svc_origins {
             builder = builder.alt_svc(capacity);
+        }
+        if let Some(race) = self.alt_svc_race {
+            builder = builder.alt_svc_policy(AltSvcPolicy::race(race));
+        }
+        if let Some(resolver) = self.https_record_resolver {
+            builder = builder.https_record_discovery(resolver);
+        }
+        if let Some(policy) = self.alt_svc_https_policy {
+            builder = builder.alt_svc_https_policy(policy);
+        }
+        if let Some(namespace) = self.https_record_checkpoint_namespace {
+            builder = builder.https_record_checkpoint_namespace(namespace);
+        }
+        if let Some(enabled) = self.http3_early_data {
+            builder = builder.http3_early_data(enabled);
         }
         for (host, addresses) in self.overrides {
             builder = builder.resolve(&host, addresses);
@@ -214,6 +330,9 @@ impl Network {
             builder = builder.interface(&interface);
         }
         if let Some(path) = self.unix_socket {
+            if cfg!(unix) && matches!(self.dns_cache, dns_cache::Cache::Custom(_)) {
+                return Err(error::input("invalid_client_configuration"));
+            }
             #[cfg(unix)]
             {
                 builder = builder.tcp_connector(phantom::TcpConnector::unix_socket(path));
@@ -227,7 +346,7 @@ impl Network {
         if self.public_only {
             builder = builder.destination_policy(phantom::DestinationPolicy::public_only());
         }
-        Ok(builder)
+        Ok(self.dns_cache.apply(builder))
     }
 }
 #[cfg(test)]
@@ -358,7 +477,9 @@ class Settings:
     def __getattr__(self, name):
         self.reads[name] = self.reads.get(name, 0) + 1
         if self.reads[name] != 1: raise ValueError('private')
-        return {'host_overrides': (self.record,), 'local_addresses': ('::1',), 'interface': None, 'unix_socket': None, 'public_only': False, 'dns': None, 'dns_cache': None, 'max_alt_svc_origins': None}[name]
+        fields = {'host_overrides': (self.record,), 'local_addresses': ('::1',), 'interface': None, 'unix_socket': None, 'public_only': False, 'dns': None, 'dns_cache': None, 'max_alt_svc_origins': None}
+        if name not in fields: raise AttributeError(name)
+        return fields[name]
 settings = Settings()
 ",
                 Some(&scope),

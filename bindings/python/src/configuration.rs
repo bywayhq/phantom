@@ -6,9 +6,10 @@ use pyo3::{
     types::{PyBytes, PyString, PyTuple},
 };
 
-use crate::{error, header_hook::Owner};
+use crate::{error, header_hook::Owner, proxy_route::NativeRoute};
 
 pub(super) type TimeoutFields = Vec<(String, Option<f64>)>;
+pub(super) type ProxyFields = (Option<String>, Option<String>, Option<String>);
 
 #[derive(FromPyObject)]
 struct ConnectionRetrySettings {
@@ -227,6 +228,23 @@ pub(super) fn route(
         }
         Some("socks4" | "socks4a") => Err(error::input("proxy_credentials_unsupported")),
         _ => Err(error::input("invalid_proxy_scheme")),
+    }
+}
+
+pub(super) fn opening_route(
+    inherit: bool,
+    uri: Option<&str>,
+    username: Option<&str>,
+    password: Option<&str>,
+    typed: Option<&NativeRoute>,
+    invalid: &'static str,
+) -> PyResult<Option<Route>> {
+    let has_legacy_fields = uri.is_some() || username.is_some() || password.is_some();
+    match (inherit, typed, has_legacy_fields) {
+        (true, None, false) => Ok(None),
+        (false, Some(typed), false) => Ok(Some(typed.inner.clone())),
+        (false, None, _) => route(uri, username, password).map(Some),
+        _ => Err(error::input(invalid)),
     }
 }
 

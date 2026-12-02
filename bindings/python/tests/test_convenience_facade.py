@@ -163,6 +163,34 @@ class ConvenienceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(native.calls), 1)
         self.assertEqual(native.calls[0][1]["prepared_body"].data, b'"\xc3\xa9"')
 
+    async def test_header_consumption_follows_request_validation_order(self):
+        native = NativeClient()
+        client = FACADE.AsyncClient._from_native(native)
+        collected = []
+
+        def headers():
+            collected.append("headers")
+            yield "X-Data", "value"
+
+        with self.assertRaisesRegex(
+            TypeError, "request timeouts must be TimeoutOverrides"
+        ):
+            await client.post("/", headers=headers(), timeouts=object())
+        with self.assertRaisesRegex(ValueError, "body_length requires a producer body"):
+            await client.post("/", headers=headers(), body=b"", body_length=1)
+        self.assertEqual(collected, [])
+
+        with self.assertRaisesRegex(
+            TypeError, "request timeouts must be TimeoutOverrides"
+        ):
+            await client.post("/", headers=headers(), json=None, timeouts=object())
+        self.assertEqual(collected, ["headers"])
+
+        with self.assertRaisesRegex(TypeError, "expect_continue_ms must be an integer"):
+            await client.post("/", headers=headers(), expect_continue_ms=True)
+        self.assertEqual(collected, ["headers", "headers"])
+        self.assertEqual(native.calls, [])
+
     async def test_stream_context_closes_on_early_exit_exception_and_cancellation(self):
         native = NativeClient()
         client = FACADE.AsyncClient._from_native(native)

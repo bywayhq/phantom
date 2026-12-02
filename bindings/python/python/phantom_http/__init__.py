@@ -8,108 +8,120 @@ from typing import Literal as Literal
 
 from . import _native as _native
 from . import _upload as _upload
-from ._bodies import MultipartPart as MultipartPart
-from ._bodies import PreparedBody as PreparedBody
-from ._bodies import StreamingMultipartBody as StreamingMultipartBody
-from ._certificates import ClientCertificate as ClientCertificate
-from ._client import AsyncClient as AsyncClient
-from ._configuration import INHERIT as INHERIT
-from ._configuration import ConnectionRetry as ConnectionRetry
-from ._configuration import ContentDecoding as ContentDecoding
-from ._configuration import Header as Header
-from ._configuration import Proxy as Proxy
-from ._configuration import RedirectPolicy as RedirectPolicy
-from ._configuration import RetryPolicy as RetryPolicy
-from ._configuration import SessionSharing as SessionSharing
-from ._configuration import StatusRetry as StatusRetry
-from ._configuration import TimeoutOverrides as TimeoutOverrides
-from ._configuration import Timeouts as Timeouts
-from ._configuration import Trust as Trust
-from ._diagnostics import RequestConnection as RequestConnection
-from ._diagnostics import RequestDiagnostics as RequestDiagnostics
-from ._diagnostics import RequestTimeline as RequestTimeline
-from ._diagnostics import RequestTiming as RequestTiming
-from ._diagnostics import TlsConnectionInfo as TlsConnectionInfo
-from ._diagnostics import TlsConnectionState as TlsConnectionState
-from ._dns import DnsOverHttps as DnsOverHttps
-from ._dns import DnsOverTls as DnsOverTls
-from ._errors import AltSvcSnapshotError as AltSvcSnapshotError
-from ._errors import AttemptBudgetExhausted as AttemptBudgetExhausted
-from ._errors import BodyLimitExceeded as BodyLimitExceeded
-from ._errors import ClientClosed as ClientClosed
-from ._errors import CookieSnapshotError as CookieSnapshotError
-from ._errors import DecodeError as DecodeError
-from ._errors import Error as Error
-from ._errors import PreparedBodyError as PreparedBodyError
-from ._errors import ProfileError as ProfileError
-from ._errors import SessionSnapshotError as SessionSnapshotError
-from ._errors import SessionTicketError as SessionTicketError
-from ._errors import SseError as SseError
-from ._errors import TimeoutError as TimeoutError
-from ._errors import UploadError as UploadError
+from ._bodies import MultipartPart, PreparedBody, StreamingMultipartBody
+from ._certificates import ClientCertificate
+from ._client import AsyncClient
+from ._configuration import (
+    INHERIT,
+    ConnectionRetry,
+    ContentDecoding,
+    Header,
+    Proxy,
+    RedirectPolicy,
+    RetryPolicy,
+    SessionSharing,
+    StatusRetry,
+    TimeoutOverrides,
+    Timeouts,
+    Trust,
+)
+from ._connect_udp import ConnectUdpProxy
+from ._cookie_limits import CookieLimits
+from ._diagnostics import (
+    RequestConnection,
+    RequestDiagnostics,
+    RequestTimeline,
+    RequestTiming,
+    TlsConnectionInfo,
+    TlsConnectionState,
+)
+from ._dns import DnsOverHttps, DnsOverTls
+from ._environment_proxy import EnvironmentProxies, EnvironmentProxyError
+from ._errors import (
+    AltSvcSnapshotError,
+    AttemptBudgetExhausted,
+    BodyLimitExceeded,
+    ClientClosed,
+    CookieSnapshotError,
+    DecodeError,
+    Error,
+    PreparedBodyError,
+    ProfileError,
+    SessionSnapshotError,
+    SessionTicketError,
+    SseError,
+    TimeoutError,
+    UploadError,
+)
 from ._errors import _call as _call
 from ._errors import _error as _error
 from ._errors import _primary_error as _primary_error
 from ._errors import _upload_error as _upload_error
-from ._event_source import AsyncEventSource as AsyncEventSource
-from ._event_source import EventSource as EventSource
-from ._event_source import LastEventId as LastEventId
-from ._header_hooks import AsyncHeaderHook as AsyncHeaderHook
-from ._header_hooks import HeaderHook as HeaderHook
-from ._header_hooks import HeaderHookContext as HeaderHookContext
-from ._network import HostOverride as HostOverride
-from ._network import NetworkOptions as NetworkOptions
-from ._pool import PoolOptions as PoolOptions
-from ._profile import ImportedProfile as ImportedProfile
-from ._profile import Profile as Profile
-from ._redirect import AsyncRedirectCallback as AsyncRedirectCallback
-from ._redirect import RedirectAttempt as RedirectAttempt
-from ._redirect import RedirectCallback as RedirectCallback
-from ._redirect import RedirectDecision as RedirectDecision
+from ._event_source import AsyncEventSource, EventSource, LastEventId
+from ._header_hooks import AsyncHeaderHook, HeaderHook, HeaderHookContext
+from ._http3 import AltSvcAlternative
+from ._links import Link, LinkParameter, LinkParseError
+from ._network import (
+    AltSvcRace,
+    AltSvcRttDelay,
+    DnsCacheSettings,
+    HostOverride,
+    NetworkOptions,
+)
+from ._pool import PoolOptions
+from ._prepared_request import PreparedRequest
+from ._profile import ImportedProfile, Profile
+from ._profile_bundle import ProfileBundle, ProfileProvenance
+from ._proxy import HttpProxy
+from ._redirect import (
+    AsyncRedirectCallback,
+    RedirectAttempt,
+    RedirectCallback,
+    RedirectDecision,
+)
 from ._request import _request_fields as _request_fields
-from ._request_hooks import AsyncRequestHooks as AsyncRequestHooks
-from ._request_hooks import RequestErrorHookContext as RequestErrorHookContext
-from ._request_hooks import RequestHookContext as RequestHookContext
-from ._request_hooks import RequestHooks as RequestHooks
-from ._request_hooks import ResponseHookContext as ResponseHookContext
-from ._resolver import AsyncDnsResolver as AsyncDnsResolver
-from ._resolver import DnsAnswer as DnsAnswer
-from ._resolver import DnsResolver as DnsResolver
-from ._response import AsyncResponse as AsyncResponse
-from ._response import RedirectHistory as RedirectHistory
-from ._response import RedirectHop as RedirectHop
-from ._response import ResponseHeader as ResponseHeader
-from ._response import ResponseHeaders as ResponseHeaders
-from ._response import ResponseTrailers as ResponseTrailers
-from ._session import AttemptBudget as AttemptBudget
-from ._session import Cookies as Cookies
-from ._sse import AsyncEventStream as AsyncEventStream
-from ._sse import Event as Event
-from ._sse import EventStream as EventStream
-from ._sse import SseLimits as SseLimits
-from ._state_transfer import AltSvcSnapshot as AltSvcSnapshot
-from ._state_transfer import AltSvcSnapshotEntry as AltSvcSnapshotEntry
-from ._state_transfer import CookieSnapshot as CookieSnapshot
-from ._state_transfer import CookieSnapshotEntry as CookieSnapshotEntry
-from ._storage import AsyncSessionStore as AsyncSessionStore
-from ._storage import SessionStorageError as SessionStorageError
-from ._storage import SessionStore as SessionStore
-from ._sync import Client as Client
-from ._sync import HTTPStatusError as HTTPStatusError
-from ._sync import Response as Response
-from ._sync_websocket import WebSocket as WebSocket
-from ._transfer import TransferControl as TransferControl
-from ._transfer import TransferLimits as TransferLimits
-from ._transfer import TransferSnapshot as TransferSnapshot
-from ._websocket import AsyncWebSocket as AsyncWebSocket
-from ._websocket import WebSocketClose as WebSocketClose
-from ._websocket import WebSocketClosed as WebSocketClosed
-from ._websocket import WebSocketError as WebSocketError
-from ._websocket import WebSocketLimits as WebSocketLimits
-from ._websocket import WebSocketMessage as WebSocketMessage
-from ._websocket import WebSocketPing as WebSocketPing
-from ._websocket import WebSocketPong as WebSocketPong
-from ._websocket import WebSocketRetry as WebSocketRetry
+from ._request_hooks import (
+    AsyncRequestHooks,
+    RequestErrorHookContext,
+    RequestHookContext,
+    RequestHooks,
+    ResponseHookContext,
+)
+from ._request_template import RequestTemplate
+from ._resolver import AsyncDnsResolver, DnsAnswer, DnsResolver
+from ._response import (
+    AsyncResponse,
+    RedirectHistory,
+    RedirectHop,
+    ResponseHeader,
+    ResponseHeaders,
+    ResponseTrailers,
+)
+from ._session import AttemptBudget, Cookies
+from ._socks import Socks4Proxy, Socks5Proxy
+from ._sse import AsyncEventStream, Event, EventStream, SseLimits
+from ._state_transfer import (
+    AltSvcSnapshot,
+    AltSvcSnapshotEntry,
+    CookieSnapshot,
+    CookieSnapshotEntry,
+)
+from ._storage import AsyncSessionStore, SessionStorageError, SessionStore
+from ._sync import Client, HTTPStatusError, Response
+from ._sync_websocket import WebSocket
+from ._transfer import TransferControl, TransferLimits, TransferSnapshot
+from ._transport_diagnostics import TlsKeyLog, TransportDiagnostics
+from ._websocket import (
+    AsyncWebSocket,
+    WebSocketClose,
+    WebSocketClosed,
+    WebSocketError,
+    WebSocketLimits,
+    WebSocketMessage,
+    WebSocketPing,
+    WebSocketPong,
+    WebSocketRetry,
+)
 
 _NativeProfile = _native.NativeProfile
 
@@ -130,6 +142,9 @@ for _public_type in (
     CookieSnapshot,
     CookieSnapshotEntry,
     CookieSnapshotError,
+    CookieLimits,
+    EnvironmentProxies,
+    EnvironmentProxyError,
     AltSvcSnapshot,
     AltSvcSnapshotEntry,
     AltSvcSnapshotError,
@@ -147,11 +162,19 @@ for _public_type in (
     MultipartPart,
     StreamingMultipartBody,
     PreparedBody,
+    PreparedRequest,
     ClientCertificate,
+    ConnectUdpProxy,
+    HttpProxy,
+    Socks4Proxy,
+    Socks5Proxy,
     Profile,
     ImportedProfile,
+    RequestTemplate,
     AttemptBudget,
     Cookies,
+    TlsKeyLog,
+    TransportDiagnostics,
     RedirectHop,
     RedirectHistory,
     RedirectAttempt,
@@ -182,3 +205,127 @@ for _public_type in (
 ):
     _public_type.__module__ = __name__
 del _public_type
+
+__all__ = [
+    "AltSvcAlternative",
+    "AltSvcRace",
+    "AltSvcRttDelay",
+    "AltSvcSnapshot",
+    "AltSvcSnapshotEntry",
+    "AltSvcSnapshotError",
+    "AsyncClient",
+    "AsyncDnsResolver",
+    "AsyncEventSource",
+    "AsyncEventStream",
+    "AsyncHeaderHook",
+    "AsyncRedirectCallback",
+    "AsyncRequestHooks",
+    "AsyncResponse",
+    "AsyncSessionStore",
+    "AsyncWebSocket",
+    "AttemptBudget",
+    "AttemptBudgetExhausted",
+    "Awaitable",
+    "BodyLimitExceeded",
+    "Callable",
+    "Client",
+    "ClientCertificate",
+    "ClientClosed",
+    "ConnectUdpProxy",
+    "ConnectionRetry",
+    "ContentDecoding",
+    "CookieLimits",
+    "CookieSnapshot",
+    "CookieSnapshotEntry",
+    "CookieSnapshotError",
+    "Cookies",
+    "DecodeError",
+    "DnsAnswer",
+    "DnsCacheSettings",
+    "DnsOverHttps",
+    "DnsOverTls",
+    "DnsResolver",
+    "EnvironmentProxies",
+    "EnvironmentProxyError",
+    "Error",
+    "Event",
+    "EventSource",
+    "EventStream",
+    "HTTPStatusError",
+    "Header",
+    "HeaderHook",
+    "HeaderHookContext",
+    "HostOverride",
+    "HttpProxy",
+    "INHERIT",
+    "ImportedProfile",
+    "LastEventId",
+    "Link",
+    "LinkParameter",
+    "LinkParseError",
+    "Literal",
+    "LockType",
+    "MultipartPart",
+    "NetworkOptions",
+    "PoolOptions",
+    "PreparedBody",
+    "PreparedBodyError",
+    "PreparedRequest",
+    "Profile",
+    "ProfileBundle",
+    "ProfileError",
+    "ProfileProvenance",
+    "Proxy",
+    "RedirectAttempt",
+    "RedirectCallback",
+    "RedirectDecision",
+    "RedirectHistory",
+    "RedirectHop",
+    "RedirectPolicy",
+    "RequestConnection",
+    "RequestDiagnostics",
+    "RequestErrorHookContext",
+    "RequestHookContext",
+    "RequestHooks",
+    "RequestTemplate",
+    "RequestTimeline",
+    "RequestTiming",
+    "Response",
+    "ResponseHeader",
+    "ResponseHeaders",
+    "ResponseHookContext",
+    "ResponseTrailers",
+    "RetryPolicy",
+    "SessionSharing",
+    "SessionSnapshotError",
+    "SessionStorageError",
+    "SessionStore",
+    "SessionTicketError",
+    "Socks4Proxy",
+    "Socks5Proxy",
+    "SseError",
+    "SseLimits",
+    "StatusRetry",
+    "StreamingMultipartBody",
+    "TimeoutError",
+    "TimeoutOverrides",
+    "Timeouts",
+    "TlsConnectionInfo",
+    "TlsConnectionState",
+    "TlsKeyLog",
+    "TransferControl",
+    "TransferLimits",
+    "TransferSnapshot",
+    "TransportDiagnostics",
+    "Trust",
+    "UploadError",
+    "WebSocket",
+    "WebSocketClose",
+    "WebSocketClosed",
+    "WebSocketError",
+    "WebSocketLimits",
+    "WebSocketMessage",
+    "WebSocketPing",
+    "WebSocketPong",
+    "WebSocketRetry",
+]

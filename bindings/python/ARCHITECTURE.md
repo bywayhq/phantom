@@ -1,0 +1,100 @@
+# Maintain the Python binding
+
+`phantom_http` provides Python calling conventions and owns Python object
+lifetimes. The PyO3 adapter translates those objects into Rust values and owns
+the transition into Tokio. Phantom's Rust client owns transport, protocol policy
+and wire behavior. Use the core's existing validation and policy when exposing
+a feature.
+
+## Module layout
+
+- `python/phantom_http/__init__.py` defines the import surface. Keep stable names
+  at the package root and list them in `__all__`. Preserve the class module path
+  when moving an existing type because annotations and pickles can depend on it.
+- Keep private Python modules named for what they own. Group a workflow's
+  validation and translation together. Extract a module when it can own a
+  distinct job such as request preparation, response reading or profile loading.
+- Put the docstring and imports first, followed by module types and constants.
+  Keep related fields, methods and steps together in execution order or public
+  workflow order. Use docstrings for caller-facing contracts and comments for
+  ordering, ownership or wire invariants that the code alone cannot explain.
+- `src/` owns the private native extension. Keep PyO3 signatures at the entry
+  points. Move substantial Rust request preparation or lifecycle work into
+  domain modules with Rust types. Keep `_native.pyi` aligned with that interface.
+- `tests/` exercises the installed package. Use facade tests for Python argument
+  conversion and exception precedence, and loopback integration tests for
+  behavior involving the runtime, sockets or wire ordering.
+
+This follows Python's import, naming and public-interface conventions and
+Maturin's mixed Python/Rust layout. [PEP 8](https://peps.python.org/pep-0008/),
+[Maturin project layout](https://www.maturin.rs/project_layout.html)
+
+## Lifecycle and performance
+
+`Client` drives the same asynchronous facade through its own event loop. Keep
+sync and async options aligned and test both where their callback or cleanup
+rules differ. `AsyncClient` reuses the Rust client and connection pools. Response
+objects own unread bodies, and stream contexts release them on exit. Keep
+upload demand, callback deadlines and cancellation connected to the same request.
+
+Cross into Python for caller data and callbacks. Do bounded parsing outside the
+interpreter lock when the input's ownership permits it. Check whether a byte copy
+protects ownership across an await or only repeats an earlier copy before changing
+it. Benchmark time spent holding the interpreter lock during client construction
+and the allocations for `bytes` uploads first. Measure request-head latency,
+streaming throughput, peak retained memory and
+allocations against the same Rust transport and a local peer before changing the
+runtime or buffer representation. Include concurrent requests, early responses
+to uploads and cancelling reads in the measurement.
+
+PyO3, Maturin and the existing Python 3.10 stable-ABI wheel are the current
+delivery path. Thread-sharing for `Client`, another async runtime, free-threaded
+CPython and subinterpreters each need lifecycle and packaging qualification.
+[PyO3 distribution guide](https://pyo3.rs/v0.29.0/building-and-distribution.html),
+[CPython free-threaded extensions](https://docs.python.org/3/howto/free-threading-extensions.html)
+
+## Public workflow and Rust coverage
+
+Use `Client` and `AsyncClient` with their matching context managers. Preserve the
+head-first request contract and explicit body limits. A future buffered helper
+can offer a common one-call workflow with an explicit limit and deterministic
+cleanup. Useful precedents for request preparation, client defaults and streamed
+iteration are HTTPX's `build_request`/`send` and Requests' prepared request and
+session workflows. Carry over the calling conventions while preserving Phantom's
+ordered duplicate headers, sensitive flags and routing and protocol choices.
+[HTTPX clients](https://www.python-httpx.org/advanced/clients/),
+[HTTPX async streams](https://www.python-httpx.org/async/#streaming-responses),
+[Requests advanced usage](https://requests.readthedocs.io/en/latest/user/advanced/)
+
+Track the Rust capability through native configuration, Python typing, both
+client styles where applicable, and an observable integration test. A Python
+interface can provide the same capability with a different shape, such as
+`params=` for ordered query pairs or Python JSON over a bounded response read.
+
+| Capability | Python coverage and next work |
+| --- | --- |
+| Requests and routing | HTTP, WebSocket and EventSource share typed HTTP, SOCKS and CONNECT-UDP routes where the selected protocol supports them. Clients can opt into immutable environment proxy snapshots. HTTP also supports explicit HTTP/3 alternatives. |
+| DNS and HTTP/3 discovery | Encrypted DNS supports origin and learned Alt-Svc destination HTTPS-record discovery. A checkpoint namespace enables transfer of completed answers. Custom address resolvers, host overrides, address-cache settings, Alt-Svc racing and HTTP/3 early-data controls are available. |
+| Request construction | Ordered headers, common body encodings, request contexts, prepared templates, strict slot filling and reusable prepared requests exist. Add inherited-hook suppression and bounded raw HTTP/1 import. Cover the interaction with redirects and retries. |
+| Body transfer | Prepared and streamed bodies, multipart, static trailers and transfer budgets exist. Add bounded streaming replay and producer-supplied trailers with demand and cancellation tests. |
+| Response consumption | Bounded byte, text and JSON readers, ordered headers and trailers, and Link parsing exist. Evaluate text/line iteration and native charset-aware reading. Python applications can apply their own XML decoder to bounded bytes. |
+| Session and tuning | Cookie jar limits, sharing, snapshots, storage, pool capacities, and HTTP/1 write strategy are available. TLS key logging and qlog use explicit transport diagnostics settings. |
+| Profiles and WebSocket | Catalog profiles, sparse declarations, capture import, complete profile documents and offline bundles exist. Add catalog evidence and availability metadata, and WebSocket compression offers and negotiated settings. |
+| Caller-owned networking | Rust stream and connector traits need a Python ownership and cancellation contract. Verify callback execution, backpressure, error mapping and destination checks before adding transport injection. |
+
+The Rust [HTTP client](../../crates/phantom/src/client.rs),
+[request builder](../../crates/phantom/src/request.rs), and
+[route types](../../crates/phantom/src/route.rs) define transport semantics.
+
+## Verify changes
+
+Run Ruff checks and formatting for `bindings/python`. When the native adapter
+changes, run `cargo fmt --check` and Clippy for `phantom-python` with all its
+targets. From the repository root, the binding check builds a wheel, installs it
+in a clean environment and runs the binding tests, including strict typing
+fixtures and the independent HTTP/3 peer.
+
+```sh
+scripts/dev/with-cargo-lock.sh uv run --no-project --python 3.10 \
+  python scripts/dev/check_python_binding.py
+```

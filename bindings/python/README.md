@@ -44,6 +44,8 @@ must exist in the selected profile. Supported names are `navigation`,
 
 The default protocol is negotiated from the profile. Set `protocol="h1"`,
 `"h2"` or `"h3"` when you need an exact protocol.
+Set it on an individual request to override the client, or use `"negotiated"`
+to negotiate for that request.
 
 `Profile.catalog_ids()` lists installed recipes. `Client.browser(selector)` and
 `AsyncClient.browser(selector)` attach the selected recipe's declared default.
@@ -175,6 +177,10 @@ or `None` at EOF on async responses. Its limit is 1 byte through 1 MiB.
 regard to case. The headers also remain a tuple of immutable
 `ResponseHeader(name, value, sensitive)` records, preserving duplicate names,
 raw bytes and compression markers.
+Call `response.headers.links(max_bytes=16_384)` to parse ordered Link fields
+as soon as the response head arrives. Each `Link` exposes its target, relations,
+anchor and ordered parameters. Extended parameter values retain their encoded
+bytes. `LinkParseError` gives the category, field index and byte offset.
 `response.trailers` never reads the body. Its immutable snapshot is `pending`,
 `unavailable` after failure or abandonment, or `complete` after validated EOF.
 Complete `headers` use the same records; an empty tuple means no fields.
@@ -205,7 +211,9 @@ with Client(profile=PROFILE, context="raw") as client:
 The default is HTTP/1.1, matching Rust. Set `protocol="profile"` to use the
 profile's connection policy, or `"h2"` or `"h3"` for an exact protocol.
 Openings inherit the client's route, trust and cookies. Pass `proxy=None` for
-direct access or `proxy=Proxy(...)` to select a proxy for one opening.
+direct access or pass a proxy URL or a typed [proxy route](#routing-and-trust)
+to select the route for one opening. The route must support the selected
+WebSocket protocol.
 `headers` fills the profile's ordered opening fields.
 `handshake_timeout_ms` inherits the profile deadline by default. Set `None`
 to disable it, or a positive millisecond count for a finite limit.
@@ -342,16 +350,61 @@ pairs, including duplicates: `headers=[("x-example", b"value")]`. Values accept
 bytes or Latin-1 text. H2/H3 caller names must be lowercase. Use
 `Header("x-secret", b"value", sensitive=True)` for never-index encoding.
 
+Use `RequestTemplate.from_profile(profile, context="fetch")` to prepare one
+profile's header template for use across requests. Pass `template=template` and
+fill declared per-request fields with ordered `slot_headers`, for example
+`slot_headers=[("referer", "https://example.com/")]`. The template supplies
+the fields' spelling and position. Supplying the same slot in `headers` and
+`slot_headers` raises an error. Invalid slot fills fail before an attempt.
+Choose either `template=` or `context=` for a request.
+
 Responses expose ordered byte-valued headers, `status`, `url`,
 `redirects_followed` and `connection_setup_retries`. The last count covers
 caller-enabled setup retries only. HTTP error statuses remain responses until
 you call `raise_for_status()` for a 4xx or 5xx status.
 
+### Prepare a reusable request
+
+`build_request()` snapshots ordered headers, slots, trailers and query fields.
+It encodes JSON or form data once and returns a `PreparedRequest`. Call
+`send()` when you are ready to dispatch it.
+
+```python
+with Client(profile=PROFILE, base_url="https://example.com/") as client:
+    request = client.build_request(
+        "POST",
+        "events",
+        params=[("tag", "one"), ("tag", "two")],
+        json={"event": "ready"},
+    )
+    with client.send(request) as response:
+        response.raise_for_status()
+```
+
+`AsyncClient.build_request()` is also synchronous. Await `AsyncClient.send()`
+to receive the response head. The sending client resolves relative URLs and
+applies its defaults. Pass per-send hooks, diagnostics or a shared attempt
+budget to `send()`. Use `request()` or `stream()` for a one-shot upload producer
+or a file upload.
+
 ## Routing and trust
 
+HTTP requests inherit the client's proxy. Pass `proxy=None` to connect
+directly for one request, or pass a proxy URL or object to select another route.
+The setting applies to the verb helpers and streaming requests as well.
+
+Use `alt_svc_alternative=AltSvcAlternative(host, port)` on an exact HTTP/3
+request to select the QUIC destination explicitly. The URL still supplies the
+HTTP authority, TLS name, and certificate identity. A failed alternative setup
+returns the HTTP/3 failure. Enable learning with
+`NetworkOptions(max_alt_svc_origins=32)`. Add
+`alt_svc_race=AltSvcRace(origin_delay=0.3)` to race setup against the origin.
+Durations use seconds, and the winner receives the request. Use
+`AltSvcRttDelay(capacity=64, max_age=60)` as `origin_delay` to use recent RTT
+history.
+
 `base_url="https://example.com/api/"` resolves `"child"` to `/api/child`;
-`"/child"` starts at the origin root. Routing defaults to direct and ignores
-proxy environment variables. `proxy`
+`"/child"` starts at the origin root. Routing defaults to direct. `proxy`
 accepts HTTP(S), SOCKS4(a) and SOCKS5(h) URIs. Use
 `Proxy(uri, username="user", password="secret")` for HTTP Basic or SOCKS5 auth;
 credentials belong outside the URI. `Trust(roots=(der,), proxy_roots=(der,))`
@@ -361,6 +414,44 @@ optional origin/proxy pin policies: one to 32 supplied SHA-256 digests of the
 leaf's DER SubjectPublicKeyInfo, each exactly 32 bytes. Pins supplement verified
 trust; `None` omits a policy, and an empty tuple is invalid. A proxy pin requires
 TLS when a proxy is used; direct routes remain usable.
+
+Use `HttpProxy` for an explicit HTTP proxy transport, challenge-driven Digest,
+or ordered CONNECT fields. Set `transport="h2"` for an HTTPS proxy that
+negotiates HTTP/2. Set `auth="digest"` with credentials and pass ordered
+`connect_headers` for the tunnel handshake. Select the origin protocol
+independently.
+
+Use `Socks4Proxy("socks4a://proxy.example", user_id="client")` to send a SOCKS4
+user ID, or `Socks5Proxy("socks5h://proxy.example", username="user",
+password="secret")` for SOCKS5 username/password negotiation. The `socks4` and
+`socks5` schemes resolve the target locally. Use `socks4a` or `socks5h` for
+proxy-side target DNS. SOCKS5 offers both unauthenticated and username/password
+methods when credentials are configured.
+
+Use `ConnectUdpProxy` with an HTTPS URI template containing `target_host` and
+`target_port` for an exact HTTP/3 request. Its `transport` selects the outer
+proxy leg. Origin and proxy certificate verification use their respective
+trust settings. Reuse the same route object to share eligible proxy sessions.
+
+Pass a typed route to `proxy=` when constructing a client, building or sending
+an HTTP request, or opening a WebSocket or EventSource. Each opening keeps its
+route, including across EventSource reconnects. Omit `proxy` to inherit the
+client default, or pass `None` for a direct route.
+
+Pass `environment_proxies=EnvironmentProxies.from_env()` to opt into proxy
+environment variables. The snapshot reads `HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY`, `NO_PROXY` and their lowercase forms once. Lowercase values
+take precedence, and CGI environments ignore uppercase `HTTP_PROXY`.
+Use `EnvironmentProxies.from_values({"https_proxy": proxy_url, "no_proxy":
+"localhost,.internal.example"})` to supply values directly. Invalid settings
+raise `EnvironmentProxyError` with the variable name and error kind.
+
+A request or opening's `proxy=` takes precedence over the client's `proxy=`.
+Either explicit setting overrides the environment snapshot, including
+`proxy=None` for a direct connection. Otherwise, the snapshot checks
+`NO_PROXY` against the logical origin before selecting a proxy, including
+after a redirect. Encrypted whole-session checkpoints require a client without
+an environment proxy snapshot.
 
 For client authentication, parse a reusable native owner with
 `ClientCertificate.from_pem(chain_bytes, key_bytes)` or
@@ -398,7 +489,34 @@ Pass `network` to either client. DoH uses HTTP/2; DoT takes `server_name` and
 IP:port bootstrap strings. Both connect directly, independently of application
 proxy/source settings, with no system or cleartext fallback. `roots` adds DNS-only
 DER trust anchors. `dns_cache=None` disables address caching; omission keeps the
-profile policy and record lifetimes. HTTPS-record discovery is not enabled.
+profile policy and record lifetimes. Pass
+`DnsCacheSettings(max_entries=256, ttl=30, negative_ttl=5)` as `dns_cache=` to
+set an explicit address-cache policy. Durations are in seconds. `ttl` applies to
+positive answers without a record lifetime. Set `min_record_ttl`, `stale_grace`,
+`system_ttl` and `max_unusable_addresses` for finer control.
+
+Set `https_records=True` in `NetworkOptions` together with an encrypted DNS
+endpoint and `max_alt_svc_origins`. The same endpoint handles address and HTTPS
+record queries. Discovery applies to eligible direct connections and caches
+answers under the Alt-Svc origin limit.
+
+Set `alt_svc_https_lookup_timeout=0.2` to look up HTTPS records for a learned
+direct HTTP/3 Alt-Svc destination before connecting. The timeout is in seconds.
+The profile must enable HTTP/3 ECH from HTTPS records. The origin still supplies
+the certificate name and HTTP authority. The default is origin-only lookup.
+
+Set `NetworkOptions(http3_early_data=False)` to disable HTTP/3 0-RTT, or
+`True` to enable it for a profile with HTTP/3 and TLS session tickets. Omit
+the setting or pass `None` to use the profile. HTTP/3 early data is replayable.
+Only bodyless `GET`, `HEAD`, `OPTIONS` and `TRACE` requests without trailers
+can be sent before the resumed handshake completes.
+
+Set `https_record_checkpoint_namespace` to enable whole-session export with
+discovery. Give matching export and restore clients the same namespace only
+when their DNS trust, bootstrap, resolver policy and network scope allow them
+to reuse the same answers. It must be 1 to 256 UTF-8 bytes without control
+characters. Without a namespace, discovery clients can still export cookies,
+tickets and Alt-Svc state individually.
 
 For your own DNS implementation, pass `DnsResolver(callback)` in `network.dns`,
 or `AsyncDnsResolver(callback)` for an async callback on the creating event loop.
@@ -419,6 +537,17 @@ operational pool limits. Import `PoolOptions` from `phantom_http`; omitted
 fields retain core defaults. Counts apply per pool key (origin and route),
 retention counts entries, and `negotiated_setup_wait_limit` is seconds. These
 limits are separate from profile wire settings and binding admission.
+
+Use `max_http2_proxy_connections_per_route` to let a route open additional
+HTTP/2 proxy connections when its existing connections reach their tunnel
+limits. The default is one and the maximum is eight. Use
+`max_client_hint_origins` to bound the origins retaining learned `Accept-CH`
+state. The default is 64.
+
+Set `http1_write_strategy="queued"` on either client to keep HTTP/1.1 body
+buffers separate from the header buffer. The default, `"automatic"`, selects
+buffering based on the connected stream's vectored-write support. The choice
+can affect TLS record grouping while preserving HTTP fields and framing.
 
 ## Budgets and deadlines
 
@@ -442,6 +571,13 @@ other zero phase timers can race ready work.
 Cookies are enabled by default. Use `client.cookies.set(url, set_cookie)`,
 `for_url(url)` and `clear()`; `cookies=False` disables storage. Matching uses
 top-level navigation semantics, independently of the header template.
+
+Pass `cookies=CookieLimits(max_cookies=1000)` to size the client's jar. The
+defaults are 4096 bytes per Set-Cookie field, 180 cookies per registrable
+domain, and 3300 cookies total. Set `max_cookie_bytes`,
+`max_cookies_per_domain`, and `max_cookies` independently. The jar rejects
+oversized fields and evicts cookies when a count exceeds its limit, starting
+with the least recently used non-Secure cookies. Forks keep the configured limits.
 
 `close_idle_connections()` retires idle connections; `refresh_connections()`
 retires pools while active responses finish. Both retain learned state. Clear
@@ -481,10 +617,10 @@ the GIL and continues if the await is cancelled.
 Export encrypted state with `checkpoint = await client.export_session(key)`,
 then `restored = await client.restore_session(checkpoint, key)`; sync clients
 have the same methods. Supply a secret random 32-byte key. Checkpoints contain
-enabled cookies, direct Alt-Svc and TLS tickets, within 32 MiB. Address DNS,
-client hints and racing history start empty. Restore uses the receiving
-client's compatible configuration and returns independent pools;
-it never changes the receiver. `receiving_routes` lists request-only ticket
+enabled cookies, direct Alt-Svc, TLS tickets and opted-in completed HTTPS
+records, within 32 MiB. Address DNS, client hints and racing history start empty.
+Restore uses the receiving client's compatible configuration and returns
+independent pools. `receiving_routes` lists request-only ticket
 routes (URI strings, `Proxy`, or `None` for direct). Core expiry and isolation
 checks apply; unsupported state/configuration raises `SessionSnapshotError`.
 No configuration or file I/O is serialized. Already-started CPU work continues
@@ -531,6 +667,25 @@ facts. Missing values are unobserved; overlapping intervals must not be summed.
 Response-head completion is separate from body completion. The single-use
 observer survives failure or cancellation; capacity omissions are counted.
 
+## Debug transport
+
+Pass `transport_diagnostics=TransportDiagnostics(key_log_capacity=64)` to
+queue TLS 1.3 secrets for the client's origin and proxy connections. The
+queue accepts up to 65,536 lines. Read `client.key_log.dropped_line_count` to
+see how many lines the queue discarded. Use
+`client.key_log.write_pending(path)`, or await `awrite_pending(path)`, to
+append queued lines in NSS format. Forks share the queue. An open failure
+leaves it intact. A write failure consumes the line that failed and leaves
+later lines queued. Key logs can decrypt recordings of these connections.
+Keep the file private and use it only for connections you control.
+
+Set `TransportDiagnostics(qlog_dir=path)` to write one `.sqlog` file per
+new QUIC connection. Supply an existing directory. A file creation error
+fails that connection before the handshake. Writes are buffered, and later
+write or flush failures can truncate the trace. Manage the directory's
+retention and permissions. Select either option independently or combine
+them in one `TransportDiagnostics` instance.
+
 ## Author profiles
 
 ```python
@@ -552,8 +707,28 @@ Documents can contain literal headers; treat them as sensitive.
 
 Profiles are immutable. Import creates new settings with `catalog_id=None`.
 Use `context="profile"` for an imported client's attached default template.
-Version-2 imports also retain named contexts for individual requests.
-Named client defaults still require a catalog profile.
+Version-2 imports retain named contexts for client defaults and individual
+requests when the document includes those contexts.
+
+Open an existing offline bundle by reading its bytes and selecting an exact
+profile name:
+
+```python
+from pathlib import Path
+
+from phantom_http import Client, ProfileBundle
+
+bundle = ProfileBundle.from_json(Path("profiles.json").read_bytes())
+with Client(profile=bundle["custom/chrome"]) as client:
+    with client.get("https://example.com/") as response:
+        print(response.status_code)
+```
+
+`ProfileBundle` is a read-only mapping that lists names in sorted order.
+Its `sha256` identifies the exact input bytes. Its `id`, `revision` and
+`provenance(name)` describe publisher-supplied metadata. Loading a bundle
+never resolves the provenance references. `provenance(name)` returns an empty
+tuple for an entry with no references and raises `KeyError` for an unknown name.
 
 Use `Profile.import_ja3(text, base=profile)`, `import_akamai`,
 `import_ja4(text, format="original", base=profile)`, `import_client_hello`
@@ -592,8 +767,9 @@ async with client.event_source(
         print(event.data)
 ```
 
-Sync clients use `with` and `for`. Sources retain event IDs and server retry
-delays. `idle_timeout`, `initial_retry` and `min_retry` use seconds. Cancel a
+Sync clients use `with` and `for`. Sources retain event IDs, server retry
+delays and their selected [proxy route](#routing-and-trust). `idle_timeout`,
+`initial_retry` and `min_retry` use seconds. Cancel a
 pending read to pause it, or close the source to stop reconnects. Supplied
 `headers` replace the defaults; `LastEventId("last-event-id")` positions the
 managed ID. Head fields describe the initial response. Phase `timeouts` apply
@@ -620,6 +796,8 @@ retains the response and its readable body.
 ## Next
 
 See the [library guides](https://github.com/bywayhq/phantom/blob/main/crates/phantom/src/docs/overview.md).
+For module ownership, style, and Rust feature coverage, see the
+[Python binding architecture](https://github.com/bywayhq/phantom/blob/main/bindings/python/ARCHITECTURE.md).
 After `maturin develop`, run the loopback tests from this directory with
 the independent HTTP/3 peer setup:
 

@@ -6,6 +6,9 @@ from typing import cast
 
 from phantom_http import (
     INHERIT,
+    AltSvcAlternative,
+    AltSvcRace,
+    AltSvcRttDelay,
     AsyncClient,
     AsyncDnsResolver,
     AsyncEventSource,
@@ -18,12 +21,17 @@ from phantom_http import (
     BodyLimitExceeded,
     Client,
     ConnectionRetry,
+    ConnectUdpProxy,
     ContentDecoding,
+    CookieLimits,
     Cookies,
     DecodeError,
+    DnsCacheSettings,
     DnsOverHttps,
     DnsOverTls,
     DnsResolver,
+    EnvironmentProxies,
+    EnvironmentProxyError,
     Error,
     Event,
     EventSource,
@@ -32,23 +40,32 @@ from phantom_http import (
     HeaderHook,
     HeaderHookContext,
     HostOverride,
+    HttpProxy,
     HTTPStatusError,
     ImportedProfile,
     LastEventId,
+    Link,
     NetworkOptions,
+    PoolOptions,
+    PreparedRequest,
     Profile,
+    ProfileBundle,
     ProfileError,
+    ProfileProvenance,
     Proxy,
     RedirectAttempt,
     RedirectCallback,
     RedirectDecision,
     RedirectHistory,
     RedirectPolicy,
+    RequestTemplate,
     Response,
     ResponseHeader,
     RetryPolicy,
     SessionSharing,
     SessionStore,
+    Socks4Proxy,
+    Socks5Proxy,
     SseError,
     SseLimits,
     StatusRetry,
@@ -57,6 +74,7 @@ from phantom_http import (
     TransferControl,
     TransferLimits,
     TransferSnapshot,
+    TransportDiagnostics,
     Trust,
 )
 
@@ -101,6 +119,121 @@ async def events(async_client: AsyncClient, client: Client, url: str) -> None:
         print(error.kind)
 
 
+def bundled_profile(document: bytes, name: str) -> Profile:
+    bundle = ProfileBundle.from_json(document)
+    _entries: list[str] = list(bundle)
+    _publisher_references: tuple[ProfileProvenance, ...] = bundle.provenance(name)
+    return bundle[name]
+
+
+async def prepared_template_usage(
+    client: AsyncClient, sync: Client, url: str, profile: Profile
+) -> None:
+    template = RequestTemplate.from_profile(profile, context="fetch")
+    slots = [Header("referer", "https://origin.invalid/")]
+    async with client.stream(
+        "GET", url, template=template, slot_headers=slots
+    ) as response:
+        _async_links: tuple[Link, ...] = response.headers.links(max_bytes=4096)
+    with sync.get(url, template=template, slot_headers=slots) as sync_response:
+        _sync_links: tuple[Link, ...] = sync_response.headers.links(max_bytes=4096)
+
+
+async def prepared_request_usage(client: AsyncClient, sync: Client, url: str) -> None:
+    request: PreparedRequest = sync.build_request(
+        "GET",
+        url,
+        protocol="h3",
+        alt_svc_alternative=AltSvcAlternative("127.0.0.1", 443),
+    )
+    _headers: tuple[Header, ...] = request.headers
+    async with await client.send(request, budget=AttemptBudget(2)) as response:
+        _body: bytes = await response.read(max_bytes=1024)
+    with sync.send(request) as sync_response:
+        _status: int = sync_response.status_code
+
+
+def alternative_racing_options() -> NetworkOptions:
+    return NetworkOptions(
+        max_alt_svc_origins=32,
+        alt_svc_race=AltSvcRace(origin_delay=AltSvcRttDelay(capacity=64, max_age=60)),
+    )
+
+
+async def typed_proxy_usage(async_client: AsyncClient, sync: Client, url: str) -> None:
+    http = HttpProxy(
+        "https://proxy.invalid",
+        transport="h2",
+        auth="digest",
+        username="user",
+        password="secret",
+        connect_headers=[Header("x-route", "proof")],
+    )
+    udp = ConnectUdpProxy("https://proxy.invalid/udp/{target_host}/{target_port}/")
+    socks4 = Socks4Proxy("socks4a://proxy.invalid", user_id="id")
+    socks5 = Socks5Proxy("socks5h://proxy.invalid", username="user", password="secret")
+    async with async_client.stream("GET", url, protocol="h2", proxy=http) as response:
+        _status: int = response.status_code
+    prepared = sync.build_request("GET", url, protocol="h3", proxy=udp)
+    with sync.send(prepared) as sync_response:
+        _protocol: str = sync_response.protocol
+    async with async_client.websocket(url, proxy=http) as socket:
+        await socket.send("hello")
+    with sync.event_source(url, protocol="h1", proxy=socks4) as source:
+        _status = source.status
+    with sync.websocket(url, proxy=socks5) as sync_socket:
+        sync_socket.send("hello")
+    async with async_client.event_source(
+        url, protocol="h1", proxy=http
+    ) as async_source:
+        _status = async_source.status
+
+
+def https_record_options(dns: DnsOverHttps) -> NetworkOptions:
+    return NetworkOptions(
+        dns=dns,
+        max_alt_svc_origins=32,
+        https_records=True,
+        alt_svc_https_lookup_timeout=0.2,
+        https_record_checkpoint_namespace="discovery-v1",
+    )
+
+
+def configured_client(profile: str) -> Client:
+    try:
+        proxies = EnvironmentProxies.from_env()
+    except EnvironmentProxyError as error:
+        print(error.variable)
+        proxies = EnvironmentProxies.from_values({"no_proxy": "localhost"})
+    return Client(
+        profile=profile,
+        environment_proxies=proxies,
+        network=NetworkOptions(http3_early_data=False),
+        cookies=CookieLimits(max_cookies=1000),
+    )
+
+
+async def transport_debugging(profile: str, directory: Path, url: str) -> int:
+    async with AsyncClient(
+        profile=profile,
+        http1_write_strategy="queued",
+        pool=PoolOptions(
+            max_http2_proxy_connections_per_route=2, max_client_hint_origins=16
+        ),
+        transport_diagnostics=TransportDiagnostics(
+            key_log_capacity=64, qlog_dir=directory
+        ),
+    ) as client:
+        async with await client.get(url) as response:
+            await response.read(max_bytes=1024)
+        key_log = client.key_log
+        return (
+            0
+            if key_log is None
+            else await key_log.awrite_pending(directory / "keys.log")
+        )
+
+
 def headers() -> Generator[tuple[str, str | bytes], None, None]:
     yield "X-Duplicate", b"first"
     yield "X-Duplicate", "second"
@@ -135,6 +268,7 @@ def synchronous(profile: str, url: str, upload: Path) -> bytes:
         network=NetworkOptions(
             host_overrides=(HostOverride("origin.invalid", ("127.0.0.1",)),),
             local_addresses=("127.0.0.1",),
+            dns_cache=DnsCacheSettings(max_entries=128, ttl=30),
         ),
         base_url="https://origin.invalid/api/",
         trust=Trust(roots=(b"DER",), proxy_roots=(b"DER",)),
@@ -479,7 +613,9 @@ def operational_pools() -> None:
 
 def everyday_sync(profile: str, url: str) -> None:
     with Client(profile=profile) as client:
-        response: Response = client.get(url, params=[("tag", "a"), ("tag", "b")])
+        response: Response = client.get(
+            url, params=[("tag", "a"), ("tag", "b")], protocol="h1", proxy=None
+        )
         first: bytes | None = response.headers.get("content-type")
         fallback: bytes | str = response.headers.get("missing", "fallback")
         values: list[bytes] = response.headers.get_list("set-cookie")
@@ -495,7 +631,9 @@ def everyday_sync(profile: str, url: str) -> None:
 
 async def everyday_async(profile: str, url: str) -> None:
     async with AsyncClient(profile=profile) as client:
-        async with client.stream("GET", url, params={"page": 1}) as response:
+        async with client.stream(
+            "GET", url, params={"page": 1}, protocol="h2", proxy=INHERIT
+        ) as response:
             async for chunk in response.iter_bytes():
                 _chunk: bytes = chunk
         response = await client.post(url, json=None, maximum_body_bytes=1024)

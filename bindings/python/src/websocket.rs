@@ -26,6 +26,7 @@ use tokio::sync::Notify;
 use crate::{
     configuration, error,
     lifecycle::{Admission, Lifecycle, Registration},
+    proxy_route::NativeRoute,
     request_fields, runtime,
 };
 
@@ -411,6 +412,7 @@ pub(super) fn connect<'py>(
     proxy_username: Option<&str>,
     proxy_password: Option<&str>,
     permessage_deflate: bool,
+    route: Option<&NativeRoute>,
 ) -> PyResult<Bound<'py, PyAny>> {
     if url.len() > 65536 {
         return Err(error::input("url_limit"));
@@ -442,10 +444,15 @@ pub(super) fn connect<'py>(
         request = request.permessage_deflate(PerMessageDeflate::new());
     }
 
-    if !inherit_proxy {
-        request = request.route(configuration::route(proxy, proxy_username, proxy_password)?);
-    } else if proxy.is_some() || proxy_username.is_some() || proxy_password.is_some() {
-        return Err(error::input("invalid_websocket_proxy"));
+    if let Some(route) = configuration::opening_route(
+        inherit_proxy,
+        proxy,
+        proxy_username,
+        proxy_password,
+        route,
+        "invalid_websocket_proxy",
+    )? {
+        request = request.route(route);
     }
 
     for header in request_fields::headers(headers, None)?.0 {

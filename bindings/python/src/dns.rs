@@ -11,7 +11,7 @@ use phantom::{
     AddressResolver, BuildError, BuildErrorKind,
     dns::{
         DnsOverHttps, DnsOverTls, DohAddressFamilies, DohBuildError, DohBuildErrorKind,
-        DohConfiguration, DohMethod, DotAddressFamilies, DotConfiguration,
+        DohConfiguration, DohMethod, DotAddressFamilies, DotConfiguration, HttpsRecordResolver,
     },
     profile::ClientProfile,
 };
@@ -244,29 +244,40 @@ pub(super) fn parse(value: &Bound<'_, PyAny>) -> PyResult<Dns> {
 }
 
 impl Dns {
-    pub(super) fn build(self, profile: &ClientProfile) -> PyResult<AddressResolver> {
+    pub(super) fn build(
+        self,
+        profile: &ClientProfile,
+        https_records: bool,
+    ) -> PyResult<(AddressResolver, Option<HttpsRecordResolver>)> {
         match self {
-            Self::Caller(resolver) => Ok(resolver),
+            Self::Caller(_) if https_records => {
+                Err(error::input("https_records_requires_encrypted_dns"))
+            }
+            Self::Caller(resolver) => Ok((resolver, None)),
             Self::Https(configuration, roots) => {
                 let mut builder =
                     DnsOverHttps::builder(profile.clone(), configuration).map_err(https_error)?;
                 for root in roots {
                     builder = builder.add_root_certificate_der(root);
                 }
-                builder
-                    .build()
-                    .map(|endpoint| endpoint.address_resolver())
-                    .map_err(https_error)
+                let endpoint = builder.build().map_err(https_error)?;
+                Ok((
+                    endpoint.address_resolver(),
+                    https_records.then(|| endpoint.https_record_resolver()),
+                ))
             }
             Self::Tls(configuration, roots) => {
                 let mut builder = DnsOverTls::builder(profile.tls().clone(), configuration);
                 for root in roots {
                     builder = builder.add_root_certificate_der(root);
                 }
-                builder
+                let endpoint = builder
                     .build()
-                    .map(|endpoint| endpoint.address_resolver())
-                    .map_err(|_| error::input("invalid_dns_tls"))
+                    .map_err(|_| error::input("invalid_dns_tls"))?;
+                Ok((
+                    endpoint.address_resolver(),
+                    https_records.then(|| endpoint.https_record_resolver()),
+                ))
             }
         }
     }
@@ -383,10 +394,9 @@ settings = Settings()
                 .ok_or_else(|| error::input("test_settings"))?;
             let dns = parse(&value)?;
             assert!(py.eval(c"all(value == 1 for value in settings.reads.values()) and len(settings.reads) == 11", Some(&scope), None)?.is_truthy()?);
-            assert!(
-                dns.build(&phantom::profile::browser::chrome::v154_windows())
-                    .is_ok()
-            );
+            let (_, records) =
+                dns.build(&phantom::profile::browser::chrome::v154_windows(), false)?;
+            assert!(records.is_none());
             Ok(())
         })
     }
