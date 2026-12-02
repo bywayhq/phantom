@@ -1,44 +1,51 @@
 // @ts-check
 'use strict';
 
+const { addAbortListener } = require('node:events');
+const { types } = require('node:util');
+
+const { bytes, apply, lengthOf } = require('./bytes.cjs');
+const { prepareClientOptions } = require('./client-options.cjs');
+const { attemptBudgetHandle, transferControlHandle, requestDiagnosticsHandle } = require('./controls.cjs');
+const environment = require('./environment.cjs');
+const { PhantomError, translated } = require('./errors.cjs');
+const { openEventSource } = require('./event-source.cjs');
+const { headerHooks, isHeaderHookContext, pumpHeaderHooks } = require('./header-hooks.cjs');
+const native = require('./native.cjs');
+const { preparedBodyHandle } = require('./prepared-body.cjs');
+const { Profile } = require('./profile.cjs');
+const {
+  requestHookBundles, logicalMask, requestFailure, pendingCallbackFailure, consumeCallbackFailure,
+} = require('./request-hooks.cjs');
+const {
+  phaseTimeouts, redirectPolicy, nativeRedirectPolicy, retryPolicy, expectContinue, contentDecoding,
+} = require('./request-options.cjs');
+const { prepareRequest, requestRouteValue } = require('./request-preparation.cjs');
+const { Response } = require('./response.cjs');
+const {
+  sessionSharing, checkpointKey, receivingRoutes, cookieEntries, altSvcEntries,
+  ticketKey, ticketBytes, ticketRoutes,
+} = require('./session.cjs');
+const { saveSession, loadSession } = require('./session-storage.cjs');
+const {
+  runUpload, pumpMultipart, pumpUpload, multipartOptions, uploadLength, claimMultipart, uploadError, isUploadContext,
+} = require('./upload.cjs');
+const { integer, positiveCount } = require('./validation.cjs');
+const { openWebSocket } = require('./websocket.cjs');
+
 /** @typedef {import('../index.js').ClientOptions} ClientOptions */
 /** @typedef {import('../index.js').RequestOptions} RequestOptions */
 /** @typedef {import('../index.js').MethodOptions} MethodOptions */
-/** @typedef {import('./request-preparation.cjs').RequestDefaults} RequestDefaults */
 /** @typedef {import('./client-native.cjs').NativeClient} NativeClient */
+/** @typedef {import('./client-native.cjs').NativeUpload} NativeUpload */
+/** @typedef {import('./request-preparation.cjs').RequestDefaults} RequestDefaults */
 /** @typedef {import('./upload.cjs').UploadIterator} UploadIterator */
 /** @typedef {import('./upload.cjs').MultipartSource} MultipartSource */
 /** @typedef {import('./upload.cjs').UploadProgress} UploadProgress */
 /** @typedef {import('./upload.cjs').UploadOutcome} UploadOutcome */
 /** @typedef {import('./upload.cjs').UploadFailure} UploadFailure */
-/** @typedef {import('./client-native.cjs').NativeUpload} NativeUpload */
-
-const { addAbortListener } = require('node:events');
-const { types } = require('node:util');
-
-const { bytes, apply, lengthOf } = require('./bytes.cjs');
-const { attemptBudgetHandle, transferControlHandle, requestDiagnosticsHandle } = require('./controls.cjs');
-const { PhantomError, translated } = require('./errors.cjs');
-const { openEventSource } = require('./event-source.cjs');
-const { headerHooks, isHeaderHookContext, pumpHeaderHooks } = require('./header-hooks.cjs');
-const { requestHookBundles, logicalMask, requestFailure, pendingCallbackFailure, consumeCallbackFailure } = require('./request-hooks.cjs');
-const native = require('./native.cjs');
-const { networkOptions, poolOptions } = require('./network.cjs');
-const { preparedBodyHandle } = require('./prepared-body.cjs');
-const { Profile, profileHandle } = require('./profile.cjs');
-const { requestDefaults, prepareRequest } = require('./request-preparation.cjs');
-const { phaseTimeouts, redirectPolicy, nativeRedirectPolicy, retryPolicy, expectContinue, contentDecoding } = require('./request-options.cjs');
-const { Response } = require('./response.cjs');
-const { socks4UserId, sessionSharing, checkpointKey, receivingRoutes, cookieEntries, altSvcEntries, ticketKey, ticketBytes, ticketRoutes } = require('./session.cjs');
-const {saveSession, loadSession} = require('./session-storage.cjs');
-const { clientPins, clientCertificates } = require('./tls.cjs');
-const { runUpload, pumpMultipart, pumpUpload, multipartOptions, uploadLength, claimMultipart, uploadError, isUploadContext } = require('./upload.cjs');
-const { integer, positiveCount } = require('./validation.cjs');
-const { openWebSocket } = require('./websocket.cjs');
 
 const clientToken = {};
-/** @type {import('./client-native.cjs').NativeEnvironment} */
-const environment = require('./environment.cjs');
 
 class Client {
   /** @param {string} selector */
@@ -81,6 +88,17 @@ class Client {
     pumping.then(settled, settled);
   }
 
+  /** @param {Promise<void>} pumping @param {import('./header-hooks.cjs').HookOutcome} outcome */
+  #trackHeaderPump(pumping, outcome) {
+    this.#headerPumps.add(pumping);
+    const finished = () => {
+      this.#headerPumps.delete(pumping);
+      if (!pendingCallbackFailure(this.#headerCleanupError)) this.#headerCleanupError = undefined;
+      if (pendingCallbackFailure(outcome)) this.#headerCleanupError ??= outcome;
+    };
+    pumping.then(finished, (error) => { outcome.bridgeFailure ??= {error}; finished(); });
+  }
+
   /** @overload @param {ClientOptions} options */
   /** @overload @param {NativeClient} options @param {object} token
    * @param {RequestDefaults} defaults @param {import('../index.js').DnsResolver | undefined} resolver */
@@ -96,45 +114,10 @@ class Client {
     }
 
     try {
-      if (options === null || typeof options !== 'object') throw new PhantomError('InvalidArgument', 'client options are required');
-
-      const config = /** @type {ClientOptions} */ (options);
-
-      const serverSpkiPins = clientPins(config, 'serverSpkiPins');
-      const proxyServerSpkiPins = clientPins(config, 'proxyServerSpkiPins');
-      /** @type {Pick<import('./client-native.cjs').NativeClientOptions, 'clientCertificate' | 'clientCertificatesFor'>} */
-      const certificates = clientCertificates(config);
-      const selectedNetwork = networkOptions(config);
-      const callerResolver = selectedNetwork?.callerResolver;
-      this.#resolver = selectedNetwork?.callerProvider;
-      let network = selectedNetwork;
-      if (selectedNetwork !== undefined && callerResolver !== undefined) {
-        const {callerResolver: ignoredOwner, callerProvider: ignoredProvider, ...settings} = selectedNetwork;
-        network = Object.freeze(settings);
-      }
-      const userId = Object.getOwnPropertyDescriptor(config, 'proxyUserId');
-      if (userId && !Object.hasOwn(userId, 'value')) throw new PhantomError('InvalidArgument', 'proxyUserId must be a data field');
-      const proxyUserId = userId?.value === undefined ? undefined : socks4UserId(userId.value);
-      const pool = poolOptions(config);
-      if (config.maximumActiveRequests !== undefined) integer(config.maximumActiveRequests, 'maximumActiveRequests', 1, 1024);
-      const profile = typeof config.profile === 'string' ? undefined : profileHandle(config.profile);
-      this.#defaults = requestDefaults(config, profile?.contexts.includes('profile') ? 'profile' : undefined);
-
-      /** @type {Omit<ClientOptions, 'clientCertificate' | 'clientCertificatesFor'>} */
-      const { protocol, context, headers, headerHooks: configuredHooks, requestHooks: configuredRequestHooks, ...nativeOptions } = config;
-      this.#native = environment.client({
-        ...nativeOptions, profile: typeof config.profile === 'string' ? config.profile : undefined,
-        defaultContext: this.#defaults.context,
-        additionalRoots: config.additionalRoots?.map(bytes),
-        additionalProxyRoots: config.additionalProxyRoots?.map(bytes),
-        serverSpkiPins, proxyServerSpkiPins, ...certificates,
-        timeouts: phaseTimeouts(config.timeouts),
-        redirectPolicy: nativeRedirectPolicy(this.#defaults.redirectPolicy),
-        retryPolicy: retryPolicy(config.retryPolicy),
-        network,
-        proxyUserId,
-        pool,
-      }, profile, callerResolver);
+      const prepared = prepareClientOptions(options);
+      this.#defaults = prepared.defaults;
+      this.#resolver = prepared.resolver;
+      this.#native = environment.client(prepared.nativeOptions, prepared.profile, prepared.callerResolver);
     } catch (error) {
       throw translated(error);
     }
@@ -254,6 +237,11 @@ class Client {
 
     try {
       const { url: preparedUrl, options } = prepareRequest(this.#defaults, url, inputOptions);
+      const { route } = options;
+      if (route !== undefined && this.#native.supportsRequestRoute !== true) {
+        throw new PhantomError('NativeRouteUnavailable', 'install the matching native payload for request routes');
+      }
+
       if (options.skipClientHeaderHooks !== undefined && typeof options.skipClientHeaderHooks !== 'boolean') throw new PhantomError('InvalidArgument', 'skipClientHeaderHooks must be boolean');
       let hooks = options.skipClientHeaderHooks ? headerHooks(undefined) : this.#defaults.headerHooks;
       const suppliedHooks = headerHooks(options.headerHooks);
@@ -333,6 +321,7 @@ class Client {
       }
       const request = {
         url: preparedUrl, method: options.method, protocol: options.protocol, context: options.context,
+        ...(route === undefined ? {} : { route }),
         ...fields, expectContinueMs: continueWait,
         body: byteBody,
         preparedBody: prepared,
@@ -347,7 +336,7 @@ class Client {
         const outcome = hookOutcome;
         const pumping = pumpHeaderHooks(this, hookOwner, hooks, outcome, redirects?.callback, false, logicalBundles);
         hookPump = pumping;
-        this._trackHeaderPump(pumping, outcome);
+        this.#trackHeaderPump(pumping, outcome);
       }
 
       if (upload) {
@@ -386,27 +375,27 @@ class Client {
 
   /** @param {string} method @param {string | URL} url @param {MethodOptions} [options] */
   #requestMethod(method, url, options) {
-    if (options !== undefined && (options === null || typeof options !== 'object')) return this.request(url, options);
-    return this.request(url, { ...options, method });
+    if (options === undefined) return this.request(url, { method });
+    if (options === null || typeof options !== 'object') return this.request(url, options);
+
+    let route;
+    try {
+      route = requestRouteValue(options);
+    } catch (error) {
+      return Promise.reject(translated(error));
+    }
+    return this.request(url, { ...options, method, route });
   }
 
   /** @param {string | URL} url @param {import('../index.js').WebSocketOptions} [options] */
   websocket(url, options) { return openWebSocket(this.#native, this, url, options, this.#defaults.headers); }
 
-  /** @param {Promise<void>} pumping @param {import('./header-hooks.cjs').HookOutcome} outcome */
-  _trackHeaderPump(pumping, outcome) {
-    this.#headerPumps.add(pumping);
-    const finished = () => {
-      this.#headerPumps.delete(pumping);
-      if (!pendingCallbackFailure(this.#headerCleanupError)) this.#headerCleanupError = undefined;
-      if (pendingCallbackFailure(outcome)) this.#headerCleanupError ??= outcome;
-    };
-    pumping.then(finished, (error) => { outcome.bridgeFailure ??= {error}; finished(); });
-  }
-
   /** @param {string | URL} url @param {import('../index.js').EventSourceOptions} options */
   eventSource(url, options) {
-    return openEventSource(this.#native, this, url, options, this.#defaults.headers, this.#defaults.headerHooks, this.#defaults.requestHooks, this.#defaults.redirectPolicy);
+    return openEventSource(
+      this.#native, this, url, options, this.#defaults,
+      (pumping, outcome) => this.#trackHeaderPump(pumping, outcome),
+    );
   }
   /** @param {string | URL} url @param {MethodOptions} [options] */
   get(url, options) { return this.#requestMethod('GET', url, options); }

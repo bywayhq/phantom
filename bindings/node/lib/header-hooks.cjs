@@ -1,26 +1,22 @@
 // @ts-check
 'use strict';
 
-const {AsyncLocalStorage} = require('node:async_hooks');
-const {validateHeaderName, validateHeaderValue} = require('node:http');
-const {inspect} = require('node:util');
+const { AsyncLocalStorage } = require('node:async_hooks');
+const { inspect } = require('node:util');
 
-const {PhantomError, translated} = require('./errors.cjs');
-const {requestFields} = require('./request-options.cjs');
-const {orderedDataArray} = require('./validation.cjs');
-const {logicalMask, invokeLogical} = require('./request-hooks.cjs');
+const { PhantomError, translated } = require('./errors.cjs');
+const { createHeaderHookContext } = require('./header-hook-context.cjs');
+const { logicalMask, invokeLogical } = require('./request-hooks.cjs');
+const { orderedDataArray } = require('./validation.cjs');
 
 /** @typedef {import('../index.js').HeaderHook} HeaderHook */
 /** @typedef {import('./client-native.cjs').NativeHeaderHooks} NativeHeaderHooks */
-/** @typedef {import('./client-native.cjs').NativeHeader} NativeHeader */
-/** @typedef {import('./client-native.cjs').NativeHeaderEdit} NativeHeaderEdit */
 /** @typedef {{error: unknown, serial?: bigint, observed?: boolean}} HookFailure */
 /** @typedef {{failed: boolean, error?: unknown, failureSerial?: bigint, bridgeFailure?: HookFailure,
  * logical?: {primary?: HookFailure, secondary?: HookFailure, origin?: Readonly<{scheme: string, host: string, port: number}>}}} HookOutcome */
 
 /** @type {AsyncLocalStorage<{client: object | undefined, source?: NativeHeaderHooks}>} */
 const callbackContext = new AsyncLocalStorage();
-const contextToken = {};
 /** @type {readonly HeaderHook[]} */
 const noHooks = Object.freeze([]);
 
@@ -32,80 +28,6 @@ function headerHooks(input) {
     throw new PhantomError('InvalidArgument', 'headerHooks require functions');
   }
   return Object.freeze(/** @type {HeaderHook[]} */ (hooks));
-}
-
-class HeaderHookContext {
-  /** @type {NativeHeader[]} */
-  #headers;
-  /** @type {NativeHeaderEdit[]} */
-  #edits = [];
-  #active = true;
-  #method;
-  #url;
-  #signal;
-
-  /** @param {object} token @param {import('./client-native.cjs').NativeHeaderInvocation} invocation
-   * @param {AbortSignal} signal */
-  constructor(token, invocation, signal) {
-    if (token !== contextToken) throw new PhantomError('InvalidOperation', 'header contexts belong to callbacks');
-    this.#headers = invocation.headers;
-    this.#method = invocation.method;
-    this.#url = invocation.uri;
-    this.#signal = signal;
-  }
-
-  get method() { return this.#method; }
-  get url() { return this.#url; }
-  get signal() { return this.#signal; }
-  get headers() {
-    return Object.freeze(this.#headers.map((header) => Object.freeze({...header, value: Buffer.from(header.value)})));
-  }
-
-  /** @param {import('../index.js').Header} field */
-  append(field) { this.#change('append', field); }
-
-  /** @param {import('../index.js').Header} field */
-  set(field) { this.#change('set', field); }
-
-  /** @param {string} name */
-  remove(name) {
-    this.#check();
-    validateHeaderName(name);
-    this.#edits.push({action: 'remove', name});
-    this.#headers = this.#headers.filter((header) => header.name.toLowerCase() !== name.toLowerCase());
-  }
-
-  /** @param {'append' | 'set'} action @param {import('../index.js').Header} field */
-  #change(action, field) {
-    this.#check();
-    const header = requestFields([field], undefined).headers?.[0];
-    if (header === undefined) throw new PhantomError('InvalidArgument', 'a header is required');
-    validateHeaderName(header.name);
-    validateHeaderValue(header.name, header.value.toString('latin1'));
-    const owned = {...header, value: Buffer.from(header.value)};
-    this.#edits.push({action, ...owned});
-    const name = owned.name.toLowerCase();
-    const position = action === 'set' ? this.#headers.findIndex((old) => old.name.toLowerCase() === name) : -1;
-    if (position < 0) this.#headers.push(owned);
-    else {
-      this.#headers[position] = owned;
-      this.#headers = this.#headers.filter((old, index) => index <= position || old.name.toLowerCase() !== name);
-    }
-  }
-
-  #check() {
-    if (!this.#active) throw new PhantomError('InvalidOperation', 'header callback has finished');
-    this.#signal.throwIfAborted();
-    if (this.#edits.length >= 256) throw new PhantomError('InputLimit', 'a header hook exceeds 256 edits');
-  }
-
-  /** @returns {NativeHeaderEdit[]} */
-  _finish() {
-    this.#active = false;
-    return this.#edits;
-  }
-
-  [inspect.custom]() { return 'HeaderHookContext { headers and URL redacted }'; }
 }
 
 /** @param {object} client @param {NativeHeaderHooks} [source] */
@@ -133,10 +55,10 @@ async function runCallback(client, source, callback) {
 async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source = false, logicalBundles = []) {
   const serialLifetime = source || logicalMask(logicalBundles) !== 0;
   let controller = new AbortController();
-  /** @type {{serial: bigint, context: {_finish(): unknown}, controller: AbortController} | undefined} */
+  /** @type {{serial: bigint, controller: AbortController, finish?: () => void} | undefined} */
   let active;
   const abort = () => {
-    active?.context._finish();
+    active?.finish?.();
     controller.abort(new PhantomError('Cancelled', 'request callback was cancelled'));
   };
   const stopped = (serialLifetime ? (async () => {
@@ -146,7 +68,7 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
       if (serial === null) break;
       cancelled = serial;
       if (active && active.serial <= serial) {
-        active.context._finish();
+        active.finish?.();
         active.controller.abort(new PhantomError('Cancelled', 'event source GET callback was cancelled'));
       }
     }
@@ -163,7 +85,7 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
         if (typeof serial !== 'bigint') throw new PhantomError('Internal', 'callback serial is unavailable');
         if (!owner.isActive(serial)) continue;
         controller = new AbortController();
-        active = {serial, context: {_finish() {}}, controller};
+        active = {serial, controller};
       }
       if (invocation.logical) {
         const logical = invocation.logical;
@@ -237,15 +159,15 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
         outcome.error = undefined;
         outcome.failureSerial = undefined;
       }
-      const context = new HeaderHookContext(contextToken, invocation, controller.signal);
-      if (serialLifetime && serial !== undefined) active = {serial, context, controller};
+      const { context, finish } = createHeaderHookContext(invocation, controller.signal);
+      if (serialLifetime && serial !== undefined) active = {serial, controller, finish};
       try {
         controller.signal.throwIfAborted();
         const hook = hooks[invocation.index];
         if (hook === undefined) throw new PhantomError('Internal', 'header callback index is unavailable');
         await runCallback(client, source ? owner : undefined, () => hook(context));
         controller.signal.throwIfAborted();
-        const edits = context._finish();
+        const edits = finish();
         if (!serialLifetime || owner.isActive(/** @type {bigint} */ (serial))) {
           try { owner.complete(invocation.index, edits, serial); }
           catch (delivery) {
@@ -253,7 +175,7 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
           }
         }
       } catch (error) {
-        context._finish();
+        finish();
         if (serialLifetime && !owner.isActive(/** @type {bigint} */ (serial))) {
           if (!controller.signal.aborted || error !== controller.signal.reason) outcome.bridgeFailure ??= {error, serial};
           continue;
@@ -282,4 +204,4 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
   }
 }
 
-module.exports = {HeaderHookContext, headerHooks, isHeaderHookContext, pumpHeaderHooks};
+module.exports = { headerHooks, isHeaderHookContext, pumpHeaderHooks };

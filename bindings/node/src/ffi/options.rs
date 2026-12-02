@@ -4,7 +4,7 @@ use std::{fmt, time::Duration};
 
 use napi::{
     Result,
-    bindgen_prelude::{BigInt, Buffer, Reference},
+    bindgen_prelude::{BigInt, Buffer, Either, Reference},
 };
 use napi_derive::napi;
 
@@ -113,15 +113,50 @@ pub struct HostOverrideOptions {
     pub addresses: Vec<String>,
 }
 
+/// Capacity of failed-address history for each cached DNS record.
+#[derive(Debug)]
+#[napi(object)]
+pub struct DnsAddressFailureOptions {
+    /// Most distinct unusable addresses stored for one record.
+    pub max_unusable_addresses: BigInt,
+}
+
+/// Sparse DNS cache overrides for one native client.
+#[derive(Default)]
+#[napi(object)]
+pub struct DnsCacheOptions {
+    /// Most hostnames retained by the cache.
+    pub max_entries: Option<BigInt>,
+    /// Fallback lifetime for a positive answer without a supplied TTL.
+    pub ttl_ms: Option<f64>,
+    /// Grace period for stale positive answers with a reusable lifetime.
+    pub stale_grace_ms: Option<f64>,
+    /// Negative answer lifetime. False disables negative caching.
+    pub negative_ttl_ms: Option<Either<f64, bool>>,
+    /// Native system DNS lifetime policy.
+    pub system_ttl: Option<String>,
+    /// Ignore failed addresses or remember a bounded number per record.
+    pub address_failure_policy: Option<Either<String, DnsAddressFailureOptions>>,
+}
+
+impl fmt::Debug for DnsCacheOptions {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("DnsCacheOptions")
+            .finish_non_exhaustive()
+    }
+}
+
 /// Optional client network configuration, independent of the browser profile.
+#[derive(Default)]
 #[napi(object)]
 pub struct NetworkOptions {
     /// Positive capacity opts into direct-route Alt-Svc discovery.
     pub max_alt_svc_origins: Option<BigInt>,
     /// Verified encrypted address resolver.
     pub dns: Option<DnsOptions>,
-    /// false disables the profile cache; absence inherits it.
-    pub dns_cache: Option<bool>,
+    /// False disables the cache. Omission inherits the selected profile.
+    pub dns_cache: Option<Either<bool, DnsCacheOptions>>,
     /// Ordered overrides; the last canonical matching hostname wins.
     pub host_overrides: Option<Vec<HostOverrideOptions>>,
     /// Ordered source IPs; the last address of each family wins.
@@ -139,7 +174,7 @@ impl std::fmt::Debug for NetworkOptions {
         formatter
             .debug_struct("NetworkOptions")
             .field("encrypted_dns_configured", &self.dns.is_some())
-            .field("dns_cache", &self.dns_cache)
+            .field("dns_cache_configured", &self.dns_cache.is_some())
             .field("max_alt_svc_origins", &self.max_alt_svc_origins)
             .field("host_overrides", &self.host_overrides)
             .field("local_addresses", &self.local_addresses)
@@ -166,7 +201,7 @@ pub struct SessionSharingOptions {
     pub tickets: Option<bool>,
 }
 
-/// Explicit receiving ticket route; it does not change later request routing.
+/// Explicit route selection for an operation.
 #[napi(object)]
 pub struct SessionRouteOptions {
     /// Either direct or proxy.
@@ -179,6 +214,23 @@ pub struct SessionRouteOptions {
     pub proxy_password: Option<String>,
     /// Optional SOCKS4 identification string, omitted from formatting.
     pub proxy_user_id: Option<String>,
+}
+
+impl SessionRouteOptions {
+    pub(crate) fn bounded_route(self, limit_message: &str) -> Result<phantom::Route> {
+        let proxy = self.proxy.as_deref();
+        let username = self.proxy_username.as_deref();
+        let password = self.proxy_password.as_deref();
+        let user_id = self.proxy_user_id.as_deref();
+
+        let mut remaining = 64 * 1024_usize;
+        for value in [proxy, username, password, user_id].into_iter().flatten() {
+            remaining = remaining
+                .checked_sub(value.len())
+                .ok_or_else(|| failure("InputLimit", limit_message))?;
+        }
+        crate::client::route(&self.route, proxy, username, password, user_id)
+    }
 }
 
 impl fmt::Debug for SessionRouteOptions {
@@ -414,6 +466,8 @@ pub struct RequestOptions {
     pub protocol: String,
     /// Explicit raw, attached profile template or compiled catalog context.
     pub context: String,
+    /// Route override for this request. Omission inherits the client route.
+    pub route: Option<SessionRouteOptions>,
     /// Ordered duplicate fields.
     pub headers: Option<Vec<WireHeader>>,
     /// Ordered static fields emitted after successful body completion.
@@ -471,6 +525,35 @@ impl fmt::Debug for RequestOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn operation_routes_reject_inconsistent_proxy_fields_without_echoing_values() {
+        let route = |kind: &str, proxy: Option<&str>, username: Option<&str>| SessionRouteOptions {
+            route: kind.to_owned(),
+            proxy: proxy.map(str::to_owned),
+            proxy_username: username.map(str::to_owned),
+            proxy_password: None,
+            proxy_user_id: None,
+        };
+        let parse =
+            |fields: SessionRouteOptions| fields.bounded_route("request route exceeds 65536 bytes");
+        assert!(matches!(
+            parse(route("direct", None, None)),
+            Ok(phantom::Route::Direct)
+        ));
+        for fields in [
+            route("direct", Some("http://private.invalid"), None),
+            route("direct", None, Some("private")),
+            route("proxy", None, None),
+            route("proxy", Some("http://private.invalid"), Some("private")),
+        ] {
+            let error = parse(fields).err();
+            assert!(error.is_some_and(|error| {
+                error.reason.starts_with("PHANTOM:InvalidProxy:")
+                    && !error.reason.contains("private")
+            }));
+        }
+    }
 
     #[test]
     fn redirect_names_are_bounded_and_parsed_without_echoing_input() -> Result<()> {

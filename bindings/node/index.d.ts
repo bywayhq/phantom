@@ -217,6 +217,7 @@ export interface ClientOptions {
   /** SOCKS4/4a only: at most 255 UTF-8 bytes, no NUL. Empty is allowed; passwords are unsupported. */
   proxyUserId?: string;
   cookies?: boolean;
+  /** Binding admission limit, shared by network work and native checkpoints. */
   maximumActiveRequests?: number;
   additionalRoots?: Uint8Array[];
   additionalProxyRoots?: Uint8Array[];
@@ -270,14 +271,16 @@ export interface HostOverride {
   /** Ordered unscoped IP literals. Empty intentionally fails local resolution. */
   readonly addresses: readonly string[];
 }
-/** At most 1024 combined records/addresses and 65536 UTF-8 bytes. */
+/** Host overrides and address records share a 1024-entry limit.
+ * Host, source, interface and socket values share 65536 UTF-8 bytes. */
 export interface NetworkOptions {
   /** Positive capacity opts into Alt-Svc discovery; omission keeps it disabled. */
   readonly maxAltSvcOrigins?: number | bigint;
   /** Separate direct, verified encrypted address resolver. */
   readonly dns?: EncryptedDns | DnsResolver;
-  /** Disable address caching; omission retains the profile policy. */
-  readonly dnsCache?: false;
+  /** Omit to retain the profile cache, set false to disable it, or supply overrides.
+   * The object form is unavailable with a Unix socket. */
+  readonly dnsCache?: false | DnsCacheOptions;
   /** Restrict new direct connections to public IPs; proxies/custom streams are unsupported. */
   readonly publicOnly?: boolean;
   /** Last core-canonical hostname wins; proxy-owned target resolution is unchanged. */
@@ -289,6 +292,22 @@ export interface NetworkOptions {
   /** Fixed UTF-8 Unix socket path. Direct H1/H2 only; URL authority and TLS identity stay unchanged.
    * Unsupported on Windows and with host/source overrides, proxies, discovery or encrypted session checkpoints. */
   readonly unixSocket?: string;
+}
+/** Unspecified fields inherit the profile cache. For a profile without a cache,
+ * supply maxEntries and ttlMs. The remaining options use neutral defaults. */
+export interface DnsCacheOptions {
+  /** Positive exact number of host records. */
+  readonly maxEntries?: number | bigint;
+  /** Lifetime in milliseconds for positive answers without a supplied TTL. */
+  readonly ttlMs?: number;
+  /** Time in milliseconds to serve stale positive answers during refresh. */
+  readonly staleGraceMs?: number;
+  /** Negative lifetime in milliseconds, or null to disable negative caching. */
+  readonly negativeTtlMs?: number | null;
+  /** Use the fallback lifetime or request native DNS TTLs on Windows. */
+  readonly systemTtl?: 'ignore' | 'firefox-windows';
+  /** Record up to this many failed IP addresses per cached record, or ignore failures. */
+  readonly addressFailurePolicy?: 'ignore' | {readonly maxUnusableAddresses: number | bigint};
 }
 export interface DnsResolverOptions {
   /** Whole lookup deadline, including callback work; default 2000 ms. */
@@ -309,7 +328,7 @@ export class DnsAnswer {
 }
 /** Explicit shared caller DNS owner. Client/fork/restore retain it without closing it.
  * Callbacks run on the registering JS context; errors retain their original cause and are never cached.
- * Close clients, then close this provider to cancel and join its actual callbacks. */
+ * An idle resolver lets the Node event loop exit. Close clients, then close the resolver to join its callbacks. */
 export class DnsResolver {
   constructor(lookup: DnsLookup, options?: DnsResolverOptions);
   /** Stops admission and awaits callback exit under one deadline; timeout permits retrying close. */
@@ -343,9 +362,10 @@ export interface SessionSharing {
   tickets?: boolean;
 }
 /** An explicit direct or proxy route, including proxy credentials. */
-export type SessionRoute = Readonly<{route: 'direct'}> | Readonly<{
+export type Route = Readonly<{route: 'direct'}> | Readonly<{
   route: 'proxy'; proxy: string; proxyUsername?: string; proxyPassword?: string; proxyUserId?: string;
 }>;
+export type SessionRoute = Route;
 export interface RestoreSessionOptions {
   /** Request-only routes; at most 256 entries and 64 KiB aggregate UTF-8 proxy/credential/user-ID text. */
   readonly receivingRoutes?: readonly SessionRoute[];
@@ -372,8 +392,7 @@ export type RedirectPolicy = (Readonly<{mode: 'none'}>
   & Readonly<{credentialHeaders?: readonly string[]}>;
 export const RedirectDecision: Readonly<{Follow: 'follow'; Stop: 'stop'; Reject: 'reject'}>;
 export type RedirectDecision = 'follow' | 'stop' | 'reject';
-/** Owned immutable metadata for an eligible hop in an ordinary HTTP request.
- * Dedicated EventSource does not support custom redirect defaults. */
+/** Owned immutable metadata for an eligible redirect hop in HTTP or EventSource. */
 export interface RedirectAttempt {
   readonly fromUrl: string;
   readonly toUrl: string;
@@ -428,6 +447,8 @@ export interface RequestOptions {
   method?: string;
   protocol?: RequestProtocol;
   context?: RequestContext;
+  /** Applies to this request and its redirects and retries. Omission inherits the client route. */
+  readonly route?: Route;
   headers?: readonly Header[];
   /** Appended to the URL without changing existing query spelling. */
   query?: OrderedFields;
@@ -514,7 +535,7 @@ export interface EventSourceOptions {
   /** Per-attempt limits end at the response head. Use idleTimeoutMs for body inactivity. */
   readonly timeouts?: Omit<Timeouts, 'readIdleMs'>;
   /** Inherited by every reconnect; omission retains the client route. */
-  readonly route?: SessionRoute;
+  readonly route?: Route;
   /** Cancels the whole source, including setup, reads and reconnect sleep. */
   readonly signal?: AbortSignal;
 }
@@ -563,6 +584,8 @@ export class EventStream implements AsyncIterableIterator<SseEvent> {
 export class Response implements AsyncIterable<Buffer> {
   private constructor();
   readonly status: number;
+  /** True for HTTP status codes 200 through 299. */
+  readonly ok: boolean;
   readonly protocol: 'http1' | 'http2' | 'http3';
   readonly url: string;
   readonly redirects: number;
@@ -572,6 +595,8 @@ export class Response implements AsyncIterable<Buffer> {
   readonly decodedContentCodings: readonly ContentCoding[];
   readonly redirectHistory: RedirectHistory | null;
   readonly headers: readonly ResponseHeader[];
+  /** Returns copies of matching values in wire order using a case-insensitive field name. */
+  headerValues(name: string): Buffer[];
   /** Non-draining snapshot. Complete requires validated body EOF; Buffers are owned copies. */
   readonly trailers: ResponseTrailers;
   /** Reads up to 1–65,536 bytes (default 65,536); returns null at EOF. */
@@ -596,7 +621,7 @@ export interface WebSocketOptions {
   /** Offer permessage-deflate for this opening. Defaults to false. */
   readonly perMessageDeflate?: boolean;
   /** Omission inherits the client route; this changes only the opening. */
-  readonly route?: SessionRoute;
+  readonly route?: Route;
   /** Fills the Rust opening template; also inherits client headers. */
   readonly headers?: readonly Header[];
   /** Covers opening and the entire connection lifetime. */
@@ -668,7 +693,7 @@ export class Client {
   constructor(options: ClientOptions);
   /** Creates an open client with independent pools, even from a closed source. */
   fork(sharing?: SessionSharing): Client;
-  /** Encrypted supported state, at most 32 MiB; key must contain exactly 32 bytes. CPU work is not abortable. */
+  /** Encrypts supported state up to 32 MiB using a 32-byte key. Available after close. */
   exportSession(key: Uint8Array): Promise<Buffer>;
   /** null means disabled; [] means enabled and empty. Cookie data is unencrypted. */
   exportCookies(): readonly CookieSnapshotEntry[] | null;
@@ -682,7 +707,7 @@ export class Client {
   exportSessionTickets(key: Uint8Array): Promise<Buffer>;
   /** Authenticates before mutation. Receiving routes select compatible owners, not routing; at most 256 routes/64 KiB UTF-8 text. CPU work is not abortable. */
   importSessionTickets(snapshot: Uint8Array, key: Uint8Array, options?: RestoreSessionOptions): Promise<void>;
-  /** Restores independent pools using this client's configuration; leaves this client unchanged. */
+  /** Creates an independent open client from the checkpoint and this client's configuration, even after close. */
   restoreSession(snapshot: Uint8Array, key: Uint8Array, options?: RestoreSessionOptions): Promise<Client>;
   /** Saves encrypted state. Backend errors retain cause; CPU encoding cannot be interrupted. */
   saveSession(store: SessionStore, name: string, key: Uint8Array, options: SessionStorageOptions): Promise<void>;
@@ -707,12 +732,12 @@ export class Client {
   clearSessionTickets(): number;
   closeIdleConnections(): Promise<void>;
   refreshConnections(): Promise<void>;
-  /** Stops new requests and waits for admitted work, including open WebSockets.
+  /** Stops new requests and waits for admitted work, including open WebSockets and native checkpoints.
    * A timeout leaves existing responses and sockets usable. Close can be retried.
    * Concurrent calls join the pending close and its original timeout.
    */
   close(options?: { timeoutMs?: number }): Promise<void>;
-  /** Aborts admitted work, then waits for cleanup within the close timeout. */
+  /** Aborts network work and waits for cleanup and admitted native checkpoints within the close timeout. */
   destroy(options?: { timeoutMs?: number }): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
 }

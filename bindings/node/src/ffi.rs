@@ -50,9 +50,10 @@ pub use header_hook::{
     RedirectHookInvocation,
 };
 pub use options::{
-    ClientOptions, ConnectionRetryOptions, ContentDecodingOptions, FileUpload, HostOverrideOptions,
-    NetworkOptions, PoolOptions, RedirectPolicyOptions, RequestOptions, RetryPolicyOptions,
-    SessionRouteOptions, StatusRetryOptions, WireHeader,
+    ClientOptions, ConnectionRetryOptions, ContentDecodingOptions, DnsAddressFailureOptions,
+    DnsCacheOptions, FileUpload, HostOverrideOptions, NetworkOptions, PoolOptions,
+    RedirectPolicyOptions, RequestOptions, RetryPolicyOptions, SessionRouteOptions,
+    StatusRetryOptions, WireHeader,
 };
 pub(crate) use options::{policy_count, positive_count};
 pub use prepared_body::{

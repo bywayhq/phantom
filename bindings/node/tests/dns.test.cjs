@@ -251,6 +251,22 @@ test('DNS cache sharing, hard zero TTL, host overrides and proxy-owned target re
   }
 });
 
+test('DoH zero record TTL remains uncacheable with configured stale grace', {timeout: 30000}, async (t) => {
+  const target = await origin(t);
+  const dns = await resolver(t, 'https');
+  dns.ttl = 0;
+  const owner = client(t, undefined, {
+    network: {dns: dns.options(), dnsCache: {staleGraceMs: 60000}},
+  });
+
+  await send(owner, target);
+  await send(owner, target);
+  assert.deepEqual(dns.queries.map(({name, type}) => [name, type]), [
+    ['answer.invalid', 1], ['answer.invalid', 1],
+  ]);
+  assert.equal(target.requests.length, 2);
+});
+
 test('uncached DNS cancellation releases admission without disrupting a live response or resolver reuse', {timeout: 30000}, async (t) => {
   for (const kind of ['https', 'tls']) {
     const target = await origin(t), dns = await resolver(t, kind);

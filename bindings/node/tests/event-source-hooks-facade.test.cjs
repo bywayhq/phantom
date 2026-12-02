@@ -206,11 +206,15 @@ test('per-read cancellation preserves the same pending GET and callback pump', a
   await source.closeAsync();
 });
 
-test('source close waits for actual callback exit and does not abort its finalizer twice', async () => {
+test('source and client close wait for callback exit despite a shadowed registration name', async () => {
   const {Client, sources} = facade();
   const entered = deferred(), cleaning = deferred(), release = deferred();
   let calls = 0, exited = false, aborts = 0;
   const client = new Client({profile: 'exact'});
+  let intercepted = false;
+  Object.defineProperty(client, '_trackHeaderPump', {
+    value() { intercepted = true; },
+  });
   const source = await client.eventSource('https://local/events', {protocol: 'http2', headerHooks: [async context => {
     if (++calls === 2) {
       context.signal.addEventListener('abort', () => { aborts++; }); entered.resolve();
@@ -222,12 +226,19 @@ test('source close waits for actual callback exit and does not abort its finaliz
   const observed = assert.rejects(pending, /source closed/);
   await entered.promise;
   const closing = source.closeAsync({timeoutMs: 10});
-  await cleaning.promise;
-  await assert.rejects(closing, {code: 'Timeout'});
-  await assert.rejects(client.close({timeoutMs: 0}), {code: 'Timeout'});
-  assert.equal(exited, false); assert.equal(aborts, 1);
-  source.close(); release.resolve();
-  await source.closeAsync(); await observed;
+  try {
+    await cleaning.promise;
+    await assert.rejects(closing, {code: 'Timeout'});
+    await assert.rejects(client.close({timeoutMs: 0}), {code: 'Timeout'});
+    assert.equal(intercepted, false);
+    assert.equal(exited, false); assert.equal(aborts, 1);
+  } finally {
+    source.close();
+    release.resolve();
+    await source.closeAsync();
+    await observed;
+    await client.close();
+  }
   assert.equal(exited, true); assert.equal(aborts, 1);
 });
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const {AsyncLocalStorage} = require('node:async_hooks');
+const {AsyncLocalStorage, createHook} = require('node:async_hooks');
 const {setImmediate: turn} = require('node:timers/promises');
 const path = require('node:path');
 const {test} = require('node:test');
@@ -15,20 +15,41 @@ function deferred() {
   return {promise, resolve, reject};
 }
 
-function facade() {
+function facade({subscribeError, stopError} = {}) {
   const owners = [], answers = [], clients = [];
   class Owner {
-    constructor(timeout, maximum) {this.timeout = timeout; this.maximum = maximum; this.queue = []; this.entries = new Map(); this.serial = 0n; this.closed = false; this.waiting = undefined; this.result = [];}
-    next() {
-      if (this.closed) return Promise.resolve(null);
-      if (this.queue.length) return Promise.resolve(this.queue.shift());
-      this.waiting = deferred(); return this.waiting.promise;
+    constructor(timeout, maximum) {
+      this.timeout = timeout;
+      this.maximum = maximum;
+      this.queue = [];
+      this.entries = new Map();
+      this.serial = 0n;
+      this.closed = false;
+      this.notificationQueued = false;
+      this.result = [];
+    }
+    subscribe(onReady) {
+      this.onReady = onReady;
+      if (subscribeError) throw subscribeError;
+    }
+    take() {
+      if (this.closed) return null;
+      const invocation = this.queue.shift();
+      if (invocation === undefined) return null;
+      this.entries.get(invocation.ticket).claimed = true;
+      return invocation;
     }
     emit(host = 'example.test') {
       const ticket = ++this.serial, entry = {ticket, host, cancelled: deferred(), done: deferred()};
       this.entries.set(ticket, entry);
-      if (this.waiting) {this.waiting.resolve({ticket, host}); this.waiting = undefined;}
-      else this.queue.push({ticket, host});
+      this.queue.push({ticket, host});
+      if (!this.notificationQueued) {
+        this.notificationQueued = true;
+        setImmediate(() => {
+          this.notificationQueued = false;
+          this.onReady?.();
+        });
+      }
       return entry;
     }
     isActive(ticket) {return !this.closed && this.entries.has(ticket);}
@@ -43,7 +64,16 @@ function facade() {
     wasReported(ticket) {return this.retained?.ticket !== ticket || this.retained.reported;}
     acknowledge(ticket) {if (this.retained?.ticket === ticket) this.retained = undefined;}
     discard(ticket) {const entry = this.entries.get(ticket); this.entries.delete(ticket); if (entry) {entry.cancelled.resolve(); entry.done.resolve();}}
-    stop() {this.closed = true; this.waiting?.resolve(null); for (const entry of this.entries.values()) entry.cancelled.resolve();}
+    stop() {
+      if (stopError) throw stopError;
+      this.closed = true;
+      this.onReady = undefined;
+      this.queue.length = 0;
+      for (const entry of this.entries.values()) {
+        if (entry.claimed) entry.cancelled.resolve();
+        else this.discard(entry.ticket);
+      }
+    }
     async close(timeout) {
       this.stop();
       let timer;
@@ -101,6 +131,49 @@ test('caller DNS uses the registration async context and permits concurrent host
   assert(entered.every(({signal}) => signal instanceof AbortSignal && !signal.aborted));
   release.resolve(); await Promise.all([first.done.promise, second.done.promise]);
   assert.equal(owners[0].result.length, 2); await resolver.close();
+});
+
+test('caller DNS stops the native owner when subscribing to readiness fails', () => {
+  const original = Error('private readiness setup failure');
+  const {DnsResolver, owners} = facade({subscribeError: original});
+  assert.throws(() => new DnsResolver(() => {}), (error) => error.code === 'NativeFailure' && error.cause === original);
+  assert.equal(owners[0].closed, true);
+  assert.equal(owners[0].onReady, undefined);
+});
+
+test('caller DNS preserves the subscription error and releases its resource when rollback also fails', async () => {
+  const original = Error('private readiness setup failure');
+  const {DnsResolver} = facade({subscribeError: original, stopError: Error('native stop failed')});
+  let resourceId;
+  let destroyed = false;
+  const hook = createHook({
+    init(id, type) { if (type === 'PhantomDnsResolver') resourceId = id; },
+    destroy(id) { if (id === resourceId) destroyed = true; },
+  }).enable();
+  try {
+    assert.throws(() => new DnsResolver(() => {}), (error) => error.code === 'NativeFailure' && error.cause === original);
+    assert.notEqual(resourceId, undefined);
+    await turn();
+    assert.equal(destroyed, true);
+  } finally {
+    hook.disable();
+  }
+});
+
+test('caller DNS retains a readiness failure for close and discards undelivered lookups', async () => {
+  const {DnsResolver, owners} = facade();
+  const original = Error('private readiness delivery failure');
+  let calls = 0;
+  const resolver = new DnsResolver(() => { calls++; });
+  owners[0].take = () => { throw original; };
+  const queued = owners[0].emit();
+
+  await turn();
+  assert.equal(owners[0].closed, true);
+  await queued.done.promise;
+  assert.equal(calls, 0);
+  await assert.rejects(resolver.close(), (error) => error.code === 'NativeFailure' && error.cause === original);
+  await resolver.close();
 });
 
 test('caller DNS close retains actual callback exit and reports a late original failure once', async () => {
@@ -200,7 +273,7 @@ test('a DNS callback descendant can close the provider after actual callback exi
   } finally {await resolver.close();}
 });
 
-test('idle provider pump permits collection and explicit close releases the callback reference', () => {
+test('idle provider subscription permits collection and explicit close releases the callback reference', () => {
   execFileSync(process.execPath, ['--expose-gc', '-e', `
     const assert = require('node:assert/strict');
     const path = require('node:path');

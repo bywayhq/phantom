@@ -1,22 +1,79 @@
+// @ts-check
 'use strict';
 
 const { types } = require('node:util');
 
-const { PhantomError } = require('./errors.cjs');
-const { orderedDataArray, integer, positiveCount } = require('./validation.cjs');
 const { dnsOptions } = require('./dns.cjs');
+const { PhantomError } = require('./errors.cjs');
 const { resolverHandle } = require('./resolver.cjs');
+const { orderedDataArray, integer, policyFields, positiveCount } = require('./validation.cjs');
 
+/** @typedef {import('../index.js').ClientOptions} ClientOptions */
+/** @typedef {import('../index.js').PoolOptions} PoolOptions */
+/** @typedef {import('./client-native.cjs').NativeDnsCacheOptions} NativeDnsCacheOptions */
+
+const cacheDurationFields = /** @type {const} */ (['ttlMs', 'staleGraceMs']);
+
+/** @param {unknown} value @param {string} name */
+function cacheDuration(value, name) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) {
+    throw new PhantomError('InvalidArgument', `dnsCache.${name} must be finite nonnegative milliseconds in range`);
+  }
+  return value;
+}
+
+/** @param {unknown} value @returns {false | NativeDnsCacheOptions | undefined} */
+function dnsCacheOptions(value) {
+  if (value === undefined || value === false) return value;
+
+  const fields = policyFields(value, [
+    'maxEntries', ...cacheDurationFields, 'negativeTtlMs', 'systemTtl', 'addressFailurePolicy',
+  ]);
+  /** @type {{-readonly [Field in keyof NativeDnsCacheOptions]: NativeDnsCacheOptions[Field]}} */
+  const cache = Object.create(null);
+
+  if (fields.maxEntries !== undefined) cache.maxEntries = positiveCount(fields.maxEntries);
+  for (const name of cacheDurationFields) {
+    if (fields[name] !== undefined) cache[name] = cacheDuration(fields[name], name);
+  }
+  if (fields.negativeTtlMs !== undefined) {
+    cache.negativeTtlMs = fields.negativeTtlMs === null ? false : cacheDuration(fields.negativeTtlMs, 'negativeTtlMs');
+  }
+
+  const systemTtl = fields.systemTtl;
+  if (systemTtl !== undefined) {
+    if (systemTtl !== 'ignore' && systemTtl !== 'firefox-windows') {
+      throw new PhantomError('InvalidArgument', 'dnsCache.systemTtl must be ignore or firefox-windows');
+    }
+    cache.systemTtl = systemTtl;
+  }
+
+  const addressFailurePolicy = fields.addressFailurePolicy;
+  if (addressFailurePolicy !== undefined) {
+    if (addressFailurePolicy === 'ignore') {
+      cache.addressFailurePolicy = addressFailurePolicy;
+    } else {
+      const policy = policyFields(addressFailurePolicy, ['maxUnusableAddresses']);
+      cache.addressFailurePolicy = Object.freeze({ maxUnusableAddresses: positiveCount(policy.maxUnusableAddresses) });
+    }
+  }
+
+  return Object.freeze(cache);
+}
+
+/** @param {ClientOptions} options */
 function networkOptions(options) {
   const field = Object.getOwnPropertyDescriptor(options, 'network');
   if (field === undefined) return undefined;
   if (!Object.hasOwn(field, 'value')) throw new PhantomError('InvalidArgument', 'network must be a data field');
   if (field.value === undefined) return undefined;
+  /** @param {unknown} value @param {readonly PropertyKey[]} names */
   const fields = (value, names) => {
     if (value === null || typeof value !== 'object' || types.isProxy(value)
       || ![Object.prototype, null].includes(Object.getPrototypeOf(value))) {
       throw new PhantomError('InvalidArgument', 'network settings must be data objects');
     }
+    /** @type {PropertyDescriptorMap} */
     const result = Object.getOwnPropertyDescriptors(value);
     for (const key of Reflect.ownKeys(result)) {
       if (!names.includes(key) || !Object.hasOwn(result[key], 'value')) {
@@ -29,9 +86,9 @@ function networkOptions(options) {
   const maxAltSvcOrigins = input.maxAltSvcOrigins?.value === undefined ? undefined : positiveCount(input.maxAltSvcOrigins.value);
   const callerResolver = resolverHandle(input.dns?.value);
   const dns = callerResolver === undefined ? dnsOptions(input.dns?.value) : undefined;
-  const dnsCache = input.dnsCache?.value;
-  if (dnsCache !== undefined && dnsCache !== false) throw new PhantomError('InvalidArgument', 'dnsCache must be false or omitted');
+  const dnsCache = dnsCacheOptions(input.dnsCache?.value);
   let remainingBytes = 65536, remainingEntries = 1024;
+  /** @param {unknown} value */
   const string = (value) => {
     if (typeof value !== 'string') throw new PhantomError('InvalidArgument', 'network fields require strings');
     if (value.length > remainingBytes) throw new PhantomError('InputLimit', 'network configuration exceeds its byte limit');
@@ -39,6 +96,7 @@ function networkOptions(options) {
     if (remainingBytes < 0) throw new PhantomError('InputLimit', 'network configuration exceeds its byte limit');
     return value;
   };
+  /** @param {unknown} value */
   const array = (value) => {
     const result = orderedDataArray(value, remainingEntries, 'network entries');
     remainingEntries -= result.length;
@@ -66,6 +124,7 @@ function networkOptions(options) {
     ...(maxAltSvcOrigins === undefined ? {} : {maxAltSvcOrigins})});
 }
 
+/** @param {ClientOptions} options @returns {PoolOptions | undefined} */
 function poolOptions(options) {
   const field = Object.getOwnPropertyDescriptor(options, 'pool');
   if (field === undefined) return undefined;
@@ -89,6 +148,7 @@ function poolOptions(options) {
     'maxPendingHttp3RequestsPerOrigin',
     'maxHttp3ConnectionsPerOrigin',
   ];
+  /** @type {Record<string, number>} */
   const result = {};
   for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(value))) {
     if ((!counts.includes(name) && name !== 'negotiatedSetupWaitLimitMs') || !Object.hasOwn(descriptor, 'value')) {

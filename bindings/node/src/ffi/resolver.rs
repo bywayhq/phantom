@@ -3,8 +3,9 @@
 use std::{fmt, net::IpAddr, sync::Arc, time::Duration};
 
 use napi::{
-    Env, JsString, Result,
-    bindgen_prelude::{Array, AsyncBlock, AsyncBlockBuilder, BigInt, Unknown},
+    Env, JsString, Result, Status,
+    bindgen_prelude::{Array, AsyncBlock, AsyncBlockBuilder, BigInt, Function, Unknown},
+    threadsafe_function::ThreadsafeFunctionCallMode,
 };
 use napi_derive::napi;
 use phantom::{AddressAnswer, AddressNegativeKind};
@@ -117,18 +118,33 @@ fn ticket(value: BigInt) -> Result<u64> {
 }
 #[napi]
 impl NativeDnsResolver {
-    /// Pulls one bounded lookup from the provider owner.
+    /// Installs an unreferenced, single-slot notification for queued lookups.
     #[napi]
-    pub fn next(&self, env: Env) -> Result<AsyncBlock<Option<DnsLookup>>> {
-        let owner = Arc::clone(&self.owner);
-        AsyncBlockBuilder::new(async move {
-            Ok(owner.next().await.map(|call| DnsLookup {
-                ticket: BigInt::from(call.ticket),
-                host: call.host,
-            }))
+    pub fn subscribe(&self, on_ready: Function<'_, (), ()>) -> Result<()> {
+        let ready = on_ready
+            .build_threadsafe_function::<()>()
+            .weak::<true>()
+            .max_queue_size::<1>()
+            .build()?;
+        self.owner.subscribe(move || {
+            // A queued notification already covers the current work.
+            matches!(
+                ready.call((), ThreadsafeFunctionCallMode::NonBlocking),
+                Status::Ok | Status::QueueFull
+            )
         })
-        .build(&env)
     }
+
+    /// Claims one bounded lookup for dispatch on the JavaScript thread.
+    #[napi]
+    #[must_use]
+    pub fn take(&self) -> Option<DnsLookup> {
+        self.owner.take().map(|call| DnsLookup {
+            ticket: BigInt::from(call.ticket),
+            host: call.host,
+        })
+    }
+
     /// Checks liveness before queued metadata reaches user code.
     #[napi]
     pub fn is_active(&self, value: BigInt) -> Result<bool> {

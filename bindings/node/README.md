@@ -139,6 +139,11 @@ WebSocket openings do not use hooks.
 
 ## Read a response
 
+`response.ok` is true for status codes 200 through 299.
+`response.headerValues('content-type')` returns an array of matching buffers in
+wire order. Lookups ignore case, preserve duplicate values, and return copies.
+Use `response.headers` for the full ordered list of fields.
+
 `read(maximumBytes)` pulls up to 65,536 bytes; `null` means EOF. Only one reader
 can be pending. `bytes(maximumBytes)`, `text(maximumBytes)` and
 `json(maximumBytes)` consume the remaining body within your byte limit and
@@ -241,10 +246,11 @@ unfinished iterator on output failure, and imposes no total byte limit. Leaving
 `AbortSignal` interrupts setup, uploads and body reads; it remains attached
 after the response head. Other multiplexed streams remain usable. Pipeline
 can report `AbortError` or `AggregateError`; direct reads use `Cancelled`.
-`close()` stops new requests and drains existing work, including WebSockets.
-Finish or close each response and socket while it waits. The default timeout
-is five seconds; a timeout leaves them usable, and you can retry close.
-Use `destroy()` to cancel them and wait for cleanup instead. Both accept
+`close()` stops new requests and drains existing work, including WebSockets
+and native checkpoint exports and restores. Finish or close each response
+and socket while it waits. The default timeout is five seconds. A timeout
+leaves them usable, and you can retry close. Use `destroy()` to cancel
+network work and wait for cleanup. Both accept
 `{timeoutMs}`; concurrent calls join the pending close and its timeout.
 
 Set client/request `timeouts` with `poolAdmissionMs`, `connectMs`,
@@ -264,6 +270,21 @@ Use paired `proxyUsername`/`proxyPassword` for HTTP or SOCKS5, or `proxyUserId`
 for SOCKS4 (up to 255 UTF-8 bytes without NUL; no password support). SOCKS4
 resolves targets locally; SOCKS4a sends target names to the proxy. HTTP credentials
 use Basic authentication. Proxy environment variables are ignored.
+
+Set `route` on an HTTP request to select a route for that request, including its
+redirects and retries. Omit it to use the client's route. A client configured
+with a proxy can make a direct request.
+
+```js
+const response = await client.get(url, {route: {route: 'direct'}});
+console.log(await response.text(64 * 1024));
+```
+
+To use a proxy for one request, pass
+`{route: {route: 'proxy', proxy: 'http://127.0.0.1:8080'}}`. The inner route
+object also accepts proxy credentials and uses the same fields as WebSocket
+and EventSource routes. An incompatible route and protocol fail with
+`UnsupportedRoute`.
 
 Use `network: {hostOverrides: [{host: 'localhost', addresses: ['127.0.0.1']}],
 localAddresses: ['127.0.0.1']}` to override local DNS and choose a source address.
@@ -287,9 +308,8 @@ const network = {dns: {
 Pass `network` to the client. HTTPS uses HTTP/2. TLS uses `kind: 'tls'`,
 `serverName` and IP:port bootstrap strings. Both verify identity and connect
 directly, independently of application proxy/source settings, without system or
-cleartext fallback. `roots` adds DNS-only DER anchors. `dnsCache: false` disables
-address caching; omission retains profile policy and record lifetimes.
-HTTPS-record discovery is separate.
+cleartext fallback. `roots` adds DNS-only DER anchors. HTTPS-record discovery
+has its own configuration.
 
 For caller DNS, use `network: {dns: resolver}` with an explicitly shared
 `new DnsResolver((host, {signal}) => lookup(host, signal))`. Return
@@ -298,15 +318,49 @@ For caller DNS, use `network: {dns: resolver}` with an explicitly shared
 TTL starts when the answer is constructed. The default lookup timeout is 2 s
 with eight admitted callbacks; cancellation does not free a slot until the
 callback exits. Client forks retain the resolver, including after client close.
-Close clients, then `await resolver.close()` to join callbacks. Provider closure
+An idle resolver lets the process or Worker exit naturally. Close clients, then
+`await resolver.close()` to join callbacks explicitly. Provider closure
 affects every attached client; operational callback errors retain their cause
 and are never cached. Closing the provider stops new callbacks; existing pooled
 connections and cached answers remain usable.
 
+Set `network.dnsCache` to override the profile's address cache policy. For
+example, this policy limits cached host names, sets a fallback TTL for
+system answers, and disables negative caching.
+
+```js
+const network = {
+  dnsCache: {maxEntries: 256, ttlMs: 30_000, negativeTtlMs: null},
+};
+```
+
+Omit `dnsCache` to inherit the profile policy, or use `false` to disable the
+cache. An object inherits each omitted setting from the profile. If the
+profile has no cache policy, provide `maxEntries` and `ttlMs` to enable one.
+Other settings then start with zero stale grace, disabled negative caching,
+and disabled native TTL and failed-address tracking.
+
+All durations are finite nonnegative milliseconds, including fractional
+values. `ttlMs` is the fallback lifetime for system answers without a
+native TTL. `staleGraceMs` allows reuse of eligible positive answers while
+a refresh runs. Positive caller, DoH, and DoT answers keep their hard
+lifetimes. `negativeTtlMs` sets the lifetime for failed system lookups
+and caps typed negative answers. Use `null` to disable negative caching.
+The cache covers addresses Phantom resolves locally for a connection,
+including proxy hosts and local-DNS SOCKS targets. Host overrides bypass
+it. Call `client.clearDnsCache()` to forget cached answers.
+
+Use `systemTtl: 'firefox-windows'` to obtain native TTLs for Windows system
+lookups. Other hosts use the fallback lifetime. Select `'ignore'` to use
+the fallback on Windows as well.
+Set `addressFailurePolicy: {maxUnusableAddresses: 64}` to track failed
+addresses per cached host, or `'ignore'` to leave address order alone.
+
 On Unix, `network: {unixSocket: '/run/service.sock'}` sends direct HTTP/1 or
 HTTP/2 through that socket. The URL still supplies HTTP authority and TLS
-identity. Paths are used as supplied. Source/DNS overrides, proxies, discovery
-and encrypted session checkpoints are unsupported with this transport.
+identity. Paths are used as supplied. This transport accepts an omitted
+`dnsCache` or `false`. Source/DNS overrides, proxies, discovery, and encrypted
+session checkpoints are unsupported.
 
 `serverSpkiPins` and `proxyServerSpkiPins` independently restrict origin and
 HTTPS-proxy TLS to accepted leaf keys, while retaining chain and hostname
@@ -432,8 +486,9 @@ its `finally`. Part/count limits and ownership rules are in `RequestOptions`.
 
 ## Capacity and errors
 
-`maximumActiveRequests` counts requests plus unfinished bodies: default 32,
-range 1..1024. Full admission returns `Capacity`. Each Worker has an environment
+`maximumActiveRequests` bounds active requests, unfinished bodies, and native
+checkpoint operations. The default is 32 and the range is 1..1024. Full
+admission returns `Capacity`. Each Worker has an environment
 with at most 128 open clients; closed clients remain charged until their work
 settles. `PhantomError.code` identifies failures, with `protocol` and
 `timeoutPhase` when known. Messages omit inputs, credentials and file paths.
@@ -581,7 +636,13 @@ are limited to 32 MiB. Optional `receivingRoutes` validate request-only ticket
 routes, with the same 256-entry/64-KiB text bound; profile, trust and default
 route must match. Cookies, direct Alt-Svc and
 TLS tickets use core persistence rules; this is not serialized configuration.
-CPU work runs off the event loop and is not abortable.
+Checkpoint CPU work runs off the event loop and continues if shutdown times
+out. Each export or restore takes one `maximumActiveRequests` slot.
+New checkpoint calls during native shutdown fail with `ShutdownInProgress`.
+After native shutdown settles, the same client can export and restore
+whenever a slot is free.
+A restore admitted before shutdown can finish with an independent open
+client. Close that client separately.
 
 For caller-owned storage, implement `SessionStore.load(name, {signal})` returning
 encrypted bytes or `null` for absence, and `save(name, snapshot, {signal})`.

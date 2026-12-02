@@ -10,7 +10,7 @@ const { test: run } = require('node:test');
 const { Worker } = require('node:worker_threads');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
-const { Client, AttemptBudget, PhantomError, profiles } = require('..');
+const { Client, AttemptBudget, HeaderHookContext, PhantomError, profiles } = require('..');
 const test = (name, action) => run(name, { timeout: 30000 }, action);
 
 const profile = process.platform === 'win32'
@@ -41,8 +41,37 @@ test('CJS and ESM share the native catalog and classes', async () => {
   const esm = await import('../index.mjs');
   assert.equal(esm.Client, Client);
   assert.equal(esm.AttemptBudget, AttemptBudget);
+  assert.equal(esm.HeaderHookContext, HeaderHookContext);
+  assert.equal('_trackHeaderPump' in Client.prototype, false);
+  assert.equal('_finish' in HeaderHookContext.prototype, false);
   assert.ok(profiles().includes(profile));
   assert.deepEqual(esm.profiles(), profiles());
+});
+
+test('reports successful status and looks up ordered response header bytes', async (t) => {
+  const { url } = await peer(t, (req, res) => {
+    const status = req.url === '/ok' ? 299 : 300;
+    res.writeHead(status, ['X-Duplicate', 'first', 'X-Other', 'middle', 'x-duplicate', '\x80']);
+    res.end();
+  });
+  const client = makeClient();
+  t.after(() => client.close());
+
+  const success = await client.request(url + '/ok', request);
+  success.close();
+  assert.equal(success.ok, true);
+  assert.deepEqual(success.headerValues('missing'), []);
+  assert.throws(() => success.headerValues('bad name'), { code: 'ERR_INVALID_HTTP_TOKEN' });
+
+  const values = success.headerValues('X-DuPLiCate');
+  assert.deepEqual(values, [Buffer.from('first'), Buffer.from([0x80])]);
+  values[0].fill(0);
+  assert.deepEqual(success.headerValues('x-duplicate'), [Buffer.from('first'), Buffer.from([0x80])]);
+
+  const other = await client.request(url + '/other', request);
+  other.close();
+  assert.equal(other.status, 300);
+  assert.equal(other.ok, false);
 });
 
 test('reuses connections and preserves ordered duplicate byte fields and owned uploads', async (t) => {

@@ -106,6 +106,70 @@ test('HTTP proxy hostname overrides apply without resolving the origin locally',
   assert.deepEqual(requests, ['http://phantom.invalid/path']);
 });
 
+test('request routes override the default through redirects and retries', {timeout: 15000}, async (t) => {
+  const directTargets = [];
+  const originPort = await listen(t, http.createServer((request, response) => {
+    directTargets.push(request.url);
+    response.end('origin');
+  }));
+  const origin = `http://127.0.0.1:${originPort}`;
+
+  const proxyTargets = [];
+  let retryAttempts = 0;
+  let proxyConnections = 0;
+  const proxyServer = http.createServer((request, response) => {
+    proxyTargets.push(request.url);
+    if (request.url === origin + '/redirect') {
+      response.writeHead(302, {location: '/finish'});
+    } else if (request.url === origin + '/retry' && ++retryAttempts === 1) {
+      response.writeHead(503);
+    }
+    response.end('proxy');
+  });
+  proxyServer.on('connection', () => { proxyConnections++; });
+  const proxyPort = await listen(t, proxyServer);
+  const proxy = `http://127.0.0.1:${proxyPort}`;
+  const directClient = new Client({profile, route: 'direct'});
+  const proxyClient = new Client({profile, route: 'proxy', proxy});
+  t.after(() => directClient.close());
+  t.after(() => proxyClient.close());
+
+  const http1 = {context: 'raw', protocol: 'http1', timeoutMs: 5000};
+  const direct = await proxyClient.get(origin + '/direct-override', {...http1, route: {route: 'direct'}});
+  assert.equal(await direct.text(16), 'origin');
+
+  const proxied = await directClient.get(origin + '/redirect', {
+    ...http1,
+    route: {route: 'proxy', proxy},
+    redirectPolicy: {mode: 'limited', maximumHops: 1},
+  });
+  assert.equal(await proxied.text(16), 'proxy');
+  assert.equal(proxied.redirects, 1);
+  assert.equal(proxied.url, origin + '/finish');
+
+  const retried = await directClient.get(origin + '/retry', {
+    ...http1,
+    route: {route: 'proxy', proxy},
+    retryPolicy: {statusRetry: {statuses: [503], maximum: 1, delayMs: 0}},
+  });
+  assert.equal(retried.status, 200);
+  assert.equal(await retried.text(16), 'proxy');
+  assert.equal(retryAttempts, 2);
+
+  assert.equal(await (await directClient.get(origin + '/direct-default', http1)).text(16), 'origin');
+  assert.equal(await (await proxyClient.get(origin + '/proxy-default', http1)).text(16), 'proxy');
+  const connections = proxyConnections;
+  await assert.rejects(directClient.get(origin.replace('http:', 'https:'), {
+    ...http1,
+    protocol: 'http3',
+    route: {route: 'proxy', proxy},
+  }), code('UnsupportedRoute'));
+
+  assert.deepEqual(directTargets, ['/direct-override', '/direct-default']);
+  assert.deepEqual(proxyTargets, ['/redirect', '/finish', '/retry', '/retry', '/proxy-default'].map((target) => origin + target));
+  assert.equal(proxyConnections, connections);
+});
+
 test('native network address and source validation fails without echoing input', () => {
   for (const [network, expected] of [[{localAddresses: ['0.0.0.0']}, 'InvalidPolicy'], [{interface: ''}, 'InvalidPolicy'],
     [{hostOverrides: [{host: '127.0.0.1', addresses: ['127.0.0.1']}]}, 'InvalidPolicy'],
@@ -127,5 +191,8 @@ test('public-only admission denies literal and overridden loopback before connec
   for (const host of ['127.0.0.1', 'network.invalid']) {
     await assert.rejects(owner.request(`http://${host}:${port}/`, {...options, protocol: 'http1'}), code('DestinationDenied'));
   }
+  await assert.rejects(owner.get(`http://127.0.0.1:${port}/`, {
+    ...options, protocol: 'http1', route: {route: 'direct'},
+  }), code('DestinationDenied'));
   assert.equal(connections, 0);
 });

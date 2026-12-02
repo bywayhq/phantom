@@ -7,7 +7,7 @@ use std::sync::{
 
 use napi::{Env, Result};
 use phantom::{Client, HttpProxy, Route, SessionSharing, Socks4Proxy, Socks5Proxy};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::{error::failure, ffi::ClientOptions, profile::ProfileState, response::Exchange};
 
@@ -39,16 +39,24 @@ impl Environment {
         resolvers.push(Arc::downgrade(owner));
         Ok(())
     }
-    pub(crate) fn register(&self, client: &Arc<ClientState>) -> Result<()> {
+    fn register(
+        &self,
+        client: &Arc<ClientState>,
+        restore_source: Option<&ClientState>,
+    ) -> Result<()> {
         let mut clients = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
         if self.closed.load(Ordering::Acquire) {
             return Err(failure("ClientClosed", "Node environment is closed"));
         }
 
         clients.retain(|client| {
-            client
-                .upgrade()
-                .is_some_and(|client| !client.is_closed() || !client.is_quiescent())
+            client.upgrade().is_some_and(|client| {
+                // A closed template may hand its slot to its own completed restore.
+                let finishing = usize::from(
+                    restore_source.is_some_and(|source| std::ptr::eq(source, client.as_ref())),
+                );
+                !client.is_closed() || !client.is_quiescent(finishing)
+            })
         });
         if clients.len() >= MAXIMUM_CLIENTS_PER_ENV {
             return Err(failure(
@@ -108,9 +116,8 @@ impl ClientState {
         timeouts: phantom::RequestTimeouts,
         custom_redirect: bool,
         resolver: Option<Arc<crate::resolver::Owner>>,
-        environment: &Environment,
-    ) -> Result<Arc<Self>> {
-        let state = Arc::new(Self {
+    ) -> Arc<Self> {
+        Arc::new(Self {
             core,
             profile,
             admission: Arc::new(Semaphore::new(maximum)),
@@ -124,10 +131,7 @@ impl ClientState {
             exchanges: Mutex::new(Vec::new()),
             sockets: Mutex::new(Vec::new()),
             event_sources: Mutex::new(Vec::new()),
-        });
-
-        environment.register(&state)?;
-        Ok(state)
+        })
     }
 
     pub(crate) fn fork(
@@ -135,22 +139,23 @@ impl ClientState {
         sharing: SessionSharing,
         environment: &Environment,
     ) -> Result<Arc<Self>> {
-        self.with_core(self.core.fork(sharing), environment)
+        let state = self.with_core(self.core.fork(sharing), environment)?;
+        environment.register(&state, None)?;
+        Ok(state)
     }
 
-    pub(crate) fn with_core(&self, core: Client, environment: &Environment) -> Result<Arc<Self>> {
+    fn with_core(&self, core: Client, environment: &Environment) -> Result<Arc<Self>> {
         if let Some(resolver) = &self.resolver {
             resolver.check_environment(environment)?;
         }
-        Self::new(
+        Ok(Self::new(
             core,
             Arc::clone(&self.profile),
             self.maximum,
             self.timeouts,
             self.custom_redirect,
             self.resolver.clone(),
-            environment,
-        )
+        ))
     }
 
     pub(crate) fn build(
@@ -190,6 +195,7 @@ impl ClientState {
             .as_ref()
             .map(|owner| owner.resolver())
             .or(resolver);
+        let profile_dns_cache = settings.dns_cache().copied();
         let mut builder = Client::builder(settings).route(route(
             &options.route,
             options.proxy.as_deref(),
@@ -203,7 +209,7 @@ impl ClientState {
         }
 
         if let Some(network) = options.network {
-            builder = crate::network::apply(builder, network)?;
+            builder = crate::network::apply(builder, network, profile_dns_cache)?;
         }
         if let Some(pool) = options.pool {
             builder = crate::pool::apply(builder, pool)?;
@@ -262,15 +268,16 @@ impl ClientState {
             .build()
             .map_err(crate::client_certificate::build_error)?;
 
-        Self::new(
+        let state = Self::new(
             core,
             profile,
             maximum as usize,
             timeouts,
             custom_redirect,
             caller_resolver,
-            environment,
-        )
+        );
+        environment.register(&state, None)?;
+        Ok(state)
     }
 
     pub(crate) fn register(&self, exchange: &Arc<Exchange>) -> Result<()> {
@@ -328,9 +335,30 @@ impl ClientState {
         Ok(())
     }
 
-    fn is_quiescent(&self) -> bool {
-        self.admission.available_permits() == self.maximum
+    fn is_quiescent(&self, finishing: usize) -> bool {
+        self.admission.available_permits() + finishing == self.maximum
             && !self.shutdown_pending.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn checkpoint(self: &Arc<Self>) -> Result<Checkpoint> {
+        let check_shutdown = || {
+            if self.shutdown_pending.load(Ordering::Acquire) {
+                Err(failure(
+                    "ShutdownInProgress",
+                    "client shutdown is already pending",
+                ))
+            } else {
+                Ok(())
+            }
+        };
+        check_shutdown()?;
+        let permit = Arc::clone(&self.admission).try_acquire_owned();
+        check_shutdown()?;
+        let permit = permit.map_err(|_| failure("Capacity", "client has no free request slots"))?;
+        Ok(Checkpoint {
+            owner: Arc::clone(self),
+            _permit: permit,
+        })
     }
 
     pub(crate) fn shutdown(self: &Arc<Self>) -> Result<Shutdown> {
@@ -467,6 +495,36 @@ impl Drop for ClientState {
     }
 }
 
+pub(crate) struct Checkpoint {
+    owner: Arc<ClientState>,
+    _permit: OwnedSemaphorePermit,
+}
+
+impl Checkpoint {
+    pub(crate) async fn run<T: Send + 'static>(
+        self,
+        work: impl FnOnce(&Client) -> Result<T> + Send + 'static,
+    ) -> Result<(Self, T)> {
+        // The blocking worker owns admission until it exits, even if the waiter drops.
+        tokio::task::spawn_blocking(move || {
+            let result = work(&self.owner.core)?;
+            Ok((self, result))
+        })
+        .await
+        .map_err(|_| crate::session::failure("backend"))?
+    }
+
+    pub(crate) fn register_restored(
+        self,
+        core: Client,
+        environment: &Environment,
+    ) -> Result<Arc<ClientState>> {
+        let state = self.owner.with_core(core, environment)?;
+        environment.register(&state, Some(&self.owner))?;
+        Ok(state)
+    }
+}
+
 pub(crate) struct Shutdown(Arc<ClientState>);
 
 impl Drop for Shutdown {
@@ -477,7 +535,32 @@ impl Drop for Shutdown {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        future::{Future, poll_fn},
+        task::Poll,
+        time::Duration,
+    };
+
+    use tokio::sync::oneshot;
+
     use super::*;
+    use crate::response::Pending;
+
+    fn test_client_core() -> Result<(Client, Arc<ProfileState>)> {
+        let identifier = if cfg!(windows) {
+            "chrome/154.0.8037.97/windows-11-26200/r1"
+        } else if cfg!(target_os = "macos") {
+            "chrome/154.0.8037.95/macos-15.5-arm64/r1"
+        } else {
+            "chrome/154.0.8037.57/android-17-pixel7-emulator/r1"
+        };
+        let profile = ProfileState::catalog(identifier, None)?;
+        let core = Client::builder(profile.settings.clone())
+            .route(Route::direct())
+            .build()
+            .map_err(|_| failure("TestProfile", "client could not be built"))?;
+        Ok((core, profile))
+    }
 
     #[test]
     fn socks4_routes_preserve_dns_mode_and_bound_redacted_user_ids() -> Result<()> {
@@ -560,39 +643,18 @@ mod tests {
             assert!(route("proxy", Some(uri), None, None, None).is_err());
         }
     }
-    use crate::response::Pending;
-
     #[test]
     fn closed_clients_stay_registered_until_owned_setup_and_shutdown_settle() -> Result<()> {
-        let identifier = if cfg!(windows) {
-            "chrome/154.0.8037.97/windows-11-26200/r1"
-        } else if cfg!(target_os = "macos") {
-            "chrome/154.0.8037.95/macos-15.5-arm64/r1"
-        } else {
-            "chrome/154.0.8037.57/android-17-pixel7-emulator/r1"
-        };
-        let profile = ProfileState::catalog(identifier, None)?;
-        let settings = profile.settings.clone();
-        let core = Client::builder(settings)
-            .route(Route::direct())
-            .build()
-            .map_err(|_| failure("TestProfile", "client could not be built"))?;
+        let (core, profile) = test_client_core()?;
         let state = || {
-            Arc::new(ClientState {
-                core: core.clone(),
-                profile: Arc::clone(&profile),
-                admission: Arc::new(Semaphore::new(1)),
-                timeouts: phantom::RequestTimeouts::new(),
-                custom_redirect: false,
-                resolver: None,
-                maximum: 1,
-                shutdown_pending: AtomicBool::new(false),
-                closed: AtomicBool::new(false),
-                aborted: AtomicBool::new(false),
-                exchanges: Mutex::new(Vec::new()),
-                sockets: Mutex::new(Vec::new()),
-                event_sources: Mutex::new(Vec::new()),
-            })
+            ClientState::new(
+                core.clone(),
+                Arc::clone(&profile),
+                1,
+                phantom::RequestTimeouts::new(),
+                false,
+                None,
+            )
         };
         let environment = Environment::default();
         let mut pending = Vec::new();
@@ -605,20 +667,133 @@ mod tests {
             exchange.claim(permit, None)?;
             let guard = Pending::new(Arc::clone(&exchange), Arc::clone(&client));
             client.register(&exchange)?;
-            environment.register(&client)?;
+            environment.register(&client, None)?;
             client.close();
             pending.push(guard);
         }
         let replacement = state();
-        assert!(environment.register(&replacement).is_err());
+        assert!(environment.register(&replacement, None).is_err());
         pending.clear();
-        environment.register(&replacement)?;
+        environment.register(&replacement, None)?;
         let shutdown = replacement.shutdown()?;
         replacement.close();
-        assert!(!replacement.is_quiescent());
+        assert!(!replacement.is_quiescent(0));
         assert!(replacement.shutdown().is_err());
         drop(shutdown);
-        assert!(replacement.is_quiescent());
+        assert!(replacement.is_quiescent(0));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn abandoned_checkpoint_work_still_blocks_shutdown_and_uses_admission() -> Result<()> {
+        let (core, profile) = test_client_core()?;
+        let client = ClientState::new(
+            core,
+            profile,
+            1,
+            phantom::RequestTimeouts::new(),
+            false,
+            None,
+        );
+        let (started, running) = oneshot::channel();
+        let (release, held) = oneshot::channel();
+        let waiter = tokio::spawn(client.checkpoint()?.run(move |_| {
+            started
+                .send(())
+                .map_err(|()| failure("TestCheckpoint", "start receiver was dropped"))?;
+            held.blocking_recv()
+                .map_err(|_| failure("TestCheckpoint", "release sender was dropped"))
+        }));
+        running
+            .await
+            .map_err(|_| failure("TestCheckpoint", "worker did not start"))?;
+        waiter.abort();
+        assert!(waiter.await.err().is_some_and(|error| error.is_cancelled()));
+        assert!(Arc::strong_count(&client) > 1);
+
+        {
+            let _shutdown = client.shutdown()?;
+            client.close_admission();
+            assert!(
+                client.checkpoint().err().is_some_and(|error| {
+                    error.reason.starts_with("PHANTOM:ShutdownInProgress:")
+                })
+            );
+            assert!(
+                tokio::time::timeout(Duration::ZERO, client.drain())
+                    .await
+                    .is_err()
+            );
+        }
+        assert!(!client.is_quiescent(0));
+        assert!(
+            client
+                .checkpoint()
+                .err()
+                .is_some_and(|error| { error.reason.starts_with("PHANTOM:Capacity:") })
+        );
+
+        {
+            let _shutdown = client.shutdown()?;
+            let mut drain = std::pin::pin!(client.drain());
+            assert!(
+                poll_fn(|context| Poll::Ready(drain.as_mut().poll(context).is_pending())).await
+            );
+            release
+                .send(())
+                .map_err(|()| failure("TestCheckpoint", "worker stopped before release"))?;
+            drain.await?;
+        }
+        assert!(client.is_closed());
+        assert!(client.is_quiescent(0));
+        assert!(client.checkpoint().is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn restore_can_take_a_closed_template_slot_once_other_work_settles() -> Result<()> {
+        let (core, profile) = test_client_core()?;
+        let create = || {
+            ClientState::new(
+                core.clone(),
+                Arc::clone(&profile),
+                2,
+                phantom::RequestTimeouts::new(),
+                false,
+                None,
+            )
+        };
+        let environment = Environment::default();
+        let source = create();
+        environment.register(&source, None)?;
+        let mut other_clients = Vec::new();
+        for _ in 1..MAXIMUM_CLIENTS_PER_ENV {
+            let client = create();
+            environment.register(&client, None)?;
+            other_clients.push(client);
+        }
+
+        source.close();
+        let other_work = source.checkpoint()?;
+        let rejected = source
+            .checkpoint()?
+            .register_restored(core.fork(SessionSharing::none()), &environment)
+            .err();
+        assert!(rejected.is_some_and(|error| error.reason.starts_with("PHANTOM:Capacity:")));
+        drop(other_work);
+
+        let restored = source
+            .checkpoint()?
+            .register_restored(core.fork(SessionSharing::none()), &environment)?;
+        assert!(!restored.is_closed());
+        assert!(environment.register(&create(), None).is_err());
+
+        let checkpoint = restored.checkpoint()?;
+        environment.close();
+        let rejected = checkpoint
+            .register_restored(core.fork(SessionSharing::none()), &environment)
+            .err();
+        assert!(rejected.is_some_and(|error| error.reason.starts_with("PHANTOM:ClientClosed:")));
         Ok(())
     }
 

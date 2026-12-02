@@ -34,8 +34,73 @@ test('encrypted DNS snapshots ordered data and preserves cache and padding absen
   for (const paddingBlock of [undefined, null, 64]) {
     new Client({profile: 'exact', route: 'direct', network: {dns: tls({paddingBlock})}});
     assert.equal(calls.at(-1).network.dns.paddingBlock, paddingBlock === undefined ? 'inherit' : paddingBlock);
-    assert.equal(calls.at(-1).network.dnsCache, undefined);
+    assert.equal(Object.hasOwn(calls.at(-1).network, 'dnsCache'), false);
   }
+});
+
+test('DNS cache forwards sparse overrides and owns their normalized data', () => {
+  const {Client, calls} = facade();
+  const addressFailurePolicy = {maxUnusableAddresses: 12};
+  const dnsCache = {
+    maxEntries: 64n,
+    ttlMs: 250.125,
+    staleGraceMs: 0,
+    negativeTtlMs: null,
+    systemTtl: 'firefox-windows',
+    addressFailurePolicy,
+  };
+  new Client({profile: 'exact', route: 'direct', network: {dnsCache}});
+  dnsCache.ttlMs = 99;
+  addressFailurePolicy.maxUnusableAddresses = 1;
+
+  const snapshot = calls[0].network.dnsCache;
+  assert.deepEqual({...snapshot}, {
+    maxEntries: 64n,
+    ttlMs: 250.125,
+    staleGraceMs: 0,
+    negativeTtlMs: false,
+    systemTtl: 'firefox-windows',
+    addressFailurePolicy: {maxUnusableAddresses: 12n},
+  });
+  assert(Object.isFrozen(snapshot));
+  assert(Object.isFrozen(snapshot.addressFailurePolicy));
+
+  new Client({profile: 'exact', route: 'direct', network: {dnsCache: {}}});
+  assert.deepEqual(Object.keys(calls[1].network.dnsCache), []);
+
+  new Client({profile: 'exact', route: 'direct', network: {dnsCache: {
+    maxEntries: 32, ttlMs: undefined, negativeTtlMs: 0.5, systemTtl: 'ignore', addressFailurePolicy: 'ignore',
+  }}});
+  assert.deepEqual({...calls[2].network.dnsCache}, {
+    maxEntries: 32n, negativeTtlMs: 0.5, systemTtl: 'ignore', addressFailurePolicy: 'ignore',
+  });
+});
+
+test('DNS cache rejects invalid or executable overrides before native construction', () => {
+  const {Client, calls} = facade();
+  let reads = 0;
+  const accessor = () => { reads++; throw new Error('private input'); };
+  const options = [
+    [], new Proxy({}, {ownKeys: accessor}), Object.create({ttlMs: 1}), {privateField: true},
+    Object.defineProperty({}, 'ttlMs', {get: accessor}),
+    {maxEntries: 0}, {maxEntries: 1.5}, {maxEntries: 1n << 64n},
+    {ttlMs: -1}, {ttlMs: Infinity}, {ttlMs: Number.MAX_SAFE_INTEGER + 1},
+    {staleGraceMs: NaN}, {staleGraceMs: null}, {negativeTtlMs: false},
+    {systemTtl: 'private input'}, {addressFailurePolicy: 'private input'},
+    {addressFailurePolicy: {}}, {addressFailurePolicy: {maxUnusableAddresses: 0}},
+    {addressFailurePolicy: {maxUnusableAddresses: 1, privateField: true}},
+    {addressFailurePolicy: Object.defineProperty({}, 'maxUnusableAddresses', {get: accessor})},
+    {addressFailurePolicy: new Proxy({}, {ownKeys: accessor})},
+  ];
+  for (const dnsCache of options) {
+    assert.throws(() => new Client({profile: 'exact', route: 'direct', network: {dnsCache}}), (error) => {
+      assert.equal(error.code, 'InvalidArgument');
+      assert(!String(error).includes('private'));
+      return true;
+    });
+  }
+  assert.equal(reads, 0);
+  assert.equal(calls.length, 0);
 });
 
 test('DNS rejects executable data, transport-mismatched fields and invalid bounds before native calls', () => {

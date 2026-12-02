@@ -4,7 +4,11 @@ const { types } = require('node:util');
 
 const { bytes, apply, lengthOf } = require('./bytes.cjs');
 const { PhantomError } = require('./errors.cjs');
+const { parseRoute } = require('./route.cjs');
 const { policyFields, orderedDataArray, integer } = require('./validation.cjs');
+
+const maximumReceivingRoutes = 256;
+const maximumReceivingRouteBytes = 64 * 1024;
 
 function sessionSharing(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)
@@ -28,49 +32,24 @@ function checkpointKey(value) {
   return key;
 }
 
-function receivingRoutes(options, limitCode = 'SessionSnapshot') {
-  const limit = () => limitCode === 'InputLimit'
-    ? new PhantomError('InputLimit', 'route input exceeds its limit')
-    : stateFailure('SessionSnapshot', 'too_large');
+function receivingRoutes(options) {
+  const limitError = () => stateFailure('SessionSnapshot', 'too_large');
   const fields = policyFields(options, ['receivingRoutes']);
   const routes = fields.receivingRoutes === undefined ? [] : fields.receivingRoutes;
   if (!Array.isArray(routes) || types.isProxy(routes)) throw new PhantomError('InvalidArgument', 'receivingRoutes must be a data array');
-  if (routes.length > 256) throw limit();
+  if (routes.length > maximumReceivingRoutes) throw limitError();
   if (Reflect.ownKeys(routes).length !== routes.length + 1) throw new PhantomError('InvalidArgument', 'receivingRoutes must contain only route entries');
+
   const result = [];
-  let remaining = 65536;
+  let remainingBytes = maximumReceivingRouteBytes;
   for (let index = 0; index < routes.length; index++) {
     const field = Object.getOwnPropertyDescriptor(routes, String(index));
     if (!field || !Object.hasOwn(field, 'value')) throw new PhantomError('InvalidArgument', 'receivingRoutes must contain data entries');
-    const route = policyFields(field.value, ['route', 'proxy', 'proxyUsername', 'proxyPassword', 'proxyUserId']);
-    if (route.proxyUserId !== undefined && typeof route.proxyUserId !== 'string') socks4UserId(route.proxyUserId);
-    if (route.route === 'direct') {
-      if (route.proxy !== undefined || route.proxyUsername !== undefined || route.proxyPassword !== undefined || route.proxyUserId !== undefined) throw new PhantomError('InvalidArgument', 'a direct receiving route cannot include a proxy');
-    } else if (route.route !== 'proxy' || typeof route.proxy !== 'string'
-      || (route.proxyUsername !== undefined && typeof route.proxyUsername !== 'string')
-      || (route.proxyPassword !== undefined && typeof route.proxyPassword !== 'string')
-      || (route.proxyUsername === undefined) !== (route.proxyPassword === undefined)) {
-      throw new PhantomError('InvalidArgument', 'receiving proxy routes require a URI and paired string credentials');
-    }
-    for (const text of [route.proxy, route.proxyUsername, route.proxyPassword, route.proxyUserId]) {
-      if (text === undefined) continue;
-      if (typeof text !== 'string' || !text.isWellFormed()) throw new PhantomError('InvalidArgument', 'receiving route fields must be UTF-8 strings');
-      if (text.length > remaining) throw limit();
-      remaining -= Buffer.byteLength(text);
-      if (remaining < 0) throw limit();
-    }
-    if (route.proxyUserId !== undefined) route.proxyUserId = socks4UserId(route.proxyUserId);
-    result.push(route);
+    const parsed = parseRoute(field.value, remainingBytes, limitError);
+    remainingBytes = parsed.remainingBytes;
+    result.push(parsed.route);
   }
   return result;
-}
-
-function socks4UserId(value) {
-  if (typeof value !== 'string' || value.length > 255 || !value.isWellFormed()
-    || value.includes('\0') || Buffer.byteLength(value) > 255) {
-    throw new PhantomError('InvalidProxy', 'proxyUserId must be at most 255 UTF-8 bytes without NUL');
-  }
-  return value;
 }
 
 function stateFailure(category, kind) {
@@ -143,5 +122,5 @@ function altSvcEntries(input) {
   return /** @type {import('../index.js').AltSvcSnapshotEntry[]} */ (snapshotEntries(input, false));
 }
 
-module.exports = { socks4UserId, sessionSharing, checkpointKey, receivingRoutes, ticketKey, ticketBytes, ticketRoutes,
+module.exports = { sessionSharing, checkpointKey, receivingRoutes, ticketKey, ticketBytes, ticketRoutes,
   cookieEntries, altSvcEntries };

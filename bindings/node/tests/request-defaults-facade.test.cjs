@@ -7,10 +7,11 @@ const { inspect } = require('node:util');
 
 const { loadFacade } = require('./load-facade.cjs');
 
-function facade() {
+function facade(supportsRequestRoute = true) {
   const requests = [];
   const clients = [];
   const owner = () => ({
+    ...(supportsRequestRoute ? {supportsRequestRoute} : {}),
     async close() {},
     async request(options) {
       requests.push(options);
@@ -76,6 +77,62 @@ test('negotiated protocol and attached templates are defaults without guessing a
   assert.equal(requests[2].context, 'navigation');
   assert.equal(requests.length, 3);
   await client.close(); await unselected.close();
+});
+
+test('HTTP route overrides are validated as data and copied before native admission', async () => {
+  const {Client, requests} = facade();
+  const client = new Client({profile: 'exact', route: 'direct', context: 'raw'});
+  const url = 'http://example.test/';
+  try {
+    (await client.request(url)).close();
+    assert.equal(Object.hasOwn(requests[0], 'route'), false);
+
+    const route = {route: 'proxy', proxy: 'http://127.0.0.1:8080', proxyUsername: 'user', proxyPassword: 'password'};
+    const pending = client.get(url, {route});
+    route.proxy = 'changed';
+    (await pending).close();
+    assert.deepEqual({...requests[1].route}, {
+      route: 'proxy', proxy: 'http://127.0.0.1:8080', proxyUsername: 'user', proxyPassword: 'password',
+    });
+
+    const wrappedOptions = new Proxy({route: undefined}, {
+      get(target, key, receiver) {
+        if (key === 'route') return {route: 'direct'};
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    for (const method of ['request', 'get']) {
+      (await client[method](url, wrappedOptions)).close();
+      assert.equal(Object.hasOwn(requests.at(-1), 'route'), false);
+    }
+
+    let accessed = false;
+    const routeGetter = {get route() { accessed = true; return {route: 'direct'}; }};
+    for (const method of ['request', 'get']) {
+      await assert.rejects(client[method](url, routeGetter), {code: 'InvalidArgument'});
+      await assert.rejects(client[method](url, Object.create(routeGetter)), {code: 'InvalidArgument'});
+      await assert.rejects(client[method](url, {route: {route: 'direct', proxy: 'unexpected'}}), {code: 'InvalidArgument'});
+      await assert.rejects(client[method](url, {route: {route: 'proxy', proxy: 'x'.repeat(65537)}}), {code: 'InputLimit'});
+    }
+    assert.equal(accessed, false);
+    assert.equal(requests.length, 4);
+  } finally {
+    await client.close();
+  }
+});
+
+test('an older native client rejects explicit request routing before sending', async () => {
+  const {Client, requests} = facade(false);
+  const client = new Client({profile: 'exact', route: 'direct', context: 'raw'});
+  const url = 'http://example.test/';
+  try {
+    await assert.rejects(client.get(url, {route: {route: 'direct'}}), {code: 'NativeRouteUnavailable'});
+    assert.equal(requests.length, 0);
+    (await client.get(url)).close();
+    assert.equal(requests.length, 1);
+  } finally {
+    await client.close();
+  }
 });
 
 test('method helpers share JSON, UTF-8, form and ordered query preparation', async () => {

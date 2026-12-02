@@ -160,12 +160,11 @@ impl NativeEnvironment {
             routes,
             super::state_transfer::RouteTransfer::Checkpoint,
         )?;
-        let owner = Arc::clone(&source.state);
+        let checkpoint = source.state.checkpoint()?;
         let environment = Arc::clone(&self.state);
         AsyncBlockBuilder::new(async move {
-            let core = session::restore(owner.core.clone(), bytes, key, routes).await?;
-            owner
-                .with_core(core, &environment)
+            session::restore(checkpoint, bytes, key, routes, &environment)
+                .await
                 .map(|state| NativeClient { state })
         })
         .build(&env)

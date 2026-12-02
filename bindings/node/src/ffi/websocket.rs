@@ -305,7 +305,7 @@ pub(super) fn prepare(
         builder = builder.permessage_deflate(PerMessageDeflate::new());
     }
     if let Some(route) = options.route.take() {
-        builder = builder.route(opening_route(route)?);
+        builder = builder.route(route.bounded_route("WebSocket route exceeds 65536 bytes")?);
     }
 
     let defaults = WebSocketLimits::default();
@@ -405,30 +405,6 @@ pub(super) fn handshake(socket: &phantom::WebSocket) -> Result<WebSocketHandshak
     })
 }
 
-fn opening_route(route: SessionRouteOptions) -> Result<phantom::Route> {
-    let mut remaining = 64 * 1024_usize;
-    for value in [
-        route.proxy.as_deref(),
-        route.proxy_username.as_deref(),
-        route.proxy_password.as_deref(),
-        route.proxy_user_id.as_deref(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        remaining = remaining
-            .checked_sub(value.len())
-            .ok_or_else(|| failure("InputLimit", "WebSocket route exceeds 65536 bytes"))?;
-    }
-    crate::client::route(
-        &route.route,
-        route.proxy.as_deref(),
-        route.proxy_username.as_deref(),
-        route.proxy_password.as_deref(),
-        route.proxy_user_id.as_deref(),
-    )
-}
-
 fn event(message: WebSocketMessage) -> Result<WebSocketEvent> {
     let mut event = WebSocketEvent {
         kind: String::new(),
@@ -468,7 +444,7 @@ fn event(message: WebSocketMessage) -> Result<WebSocketEvent> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SessionRouteOptions, WebSocketEvent, opening_route};
+    use super::{SessionRouteOptions, WebSocketEvent};
 
     #[test]
     fn route_bytes_are_bounded_before_proxy_and_authentication_parsing() {
@@ -478,6 +454,9 @@ mod tests {
             proxy_username: username,
             proxy_password: password,
             proxy_user_id: None,
+        };
+        let opening_route = |fields: SessionRouteOptions| {
+            fields.bounded_route("WebSocket route exceeds 65536 bytes")
         };
         let exact = opening_route(route("é".repeat(32768), None, None)).err();
         assert!(exact.is_some_and(|error| error.reason.starts_with("PHANTOM:InvalidProxy:")));
@@ -490,7 +469,9 @@ mod tests {
             ),
         ] {
             let failure = opening_route(route).err();
-            assert!(failure.is_some_and(|error| error.reason.starts_with("PHANTOM:InputLimit:")));
+            assert!(failure.is_some_and(|error| {
+                error.reason == "PHANTOM:InputLimit:WebSocket route exceeds 65536 bytes"
+            }));
         }
     }
 

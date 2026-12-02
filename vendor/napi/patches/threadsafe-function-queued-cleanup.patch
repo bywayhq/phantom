@@ -1,0 +1,29 @@
+diff --git a/src/threadsafe_function.rs b/src/threadsafe_function.rs
+--- a/src/threadsafe_function.rs
++++ b/src/threadsafe_function.rs
+@@ -912,12 +912,6 @@
+ ) where
+   R: 'static + FnMut(ThreadsafeCallContext<T>) -> Result<V>,
+ {
+-  // env and/or callback can be null when shutting down
+-  if raw_env.is_null() || js_callback.is_null() {
+-    return;
+-  }
+-
+-  let callback: &mut R = unsafe { Box::leak(Box::from_raw(context.cast())) };
+   let val = unsafe {
+     if CalleeHandled {
+       *Box::<Result<ThreadsafeFunctionCallJsBackData<T, Return>, ErrorStatus>>::from_raw(
+@@ -928,6 +922,12 @@
+     }
+   };
+ 
++  // Node passes queued data during teardown even when it cannot call JavaScript.
++  if raw_env.is_null() || js_callback.is_null() {
++    return;
++  }
++
++  let callback: &mut R = unsafe { Box::leak(Box::from_raw(context.cast())) };
+   let mut recv = ptr::null_mut();
+   unsafe { sys::napi_get_undefined(raw_env, &mut recv) };
+ 

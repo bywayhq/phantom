@@ -1,6 +1,6 @@
 import type {
-  ClientOptions, NetworkOptions, PoolOptions, RequestContext, CookieSnapshotEntry, AltSvcSnapshotEntry,
-  RequestProtocol, SessionRoute, SessionSharing, TransferSnapshot,
+  ClientOptions, DnsCacheOptions, NetworkOptions, PoolOptions, RequestContext, CookieSnapshotEntry, AltSvcSnapshotEntry,
+  RequestProtocol, Route, SessionRoute, SessionSharing, TransferSnapshot,
   WebSocketHandshake,
 } from '../index.js';
 import type { NativeResponse } from './response.cjs';
@@ -66,8 +66,15 @@ export interface NativeUpload extends UploadPump {
   configureMultipart(boundary: string, fields: MultipartField[], maximumBytes: bigint): void;
 }
 
-type NativeNetworkOptions = Omit<NetworkOptions, 'dns'> & {
+export type NativeDnsCacheOptions = Omit<DnsCacheOptions, 'maxEntries' | 'negativeTtlMs' | 'addressFailurePolicy'> & {
+  readonly maxEntries?: bigint;
+  readonly negativeTtlMs?: number | false;
+  readonly addressFailurePolicy?: 'ignore' | {readonly maxUnusableAddresses: bigint};
+};
+
+type NativeNetworkOptions = Omit<NetworkOptions, 'dns' | 'dnsCache'> & {
   readonly dns?: import('./dns.cjs').NativeDnsOptions;
+  readonly dnsCache?: false | NativeDnsCacheOptions;
 };
 
 export type NativeClientOptions = Omit<ClientOptions,
@@ -86,6 +93,7 @@ export type NativeClientOptions = Omit<ClientOptions,
 
 export interface NativeRequestOptions {
   url: string; method: string; protocol: RequestProtocol; context: RequestContext;
+  route?: Route;
   headers?: readonly NativeHeader[]; trailers?: readonly NativeHeader[];
   expectContinueMs?: bigint; body?: Buffer; preparedBody?: NativePreparedBody;
   file?: { path: string; maximumBytes: number }; timeoutMs?: number;
@@ -95,6 +103,7 @@ export interface NativeRequestOptions {
 }
 
 export interface NativeClient {
+  readonly supportsRequestRoute?: boolean;
   eventSource(options: object, source: import('./event-source.cjs').NativeSource, hooks?: NativeHeaderHooks): Promise<import('./event-source.cjs').NativeHead>;
   request(options: NativeRequestOptions, cancellation: NativeCancellation,
     budget?: NativeAttemptBudget, upload?: NativeUpload, transfer?: NativeTransferControl,

@@ -8,6 +8,7 @@ const { encodedBody } = require('./prepared-body.cjs');
 const { headerHooks } = require('./header-hooks.cjs');
 const { requestHooks } = require('./request-hooks.cjs');
 const { requestFields, redirectPolicy } = require('./request-options.cjs');
+const { routeOverride } = require('./route.cjs');
 
 /** @typedef {import('../index.js').Header} Header */
 /** @typedef {import('./client-native.cjs').NativeHeader} NativeHeader */
@@ -104,6 +105,16 @@ function requestUrl(input, query) {
   return joined;
 }
 
+/** @param {RequestOptions} options @returns {RequestOptions['route']} */
+function requestRouteValue(options) {
+  const descriptor = Object.getOwnPropertyDescriptor(options, 'route');
+  if (descriptor === undefined && !('route' in options)) return undefined;
+  if (descriptor === undefined || !Object.hasOwn(descriptor, 'value')) {
+    throw new PhantomError('InvalidArgument', 'request route must be an own data field');
+  }
+  return descriptor.value;
+}
+
 /** @param {RequestDefaults} defaults @param {string | URL} url
  * @param {RequestOptions} [options]
  * @returns {{url: string, options: PreparedRequestOptions}} */
@@ -118,6 +129,8 @@ function prepareRequest(defaults, url, options = {}) {
     throw new PhantomError('InvalidArgument', 'set a request context on the client or request');
   }
   const resolvedUrl = requestUrl(url, options.query);
+  const route = routeOverride(requestRouteValue(options));
+
   const payloads = [options.body, options.json, options.form, options.file, options.multipart].filter((value) => value !== undefined);
   if (payloads.length > 1) throw new PhantomError('InvalidArgument', 'choose one of body, json, form, file or multipart');
   if ((options.json !== undefined || options.form !== undefined) && options.bodyLength !== undefined) {
@@ -159,7 +172,7 @@ function prepareRequest(defaults, url, options = {}) {
   }
   return {url: resolvedUrl, options: {
     ...options, method: options.method === undefined ? 'GET' : options.method, protocol, context,
-    ...combined, body,
+    ...combined, body, route,
   }};
 }
 
@@ -170,4 +183,4 @@ function mergeHeaders(defaults, headers) {
   return [...defaults.filter((header) => !replaced.has(header.name.toLowerCase())), ...(headers ?? [])];
 }
 
-module.exports = { requestDefaults, prepareRequest, mergeHeaders, requestUrl };
+module.exports = { requestDefaults, prepareRequest, mergeHeaders, requestUrl, requestRouteValue };

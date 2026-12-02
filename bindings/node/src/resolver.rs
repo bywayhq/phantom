@@ -38,12 +38,16 @@ struct Lookup {
     cancelled: watch::Sender<bool>,
     claimed: bool,
 }
+
+type ReadyCallback = Arc<dyn Fn() -> bool + Send + Sync>;
+
 #[derive(Default)]
 struct State {
     closed: bool,
     next: u64,
     active: BTreeMap<u64, Lookup>,
     queued: VecDeque<u64>,
+    ready: Option<ReadyCallback>,
     cleanup: Option<(u64, Arc<AtomicBool>)>,
 }
 pub(crate) struct Owner {
@@ -107,7 +111,7 @@ impl Owner {
         })
     }
     async fn resolve(self: Arc<Self>, host: String) -> io::Result<AddressAnswer> {
-        let (ticket, received, deadline) = {
+        let (ticket, received, deadline, ready) = {
             let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
             if state.closed {
                 return Err(io::Error::new(
@@ -139,14 +143,24 @@ impl Owner {
                     claimed: false,
                 },
             );
+            let ready = if state.queued.is_empty() {
+                state.ready.clone()
+            } else {
+                None
+            };
             state.queued.push_back(ticket);
-            (ticket, received, deadline)
+            (ticket, received, deadline, ready)
         };
-        self.changed.notify_waiters();
         let _cancellation = Cancellation {
             owner: Arc::clone(&self),
             ticket,
         };
+        if let Some(ready) = ready
+            && !ready()
+        {
+            self.stop();
+        }
+
         match tokio::time::timeout_at(tokio::time::Instant::from_std(deadline), received).await {
             Ok(Ok(result)) if Instant::now() <= deadline => result,
             Ok(Ok(_)) => Err(io::Error::new(
@@ -176,29 +190,47 @@ impl Owner {
         drop(state);
         self.changed.notify_waiters();
     }
-    pub(crate) async fn next(&self) -> Option<Invocation> {
-        loop {
-            let changed = self.changed.notified();
-            tokio::pin!(changed);
-            changed.as_mut().enable();
-            {
-                let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-                if state.closed {
-                    return None;
-                }
-                while let Some(ticket) = state.queued.pop_front() {
-                    if let Some(lookup) = state.active.get_mut(&ticket) {
-                        lookup.claimed = true;
-                        return Some(Invocation {
-                            ticket,
-                            host: lookup.host.clone(),
-                        });
-                    }
-                }
+
+    pub(crate) fn subscribe(
+        &self,
+        ready: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> napi::Result<()> {
+        let ready: ReadyCallback = Arc::new(ready);
+        let queued = {
+            let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+            if state.closed || state.ready.is_some() {
+                return Err(failure(
+                    "InvalidOperation",
+                    "caller DNS resolver cannot accept another subscription",
+                ));
             }
-            changed.await;
+            state.ready = Some(Arc::clone(&ready));
+            !state.queued.is_empty()
+        };
+        if queued && !ready() {
+            self.stop();
+            return Err(failure("NativeFailure", "caller DNS notification failed"));
         }
+        Ok(())
     }
+
+    pub(crate) fn take(&self) -> Option<Invocation> {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        if state.closed {
+            return None;
+        }
+        while let Some(ticket) = state.queued.pop_front() {
+            if let Some(lookup) = state.active.get_mut(&ticket) {
+                lookup.claimed = true;
+                return Some(Invocation {
+                    ticket,
+                    host: lookup.host.clone(),
+                });
+            }
+        }
+        None
+    }
+
     pub(crate) fn active(&self, ticket: u64) -> bool {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         !state.closed
@@ -293,12 +325,14 @@ impl Owner {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.closed = true;
         state.queued.clear();
+        let ready = state.ready.take();
         state.active.retain(|_, lookup| {
             lookup.cancelled.send_replace(true);
             lookup.sender.take();
             lookup.claimed
         });
         drop(state);
+        drop(ready);
         self.changed.notify_waiters();
     }
     pub(crate) fn abandon(&self) {
@@ -363,6 +397,12 @@ pub(crate) fn cause(error: &(dyn StdError + 'static), report: bool) -> Option<na
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        pin::Pin,
+        sync::mpsc,
+        task::{Context, Poll, Waker},
+    };
+
     use super::*;
 
     fn owner(maximum: usize) -> Arc<Owner> {
@@ -370,17 +410,19 @@ mod tests {
         Owner::new(&environment, Duration::from_secs(10), maximum)
     }
 
+    fn poll_pending(future: Pin<&mut impl Future>) {
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(future.poll(&mut context).is_pending());
+    }
+
     #[tokio::test]
     async fn dropped_lookup_retains_claimed_host_capacity_until_actual_handback() -> io::Result<()>
     {
         let owner = owner(1);
-        let request = tokio::spawn(Arc::clone(&owner).resolve("example.test".into()));
-        let call = owner
-            .next()
-            .await
-            .ok_or_else(|| io::Error::other("no lookup"))?;
-        request.abort();
-        let _ = request.await;
+        let mut request = Box::pin(Arc::clone(&owner).resolve("example.test".into()));
+        poll_pending(request.as_mut());
+        let call = owner.take().ok_or_else(|| io::Error::other("no lookup"))?;
+        drop(request);
         assert!(!owner.active(call.ticket));
         let blocked = Arc::clone(&owner).resolve("another.test".into()).await;
         assert_eq!(
@@ -413,8 +455,7 @@ mod tests {
     async fn unclaimed_dropped_lookup_does_not_leave_queued_custody() {
         let owner = owner(1);
         let mut lookup = Box::pin(Arc::clone(&owner).resolve("example.test".into()));
-        let mut context = std::task::Context::from_waker(std::task::Waker::noop());
-        assert!(std::future::Future::poll(lookup.as_mut(), &mut context).is_pending());
+        poll_pending(lookup.as_mut());
         drop(lookup);
         let state = owner.state.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(state.active.is_empty());
@@ -422,13 +463,105 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn subscription_notifies_queued_work_outside_the_owner_lock() -> io::Result<()> {
+        let owner = owner(1);
+        let mut lookup = Box::pin(Arc::clone(&owner).resolve("queued.test".into()));
+        poll_pending(lookup.as_mut());
+
+        let (send, ready) = mpsc::channel();
+        let weak = Arc::downgrade(&owner);
+        owner
+            .subscribe(move || {
+                let Some(owner) = weak.upgrade() else {
+                    return false;
+                };
+                assert!(owner.state.try_lock().is_ok());
+                send.send(owner.take()).is_ok()
+            })
+            .map_err(io::Error::other)?;
+        let call = ready
+            .try_recv()
+            .map_err(io::Error::other)?
+            .ok_or_else(|| io::Error::other("missing queued lookup"))?;
+        assert_eq!(call.host, "queued.test");
+        assert!(owner.subscribe(|| true).is_err());
+        drop(lookup);
+        owner.discard(call.ticket);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn readiness_coalesces_queued_work_and_rearms_after_claim() -> io::Result<()> {
+        let owner = owner(2);
+        let (send, ready) = mpsc::channel();
+        owner
+            .subscribe(move || send.send(()).is_ok())
+            .map_err(io::Error::other)?;
+
+        let mut first = Box::pin(Arc::clone(&owner).resolve("cancelled.test".into()));
+        let mut second = Box::pin(Arc::clone(&owner).resolve("second.test".into()));
+        poll_pending(first.as_mut());
+        poll_pending(second.as_mut());
+        ready.try_recv().map_err(io::Error::other)?;
+        assert_eq!(ready.try_recv(), Err(mpsc::TryRecvError::Empty));
+        drop(first);
+        let call = owner.take().ok_or_else(|| io::Error::other("no lookup"))?;
+        assert_eq!(call.host, "second.test");
+        assert!(owner.take().is_none());
+
+        let mut third = Box::pin(Arc::clone(&owner).resolve("third.test".into()));
+        poll_pending(third.as_mut());
+        ready.try_recv().map_err(io::Error::other)?;
+        let next = owner.take().ok_or_else(|| io::Error::other("no lookup"))?;
+        assert_eq!(next.host, "third.test");
+        drop((second, third));
+        owner.discard(call.ticket);
+        owner.discard(next.ticket);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn failed_notification_releases_queued_work_and_cancels_claimed_work() -> io::Result<()> {
+        let owner = owner(2);
+        let available = AtomicBool::new(true);
+        owner
+            .subscribe(move || available.swap(false, Ordering::AcqRel))
+            .map_err(io::Error::other)?;
+        let mut active = Box::pin(Arc::clone(&owner).resolve("claimed.test".into()));
+        poll_pending(active.as_mut());
+        let claimed = owner.take().ok_or_else(|| io::Error::other("no lookup"))?;
+        let mut queued = Box::pin(Arc::clone(&owner).resolve("queued.test".into()));
+
+        let mut context = Context::from_waker(Waker::noop());
+        for result in [
+            queued.as_mut().poll(&mut context),
+            active.as_mut().poll(&mut context),
+        ] {
+            assert!(matches!(
+                result,
+                Poll::Ready(Err(error)) if error.kind() == io::ErrorKind::Interrupted
+            ));
+        }
+        assert!(owner.take().is_none());
+        owner.cancelled(claimed.ticket).await;
+        assert!(owner.close(Instant::now()).await.is_err());
+        owner.discard(claimed.ticket);
+        owner
+            .close(Instant::now() + Duration::from_secs(1))
+            .await
+            .map_err(io::Error::other)?;
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn timeout_keeps_host_lease_and_cancel_signal_until_handback()
     -> Result<(), Box<dyn std::error::Error>> {
         let environment = Arc::new(Environment::default());
         let owner = Owner::new(&environment, Duration::from_millis(10), 1);
-        let request = tokio::spawn(Arc::clone(&owner).resolve("example.test".into()));
-        let call = owner.next().await.ok_or("missing lookup")?;
-        let result = request.await?;
+        let mut request = Box::pin(Arc::clone(&owner).resolve("example.test".into()));
+        poll_pending(request.as_mut());
+        let call = owner.take().ok_or("missing lookup")?;
+        let result = request.await;
         assert_eq!(
             result.err().map(|error| error.kind()),
             Some(io::ErrorKind::TimedOut)

@@ -1,6 +1,12 @@
-import { AttemptBudget, TransferControl, Client, ClientCertificate, PhantomError, PreparedBody, Profile, RedirectDecision, RequestDiagnostics, Response, profiles, type ClientOptions, type EncryptedDns, type NetworkOptions, type PoolOptions, type ProfileValue, type RequestTimeline, type ResponseTrailers, type StreamingMultipartOptions, type StreamingMultipartPart } from '../index.cjs';
-import {Readable} from 'node:stream';
-import {DnsAnswer, DnsResolver} from '../index.cjs';
+import { Readable } from 'node:stream';
+
+import {
+  AttemptBudget, Client, ClientCertificate, DnsAnswer, DnsResolver, PhantomError, PreparedBody,
+  Profile, RedirectDecision, RequestDiagnostics, Response, TransferControl, profiles,
+  type ClientOptions, type DnsCacheOptions, type EncryptedDns, type NetworkOptions, type PoolOptions, type ProfileValue,
+  type RequestTimeline, type ResponseTrailers, type StreamingMultipartOptions, type StreamingMultipartPart,
+  type Route, type SessionRoute,
+} from '@byway/phantom';
 
 async function callerDns(): Promise<void> {
   const provider = new DnsResolver(async (host, {signal}) => {
@@ -17,6 +23,14 @@ async function callerDns(): Promise<void> {
   new DnsResolver(() => ({}));
 }
 void callerDns;
+
+function requestRouting(client: Client, legacyRoute: SessionRoute) {
+  const route: Route = legacyRoute;
+  void client.request('https://example.com', {route});
+  // @ts-expect-error Request overrides use a route object.
+  void client.request('https://example.com', {route: 'direct'});
+}
+void requestRouting;
 
 async function use(): Promise<void> {
   const observed = new Client({profile: profiles()[0]!, route: 'direct', context: 'raw', requestHooks: {
@@ -43,10 +57,12 @@ async function use(): Promise<void> {
   });
   for await (const bytes of response) bytes.toString();
   const actual: 'http1' | 'http2' | 'http3' = response.protocol;
+  const ok: boolean = response.ok;
+  const headerValues: Buffer[] = response.headerValues('content-type');
   const finalUrl: string = response.url;
   const redirects: number = response.redirects;
   const retries: number | null = response.connectionRetries;
-  void actual; void finalUrl; void redirects; void retries;
+  void actual; void ok; void headerValues; void finalUrl; void redirects; void retries;
   await client.closeIdleConnections(); await client.refreshConnections();
   client.clearDnsCache(); client.clearAltSvc(); client.clearAltSvcRacingHistory(); client.clearClientHints();
   client.clearCookies(); client.clearSessionTickets();
@@ -83,7 +99,9 @@ function encryptedDns(): void {
   }}});
   // @ts-expect-error HTTPS requires an endpoint.
   const missing: EncryptedDns = {kind: 'https', serverName: 'dns.example', bootstrap: [], timeoutMs: 1, maxConcurrent: 1};
-  // @ts-expect-error Cache selection supports false or omission.
+  const dnsCache: DnsCacheOptions = {maxEntries: 64n, ttlMs: 100.5, addressFailurePolicy: {maxUnusableAddresses: 12}};
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {dnsCache}});
+  // @ts-expect-error Use a cache settings object to enable caching explicitly.
   const cache: NetworkOptions = {dnsCache: true};
   void missing; void cache;
 }

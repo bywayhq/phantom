@@ -22,6 +22,21 @@
 - Document Go client setup and required protocol settings, and verify the
   first request example against a loopback server.
 
+- Expose Rust DNS cache settings through Node's `network.dnsCache` options.
+
+- Reclaim queued Node DNS wake-ups discarded during native teardown.
+
+- Allow Node processes and Workers to exit naturally with idle caller DNS resolvers.
+
+- Drain admitted Node checkpoint exports and restores during client shutdown.
+  Both use the client admission limit and remain available after shutdown.
+
+- Keep Node callback registration and header edit finalization internal.
+- Add per-request direct and proxy route overrides to the Node bindings.
+- Resolve Node package types through the matching ESM or CommonJS entry point.
+- Add `Response.ok` and case-insensitive, duplicate-preserving response header
+  lookup to the Node bindings.
+
 ## 0.7.0 - 2026-12-01
 
 - Release completed HTTP/2 streams when an unread response is cancelled after

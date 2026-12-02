@@ -77,7 +77,6 @@ class DnsResolver {
   #resource;
   /** @type {Set<Promise<void>>} */
   #tasks = new Set();
-  #pump;
   /** @type {{error: unknown; ticket?: bigint} | undefined} */
   #failure;
   #destroyed = false;
@@ -94,10 +93,15 @@ class DnsResolver {
     catch (error) { throw translated(error); }
     this.#lookup = lookup;
     this.#resource = new AsyncResource('PhantomDnsResolver');
+    try {
+      this.#native.subscribe(DnsResolver.#listener(new WeakRef(this)));
+    } catch (error) {
+      this.#stopAfterFailure();
+      this.#releaseLookup();
+      throw translated(error);
+    }
     resolvers.set(this, this.#native);
-    // An in-flight native next() may outlive its public wrapper.
     abandoned.register(this, this.#native, this);
-    this.#pump = DnsResolver.#run(new WeakRef(this));
   }
 
   /** @param {unknown} error @param {bigint} [ticket] */
@@ -107,23 +111,36 @@ class DnsResolver {
   }
 
   /** @param {WeakRef<DnsResolver>} reference */
-  static async #run(reference) {
-    try {
-      for (;;) {
-        let owner = reference.deref();
-        if (!owner) return;
-        const pending = owner.#native.next();
-        owner = undefined;
-        const invocation = await pending;
-        owner = reference.deref();
-        if (!owner) return;
-        if (invocation === null) return;
-        owner.#launch(invocation);
-        owner = undefined;
-      }
-    } catch (error) {
+  static #listener(reference) {
+    return function onReady() {
       const owner = reference.deref();
-      if (owner) {owner.#remember(translated(error)); owner.#native.stop();}
+      if (!owner) return;
+      try {
+        for (;;) {
+          const invocation = owner.#native.take();
+          if (invocation === null) return;
+          owner.#launch(invocation);
+        }
+      } catch (error) {
+        owner.#readinessFailed(error);
+      }
+    };
+  }
+
+  /** @param {unknown} error */
+  #readinessFailed(error) {
+    try {
+      this.#remember(translated(error));
+    } catch {
+      this.#failure ??= {error: caused(new PhantomError('NativeFailure', 'DNS readiness failed'), error)};
+    }
+    this.#stopAfterFailure();
+  }
+
+  #stopAfterFailure() {
+    try { this.#native.stop(); }
+    catch {
+      // Keep the original bridge failure if native shutdown also fails.
     }
   }
 
@@ -186,13 +203,10 @@ class DnsResolver {
     let failure;
     try { await bounded(this.#native.close(Math.max(0, deadline - performance.now())), deadline); }
     catch (error) { failure = {error: translated(error)}; }
-    try { await bounded(Promise.all([this.#pump, ...this.#tasks]), deadline); }
+    // Native close stops admission before returning its promise.
+    try { await bounded(Promise.all(this.#tasks), deadline); }
     catch (error) { throw failure?.error ?? error; }
-    if (!this.#destroyed) {
-      abandoned.unregister(this);
-      this.#destroyed = true; this.#resource?.emitDestroy();
-      this.#resource = undefined; this.#lookup = undefined;
-    }
+    this.#releaseLookup();
     if (failure) throw failure.error;
     const observed = this.#failure;
     this.#failure = undefined;
@@ -200,6 +214,15 @@ class DnsResolver {
       if (observed.ticket !== undefined) this.#native.acknowledge(observed.ticket);
       throw observed.ticket === undefined ? observed.error : caused(new PhantomError('Dns', 'caller DNS callback failed'), observed.error);
     }
+  }
+
+  #releaseLookup() {
+    if (this.#destroyed) return;
+    this.#destroyed = true;
+    abandoned.unregister(this);
+    this.#resource?.emitDestroy();
+    this.#resource = undefined;
+    this.#lookup = undefined;
   }
 
   async [Symbol.asyncDispose]() { await this.close(); }

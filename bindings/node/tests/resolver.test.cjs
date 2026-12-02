@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const {execFileSync} = require('node:child_process');
+const {execFile, execFileSync} = require('node:child_process');
 const {X509Certificate} = require('node:crypto');
 const {once} = require('node:events');
 const fs = require('node:fs');
@@ -11,8 +11,98 @@ const path = require('node:path');
 const tls = require('node:tls');
 const {test} = require('node:test');
 const {setTimeout: delay} = require('node:timers/promises');
-const {Client, DnsAnswer, DnsResolver} = require('..');
+const {promisify} = require('node:util');
+
+const {Client, DnsAnswer, DnsResolver, Profile} = require('..');
 const native = require('../phantom.node');
+
+const modulePath = require.resolve('..');
+const execChild = promisify(execFile);
+const resolverScenario = `
+  async function exerciseResolver(modulePath, url, mode, report) {
+    const assert = require('node:assert/strict');
+    const {Client, DnsAnswer, DnsResolver} = require(modulePath);
+    let lookups = 0;
+    globalThis.retainedResolver = new DnsResolver((host) => {
+      assert.equal(host, 'caller-dns.invalid');
+      lookups++;
+      if (mode === 'blocked') {
+        const pending = new Promise(() => {});
+        report('lookup entered');
+        return pending;
+      }
+      return DnsAnswer.positive(['127.0.0.1'], {ttlMs: 0});
+    }, {timeoutMs: 60000});
+    if (mode === 'idle') {
+      report('resolver retained');
+      return;
+    }
+
+    const client = new Client({
+      profile: 'chrome-154-windows', route: 'direct', network: {dns: globalThis.retainedResolver},
+    });
+    const response = await client.get(url, {context: 'raw', protocol: 'http1'});
+    assert.equal(lookups, 1);
+    assert.equal(await response.text(2), 'ok');
+    report('request completed');
+  }
+`;
+const resolverWorker = `
+  const {parentPort, workerData} = require('node:worker_threads');
+  ${resolverScenario}
+  exerciseResolver(workerData.modulePath, workerData.url, workerData.mode, (message) => {
+    parentPort.postMessage(message);
+  }).catch((error) => {
+    parentPort.postMessage({error: String(error)});
+    process.exitCode = 1;
+  });
+`;
+
+async function runChild(source, args, timeout) {
+  try {
+    return await execChild(process.execPath, ['-e', source, modulePath, ...args], {timeout});
+  } catch (error) {
+    if (!error.killed) throw error;
+    const output = (error.stdout + error.stderr).trim();
+    assert.fail(`subprocess did not exit within ${timeout} ms. Output was ${JSON.stringify(output)}`);
+  }
+}
+
+function runResolverChild(mode, url = '') {
+  const source = `
+    ${resolverScenario}
+    exerciseResolver(process.argv[1], process.argv[2], process.argv[3], console.log)
+      .catch((error) => {console.error(error); process.exitCode = 1;});
+  `;
+  return runChild(source, [url, mode], 10000);
+}
+
+function runWorkerScenario(scenario, url = '') {
+  const source = `
+    const assert = require('node:assert/strict');
+    const {once} = require('node:events');
+    const {Worker} = require('node:worker_threads');
+    const start = (mode) => new Worker(${JSON.stringify(resolverWorker)}, {
+      eval: true, workerData: {modulePath: process.argv[1], url: process.argv[2], mode},
+    });
+    async function expectCleanExit(mode, expectedMessage) {
+      const worker = start(mode);
+      const messages = [];
+      worker.on('message', (message) => {
+        messages.push(message);
+        console.log(message);
+      });
+      const [code] = await once(worker, 'exit');
+      assert.deepEqual(messages, [expectedMessage]);
+      assert.equal(code, 0);
+    }
+    (async () => {
+      ${scenario}
+      console.log('worker checks completed');
+    })().catch((error) => {console.error(error); process.exitCode = 1;});
+  `;
+  return runChild(source, [url], 15000);
+}
 
 function deferred() {let resolve; const promise = new Promise((done) => {resolve = done;}); return {promise, resolve};}
 const options = (resolver, extra = {}) => ({profile: 'chrome-154-windows', route: 'direct', network: {dns: resolver}, ...extra});
@@ -73,6 +163,57 @@ test('caller DNS uses native cache and preserves origin authority across closed-
   assert.equal(await (await send(cached, peer.url)).text(2), 'ok');
   await assert.rejects(send(cached, peer.url.replace('localhost', 'fresh.invalid')), (error) => error.code === 'Connect');
   assert.equal(calls, callsBeforeClose);
+});
+
+test('a sparse DNS cache capacity override evicts a different hostname', async (t) => {
+  const peer = await origin(t);
+  const hosts = [];
+  const resolver = new DnsResolver((host) => {
+    hosts.push(host);
+    return DnsAnswer.positive(['127.0.0.1'], {ttlMs: 60000});
+  });
+  t.after(() => resolver.close());
+  const client = new Client(options(resolver, {network: {dns: resolver, dnsCache: {maxEntries: 1}}}));
+  t.after(() => client.close());
+
+  for (const host of ['first.invalid', 'first.invalid', 'second.invalid', 'first.invalid']) {
+    const response = await send(client, peer.url.replace('localhost', host));
+    assert.equal(await response.text(2), 'ok');
+    await client.refreshConnections();
+  }
+  assert.deepEqual(hosts, ['first.invalid', 'second.invalid', 'first.invalid']);
+});
+
+test('enabling DNS cache on an uncached profile requires capacity and TTL', async (t) => {
+  const peer = await origin(t);
+  const document = Profile.browser('chrome-154-windows').describe();
+  document.profile.dns_cache = null;
+  const profile = Profile.fromDescription(document);
+  let calls = 0;
+  const resolver = new DnsResolver(() => {
+    calls++;
+    return DnsAnswer.positive(['127.0.0.1'], {ttlMs: 60000});
+  });
+  t.after(() => resolver.close());
+
+  for (const dnsCache of [{maxEntries: 1}, {ttlMs: 60000}]) {
+    assert.throws(() => new Client(options(resolver, {profile, network: {dns: resolver, dnsCache}})),
+      {code: 'InvalidConfiguration'});
+  }
+
+  const uncached = new Client(options(resolver, {profile}));
+  t.after(() => uncached.close());
+  const cached = new Client(options(resolver, {
+    profile, network: {dns: resolver, dnsCache: {maxEntries: 1, ttlMs: 60000}},
+  }));
+  t.after(() => cached.close());
+  for (const [client, expected] of [[uncached, 2], [cached, 3]]) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.equal(await (await send(client, peer.url)).text(2), 'ok');
+      await client.refreshConnections();
+    }
+    assert.equal(calls, expected);
+  }
 });
 
 test('coalesced caller DNS survives one cancelled waiter without cancelling its callback', async (t) => {
@@ -151,6 +292,36 @@ test('typed negative answers without a lifetime do not cache or invoke a system 
   assert.equal(calls, 2);
 });
 
+test('DNS cache negative TTL overrides cap or disable typed negative retention', async (t) => {
+  const document = Profile.browser('chrome-154-windows').describe();
+  document.profile.dns_cache.negative_ttl = {seconds: 60, nanoseconds: 0};
+  const negativeCacheProfile = Profile.fromDescription(document);
+
+  for (const [name, profile, dnsCache, expectedCalls] of [
+    ['inherited profile cap', negativeCacheProfile, undefined, 1],
+    ['explicit cap on Chrome', 'chrome-154-windows', {negativeTtlMs: 60000}, 1],
+    ['zero cap', negativeCacheProfile, {negativeTtlMs: 0}, 2],
+    ['disabled cap', negativeCacheProfile, {negativeTtlMs: null}, 2],
+  ]) {
+    await t.test(name, async (t) => {
+      let calls = 0;
+      const resolver = new DnsResolver(() => {
+        calls++;
+        return DnsAnswer.negative('nxdomain', {ttlMs: 60000});
+      });
+      t.after(() => resolver.close());
+      const network = dnsCache === undefined ? {dns: resolver} : {dns: resolver, dnsCache};
+      const client = new Client(options(resolver, {profile, network}));
+      t.after(() => client.close());
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        await assert.rejects(send(client, 'http://negative.invalid/'), {code: 'Connect'});
+      }
+      assert.equal(calls, expectedCalls);
+    });
+  }
+});
+
 test('caller DNS original failures survive dedicated EventSource and WebSocket opening errors', async (t) => {
   const original = Error('private resolver failure'); let calls = 0;
   const resolver = new DnsResolver(() => {calls++; throw original;});
@@ -174,8 +345,45 @@ test('caller DNS keeps Rust TLS hostname verification and original HTTP2 authori
   assert.deepEqual(peer.requests, [{host: new URL(peer.url).host, path: '/'}]);
 });
 
+test('a retained idle caller DNS resolver allows normal process exit', async () => {
+  const {stdout} = await runResolverChild('idle');
+  assert.equal(stdout.trim(), 'resolver retained');
+});
+
+test('caller DNS and HTTP complete without extra JS handles in a subprocess', async (t) => {
+  const peer = await origin(t);
+  const url = peer.url.replace('localhost', 'caller-dns.invalid');
+  const {stdout} = await runResolverChild('request', url);
+  assert.equal(stdout.trim(), 'request completed');
+  assert.deepEqual(peer.requests, [{host: new URL(url).host, path: '/'}]);
+});
+
+test('a Worker with a retained idle caller DNS resolver can exit naturally', async () => {
+  const {stdout} = await runWorkerScenario("await expectCleanExit('idle', 'resolver retained');");
+  assert.deepEqual(stdout.trim().split(/\r?\n/), ['resolver retained', 'worker checks completed']);
+});
+
+test('a Worker blocked in caller DNS can terminate and a fresh Worker can resolve', async (t) => {
+  const peer = await origin(t);
+  const url = peer.url.replace('localhost', 'caller-dns.invalid');
+  const {stdout} = await runWorkerScenario(`
+    const blocked = start('blocked');
+    const exited = once(blocked, 'exit').then(([code]) => {
+      throw new Error('Worker exited before entering DNS with code ' + code);
+    });
+    const [message] = await Promise.race([once(blocked, 'message'), exited]);
+    assert.equal(message, 'lookup entered');
+    assert.equal(await blocked.terminate(), 1);
+    console.log('blocked worker terminated');
+    await expectCleanExit('request', 'request completed');
+  `, url);
+  assert.deepEqual(stdout.trim().split(/\r?\n/), [
+    'blocked worker terminated', 'request completed', 'worker checks completed',
+  ]);
+  assert.deepEqual(peer.requests, [{host: new URL(url).host, path: '/'}]);
+});
+
 test('idle caller DNS owner can be collected after its final public owner disappears', () => {
-  const modulePath = require.resolve('..');
   execFileSync(process.execPath, ['--expose-gc', '-e', `
     const assert = require('node:assert/strict');
     const {setImmediate: turn} = require('node:timers/promises');

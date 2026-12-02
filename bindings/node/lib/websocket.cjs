@@ -18,7 +18,7 @@ const native = require('./native.cjs');
 const { mergeHeaders } = require('./request-preparation.cjs');
 const { requestFields } = require('./request-options.cjs');
 const { Response } = require('./response.cjs');
-const { receivingRoutes } = require('./session.cjs');
+const { routeOverride } = require('./route.cjs');
 const { integer } = require('./validation.cjs');
 
 const token = {};
@@ -222,7 +222,7 @@ async function openWebSocket(client, owner, input, options = {}, defaults = []) 
     if (route !== undefined) {
       if (!Object.hasOwn(route, 'value')) throw new PhantomError('InvalidArgument', 'WebSocket route must be a data field');
       if (route.value !== undefined) {
-        settings.route = receivingRoutes({receivingRoutes: [route.value]}, 'InputLimit')[0];
+        settings.route = routeOverride(route.value);
       }
     }
 
