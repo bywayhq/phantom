@@ -7,7 +7,7 @@ const { networkOptions, poolOptions } = require('./network.cjs');
 const { profileHandle } = require('./profile.cjs');
 const { nativeRedirectPolicy, phaseTimeouts, retryPolicy } = require('./request-options.cjs');
 const { requestDefaults } = require('./request-preparation.cjs');
-const { socks4UserId } = require('./session.cjs');
+const { socks4UserId } = require('./route.cjs');
 const { clientCertificates, clientPins } = require('./tls.cjs');
 const { integer } = require('./validation.cjs');
 

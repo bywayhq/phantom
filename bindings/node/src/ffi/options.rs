@@ -166,7 +166,7 @@ pub struct SessionSharingOptions {
     pub tickets: Option<bool>,
 }
 
-/// Explicit receiving ticket route; it does not change later request routing.
+/// Explicit route selection for an operation.
 #[napi(object)]
 pub struct SessionRouteOptions {
     /// Either direct or proxy.
@@ -179,6 +179,23 @@ pub struct SessionRouteOptions {
     pub proxy_password: Option<String>,
     /// Optional SOCKS4 identification string, omitted from formatting.
     pub proxy_user_id: Option<String>,
+}
+
+impl SessionRouteOptions {
+    pub(crate) fn bounded_route(self, limit_message: &str) -> Result<phantom::Route> {
+        let proxy = self.proxy.as_deref();
+        let username = self.proxy_username.as_deref();
+        let password = self.proxy_password.as_deref();
+        let user_id = self.proxy_user_id.as_deref();
+
+        let mut remaining = 64 * 1024_usize;
+        for value in [proxy, username, password, user_id].into_iter().flatten() {
+            remaining = remaining
+                .checked_sub(value.len())
+                .ok_or_else(|| failure("InputLimit", limit_message))?;
+        }
+        crate::client::route(&self.route, proxy, username, password, user_id)
+    }
 }
 
 impl fmt::Debug for SessionRouteOptions {
@@ -414,6 +431,8 @@ pub struct RequestOptions {
     pub protocol: String,
     /// Explicit raw, attached profile template or compiled catalog context.
     pub context: String,
+    /// Route override for this request. Omission inherits the client route.
+    pub route: Option<SessionRouteOptions>,
     /// Ordered duplicate fields.
     pub headers: Option<Vec<WireHeader>>,
     /// Ordered static fields emitted after successful body completion.
@@ -471,6 +490,35 @@ impl fmt::Debug for RequestOptions {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn operation_routes_reject_inconsistent_proxy_fields_without_echoing_values() {
+        let route = |kind: &str, proxy: Option<&str>, username: Option<&str>| SessionRouteOptions {
+            route: kind.to_owned(),
+            proxy: proxy.map(str::to_owned),
+            proxy_username: username.map(str::to_owned),
+            proxy_password: None,
+            proxy_user_id: None,
+        };
+        let parse =
+            |fields: SessionRouteOptions| fields.bounded_route("request route exceeds 65536 bytes");
+        assert!(matches!(
+            parse(route("direct", None, None)),
+            Ok(phantom::Route::Direct)
+        ));
+        for fields in [
+            route("direct", Some("http://private.invalid"), None),
+            route("direct", None, Some("private")),
+            route("proxy", None, None),
+            route("proxy", Some("http://private.invalid"), Some("private")),
+        ] {
+            let error = parse(fields).err();
+            assert!(error.is_some_and(|error| {
+                error.reason.starts_with("PHANTOM:InvalidProxy:")
+                    && !error.reason.contains("private")
+            }));
+        }
+    }
 
     #[test]
     fn redirect_names_are_bounded_and_parsed_without_echoing_input() -> Result<()> {

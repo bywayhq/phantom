@@ -41,6 +41,7 @@ SOURCES = (
     "lib/resolver.cjs",
     "lib/resolver-native.d.cts",
     "lib/response.cjs",
+    "lib/route.cjs",
     "lib/session.cjs",
     "lib/session-storage.cjs",
     "lib/header-hooks.cjs",

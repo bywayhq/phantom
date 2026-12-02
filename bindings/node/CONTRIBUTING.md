@@ -31,9 +31,9 @@ responsibility of the module that holds the corresponding resource.
 Preserve ordered byte fields across the JavaScript and native calls.
 Keep response reads pull-driven and upload queues bounded.
 
-The next structural changes should give route validation an owner shared by
-HTTP, EventSource, and WebSocket, then give callback coordination a private
-interface. Exercise deadline, cancellation, re-entrancy, and shutdown
+HTTP, EventSource, WebSocket, and session restoration share route field
+validation in `lib/route.cjs`. Give callback coordination a private interface
+next. Exercise deadline, cancellation, re-entrancy, and shutdown
 before sharing callback setup across request types. Check checkpoint work
 against the client drain contract and exercise idle and active caller DNS
 providers during process and Worker shutdown.
@@ -47,7 +47,7 @@ iteration, `stream.pipeline`, and resource disposal.
 
 | Area | Work to qualify |
 | --- | --- |
-| Routing | Add ordinary HTTP request route overrides using the existing per-opening route model. Review environment proxy configuration and caller-owned TCP as separate capabilities. |
+| Routing | HTTP, EventSource, and WebSocket support direct and proxy overrides. Review environment proxy configuration and caller-owned TCP as separate capabilities. |
 | Discovery | Expose configurable DNS cache settings. Assess HTTPS-record discovery, Alt-Svc policy, and HTTP/3 early data with protocol-specific tests. |
 | Request shaping | Cover reusable prepared templates and constrained slots. Treat replayable streaming uploads and dynamic upload trailers as separate ownership contracts. |
 | State and WebSocket | Evaluate cookie-jar limits and shared jar ownership, then advanced WebSocket compression policy and negotiation metadata. |

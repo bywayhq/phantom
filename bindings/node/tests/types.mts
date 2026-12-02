@@ -1,7 +1,7 @@
 import {
   AttemptBudget, Client, ClientCertificate, DnsAnswer, DnsResolver, PreparedBody, Profile,
   RedirectDecision, RequestDiagnostics, TransferControl,
-  type PoolOptions, type RequestTimeline, type Response, type ResponseTrailers,
+  type PoolOptions, type RequestTimeline, type Response, type ResponseTrailers, type Route,
 } from '@byway/phantom';
 // @ts-expect-error The ESM entry point has named exports only.
 import phantom from '@byway/phantom';
@@ -18,6 +18,13 @@ async function negativeCallerDns(): Promise<void> {
   DnsAnswer.negative('timeout');
 }
 void negativeCallerDns;
+
+function requestRouting(client: Client, route: Route) {
+  void client.get('https://example.com', {route});
+  // @ts-expect-error Proxy overrides require a proxy URI.
+  void client.get('https://example.com', {route: {route: 'proxy'}});
+}
+void requestRouting;
 
 const resources = new Client({profile: 'chrome-156-windows', route: 'direct', context: 'navigation'});
 void resources.eventSource('https://example.com/events', {protocol: 'http2', maximumReconnects: 0});

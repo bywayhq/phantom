@@ -1,6 +1,6 @@
 import type {
   ClientOptions, NetworkOptions, PoolOptions, RequestContext, CookieSnapshotEntry, AltSvcSnapshotEntry,
-  RequestProtocol, SessionRoute, SessionSharing, TransferSnapshot,
+  RequestProtocol, Route, SessionRoute, SessionSharing, TransferSnapshot,
   WebSocketHandshake,
 } from '../index.js';
 import type { NativeResponse } from './response.cjs';
@@ -86,6 +86,7 @@ export type NativeClientOptions = Omit<ClientOptions,
 
 export interface NativeRequestOptions {
   url: string; method: string; protocol: RequestProtocol; context: RequestContext;
+  route?: Route;
   headers?: readonly NativeHeader[]; trailers?: readonly NativeHeader[];
   expectContinueMs?: bigint; body?: Buffer; preparedBody?: NativePreparedBody;
   file?: { path: string; maximumBytes: number }; timeoutMs?: number;
@@ -95,6 +96,7 @@ export interface NativeRequestOptions {
 }
 
 export interface NativeClient {
+  readonly supportsRequestRoute?: boolean;
   eventSource(options: object, source: import('./event-source.cjs').NativeSource, hooks?: NativeHeaderHooks): Promise<import('./event-source.cjs').NativeHead>;
   request(options: NativeRequestOptions, cancellation: NativeCancellation,
     budget?: NativeAttemptBudget, upload?: NativeUpload, transfer?: NativeTransferControl,

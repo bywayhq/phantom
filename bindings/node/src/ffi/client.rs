@@ -38,6 +38,13 @@ pub struct NativeClient {
 
 #[napi]
 impl NativeClient {
+    /// Whether the addon consumes a route override on HTTP requests.
+    #[napi(getter)]
+    #[must_use]
+    pub fn supports_request_route(&self) -> bool {
+        true
+    }
+
     /// Exports cookies in creation order; absence means the jar is disabled.
     #[napi]
     pub fn export_cookies(&self) -> Result<Option<Vec<super::state_transfer::CookieEntry>>> {

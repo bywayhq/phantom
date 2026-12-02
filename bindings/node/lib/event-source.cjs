@@ -10,7 +10,7 @@ const { eventLimits } = require('./events.cjs');
 const native = require('./native.cjs');
 const { mergeHeaders, requestUrl } = require('./request-preparation.cjs');
 const { phaseTimeouts, requestFields, redirectPolicy, nativeRedirectPolicy } = require('./request-options.cjs');
-const { receivingRoutes } = require('./session.cjs');
+const { routeOverride } = require('./route.cjs');
 const { integer, orderedDataArray, policyFields } = require('./validation.cjs');
 
 /** @typedef {import('../index.js').Header} Header */
@@ -259,7 +259,7 @@ async function openEventSource(client, owner, input, options, defaults, inherite
     minimumRetryMs: fields.minimumRetryMs === undefined ? undefined : delay(fields.minimumRetryMs, 'minimumRetryMs'),
     maximumReconnects: integer(fields.maximumReconnects === undefined ? 3 : fields.maximumReconnects, 'maximumReconnects'),
     timeouts: phaseTimeouts(timeoutFields),
-    route: fields.route === undefined ? undefined : receivingRoutes({receivingRoutes: [fields.route]}, 'InputLimit')[0],
+    route: routeOverride(fields.route),
     redirectPolicy: fields.redirectPolicy === undefined && !redirects?.callback ? undefined : nativeRedirectPolicy(redirects),
   };
   /** @type {NativeSource} */

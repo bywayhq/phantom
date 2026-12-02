@@ -318,13 +318,7 @@ pub(super) fn prepare(
         builder = builder.request_timeouts(timeouts.overrides()?);
     }
     if let Some(route) = options.route {
-        builder = builder.route(crate::client::route(
-            &route.route,
-            route.proxy.as_deref(),
-            route.proxy_username.as_deref(),
-            route.proxy_password.as_deref(),
-            route.proxy_user_id.as_deref(),
-        )?);
+        builder = builder.route(route.bounded_route("event source route exceeds 65536 bytes")?);
     }
     if let Some(policy) = options.redirect_policy {
         if policy.mode == "custom" && hooks.is_none() {

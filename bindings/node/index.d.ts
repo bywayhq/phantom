@@ -343,9 +343,10 @@ export interface SessionSharing {
   tickets?: boolean;
 }
 /** An explicit direct or proxy route, including proxy credentials. */
-export type SessionRoute = Readonly<{route: 'direct'}> | Readonly<{
+export type Route = Readonly<{route: 'direct'}> | Readonly<{
   route: 'proxy'; proxy: string; proxyUsername?: string; proxyPassword?: string; proxyUserId?: string;
 }>;
+export type SessionRoute = Route;
 export interface RestoreSessionOptions {
   /** Request-only routes; at most 256 entries and 64 KiB aggregate UTF-8 proxy/credential/user-ID text. */
   readonly receivingRoutes?: readonly SessionRoute[];
@@ -427,6 +428,8 @@ export interface RequestOptions {
   method?: string;
   protocol?: RequestProtocol;
   context?: RequestContext;
+  /** Applies to this request and its redirects and retries. Omission inherits the client route. */
+  readonly route?: Route;
   headers?: readonly Header[];
   /** Appended to the URL without changing existing query spelling. */
   query?: OrderedFields;
@@ -513,7 +516,7 @@ export interface EventSourceOptions {
   /** Per-attempt limits end at the response head. Use idleTimeoutMs for body inactivity. */
   readonly timeouts?: Omit<Timeouts, 'readIdleMs'>;
   /** Inherited by every reconnect; omission retains the client route. */
-  readonly route?: SessionRoute;
+  readonly route?: Route;
   /** Cancels the whole source, including setup, reads and reconnect sleep. */
   readonly signal?: AbortSignal;
 }
@@ -599,7 +602,7 @@ export interface WebSocketOptions {
   /** Offer permessage-deflate for this opening. Defaults to false. */
   readonly perMessageDeflate?: boolean;
   /** Omission inherits the client route; this changes only the opening. */
-  readonly route?: SessionRoute;
+  readonly route?: Route;
   /** Fills the Rust opening template; also inherits client headers. */
   readonly headers?: readonly Header[];
   /** Covers opening and the entire connection lifetime. */

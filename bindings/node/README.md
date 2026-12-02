@@ -270,6 +270,21 @@ for SOCKS4 (up to 255 UTF-8 bytes without NUL; no password support). SOCKS4
 resolves targets locally; SOCKS4a sends target names to the proxy. HTTP credentials
 use Basic authentication. Proxy environment variables are ignored.
 
+Set `route` on an HTTP request to select a route for that request, including its
+redirects and retries. Omit it to use the client's route. A client configured
+with a proxy can make a direct request.
+
+```js
+const response = await client.get(url, {route: {route: 'direct'}});
+console.log(await response.text(64 * 1024));
+```
+
+To use a proxy for one request, pass
+`{route: {route: 'proxy', proxy: 'http://127.0.0.1:8080'}}`. The inner route
+object also accepts proxy credentials and uses the same fields as WebSocket
+and EventSource routes. An incompatible route and protocol fail with
+`UnsupportedRoute`.
+
 Use `network: {hostOverrides: [{host: 'localhost', addresses: ['127.0.0.1']}],
 localAddresses: ['127.0.0.1']}` to override local DNS and choose a source address.
 TLS names and HTTP authority stay unchanged. Later overrides replace earlier

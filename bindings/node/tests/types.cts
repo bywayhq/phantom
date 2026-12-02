@@ -5,6 +5,7 @@ import {
   Profile, RedirectDecision, RequestDiagnostics, Response, TransferControl, profiles,
   type ClientOptions, type EncryptedDns, type NetworkOptions, type PoolOptions, type ProfileValue,
   type RequestTimeline, type ResponseTrailers, type StreamingMultipartOptions, type StreamingMultipartPart,
+  type Route, type SessionRoute,
 } from '@byway/phantom';
 
 async function callerDns(): Promise<void> {
@@ -22,6 +23,14 @@ async function callerDns(): Promise<void> {
   new DnsResolver(() => ({}));
 }
 void callerDns;
+
+function requestRouting(client: Client, legacyRoute: SessionRoute) {
+  const route: Route = legacyRoute;
+  void client.request('https://example.com', {route});
+  // @ts-expect-error Request overrides use a route object.
+  void client.request('https://example.com', {route: 'direct'});
+}
+void requestRouting;
 
 async function use(): Promise<void> {
   const observed = new Client({profile: profiles()[0]!, route: 'direct', context: 'raw', requestHooks: {

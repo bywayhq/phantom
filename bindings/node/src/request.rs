@@ -110,6 +110,9 @@ impl Prepared {
         .headers(headers)
         .trailers(controls.trailers);
 
+        if let Some(route) = options.route {
+            builder = builder.route(route.bounded_route("request route exceeds 65536 bytes")?);
+        }
         if let Some(milliseconds) = options.expect_continue_ms {
             let wait = expect_continue_wait(milliseconds, started)?;
             builder = builder.expect_continue(wait);

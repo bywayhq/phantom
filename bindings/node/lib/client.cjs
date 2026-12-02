@@ -20,7 +20,7 @@ const {
 const {
   phaseTimeouts, redirectPolicy, nativeRedirectPolicy, retryPolicy, expectContinue, contentDecoding,
 } = require('./request-options.cjs');
-const { prepareRequest } = require('./request-preparation.cjs');
+const { prepareRequest, requestRouteValue } = require('./request-preparation.cjs');
 const { Response } = require('./response.cjs');
 const {
   sessionSharing, checkpointKey, receivingRoutes, cookieEntries, altSvcEntries,
@@ -226,6 +226,11 @@ class Client {
 
     try {
       const { url: preparedUrl, options } = prepareRequest(this.#defaults, url, inputOptions);
+      const { route } = options;
+      if (route !== undefined && this.#native.supportsRequestRoute !== true) {
+        throw new PhantomError('NativeRouteUnavailable', 'install the matching native payload for request routes');
+      }
+
       if (options.skipClientHeaderHooks !== undefined && typeof options.skipClientHeaderHooks !== 'boolean') throw new PhantomError('InvalidArgument', 'skipClientHeaderHooks must be boolean');
       let hooks = options.skipClientHeaderHooks ? headerHooks(undefined) : this.#defaults.headerHooks;
       const suppliedHooks = headerHooks(options.headerHooks);
@@ -305,6 +310,7 @@ class Client {
       }
       const request = {
         url: preparedUrl, method: options.method, protocol: options.protocol, context: options.context,
+        ...(route === undefined ? {} : { route }),
         ...fields, expectContinueMs: continueWait,
         body: byteBody,
         preparedBody: prepared,
@@ -358,8 +364,16 @@ class Client {
 
   /** @param {string} method @param {string | URL} url @param {MethodOptions} [options] */
   #requestMethod(method, url, options) {
-    if (options !== undefined && (options === null || typeof options !== 'object')) return this.request(url, options);
-    return this.request(url, { ...options, method });
+    if (options === undefined) return this.request(url, { method });
+    if (options === null || typeof options !== 'object') return this.request(url, options);
+
+    let route;
+    try {
+      route = requestRouteValue(options);
+    } catch (error) {
+      return Promise.reject(translated(error));
+    }
+    return this.request(url, { ...options, method, route });
   }
 
   /** @param {string | URL} url @param {import('../index.js').WebSocketOptions} [options] */

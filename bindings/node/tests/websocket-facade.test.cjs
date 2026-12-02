@@ -118,6 +118,22 @@ test('WebSocket routes bound aggregate URI and credential UTF-8 bytes before nat
   await client.close();
 });
 
+test('WebSocket routes preserve validation precedence for malformed SOCKS4 IDs', async () => {
+  const {Client, calls} = facade();
+  const client = new Client({profile: 'exact', route: 'direct'});
+  const proxyUserId = 'private\0id';
+  const cases = [
+    [{route: 'direct', proxyUserId: 7}, 'InvalidProxy', 'proxyUserId must be at most 255 UTF-8 bytes without NUL'],
+    [{route: 'proxy', proxy: '\uD800', proxyUserId}, 'InvalidArgument', 'receiving route fields must be UTF-8 strings'],
+    [{route: 'proxy', proxy: 'é'.repeat(32769), proxyUserId}, 'InputLimit', 'route input exceeds its limit'],
+  ];
+  for (const [route, code, message] of cases) {
+    await assert.rejects(client.websocket('ws://example.test/', {route}), {code, message});
+  }
+  assert.equal(calls.length, 0);
+  await client.close();
+});
+
 test('one pending receive and send progress independently while duplicate operations fail', async () => {
   const {Client, sockets} = facade();
   const client = new Client({profile: 'exact', route: 'direct'});
