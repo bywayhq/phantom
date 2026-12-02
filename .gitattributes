@@ -1,5 +1,6 @@
 *.sh text eol=lf
 *.go text eol=lf
+vendor/napi/patches/*.patch -whitespace
 vendor/tungstenite/CHANGELOG.md -whitespace
 vendor/tungstenite/patches/*.patch -whitespace
 fixtures/** -text

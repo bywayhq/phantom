@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reclaim queued Node DNS wake-ups discarded during native teardown.
+
 - Allow Node processes and Workers to exit naturally with idle caller DNS resolvers.
 
 - Drain admitted Node checkpoint exports and restores during client shutdown.

@@ -411,6 +411,10 @@ case "${1:-}" in
     cargo test --manifest-path vendor/tungstenite/Cargo.toml \
       --lib --all-features --locked
     ;;
+  napi)
+    check_crate_archive_replay napi 3.16.2 \
+      567c62b9c2d0fae123713f766686ad66a2c75b45ba3ee01ed8b06a7e99bc435b
+    ;;
   quinn)
     check_crate_archive_replay quinn 0.11.12 \
       4051e23e9185c255a7e33ef59cdbca87a22d359052eecd22fc6b901fb37d9d11
@@ -449,7 +453,7 @@ case "${1:-}" in
       --lib --all-features --locked
     ;;
   *)
-    echo "usage: $0 {btls|btls-sys|h3|http2|quinn|quinn-proto|tokio-btls|tokio-tungstenite|tungstenite|wreq-proto}" >&2
+    echo "usage: $0 {btls|btls-sys|h3|http2|napi|quinn|quinn-proto|tokio-btls|tokio-tungstenite|tungstenite|wreq-proto}" >&2
     exit 2
     ;;
 esac

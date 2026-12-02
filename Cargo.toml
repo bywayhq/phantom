@@ -16,6 +16,7 @@ exclude = [
     "vendor/btls-sys",
     "vendor/h3",
     "vendor/http2",
+    "vendor/napi",
     "vendor/quinn",
     "vendor/quinn-proto",
     "vendor/tokio-btls",
