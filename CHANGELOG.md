@@ -5,6 +5,8 @@
 - Publish verified Python wheels and source distributions to PyPI from a
   signed release using Trusted Publishing.
 
+- Restore fresh Cargo installs by updating the yanked `pin-project-lite` pin.
+
 ## 0.7.0 - 2026-12-01
 
 - Release completed HTTP/2 streams when an unread response is cancelled after
