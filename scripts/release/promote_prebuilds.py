@@ -12,8 +12,6 @@ import zipfile
 from pathlib import Path
 from urllib.parse import quote
 
-import tomllib
-
 REPOSITORY = "bywayhq/phantom"
 WORKFLOWS = {
     "cli": ".github/workflows/cli-artifacts.yml",
@@ -562,6 +560,9 @@ def uploaded_assets(api, release_id, ready, names):
 
 
 def promote(api, tag, runs, output, *, publish=False):
+    # Installed wheel qualification also imports this module on CPython 3.10.
+    import tomllib
+
     require(
         set(runs) == set(WORKFLOWS) and len(set(runs.values())) == 4,
         "select four distinct candidate run IDs",
