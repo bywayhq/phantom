@@ -1,3 +1,5 @@
+vendor/http2/Cargo.toml
+vendor/wreq-proto/Cargo.toml
 vendor/tungstenite/Cargo.toml
 vendor/tokio-tungstenite/Cargo.toml
 crates/phantom-profile/Cargo.toml
