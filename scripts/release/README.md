@@ -124,3 +124,16 @@ commit stops the run; do not overwrite it or silently skip it.
 
 After a successful publish and install check, tag the release commit with `v`
 followed by its workspace version and retain the workflow evidence.
+
+## Publish Python distributions
+
+After publishing the signed GitHub Release, dispatch **Publish Python
+distributions** on `main`. Enter the release tag and a successful **Python wheel
+candidates** run dispatched on `main` at the tagged commit. The default dry run
+stages the verified source distribution and three wheels as an Actions artifact.
+
+For the first PyPI release, add a [pending Trusted Publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+for `phantom-http`. Use owner `bywayhq`, repository `phantom`, workflow
+`publish-pypi.yml` and environment `pypi`. Enable `publish` on the workflow to
+upload the staged files. Verify the files on PyPI and install that version from
+the public index.

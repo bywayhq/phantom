@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Publish verified Python wheels and source distributions to PyPI from a
+  signed release using Trusted Publishing.
+
 ## 0.7.0 - 2026-12-01
 
 - Release completed HTTP/2 streams when an unread response is cancelled after
