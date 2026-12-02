@@ -286,9 +286,11 @@ impl NativeClient {
     #[napi]
     pub fn export_session(&self, env: Env, secret: Buffer) -> Result<AsyncBlock<Buffer>> {
         let key = checkpoint_key(&env, secret)?;
-        let client = self.state.core.clone();
-        AsyncBlockBuilder::new(async move { session::export(client, key).await.map(Buffer::from) })
-            .build(&env)
+        let checkpoint = self.state.checkpoint()?;
+        AsyncBlockBuilder::new(
+            async move { session::export(checkpoint, key).await.map(Buffer::from) },
+        )
+        .build(&env)
     }
     /// Closes idle origin and proxy connections without closing this client.
     #[napi]
@@ -470,7 +472,7 @@ impl NativeClient {
         })
         .build(&env)
     }
-    /// Stops admission and waits for existing responses and sockets to finish.
+    /// Closes request admission and waits for active requests, streams and checkpoints.
     #[napi]
     pub fn close(&self, env: Env, timeout_ms: u32) -> Result<AsyncBlock<()>> {
         let shutdown = self.state.shutdown()?;

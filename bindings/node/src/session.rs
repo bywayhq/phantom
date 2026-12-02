@@ -1,8 +1,12 @@
 //! Bounded encrypted checkpoints without JavaScript-owned CPU inputs.
 
+use std::sync::Arc;
+
 use napi::{Error, Result, Status};
-use phantom::{Client, Route, SessionSnapshot, SessionSnapshotError, SessionSnapshotErrorKind};
+use phantom::{Route, SessionSnapshot, SessionSnapshotError, SessionSnapshotErrorKind};
 use zeroize::Zeroizing;
+
+use crate::client::{Checkpoint, ClientState, Environment};
 
 pub(crate) const MAXIMUM_BYTES: usize = 32 * 1024 * 1024;
 pub(crate) const MAXIMUM_ROUTES: usize = 256;
@@ -42,34 +46,35 @@ pub(crate) fn key(bytes: Zeroizing<Vec<u8>>) -> Result<Zeroizing<[u8; 32]>> {
     Ok(key)
 }
 
-pub(crate) async fn export(client: Client, key: Zeroizing<[u8; 32]>) -> Result<Vec<u8>> {
-    tokio::task::spawn_blocking(move || {
-        let snapshot = client.export_session(&key).map_err(snapshot_error)?;
-        let mut bytes = Vec::new();
-        bytes
-            .try_reserve_exact(snapshot.as_bytes().len())
-            .map_err(|_| failure("allocation"))?;
-        bytes.extend_from_slice(snapshot.as_bytes());
-        Ok(bytes)
-    })
-    .await
-    .map_err(|_| failure("backend"))?
+pub(crate) async fn export(checkpoint: Checkpoint, key: Zeroizing<[u8; 32]>) -> Result<Vec<u8>> {
+    let (_, bytes) = checkpoint
+        .run(move |client| {
+            let snapshot = client.export_session(&key).map_err(snapshot_error)?;
+            let mut bytes = Vec::new();
+            bytes
+                .try_reserve_exact(snapshot.as_bytes().len())
+                .map_err(|_| failure("allocation"))?;
+            bytes.extend_from_slice(snapshot.as_bytes());
+            Ok(bytes)
+        })
+        .await?;
+    Ok(bytes)
 }
 
 pub(crate) async fn restore(
-    client: Client,
+    checkpoint: Checkpoint,
     bytes: Zeroizing<Vec<u8>>,
     key: Zeroizing<[u8; 32]>,
     routes: Vec<Route>,
-) -> Result<Client> {
-    // Dropping the awaiting future does not preempt this CPU work. Its owned
-    // result is dropped if unpublished; no environment or JS buffer is retained.
-    tokio::task::spawn_blocking(move || {
-        let snapshot = SessionSnapshot::from_bytes(&bytes).map_err(snapshot_error)?;
-        client
-            .restore_session(&snapshot, &key, &routes)
-            .map_err(snapshot_error)
-    })
-    .await
-    .map_err(|_| failure("backend"))?
+    environment: &Environment,
+) -> Result<Arc<ClientState>> {
+    let (checkpoint, core) = checkpoint
+        .run(move |client| {
+            let snapshot = SessionSnapshot::from_bytes(&bytes).map_err(snapshot_error)?;
+            client
+                .restore_session(&snapshot, &key, &routes)
+                .map_err(snapshot_error)
+        })
+        .await?;
+    checkpoint.register_restored(core, environment)
 }

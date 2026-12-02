@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Drain admitted Node checkpoint exports and restores during client shutdown.
+  Both use the client admission limit and remain available after shutdown.
+
 - Keep Node callback registration and header edit finalization internal.
 - Add per-request direct and proxy route overrides to the Node bindings.
 - Resolve Node package types through the matching ESM or CommonJS entry point.

@@ -217,6 +217,7 @@ export interface ClientOptions {
   /** SOCKS4/4a only: at most 255 UTF-8 bytes, no NUL. Empty is allowed; passwords are unsupported. */
   proxyUserId?: string;
   cookies?: boolean;
+  /** Binding admission limit, shared by network work and native checkpoints. */
   maximumActiveRequests?: number;
   additionalRoots?: Uint8Array[];
   additionalProxyRoots?: Uint8Array[];
@@ -674,7 +675,7 @@ export class Client {
   constructor(options: ClientOptions);
   /** Creates an open client with independent pools, even from a closed source. */
   fork(sharing?: SessionSharing): Client;
-  /** Encrypted supported state, at most 32 MiB; key must contain exactly 32 bytes. CPU work is not abortable. */
+  /** Encrypts supported state up to 32 MiB using a 32-byte key. Available after close. */
   exportSession(key: Uint8Array): Promise<Buffer>;
   /** null means disabled; [] means enabled and empty. Cookie data is unencrypted. */
   exportCookies(): readonly CookieSnapshotEntry[] | null;
@@ -688,7 +689,7 @@ export class Client {
   exportSessionTickets(key: Uint8Array): Promise<Buffer>;
   /** Authenticates before mutation. Receiving routes select compatible owners, not routing; at most 256 routes/64 KiB UTF-8 text. CPU work is not abortable. */
   importSessionTickets(snapshot: Uint8Array, key: Uint8Array, options?: RestoreSessionOptions): Promise<void>;
-  /** Restores independent pools using this client's configuration; leaves this client unchanged. */
+  /** Creates an independent open client from the checkpoint and this client's configuration, even after close. */
   restoreSession(snapshot: Uint8Array, key: Uint8Array, options?: RestoreSessionOptions): Promise<Client>;
   /** Saves encrypted state. Backend errors retain cause; CPU encoding cannot be interrupted. */
   saveSession(store: SessionStore, name: string, key: Uint8Array, options: SessionStorageOptions): Promise<void>;
@@ -713,12 +714,12 @@ export class Client {
   clearSessionTickets(): number;
   closeIdleConnections(): Promise<void>;
   refreshConnections(): Promise<void>;
-  /** Stops new requests and waits for admitted work, including open WebSockets.
+  /** Stops new requests and waits for admitted work, including open WebSockets and native checkpoints.
    * A timeout leaves existing responses and sockets usable. Close can be retried.
    * Concurrent calls join the pending close and its original timeout.
    */
   close(options?: { timeoutMs?: number }): Promise<void>;
-  /** Aborts admitted work, then waits for cleanup within the close timeout. */
+  /** Aborts network work and waits for cleanup and admitted native checkpoints within the close timeout. */
   destroy(options?: { timeoutMs?: number }): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
 }

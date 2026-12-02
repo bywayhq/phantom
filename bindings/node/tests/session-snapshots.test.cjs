@@ -84,6 +84,68 @@ test('encrypted checkpoints retain private cookies, profile templates and indepe
   assert.equal(observed[1].cookie, 'checkpoint=original');
 });
 
+test('encrypted checkpoints share HTTP admission and resume after shutdown', {timeout: 30000}, async (t) => {
+  const peer = http.createServer((request, response) => {
+    if (request.url === '/held') {
+      response.writeHead(200);
+      response.flushHeaders();
+    } else {
+      response.end('ok');
+    }
+  });
+  peer.listen(0, '127.0.0.1');
+  await once(peer, 'listening');
+  t.after(async () => {
+    const closing = new Promise((resolve) => peer.close(resolve));
+    peer.closeAllConnections();
+    await closing;
+  });
+
+  const url = `http://127.0.0.1:${peer.address().port}`;
+  const source = client(t, {maximumActiveRequests: 1});
+  source.setCookie(url, 'checkpoint=original; Path=/');
+  const snapshot = await source.exportSession(key);
+  const operations = [
+    ['export', () => source.exportSession(key)],
+    ['restore', async () => keep(t, await source.restoreSession(snapshot, key))],
+  ];
+  const held = await source.request(url + '/held', {...options, context: 'raw', timeoutMs: undefined});
+  let closing;
+  try {
+    for (const [name, operate] of operations) {
+      await t.test(`${name} rejects when an unread response holds the last slot`, () =>
+        assert.rejects(operate, {code: 'Capacity'}));
+    }
+
+    closing = source.close();
+    for (const [name, operate] of operations) {
+      await t.test(`${name} rejects while shutdown is pending`, () =>
+        assert.rejects(operate, {code: 'ShutdownInProgress'}));
+    }
+  } finally {
+    held.close();
+    if (closing) await closing;
+  }
+
+  const closedSnapshot = await source.exportSession(key);
+  const restored = keep(t, await source.restoreSession(closedSnapshot, key));
+  assert.equal(restored.cookieValue(url), 'checkpoint=original');
+  const response = await restored.request(url + '/restored', {...options, context: 'raw'});
+  assert.equal(await response.text(2), 'ok');
+});
+
+test('checkpoint operations admitted before close can complete', {timeout: 30000}, async (t) => {
+  const source = client(t, {maximumActiveRequests: 1});
+  source.setCookie('https://example.test', 'checkpoint=original; Secure; Path=/');
+  const exporting = source.exportSession(key);
+  const [snapshot] = await Promise.all([exporting, source.close()]);
+
+  const receiver = client(t, {maximumActiveRequests: 1});
+  const restoring = receiver.restoreSession(snapshot, key).then((restored) => keep(t, restored));
+  const [restored] = await Promise.all([restoring, receiver.close()]);
+  assert.equal(restored.cookieValue('https://example.test'), 'checkpoint=original');
+});
+
 test('checkpoint failures preserve receiving state and report precise redacted categories', {timeout: 30000}, async (t) => {
   const source = client(t);
   const receiving = client(t);

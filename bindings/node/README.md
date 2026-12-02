@@ -246,10 +246,11 @@ unfinished iterator on output failure, and imposes no total byte limit. Leaving
 `AbortSignal` interrupts setup, uploads and body reads; it remains attached
 after the response head. Other multiplexed streams remain usable. Pipeline
 can report `AbortError` or `AggregateError`; direct reads use `Cancelled`.
-`close()` stops new requests and drains existing work, including WebSockets.
-Finish or close each response and socket while it waits. The default timeout
-is five seconds; a timeout leaves them usable, and you can retry close.
-Use `destroy()` to cancel them and wait for cleanup instead. Both accept
+`close()` stops new requests and drains existing work, including WebSockets
+and native checkpoint exports and restores. Finish or close each response
+and socket while it waits. The default timeout is five seconds. A timeout
+leaves them usable, and you can retry close. Use `destroy()` to cancel
+network work and wait for cleanup. Both accept
 `{timeoutMs}`; concurrent calls join the pending close and its timeout.
 
 Set client/request `timeouts` with `poolAdmissionMs`, `connectMs`,
@@ -452,8 +453,9 @@ its `finally`. Part/count limits and ownership rules are in `RequestOptions`.
 
 ## Capacity and errors
 
-`maximumActiveRequests` counts requests plus unfinished bodies: default 32,
-range 1..1024. Full admission returns `Capacity`. Each Worker has an environment
+`maximumActiveRequests` bounds active requests, unfinished bodies, and native
+checkpoint operations. The default is 32 and the range is 1..1024. Full
+admission returns `Capacity`. Each Worker has an environment
 with at most 128 open clients; closed clients remain charged until their work
 settles. `PhantomError.code` identifies failures, with `protocol` and
 `timeoutPhase` when known. Messages omit inputs, credentials and file paths.
@@ -601,7 +603,13 @@ are limited to 32 MiB. Optional `receivingRoutes` validate request-only ticket
 routes, with the same 256-entry/64-KiB text bound; profile, trust and default
 route must match. Cookies, direct Alt-Svc and
 TLS tickets use core persistence rules; this is not serialized configuration.
-CPU work runs off the event loop and is not abortable.
+Checkpoint CPU work runs off the event loop and continues if shutdown times
+out. Each export or restore takes one `maximumActiveRequests` slot.
+New checkpoint calls during native shutdown fail with `ShutdownInProgress`.
+After native shutdown settles, the same client can export and restore
+whenever a slot is free.
+A restore admitted before shutdown can finish with an independent open
+client. Close that client separately.
 
 For caller-owned storage, implement `SessionStore.load(name, {signal})` returning
 encrypted bytes or `null` for absence, and `save(name, snapshot, {signal})`.
