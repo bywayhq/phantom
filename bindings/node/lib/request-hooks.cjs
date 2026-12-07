@@ -30,7 +30,7 @@ function requestHookBundles(inherited, input) {
   return inherited ? supplied ? [inherited, supplied] : [inherited] : supplied ? [supplied] : noBundles;
 }
 
-/** @param {unknown} input @param {import('./header-hooks.cjs').HookOutcome} outcome @param {boolean} [observe] */
+/** @param {unknown} input @param {import('./callback-pump.cjs').HookOutcome} outcome @param {boolean} [observe] */
 function requestFailure(input, outcome, observe = true) {
   const error = /** @type {import('../index.js').PhantomError & {callbackSerial?: bigint, hookSerial?: bigint}} */ (translated(input));
   const state = outcome.logical;
@@ -54,7 +54,7 @@ function requestFailure(input, outcome, observe = true) {
 }
 
 /** @param {import('./client-native.cjs').NativeLogicalInvocation} invocation
- * @param {AbortSignal} signal @param {import('./header-hooks.cjs').HookOutcome} outcome */
+ * @param {AbortSignal} signal @param {import('./callback-pump.cjs').HookOutcome} outcome */
 function logicalContext(invocation, signal, outcome) {
   const redacted = {value: () => 'RequestHookContext { metadata redacted }'};
   const request = Object.freeze(Object.defineProperty({method: invocation.method, url: invocation.url, signal}, inspect.custom, redacted));
@@ -80,7 +80,7 @@ function logicalContext(invocation, signal, outcome) {
 
 /** @param {Readonly<import('../index.js').RequestHooks> | undefined} bundle
  * @param {import('./client-native.cjs').NativeLogicalInvocation} invocation
- * @param {AbortSignal} signal @param {import('./header-hooks.cjs').HookOutcome} outcome */
+ * @param {AbortSignal} signal @param {import('./callback-pump.cjs').HookOutcome} outcome */
 async function invokeLogical(bundle, invocation, signal, outcome) {
   if (!bundle) return;
   if (invocation.phase === 0 && bundle.onRequest) await bundle.onRequest(/** @type {import('../index.js').RequestHookContext} */ (logicalContext(invocation, signal, outcome)));
@@ -88,7 +88,7 @@ async function invokeLogical(bundle, invocation, signal, outcome) {
   else if (invocation.phase === 2 && bundle.onError) await bundle.onError(/** @type {import('../index.js').RequestErrorHookContext} */ (logicalContext(invocation, signal, outcome)));
 }
 
-/** @param {import('./header-hooks.cjs').HookOutcome | undefined} outcome */
+/** @param {import('./callback-pump.cjs').HookOutcome | undefined} outcome */
 function pendingCallbackFailure(outcome) {
   return Boolean(outcome && ((outcome.bridgeFailure && !outcome.bridgeFailure.observed)
     || (outcome.logical?.primary && !outcome.logical.primary.observed)
@@ -96,7 +96,7 @@ function pendingCallbackFailure(outcome) {
 }
 
 /** Consume at most the two unreported host causes, without retaining the owner.
- * @param {import('./header-hooks.cjs').HookOutcome | undefined} outcome */
+ * @param {import('./callback-pump.cjs').HookOutcome | undefined} outcome */
 function consumeCallbackFailure(outcome) {
   if (!outcome) return undefined;
   const primary = outcome.logical?.primary, secondary = outcome.logical?.secondary;

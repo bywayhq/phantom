@@ -31,7 +31,7 @@ function headerHooks(input) {
 }
 
 /** @param {object} client @param {NativeHeaderHooks} [source] */
-function isHeaderHookContext(client, source) {
+function isCallbackContext(client, source) {
   const scope = callbackContext.getStore();
   return scope?.client === client && (source === undefined || scope.source === source);
 }
@@ -52,11 +52,37 @@ async function runCallback(client, source, callback) {
  * @param {readonly HeaderHook[]} hooks @param {HookOutcome} outcome
  * @param {import('../index.js').RedirectCallback} [redirect] @param {boolean} [source]
  * @param {readonly (Readonly<import('../index.js').RequestHooks> | undefined)[]} [logicalBundles] */
-async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source = false, logicalBundles = []) {
+async function pumpCallbacks(client, owner, hooks, outcome, redirect, source = false, logicalBundles = []) {
   const serialLifetime = source || logicalMask(logicalBundles) !== 0;
   let controller = new AbortController();
   /** @type {{serial: bigint, controller: AbortController, finish?: () => void} | undefined} */
   let active;
+  /** @param {unknown} error @param {bigint | undefined} serial @param {boolean} current */
+  function recordFailure(error, serial, current) {
+    const { signal } = controller;
+    const cancellation = signal.aborted && error === signal.reason;
+    if (!current) {
+      if (!cancellation) outcome.bridgeFailure ??= {error, serial};
+      return false;
+    }
+
+    outcome.failed = true;
+    outcome.error = error;
+    outcome.failureSerial = serial;
+    if (serialLifetime || (signal.aborted && !cancellation)) {
+      outcome.bridgeFailure ??= {error, serial};
+    }
+    return true;
+  }
+
+  /** @param {() => void} reply */
+  function sendFailure(reply) {
+    try { reply(); }
+    catch (error) {
+      if (!controller.signal.aborted) outcome.bridgeFailure ??= {error: translated(error)};
+    }
+  }
+
   const abort = () => {
     active?.finish?.();
     controller.abort(new PhantomError('Cancelled', 'request callback was cancelled'));
@@ -112,12 +138,13 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
         }
         continue;
       }
+      if (source) {
+        // A GET deadline can discard a callback error while preserving it for shutdown.
+        outcome.failed = false;
+        outcome.error = undefined;
+        outcome.failureSerial = undefined;
+      }
       if (invocation.redirect) {
-        if (source) {
-          outcome.failed = false;
-          outcome.error = undefined;
-          outcome.failureSerial = undefined;
-        }
         const attempt = Object.freeze(Object.defineProperty({...invocation.redirect, signal: controller.signal}, inspect.custom, {
           value: () => 'RedirectAttempt { URLs redacted }',
         }));
@@ -134,30 +161,14 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
             if (!source || owner.isActive(/** @type {bigint} */ (serial)) || translated(delivery).code !== 'InvalidOperation') throw delivery;
           }
         } catch (error) {
-          if (source && !owner.isActive(/** @type {bigint} */ (serial))) {
-            if (!controller.signal.aborted || error !== controller.signal.reason) outcome.bridgeFailure ??= {error, serial};
-            continue;
-          }
-          outcome.failed = true;
-          outcome.error = error;
-          outcome.failureSerial = serial;
-          if (serialLifetime || (controller.signal.aborted && error !== controller.signal.reason)) outcome.bridgeFailure ??= {error, serial};
-          try { owner.failRedirect(attempt.hop, serial); }
-          catch (failure) {
-            if (!controller.signal.aborted) outcome.bridgeFailure ??= {error: translated(failure)};
-          }
+          const current = !source || owner.isActive(/** @type {bigint} */ (serial));
+          if (!recordFailure(error, serial, current)) continue;
+          sendFailure(() => owner.failRedirect(attempt.hop, serial));
           if (!serialLifetime) break;
         } finally {
           active = undefined;
         }
         continue;
-      }
-      if (source) {
-        // Only the current invocation can explain a returned core HeaderHook error.
-        // An earlier error discarded by a GET deadline remains in bridgeFailure.
-        outcome.failed = false;
-        outcome.error = undefined;
-        outcome.failureSerial = undefined;
       }
       const { context, finish } = createHeaderHookContext(invocation, controller.signal);
       if (serialLifetime && serial !== undefined) active = {serial, controller, finish};
@@ -176,20 +187,9 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
         }
       } catch (error) {
         finish();
-        if (serialLifetime && !owner.isActive(/** @type {bigint} */ (serial))) {
-          if (!controller.signal.aborted || error !== controller.signal.reason) outcome.bridgeFailure ??= {error, serial};
-          continue;
-        }
-        outcome.failed = true;
-        outcome.error = error;
-        outcome.failureSerial = serial;
-        if (serialLifetime || (controller.signal.aborted && error !== controller.signal.reason)) {
-          outcome.bridgeFailure ??= {error, serial};
-        }
-        try { owner.fail(invocation.index, serial); }
-        catch (failure) {
-          if (!controller.signal.aborted) outcome.bridgeFailure ??= {error: translated(failure)};
-        }
+        const current = !serialLifetime || owner.isActive(/** @type {bigint} */ (serial));
+        if (!recordFailure(error, serial, current)) continue;
+        sendFailure(() => owner.fail(invocation.index, serial));
         if (!serialLifetime) break;
       } finally {
         active = undefined;
@@ -204,4 +204,4 @@ async function pumpHeaderHooks(client, owner, hooks, outcome, redirect, source =
   }
 }
 
-module.exports = { headerHooks, isHeaderHookContext, pumpHeaderHooks };
+module.exports = { headerHooks, isCallbackContext, pumpCallbacks };

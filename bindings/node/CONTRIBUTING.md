@@ -32,9 +32,10 @@ Preserve ordered byte fields across the JavaScript and native calls.
 Keep response reads pull-driven and upload queues bounded.
 
 HTTP, EventSource, WebSocket, and session restoration share route field
-validation in `lib/route.cjs`. The callback pump owns the lifecycle of
-each header-editing context. The client tracks HTTP and EventSource pumps
-through private registration so shutdown can wait for callbacks to exit.
+validation in `lib/route.cjs`. The callback pump dispatches header edits,
+redirect decisions, and logical request hooks. The client tracks HTTP and
+EventSource pumps through private registration so shutdown can wait for
+callbacks to exit.
 
 Checkpoint workers hold a client admission slot through CPU work and restore
 registration. Native shutdown drains those slots. A closed client can

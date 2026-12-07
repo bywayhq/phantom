@@ -5,7 +5,7 @@ const { types } = require('node:util');
 
 const { PhantomError, caused } = require('./errors.cjs');
 const { encodedBody } = require('./prepared-body.cjs');
-const { headerHooks } = require('./header-hooks.cjs');
+const { headerHooks } = require('./callback-pump.cjs');
 const { requestHooks } = require('./request-hooks.cjs');
 const { requestFields, redirectPolicy } = require('./request-options.cjs');
 const { routeOverride } = require('./route.cjs');

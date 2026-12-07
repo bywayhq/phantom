@@ -4,12 +4,12 @@
 const { addAbortListener } = require('node:events');
 
 const { bytes, apply, lengthOf } = require('./bytes.cjs');
+const { headerHooks, isCallbackContext, pumpCallbacks } = require('./callback-pump.cjs');
 const { prepareClientOptions } = require('./client-options.cjs');
 const { attemptBudgetHandle, transferControlHandle, requestDiagnosticsHandle } = require('./controls.cjs');
 const environment = require('./environment.cjs');
 const { PhantomError, translated } = require('./errors.cjs');
 const { openEventSource } = require('./event-source.cjs');
-const { headerHooks, isHeaderHookContext, pumpHeaderHooks } = require('./header-hooks.cjs');
 const native = require('./native.cjs');
 const { Profile } = require('./profile.cjs');
 const {
@@ -59,7 +59,7 @@ class Client {
   #uploadCleanupError;
   /** @type {Set<Promise<void>>} */
   #headerPumps = new Set();
-  /** @type {import('./header-hooks.cjs').HookOutcome | undefined} */
+  /** @type {import('./callback-pump.cjs').HookOutcome | undefined} */
   #headerCleanupError;
 
   /** @param {UploadOutcome} outcome */
@@ -75,7 +75,7 @@ class Client {
     pumping.then(settled, settled);
   }
 
-  /** @param {Promise<void>} pumping @param {import('./header-hooks.cjs').HookOutcome} outcome */
+  /** @param {Promise<void>} pumping @param {import('./callback-pump.cjs').HookOutcome} outcome */
   #trackHeaderPump(pumping, outcome) {
     this.#headerPumps.add(pumping);
     const finished = () => {
@@ -207,7 +207,7 @@ class Client {
     let upload;
     /** @type {import('./client-native.cjs').NativeHeaderHooks | undefined} */
     let hookOwner;
-    /** @type {import('./header-hooks.cjs').HookOutcome | undefined} */
+    /** @type {import('./callback-pump.cjs').HookOutcome | undefined} */
     let hookOutcome;
     /** @type {Promise<void> | undefined} */
     let hookPump;
@@ -284,7 +284,7 @@ class Client {
 
       if (hookOwner && hookOutcome) {
         const outcome = hookOutcome;
-        const pumping = pumpHeaderHooks(this, hookOwner, hooks, outcome, redirects?.callback, false, logicalBundles);
+        const pumping = pumpCallbacks(this, hookOwner, hooks, outcome, redirects?.callback, false, logicalBundles);
         hookPump = pumping;
         this.#trackHeaderPump(pumping, outcome);
       }
@@ -467,7 +467,7 @@ class Client {
   #checkShutdown(timeoutMs) {
     integer(timeoutMs, 'timeoutMs');
     if (isUploadContext(this)) throw new PhantomError('InvalidOperation', 'an upload producer cannot await its own client shutdown');
-    if (isHeaderHookContext(this)) throw new PhantomError('InvalidOperation', 'a request callback cannot await its own client shutdown');
+    if (isCallbackContext(this)) throw new PhantomError('InvalidOperation', 'a request callback cannot await its own client shutdown');
   }
 
   /** @param {number} timeoutMs */

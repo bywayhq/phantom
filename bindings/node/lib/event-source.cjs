@@ -4,7 +4,7 @@
 const { addAbortListener } = require('node:events');
 
 const { PhantomError, translated, caused } = require('./errors.cjs');
-const { headerHooks, isHeaderHookContext, pumpHeaderHooks } = require('./header-hooks.cjs');
+const { headerHooks, isCallbackContext, pumpCallbacks } = require('./callback-pump.cjs');
 const { requestHookBundles, logicalMask, requestFailure, consumeCallbackFailure } = require('./request-hooks.cjs');
 const { eventLimits } = require('./events.cjs');
 const native = require('./native.cjs');
@@ -18,7 +18,7 @@ const { integer, orderedDataArray, policyFields } = require('./validation.cjs');
 /** @typedef {import('../index.js').EventSourceOptions} EventSourceOptions */
 /** @typedef {import('../index.js').EventSourceHeader} EventSourceHeader */
 /** @typedef {import('../index.js').ResponseHeader} ResponseHeader */
-/** @typedef {import('./header-hooks.cjs').HookOutcome} HookOutcome */
+/** @typedef {import('./callback-pump.cjs').HookOutcome} HookOutcome */
 /** @typedef {Pick<import('./client-native.cjs').NativeClient, 'eventSource'>} NativeSourceClient */
 /** @typedef {Pick<import('./request-preparation.cjs').RequestDefaults, 'headers' | 'headerHooks' | 'requestHooks' | 'redirectPolicy'>} SourceDefaults */
 /** @typedef {{status: number, protocol: string, url: string, headers: ResponseHeader[]}} NativeHead */
@@ -143,7 +143,7 @@ class EventSource {
   async closeAsync(options = {}) {
     const fields = policyFields(options, ['timeoutMs']);
     const timeoutMs = integer(fields.timeoutMs === undefined ? 5000 : fields.timeoutMs, 'timeoutMs');
-    if (this.#owner && isHeaderHookContext(this.#owner, this.#hooks?.native)) throw new PhantomError('InvalidOperation', 'a source callback cannot await its own cleanup');
+    if (this.#owner && isCallbackContext(this.#owner, this.#hooks?.native)) throw new PhantomError('InvalidOperation', 'a source callback cannot await its own cleanup');
     const started = performance.now();
     this.close();
     try {
@@ -290,7 +290,7 @@ async function openEventSource(nativeClient, client, input, options, defaults, t
       /** @type {HookOutcome} */
       const outcome = phases ? {failed: false, logical: {}} : {failed: false};
       pending = nativeClient.eventSource(settings, source, created);
-      const pumping = pumpHeaderHooks(client, created, callbacks, outcome, redirects?.callback, true, logicalBundles);
+      const pumping = pumpCallbacks(client, created, callbacks, outcome, redirects?.callback, true, logicalBundles);
       hooks = {native: created, pumping, outcome};
       trackHeaderPump(pumping, outcome);
     } else pending = nativeClient.eventSource(settings, source);
