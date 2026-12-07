@@ -12,7 +12,8 @@ use phantom::{HttpProtocol, RequestHeader, SseHeader, SseLimits, SseRequestBuild
 use super::{
     buffer::copy_buffer,
     controls::NativeCancellation,
-    options::{PhaseTimeouts, RedirectPolicyOptions, SessionRouteOptions, WireHeader},
+    options::{PhaseTimeouts, SessionRouteOptions, WireHeader},
+    redirect::RedirectPolicyOptions,
 };
 use crate::{client::ClientState, error::failure, event_source::Source};
 

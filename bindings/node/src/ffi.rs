@@ -19,6 +19,7 @@ mod header_hook;
 mod options;
 mod prepared_body;
 mod profile;
+mod redirect;
 mod resolver;
 mod response;
 mod state_transfer;
@@ -51,9 +52,8 @@ pub use header_hook::{
 };
 pub use options::{
     ClientOptions, ConnectionRetryOptions, ContentDecodingOptions, DnsAddressFailureOptions,
-    DnsCacheOptions, FileUpload, HostOverrideOptions, NetworkOptions, PoolOptions,
-    RedirectPolicyOptions, RequestOptions, RetryPolicyOptions, SessionRouteOptions,
-    StatusRetryOptions, WireHeader,
+    DnsCacheOptions, FileUpload, HostOverrideOptions, NetworkOptions, PoolOptions, RequestOptions,
+    RetryPolicyOptions, SessionRouteOptions, StatusRetryOptions, WireHeader,
 };
 pub(crate) use options::{policy_count, positive_count};
 pub use prepared_body::{
@@ -64,6 +64,7 @@ pub use profile::{
     NativeImportedProfile, NativeProfile, profile_browser, profile_catalog, profile_custom,
     profile_ids, profile_import_json,
 };
+pub use redirect::RedirectPolicyOptions;
 pub use resolver::{
     DnsLookup, NativeDnsAnswer, NativeDnsResolver, dns_answer_negative, dns_answer_positive,
 };
