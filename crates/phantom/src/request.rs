@@ -84,7 +84,8 @@ pub struct RequestBuilder {
     request_hooks: Option<crate::request_hook::SharedRequestHooks>,
     client_header_hooks: bool,
     protected_hook_headers: &'static [&'static str],
-    route: Option<Route>,
+    // A per-request override is optional, so default requests can keep it out of the send future.
+    route: Option<Box<Route>>,
     timeouts: Option<RequestTimeoutOverrides>,
     retry_policy: Option<RetryPolicy>,
     redirect_policy: Option<RedirectPolicy>,
@@ -857,13 +858,13 @@ impl RequestBuilder {
     /// [`RequestErrorKind::UnsupportedRoute`](crate::RequestErrorKind::UnsupportedRoute)
     /// before I/O when the route cannot carry the selected protocol.
     pub fn route(mut self, route: Route) -> Self {
-        self.route = Some(route);
+        self.route = Some(Box::new(route));
         self
     }
 
     pub(crate) fn selected_route(&self) -> Route {
         self.client.inner.defaults.selected_route(
-            self.route.as_ref(),
+            self.route.as_deref(),
             self.request.uri.scheme_str().unwrap_or_default(),
             &self.request.endpoint,
         )
@@ -1502,7 +1503,7 @@ impl RequestBuilder {
         let body = body.with_continue_wait(request.expect_continue);
         let route_override = route;
         let selected_route = client.inner.defaults.selected_route(
-            route_override.as_ref(),
+            route_override.as_deref(),
             request.uri.scheme_str().unwrap_or_default(),
             &request.endpoint,
         );
@@ -1600,7 +1601,7 @@ impl RequestBuilder {
 
         loop {
             let selected_route = client.inner.defaults.selected_route(
-                route_override.as_ref(),
+                route_override.as_deref(),
                 resolved.uri.scheme_str().unwrap_or_default(),
                 &resolved.endpoint,
             );
