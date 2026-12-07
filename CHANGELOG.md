@@ -6,6 +6,7 @@
 - Buffer Python responses up to a caller-selected limit with `request_buffered()`.
 
 - Accept passing Go examples in prebuilt release verification receipts.
+- Add the observed Chrome 158.0.8127.89 macOS arm64 navigation recipe.
 
 - Let Python AsyncClient open direct connections through a caller-provided TCP
   connector, with bounded stream I/O and cancellation.
