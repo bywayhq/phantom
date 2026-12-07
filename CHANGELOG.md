@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add the observed Chrome 158.0.8127.89 macOS arm64 navigation recipe.
+
 - Let Python AsyncClient open direct connections through a caller-provided TCP
   connector, with bounded stream I/O and cancellation.
 
