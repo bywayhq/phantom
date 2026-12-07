@@ -85,8 +85,8 @@ class TransferMappingTests(unittest.IsolatedAsyncioTestCase):
         class NativeClient:
             cookies = object()
 
-            async def request(self, *arguments, **options):
-                calls.append((arguments, options))
+            async def request(self, request):
+                calls.append(request)
                 return NativeResponse()
 
         with patch.object(
@@ -99,7 +99,7 @@ class TransferMappingTests(unittest.IsolatedAsyncioTestCase):
                 response = await client.request(
                     "GET", "http://origin.invalid", transfer_control=control
                 )
-                self.assertIs(calls[-1][1]["transfer_control"], control._native)
+                self.assertIs(calls[-1]["transfer_control"], control._native)
                 with self.assertRaises(FACADE.Error) as caught:
                     await response.read(max_bytes=100)
                 self.assertEqual(caught.exception.kind, "transfer")

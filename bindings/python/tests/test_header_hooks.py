@@ -14,7 +14,9 @@ from phantom_http import (
     Error,
     Header,
     PreparedBody,
+    RedirectDecision,
     RedirectPolicy,
+    RequestHooks,
     RetryPolicy,
     StatusRetry,
     TimeoutError,
@@ -61,6 +63,142 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 
 class HeaderHookTests(unittest.IsolatedAsyncioTestCase):
+    async def test_suppression_preserves_ordered_fields_across_redirect_and_retry(self):
+        header_calls = []
+        logical_calls = []
+        redirect_statuses = []
+
+        def inherited(context):
+            header_calls.append("inherited")
+            context.append(("X-Mode", "inherited"))
+
+        async def explicit(context):
+            header_calls.append("explicit")
+            context.append(("x-mode", "explicit"))
+
+        def redirect(attempt):
+            redirect_statuses.append(attempt.status)
+            return RedirectDecision.FOLLOW
+
+        with server(Handler) as (peer, url):
+            async with AsyncClient(
+                profile=PROFILE,
+                protocol="h1",
+                context="raw",
+                timeout_ms=5000,
+                header_hooks=(inherited,),
+                request_hooks=RequestHooks(
+                    on_request=lambda _: logical_calls.append("client request"),
+                    on_response=lambda _: logical_calls.append("client response"),
+                ),
+                redirect_policy=RedirectPolicy.custom(1, redirect),
+                retry_policy=RetryPolicy(
+                    status_retry=StatusRetry(statuses=(503,), maximum=1, delay=0)
+                ),
+            ) as client:
+                budget = AttemptBudget(3)
+                response = await client.get(
+                    url + "/start",
+                    header_hooks=(explicit,),
+                    request_hooks=RequestHooks(
+                        on_request=lambda _: logical_calls.append("explicit request"),
+                        on_response=lambda _: logical_calls.append("explicit response"),
+                    ),
+                    without_client_hooks=True,
+                    budget=budget,
+                )
+                self.assertEqual(response.status, 200)
+                await response.read(max_bytes=0)
+                self.assertEqual(budget.remaining, 0)
+                self.assertEqual(header_calls, ["explicit"])
+                self.assertEqual(redirect_statuses, [302])
+                self.assertEqual(
+                    logical_calls,
+                    [
+                        "client request",
+                        "explicit request",
+                        "client response",
+                        "explicit response",
+                    ],
+                )
+
+                prepared = client.build_request("GET", url + "/prepared")
+                response = await client.send(prepared, without_client_hooks=True)
+                await response.read(max_bytes=0)
+                response = await client.get(url + "/fresh", header_hooks=(explicit,))
+                await response.read(max_bytes=0)
+
+            self.assertEqual(header_calls, ["explicit", "inherited", "explicit"])
+            self.assertEqual(
+                [path for path, _, _ in peer.records],
+                ["/start", "/retry", "/retry", "/prepared", "/fresh"],
+            )
+            self.assertEqual(
+                [
+                    [
+                        (name, value)
+                        for name, value in fields
+                        if name.lower() == "x-mode"
+                    ]
+                    for _, fields, _ in peer.records
+                ],
+                [
+                    [("x-mode", "explicit")],
+                    [("x-mode", "explicit")],
+                    [("x-mode", "explicit")],
+                    [],
+                    [("X-Mode", "inherited"), ("x-mode", "explicit")],
+                ],
+            )
+
+    async def test_suppression_validates_boolean_and_combined_limit_before_send(self):
+        snapshots = []
+
+        def hook(context):
+            context.append(("X-Mode", "explicit"))
+
+        def callbacks():
+            snapshots.append("iterated")
+            yield hook
+
+        with server(Handler) as (peer, url):
+            async with AsyncClient(
+                profile=PROFILE,
+                protocol="h1",
+                context="raw",
+                timeout_ms=5000,
+                header_hooks=(hook,) * 256,
+            ) as client:
+                budget = AttemptBudget(1)
+                with self.assertRaisesRegex(
+                    TypeError, "^without_client_hooks must be bool$"
+                ):
+                    await client.get(
+                        url,
+                        without_client_hooks=1,
+                        header_hooks=callbacks(),
+                        budget=budget,
+                    )
+                self.assertEqual(snapshots, [])
+                with self.assertRaisesRegex(
+                    ValueError, "^header hooks exceed 256 callbacks$"
+                ):
+                    await client.get(url, header_hooks=callbacks(), budget=budget)
+                self.assertEqual(snapshots, ["iterated"])
+                self.assertEqual(budget.remaining, 1)
+                self.assertEqual(peer.records, [])
+
+                response = await client.get(
+                    url,
+                    without_client_hooks=True,
+                    header_hooks=callbacks(),
+                    budget=budget,
+                )
+                await response.read(max_bytes=0)
+            self.assertEqual(snapshots, ["iterated", "iterated"])
+            self.assertEqual(budget.remaining, 0)
+            self.assertIn(("X-Mode", "explicit"), peer.records[0][1])
+
     async def test_ordered_hooks_run_once_across_redirect_and_retry(self):
         seen = []
 
@@ -457,6 +595,45 @@ class HeaderHookTests(unittest.IsolatedAsyncioTestCase):
 
 
 class SyncHeaderHookTests(unittest.TestCase):
+    def test_prepared_send_selects_header_hooks_each_time(self):
+        def inherited(context):
+            context.append(("X-Mode", "inherited"))
+
+        def explicit(context):
+            context.append(("x-mode", "explicit"))
+
+        with server(Handler) as (peer, url):
+            with Client(
+                profile=PROFILE,
+                protocol="h1",
+                context="raw",
+                timeout_ms=5000,
+                header_hooks=(inherited,),
+            ) as client:
+                request = client.build_request("POST", url, body=b"body")
+                with client.send(
+                    request, without_client_hooks=True, header_hooks=(explicit,)
+                ) as response:
+                    response.read(max_bytes=0)
+                with client.send(request, header_hooks=(explicit,)) as response:
+                    response.read(max_bytes=0)
+
+            self.assertEqual([body for _, _, body in peer.records], [b"body", b"body"])
+            self.assertEqual(
+                [
+                    [
+                        (name, value)
+                        for name, value in fields
+                        if name.lower() == "x-mode"
+                    ]
+                    for _, fields, _ in peer.records
+                ],
+                [
+                    [("x-mode", "explicit")],
+                    [("X-Mode", "inherited"), ("x-mode", "explicit")],
+                ],
+            )
+
     def test_sync_core_hook_edits_headers_on_the_private_loop(self):
         seen = []
 

@@ -22,8 +22,8 @@ class PreparedFacadeTests(unittest.IsolatedAsyncioTestCase):
         class NativeClient:
             cookies = object()
 
-            async def request(self, *arguments, **options):
-                calls.append((arguments, options))
+            async def request(self, request):
+                calls.append(request)
                 return NativeResponse()
 
         native = NativeBody()
@@ -39,10 +39,10 @@ class PreparedFacadeTests(unittest.IsolatedAsyncioTestCase):
             await client.request(
                 "POST", "http://origin.invalid", body=prepared, body_length=7
             )
-        self.assertTrue(all(call[0][3] is None for call in calls))
-        self.assertTrue(all(call[1]["prepared_body"] is native for call in calls))
-        self.assertTrue(all("producer" not in call[1] for call in calls))
-        self.assertEqual(calls[-1][1]["body_length"], 7)
+        self.assertTrue(all(call["body"] is None for call in calls))
+        self.assertTrue(all(call["prepared_body"] is native for call in calls))
+        self.assertTrue(all("producer" not in call for call in calls))
+        self.assertEqual(calls[-1]["body_length"], 7)
         before = len(calls)
         for length in (True, -1, 0, 8, 7.0):
             with self.subTest(length=length), self.assertRaises(ValueError):

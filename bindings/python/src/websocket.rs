@@ -14,8 +14,8 @@ use futures_util::{
     stream::{SplitSink, SplitStream},
 };
 use phantom::{
-    Bytes, HttpProtocol, PerMessageDeflate, WebSocket, WebSocketCloseFrame, WebSocketError,
-    WebSocketLimits, WebSocketMessage, WebSocketRetryPolicy,
+    Bytes, HttpProtocol, NegotiatedPerMessageDeflate, WebSocket, WebSocketCloseFrame,
+    WebSocketError, WebSocketLimits, WebSocketMessage, WebSocketRetryPolicy,
 };
 use pyo3::{
     prelude::*,
@@ -33,6 +33,8 @@ use crate::{
 type Writer = SplitSink<WebSocket, WebSocketMessage>;
 type Reader = SplitStream<WebSocket>;
 type NativeMessage = (&'static str, Py<PyAny>, Option<u16>);
+
+mod compression;
 
 fn failure(kind: &str) -> PyErr {
     error::NativeError::new_err(("websocket", kind.to_owned(), None::<String>, None::<String>))
@@ -184,6 +186,7 @@ pub(super) struct NativeWebSocket {
     protocol: &'static str,
     #[pyo3(get)]
     selected_protocol: Option<String>,
+    negotiated_compression: Option<NegotiatedPerMessageDeflate>,
     headers: Vec<(String, Vec<u8>, bool)>,
     maximum: usize,
 }
@@ -215,6 +218,7 @@ impl NativeWebSocket {
             })
             .ok_or_else(|| error::input("ordered_headers_unavailable"))?;
         let selected_protocol = socket.selected_protocol().map(str::to_owned);
+        let negotiated_compression = socket.negotiated_permessage_deflate();
         let maximum = socket.limits().max_message_size().get();
         let (writer, reader) = socket.split();
         Ok(Self {
@@ -228,6 +232,7 @@ impl NativeWebSocket {
             status,
             protocol,
             selected_protocol,
+            negotiated_compression,
             headers,
             maximum,
         })
@@ -257,6 +262,18 @@ impl NativeWebSocket {
     #[getter]
     fn is_closed(&self) -> bool {
         self.owner.closed.load(Ordering::SeqCst)
+    }
+
+    #[getter]
+    fn negotiated_permessage_deflate(&self) -> Option<(bool, bool, u8, u8)> {
+        self.negotiated_compression.map(|settings| {
+            (
+                settings.server_no_context_takeover(),
+                settings.client_no_context_takeover(),
+                settings.server_max_window_bits(),
+                settings.client_max_window_bits(),
+            )
+        })
     }
 
     #[getter]
@@ -413,6 +430,7 @@ pub(super) fn connect<'py>(
     proxy_password: Option<&str>,
     permessage_deflate: bool,
     route: Option<&NativeRoute>,
+    compression: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     if url.len() > 65536 {
         return Err(error::input("url_limit"));
@@ -440,8 +458,8 @@ pub(super) fn connect<'py>(
     }
     .map_err(websocket_error)?
     .limits(limits);
-    if permessage_deflate {
-        request = request.permessage_deflate(PerMessageDeflate::new());
+    if let Some(policy) = compression::policy(permessage_deflate, compression)? {
+        request = request.permessage_deflate(policy);
     }
 
     if let Some(route) = configuration::opening_route(

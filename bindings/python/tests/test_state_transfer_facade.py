@@ -152,6 +152,14 @@ class StateTransferFacadeTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(caught.exception.kind, "invalid_cookie")
         self.assertNotIn("private", repr(caught.exception))
 
+    async def test_invalid_snapshot_types_fail_before_submitting_worker_work(self):
+        client = api.AsyncClient._from_native(types.SimpleNamespace(cookies=object()))
+        with patch.object(asyncio, "to_thread", side_effect=AssertionError("worker")):
+            with self.assertRaisesRegex(TypeError, "CookieSnapshot"):
+                await client.import_cookies(object())
+            with self.assertRaisesRegex(TypeError, "AltSvcSnapshot"):
+                await client.import_alt_svc(object())
+
     async def test_invalid_tickets_and_unbounded_routes_never_enter_native(self):
         native = types.SimpleNamespace(cookies=object())
         native.export_session_tickets = lambda *_: self.fail("native called")

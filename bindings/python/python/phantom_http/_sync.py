@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import threading
 from collections.abc import (
+    AsyncGenerator,
     Callable,
     Coroutine,
     Generator,
@@ -18,7 +19,6 @@ from typing_extensions import Unpack
 from . import _header_hooks, _request_hooks, _storage, _upload
 from ._bodies import PreparedBody, StreamingMultipartBody
 from ._certificates import ClientCertificate
-from ._client import AsyncClient
 from ._configuration import (
     INHERIT,
     ContentDecoding,
@@ -51,6 +51,7 @@ from ._pool import PoolOptions
 from ._prepared_request import PreparedRequest, _build_request
 from ._profile import Profile
 from ._proxy import _ProxyInput
+from ._raw_request import _raw_http1, _SyncRawHttp1Options
 from ._request import _Context, _Headers, _Protocol, _RequestContext, _UploadPath
 from ._request_options import (
     _DEFAULT_BODY_LIMIT,
@@ -58,6 +59,7 @@ from ._request_options import (
     _BuildRequestOptions,
     _Form,
     _Params,
+    _SyncBody,
     _SyncRequestOptions,
 )
 from ._request_template import RequestTemplate
@@ -66,16 +68,10 @@ from ._response import AsyncResponse, RedirectHistory, ResponseTrailers
 from ._session import (
     _NO_SHARED_STATE,
     AttemptBudget,
-    _checkpoint_bytes,
-    _receiving_routes,
 )
 from ._sse import _DEFAULT_SSE_LIMITS, EventStream, SseLimits
-from ._state_transfer import (
-    AltSvcSnapshot,
-    CookieSnapshot,
-    _ticket_bytes,
-    _ticket_key,
-)
+from ._state_transfer import AltSvcSnapshot, CookieSnapshot
+from ._streaming_body import StreamingBody
 from ._sync_websocket import WebSocket
 from ._transfer import TransferControl
 from ._transport_diagnostics import TlsKeyLog, TransportDiagnostics
@@ -87,6 +83,7 @@ from ._websocket import (
     WebSocketRetry,
     _WebSocketProtocol,
 )
+from ._websocket_compression import PerMessageDeflate
 
 
 class HTTPStatusError(Error):
@@ -178,6 +175,38 @@ class Response:
             raise
         else:
             self.close()
+
+    def iter_text(self, chunk_size: int = 65536) -> Generator[str, None, None]:
+        """Decode an unread body using its charset and any Unicode BOM."""
+        return self._iterate_text(self._response.iter_text(chunk_size))
+
+    def iter_lines(
+        self, chunk_size: int = 65536, *, max_line_bytes: int = 1024 * 1024
+    ) -> Generator[str, None, None]:
+        """Decode CR, LF or CRLF delimited lines under a UTF-8 byte limit."""
+        return self._iterate_text(
+            self._response.iter_lines(chunk_size, max_line_bytes=max_line_bytes)
+        )
+
+    def _iterate_text(
+        self, stream: AsyncGenerator[str, None]
+    ) -> Generator[str, None, None]:
+        async def next_text() -> str | None:
+            return await anext(stream, None)
+
+        async def close_stream() -> None:
+            await stream.aclose()
+
+        try:
+            while (text := self._client._run(next_text)) is not None:
+                yield text
+        except BaseException as error:
+            if not self._client._loop.is_closed():
+                try:
+                    self._client._run(close_stream)
+                except BaseException as cleanup:
+                    raise _primary_error(error, cleanup=cleanup) from None
+            raise
 
     def close(self) -> None:
         self._client._check_thread_loop()
@@ -331,7 +360,7 @@ class Client:
         handshake_timeout_ms: int | None | _Inherit = INHERIT,
         retry: WebSocketRetry | None = None,
         proxy: _ProxyInput | _Inherit = INHERIT,
-        permessage_deflate: bool = False,
+        permessage_deflate: bool | PerMessageDeflate = False,
     ) -> WebSocket:
         """Open a socket on this client's profile and synchronous loop."""
 
@@ -371,33 +400,30 @@ class Client:
     def export_cookies(self) -> CookieSnapshot | None:
         """Export cookies oldest first; None means the cookie jar is disabled."""
         self._check_thread_loop()
-        fields = _call(self._async._native.export_cookies)
-        return None if fields is None else CookieSnapshot._from_fields(fields)
+        return self._async._session.export_cookies()
 
     def import_cookies(self, snapshot: CookieSnapshot) -> None:
         """Validate atomically, then merge without replacing existing cookies."""
         self._check_thread_loop()
-        if type(snapshot) is not CookieSnapshot:
-            raise TypeError("snapshot must be CookieSnapshot")
-        _call(self._async._native.import_cookies, snapshot._fields())
+        operation = self._async._session.prepare_cookie_import(snapshot)
+        operation()
 
     def export_alt_svc(self) -> AltSvcSnapshot | None:
         """Export direct alternatives in LRU order; None means discovery is disabled."""
         self._check_thread_loop()
-        fields = _call(self._async._native.export_alt_svc)
-        return None if fields is None else AltSvcSnapshot._from_fields(fields)
+        return self._async._session.export_alt_svc()
 
     def import_alt_svc(self, snapshot: AltSvcSnapshot) -> None:
         """Validate atomically, then merge compatible unexpired direct alternatives."""
         self._check_thread_loop()
-        if type(snapshot) is not AltSvcSnapshot:
-            raise TypeError("snapshot must be AltSvcSnapshot")
-        _call(self._async._native.import_alt_svc, snapshot._fields())
+        operation = self._async._session.prepare_alt_svc_import(snapshot)
+        operation()
 
     def export_session_tickets(self, key: bytes) -> bytes:
         """Export authenticated encrypted tickets using a caller-owned 32-byte key."""
         self._check_thread_loop()
-        return _call(self._async._native.export_session_tickets, _ticket_key(key))
+        operation = self._async._session.prepare_ticket_export(key)
+        return operation()
 
     def import_session_tickets(
         self,
@@ -408,17 +434,16 @@ class Client:
     ) -> None:
         """Replace matching ticket caches; supply routes used only by individual requests."""
         self._check_thread_loop()
-        _call(
-            self._async._native.import_session_tickets,
-            _ticket_bytes(snapshot),
-            _ticket_key(key),
-            _receiving_routes(receiving_routes),
+        operation = self._async._session.prepare_ticket_import(
+            snapshot, key, receiving_routes
         )
+        operation()
 
     def export_session(self, key: bytes) -> bytes:
         """Export supported state without changing this client or its pools."""
         self._check_thread_loop()
-        return _call(self._async._native.export_session, _checkpoint_bytes(key))
+        operation = self._async._session.prepare_export(key)
+        return operation()
 
     def restore_session(
         self,
@@ -429,22 +454,15 @@ class Client:
     ) -> Client:
         """Restore a checkpoint into a new client with its own synchronous loop."""
         self._check_thread_loop()
-        native = _call(
-            self._async._native.restore_session,
-            _checkpoint_bytes(snapshot),
-            _checkpoint_bytes(key),
-            _receiving_routes(receiving_routes),
+        operation = self._async._session.prepare_restore(
+            snapshot, key, receiving_routes
         )
+        native = operation()
         client = object.__new__(Client)
         client._thread = threading.get_ident()
         client._loop = asyncio.new_event_loop()
         try:
-            client._async = AsyncClient._from_native(
-                native,
-                self._async._header_hooks,
-                self._async._redirect_policy,
-                self._async._request_hooks,
-            )
+            client._async = self._async._with_native(native)
             client.cookies = client._async.cookies
         except BaseException:
             client._loop.close()
@@ -568,6 +586,7 @@ class Client:
         *,
         budget: AttemptBudget | None = None,
         header_hooks: Iterable[_header_hooks.HeaderHook] = (),
+        without_client_hooks: bool = False,
         request_hooks: _request_hooks.RequestHooks | None = None,
         transfer_control: TransferControl | None = None,
         diagnostics: RequestDiagnostics | None = None,
@@ -585,6 +604,7 @@ class Client:
             **request._request_controls(),
             budget=budget,
             header_hooks=header_hooks,
+            without_client_hooks=without_client_hooks,
             request_hooks=request_hooks,
             transfer_control=transfer_control,
             diagnostics=diagnostics,
@@ -607,14 +627,11 @@ class Client:
         headers: _Headers = (),
         slot_headers: _Headers = (),
         header_hooks: Iterable[_header_hooks.HeaderHook] = (),
+        without_client_hooks: bool = False,
         request_hooks: _request_hooks.RequestHooks | None = None,
         trailers: _Headers = (),
         expect_continue_ms: int | None = None,
-        body: bytes
-        | PreparedBody
-        | StreamingMultipartBody
-        | Iterable[bytes]
-        | None = None,
+        body: _SyncBody = None,
         body_length: int | None = None,
         upload: _UploadPath | None = None,
         budget: AttemptBudget | None = None,
@@ -629,15 +646,17 @@ class Client:
     ) -> Response:
         """Send a request with the same options as AsyncClient.request."""
         if body is not None and not isinstance(
-            body, (bytes, PreparedBody, StreamingMultipartBody, Iterable)
+            body, (bytes, PreparedBody, StreamingBody, StreamingMultipartBody, Iterable)
         ):
             raise TypeError(
-                "Client body must be bytes, PreparedBody or Iterable[bytes]"
+                "Client body must be bytes, PreparedBody, StreamingBody or Iterable[bytes]"
             )
         source = (
             _upload.SyncSource(body)
             if body is not None
-            and not isinstance(body, (bytes, PreparedBody, StreamingMultipartBody))
+            and not isinstance(
+                body, (bytes, PreparedBody, StreamingBody, StreamingMultipartBody)
+            )
             else body
         )
         return Response(
@@ -658,6 +677,7 @@ class Client:
                     headers=headers,
                     slot_headers=slot_headers,
                     header_hooks=header_hooks,
+                    without_client_hooks=without_client_hooks,
                     request_hooks=request_hooks,
                     trailers=trailers,
                     expect_continue_ms=expect_continue_ms,
@@ -674,6 +694,25 @@ class Client:
                     transfer_control=transfer_control,
                     diagnostics=diagnostics,
                     _synchronous=True,
+                )
+            ),
+        )
+
+    def request_from_http1(
+        self,
+        url: str,
+        message: bytes,
+        *,
+        maximum_bytes: int,
+        **options: Unpack[_SyncRawHttp1Options],
+    ) -> Response:
+        """Import one bounded HTTP/1.1 message and send it to its matching URL."""
+        raw = _raw_http1(message, maximum_bytes, options)
+        return Response(
+            self,
+            self._run(
+                lambda: self._async._request(
+                    None, url, _raw_http1=raw, _synchronous=True, **options
                 )
             ),
         )

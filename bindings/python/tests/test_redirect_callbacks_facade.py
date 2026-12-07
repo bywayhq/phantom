@@ -55,8 +55,9 @@ class Native:
     def __init__(self, *args, **kwargs):
         self.calls = []
 
-    async def request(self, *args, header_hooks=None, **kwargs):
-        self.calls.append((args, kwargs))
+    async def request(self, request):
+        self.calls.append(request)
+        header_hooks = request.get("header_hooks")
         decision = None
         if header_hooks is not None:
             try:
@@ -142,13 +143,13 @@ class RedirectCallbackTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIs(owner._redirect_policy, policy)
                 response = await owner.post("https://local", body=b"body")
                 self.assertEqual(response.status, 302)
-                args, fields = owner._native.calls[-1]
-                self.assertEqual(args[9], 3)
+                fields = owner._native.calls[-1]
+                self.assertEqual(fields["redirect_maximum_hops"], 3)
                 self.assertEqual(fields["redirect_credential_headers"], ("x-api-key",))
                 await owner.get(
                     "https://local", redirect_policy=FACADE.RedirectPolicy.none()
                 )
-                self.assertEqual(owner._native.calls[-1][0][9], 0)
+                self.assertEqual(owner._native.calls[-1]["redirect_maximum_hops"], 0)
             self.assertEqual(seen, ["headers", "redirect", "headers"] * 3)
             opening = client.event_source("https://local", protocol="h1")
             self.assertIs(opening._redirects, policy)
@@ -258,7 +259,8 @@ class RedirectCallbackTests(unittest.IsolatedAsyncioTestCase):
                 await release.wait()
                 raise original
 
-        async def timeout(native, *args, header_hooks, **kwargs):
+        async def timeout(native, request):
+            header_hooks = request["header_hooks"]
             invocation = asyncio.create_task(header_hooks.redirect())
             try:
                 await entered.wait()

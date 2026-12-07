@@ -162,8 +162,8 @@ class MultipartFacadeTests(unittest.IsolatedAsyncioTestCase):
         class Client:
             cookies = object()
 
-            async def request(self, *args, **kwargs):
-                kwargs["multipart"].abort()
+            async def request(self, request):
+                request["multipart"].abort()
                 await asyncio.sleep(0)
                 raise primary
 

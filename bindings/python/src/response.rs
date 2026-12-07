@@ -16,9 +16,12 @@ const OPEN: u8 = 0;
 const CLOSED: u8 = 1;
 const EXPIRED: u8 = 2;
 const ABORTED: u8 = 3;
+const COMPLETE: u8 = 4;
 
 mod sse;
+mod text;
 pub(super) use sse::NativeEventStream;
+pub(super) use text::NativeTextStream;
 
 struct BodyStream {
     body: ResponseBody,
@@ -26,9 +29,25 @@ struct BodyStream {
     head: Option<http::response::Parts>,
 }
 
+impl BodyStream {
+    async fn next_bytes(&mut self, maximum: usize) -> PyResult<Option<Bytes>> {
+        while self.pending.is_empty() {
+            let Some(frame) = self.body.frame().await else {
+                return Ok(None);
+            };
+            if let Ok(data) = frame.map_err(error::request)?.into_data() {
+                self.pending = data;
+            }
+        }
+        let length = maximum.min(self.pending.len());
+        Ok(Some(self.pending.split_to(length)))
+    }
+}
+
 enum Stream {
     Body(BodyStream),
     Events(phantom::SseStream),
+    Text(text::TextStream),
 }
 pub(super) struct BodyOwner {
     stream: Mutex<Option<Stream>>,
@@ -146,8 +165,9 @@ impl ReadLease {
         let trailers = match stream {
             Stream::Body(stream) => stream.body.into_trailers(),
             Stream::Events(stream) => stream.into_trailers(),
+            Stream::Text(stream) => stream.into_trailers(),
         };
-        if !self.owner.finish(CLOSED, trailers) {
+        if !self.owner.finish(COMPLETE, trailers) {
             return Err(self.owner.closed_error());
         }
         self.finished = true;
@@ -166,6 +186,13 @@ impl ReadLease {
         self.finished = true;
         Ok(())
     }
+}
+
+fn check_chunk_size(maximum: usize) -> PyResult<()> {
+    if maximum == 0 || maximum > 1024 * 1024 {
+        return Err(error::input("chunk_size"));
+    }
+    Ok(())
 }
 
 fn append_body(output: &mut Vec<u8>, bytes: &[u8], maximum: usize) -> PyResult<()> {
@@ -440,14 +467,16 @@ impl NativeResponse {
         NativeEventStream::from_response(&self.owner, maximum_line_bytes, maximum_event_bytes)
     }
 
+    fn text_stream(&self, chunk_size: usize) -> PyResult<NativeTextStream> {
+        NativeTextStream::from_response(&self.owner, chunk_size)
+    }
+
     fn read_chunk<'py>(&self, py: Python<'py>, maximum: usize) -> PyResult<Bound<'py, PyAny>> {
-        if maximum == 0 || maximum > 1024 * 1024 {
-            return Err(error::input("chunk_size"));
-        }
+        check_chunk_size(maximum)?;
         let owner = Arc::clone(&self.owner);
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             let mut lease = ReadLease::acquire(&owner)?;
-            if matches!(lease.stream, Some(Stream::Events(_))) {
+            if matches!(lease.stream, Some(Stream::Events(_) | Stream::Text(_))) {
                 lease.restore()?;
                 return Err(error::input("body_consumed"));
             }
@@ -464,22 +493,10 @@ impl NativeResponse {
             if owner.state.load(Ordering::SeqCst) != OPEN {
                 return Err(owner.closed_error());
             }
-            let next = async {
-                while stream.pending.is_empty() {
-                    let Some(frame) = stream.body.frame().await else {
-                        return Ok::<Option<Bytes>, PyErr>(None);
-                    };
-                    if let Ok(data) = frame.map_err(error::request)?.into_data() {
-                        stream.pending = data;
-                    }
-                }
-                let length = maximum.min(stream.pending.len());
-                Ok(Some(stream.pending.split_to(length)))
-            };
-            let bytes: Option<Bytes> = tokio::select! {
+            let bytes = tokio::select! {
                 biased;
                 () = &mut changed => return Err(owner.closed_error()),
-                result = next => result?,
+                result = stream.next_bytes(maximum) => result?,
             };
             let Some(bytes) = bytes else {
                 lease.complete()?;
@@ -494,7 +511,7 @@ impl NativeResponse {
         let owner = Arc::clone(&self.owner);
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             let mut lease = ReadLease::acquire(&owner)?;
-            if matches!(lease.stream, Some(Stream::Events(_))) {
+            if matches!(lease.stream, Some(Stream::Events(_) | Stream::Text(_))) {
                 lease.restore()?;
                 return Err(error::input("body_consumed"));
             }

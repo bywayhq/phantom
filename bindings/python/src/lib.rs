@@ -21,6 +21,7 @@ mod pool;
 mod prepared_body;
 mod profile;
 mod proxy_route;
+mod raw_request;
 mod request_fields;
 mod resolver;
 mod response;
@@ -42,6 +43,7 @@ fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<transfer::NativeTransferControl>()?;
     module.add_class::<client::NativeCookies>()?;
     module.add_class::<response::NativeResponse>()?;
+    module.add_class::<response::NativeTextStream>()?;
     module.add_class::<response::NativeEventStream>()?;
     module.add_class::<event_source::NativeEventSource>()?;
     module.add_class::<websocket::NativeWebSocket>()?;

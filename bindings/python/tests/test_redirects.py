@@ -94,8 +94,8 @@ class RedirectFacadeTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, *arguments):
                 constructors.append(arguments)
 
-            async def request(self, *arguments):
-                requests.append(arguments)
+            async def request(self, request):
+                requests.append(request)
                 return types.SimpleNamespace(
                     status=200, protocol="h1", headers=[], redirect_history=None
                 )
@@ -114,7 +114,8 @@ class RedirectFacadeTests(unittest.IsolatedAsyncioTestCase):
                     redirect_policy=policy,
                     redirect_history_limit=1,
                 )
-                self.assertEqual(requests[-1][-3:-1], (expected, 1))
+                self.assertEqual(requests[-1]["redirect_maximum_hops"], expected)
+                self.assertEqual(requests[-1]["redirect_history_limit"], 1)
             for value in (0, -1, True, 1.5, 2 * sys.maxsize + 2):
                 with self.assertRaises((TypeError, ValueError)):
                     await source.request(

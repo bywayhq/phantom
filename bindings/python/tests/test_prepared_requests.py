@@ -93,9 +93,9 @@ class PreparedRequestFacadeTests(unittest.IsolatedAsyncioTestCase):
                 budget = AttemptBudget(1)
                 response = await client.send(request, budget=budget)
                 await response.aclose()
-                args, kwargs = native.calls[-1]
+                fields = native.calls[-1]
                 self.assertEqual(
-                    args[:3],
+                    (fields["method"], fields["url"], fields["headers"]),
                     (
                         "POST",
                         request.url,
@@ -106,19 +106,19 @@ class PreparedRequestFacadeTests(unittest.IsolatedAsyncioTestCase):
                         ],
                     ),
                 )
-                self.assertIs(args[5], budget._native)
-                self.assertEqual(args[7], [("connect", 1.0)])
-                self.assertEqual(args[9], 2)
-                self.assertIs(args[11], retry)
-                self.assertEqual(kwargs["redirect_credential_headers"], ("x-private",))
-                self.assertEqual(kwargs["trailers"], [("X-After", b"trail", True)])
+                self.assertIs(fields["budget"], budget._native)
+                self.assertEqual(fields["timeouts"], [("connect", 1.0)])
+                self.assertEqual(fields["redirect_maximum_hops"], 2)
+                self.assertIs(fields["retry_policy"], retry)
+                self.assertEqual(fields["redirect_credential_headers"], ("x-private",))
+                self.assertEqual(fields["trailers"], [("X-After", b"trail", True)])
                 self.assertEqual(
-                    kwargs["slot_headers"], [("x-template-slot", b"slot", False)]
+                    fields["slot_headers"], [("x-template-slot", b"slot", False)]
                 )
-                self.assertIs(kwargs["template"], template._native)
-                self.assertEqual(kwargs["protocol"], "h1")
-                self.assertEqual(kwargs["proxy"], (None, None, None))
-                self.assertIs(kwargs["prepared_body"], encoded[0])
+                self.assertIs(fields["template"], template._native)
+                self.assertEqual(fields["protocol"], "h1")
+                self.assertEqual(fields["proxy"], (None, None, None))
+                self.assertIs(fields["prepared_body"], encoded[0])
             self.assertEqual(len(encoded), 1)
             self.assertEqual(encoded[0].data, b'{"nested":[1,2]}')
 

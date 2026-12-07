@@ -47,6 +47,7 @@ from ._errors import (
     Error,
     PreparedBodyError,
     ProfileError,
+    RawRequestError,
     SessionSnapshotError,
     SessionTicketError,
     SseError,
@@ -72,6 +73,19 @@ from ._pool import PoolOptions
 from ._prepared_request import PreparedRequest
 from ._profile import ImportedProfile, Profile
 from ._profile_bundle import ProfileBundle, ProfileProvenance
+from ._profile_catalog import (
+    CaptureEnvironment,
+    EvidenceKind,
+    EvidenceReference,
+    LayerEvidence,
+    LayerSupport,
+    ObservedProfileIdentity,
+    PeerProfileIdentity,
+    ProfileBrowser,
+    ProfileCatalogEntry,
+    ProfileLayer,
+    ProfilePlatform,
+)
 from ._proxy import HttpProxy
 from ._redirect import (
     AsyncRedirectCallback,
@@ -107,6 +121,7 @@ from ._state_transfer import (
     CookieSnapshotEntry,
 )
 from ._storage import AsyncSessionStore, SessionStorageError, SessionStore
+from ._streaming_body import StreamingBody
 from ._sync import Client, HTTPStatusError, Response
 from ._sync_websocket import WebSocket
 from ._transfer import TransferControl, TransferLimits, TransferSnapshot
@@ -121,6 +136,11 @@ from ._websocket import (
     WebSocketPing,
     WebSocketPong,
     WebSocketRetry,
+)
+from ._websocket_compression import (
+    NegotiatedPerMessageDeflate,
+    PerMessageDeflate,
+    PerMessageDeflateOfferParameter,
 )
 
 _NativeProfile = _native.NativeProfile
@@ -138,6 +158,7 @@ for _public_type in (
     PreparedBodyError,
     UploadError,
     ProfileError,
+    RawRequestError,
     SessionSnapshotError,
     CookieSnapshot,
     CookieSnapshotEntry,
@@ -160,6 +181,7 @@ for _public_type in (
     LastEventId,
     HTTPStatusError,
     MultipartPart,
+    StreamingBody,
     StreamingMultipartBody,
     PreparedBody,
     PreparedRequest,
@@ -170,6 +192,11 @@ for _public_type in (
     Socks5Proxy,
     Profile,
     ImportedProfile,
+    EvidenceReference,
+    LayerEvidence,
+    ObservedProfileIdentity,
+    PeerProfileIdentity,
+    ProfileCatalogEntry,
     RequestTemplate,
     AttemptBudget,
     Cookies,
@@ -202,6 +229,8 @@ for _public_type in (
     WebSocketRetry,
     WebSocketPing,
     WebSocketPong,
+    PerMessageDeflate,
+    NegotiatedPerMessageDeflate,
 ):
     _public_type.__module__ = __name__
 del _public_type
@@ -228,6 +257,7 @@ __all__ = [
     "Awaitable",
     "BodyLimitExceeded",
     "Callable",
+    "CaptureEnvironment",
     "Client",
     "ClientCertificate",
     "ClientClosed",
@@ -251,6 +281,8 @@ __all__ = [
     "Event",
     "EventSource",
     "EventStream",
+    "EvidenceKind",
+    "EvidenceReference",
     "HTTPStatusError",
     "Header",
     "HeaderHook",
@@ -260,22 +292,34 @@ __all__ = [
     "INHERIT",
     "ImportedProfile",
     "LastEventId",
+    "LayerEvidence",
+    "LayerSupport",
     "Link",
     "LinkParameter",
     "LinkParseError",
     "Literal",
     "LockType",
     "MultipartPart",
+    "NegotiatedPerMessageDeflate",
     "NetworkOptions",
+    "ObservedProfileIdentity",
+    "PeerProfileIdentity",
+    "PerMessageDeflate",
+    "PerMessageDeflateOfferParameter",
     "PoolOptions",
     "PreparedBody",
     "PreparedBodyError",
     "PreparedRequest",
     "Profile",
+    "ProfileBrowser",
     "ProfileBundle",
+    "ProfileCatalogEntry",
     "ProfileError",
+    "ProfileLayer",
+    "ProfilePlatform",
     "ProfileProvenance",
     "Proxy",
+    "RawRequestError",
     "RedirectAttempt",
     "RedirectCallback",
     "RedirectDecision",
@@ -306,6 +350,7 @@ __all__ = [
     "SseError",
     "SseLimits",
     "StatusRetry",
+    "StreamingBody",
     "StreamingMultipartBody",
     "TimeoutError",
     "TimeoutOverrides",

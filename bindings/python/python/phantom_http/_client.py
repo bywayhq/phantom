@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import (
-    AsyncIterable,
     AsyncIterator,
     Iterable,
 )
 from contextlib import asynccontextmanager
 from typing import (
+    TYPE_CHECKING,
     TypedDict,
     cast,
 )
@@ -17,7 +17,7 @@ from typing import (
 from typing_extensions import Unpack
 
 from . import _header_hooks, _multipart, _native, _request_hooks, _storage, _upload
-from ._bodies import PreparedBody, StreamingMultipartBody
+from ._bodies import StreamingMultipartBody
 from ._certificates import ClientCertificate, _certificate_fields
 from ._configuration import (
     INHERIT,
@@ -51,7 +51,8 @@ from ._network import NetworkOptions
 from ._pool import PoolOptions
 from ._prepared_request import PreparedRequest, _build_request
 from ._profile import Profile
-from ._proxy import _proxy_fields, _ProxyFields, _ProxyInput
+from ._proxy import _proxy_fields, _ProxyInput
+from ._raw_request import _AsyncRawHttp1Options, _raw_http1
 from ._request import (
     _Context,
     _Headers,
@@ -63,6 +64,7 @@ from ._request import (
 from ._request_options import (
     _DEFAULT_BODY_LIMIT,
     _JSON_UNSET,
+    _AsyncBody,
     _AsyncRequestOptions,
     _BuildRequestOptions,
     _Form,
@@ -79,16 +81,11 @@ from ._session import (
     _NO_SHARED_STATE,
     AttemptBudget,
     Cookies,
-    _checkpoint_bytes,
-    _receiving_routes,
+    _SessionTransfer,
 )
 from ._sse import _DEFAULT_SSE_LIMITS, AsyncEventStream, SseLimits
-from ._state_transfer import (
-    AltSvcSnapshot,
-    CookieSnapshot,
-    _ticket_bytes,
-    _ticket_key,
-)
+from ._state_transfer import AltSvcSnapshot, CookieSnapshot
+from ._streaming_body import StreamingBody
 from ._transfer import TransferControl
 from ._transport_diagnostics import TlsKeyLog, TransportDiagnostics
 from ._websocket import (
@@ -98,6 +95,10 @@ from ._websocket import (
     _WebSocketConnect,
     _WebSocketProtocol,
 )
+from ._websocket_compression import PerMessageDeflate
+
+if TYPE_CHECKING:
+    from ._native import _RequestFields, _RequestInput
 
 
 def _shutdown_timeout(timeout_ms: int) -> None:
@@ -105,26 +106,6 @@ def _shutdown_timeout(timeout_ms: int) -> None:
         raise TypeError("timeout_ms must be an integer")
     if not 0 <= timeout_ms <= 2**64 - 1:
         raise ValueError("timeout_ms must fit an unsigned 64-bit integer")
-
-
-class _RequestFields(TypedDict, total=False):
-    context: _RequestContext
-    template: _native.NativeRequestTemplate
-    slot_headers: list[tuple[str, bytes, bool]]
-    protocol: _Protocol
-    proxy: _ProxyFields
-    route: _native.NativeRoute
-    alt_svc_alternative: tuple[str, int]
-    redirect_credential_headers: tuple[str, ...]
-    diagnostics: _native.NativeRequestDiagnostics
-    multipart: _native.NativeStreamingMultipart
-    prepared_body: _native.NativePreparedBody
-    body_length: int
-    producer: _native.NativeUpload
-    transfer_control: _native.NativeTransferControl
-    trailers: list[tuple[str, bytes, bool]]
-    expect_continue_ms: int
-    header_hooks: _native.NativeHeaderHooks
 
 
 class _ClientFields(TypedDict, total=False):
@@ -265,6 +246,7 @@ class AsyncClient:
             **certificate_fields,
             **client_fields,
         )
+        self._session = _SessionTransfer(self._native)
         self.cookies = Cookies(self._native.cookies)
         self._uploads: set[_upload.Upload] = set()
 
@@ -320,6 +302,7 @@ class AsyncClient:
     ) -> AsyncClient:
         client = object.__new__(cls)
         client._native = native
+        client._session = _SessionTransfer(native)
         client.cookies = Cookies(native.cookies)
         client._uploads = set()
         client._request_hooks = request_hooks
@@ -328,6 +311,11 @@ class AsyncClient:
         client._header_pumps = set()
         client._logical_cleanup_error = None
         return client
+
+    def _with_native(self, native: _native.NativeClient) -> AsyncClient:
+        return AsyncClient._from_native(
+            native, self._header_hooks, self._redirect_policy, self._request_hooks
+        )
 
     def event_source(
         self,
@@ -362,7 +350,7 @@ class AsyncClient:
         handshake_timeout_ms: int | None | _Inherit = INHERIT,
         retry: WebSocketRetry | None = None,
         proxy: _ProxyInput | _Inherit = INHERIT,
-        permessage_deflate: bool = False,
+        permessage_deflate: bool | PerMessageDeflate = False,
     ) -> _WebSocketConnect:
         """Open with await or async with; HTTP/1.1 is the default, as in Rust."""
         return _WebSocketConnect(
@@ -381,7 +369,7 @@ class AsyncClient:
         """Create open independent pools, sharing only selected live state."""
         if not isinstance(sharing, SessionSharing):
             raise TypeError("sharing must be SessionSharing")
-        return AsyncClient._from_native(
+        return self._with_native(
             _call(
                 self._native.fork,
                 sharing.cookies,
@@ -389,51 +377,28 @@ class AsyncClient:
                 sharing.client_hints,
                 sharing.discovery,
                 sharing.tickets,
-            ),
-            self._header_hooks,
-            self._redirect_policy,
-            self._request_hooks,
+            )
         )
 
     async def export_cookies(self) -> CookieSnapshot | None:
         """Export cookies oldest first; None means the cookie jar is disabled."""
-
-        def export() -> CookieSnapshot | None:
-            fields = _call(self._native.export_cookies)
-            return None if fields is None else CookieSnapshot._from_fields(fields)
-
-        return await asyncio.to_thread(export)
+        return await asyncio.to_thread(self._session.export_cookies)
 
     async def import_cookies(self, snapshot: CookieSnapshot) -> None:
         """Validate atomically, then merge without replacing existing cookies."""
-        if type(snapshot) is not CookieSnapshot:
-            raise TypeError("snapshot must be CookieSnapshot")
-        await asyncio.to_thread(
-            lambda: _call(self._native.import_cookies, snapshot._fields())
-        )
+        await asyncio.to_thread(self._session.prepare_cookie_import(snapshot))
 
     async def export_alt_svc(self) -> AltSvcSnapshot | None:
         """Export direct alternatives in LRU order; None means discovery is disabled."""
-
-        def export() -> AltSvcSnapshot | None:
-            fields = _call(self._native.export_alt_svc)
-            return None if fields is None else AltSvcSnapshot._from_fields(fields)
-
-        return await asyncio.to_thread(export)
+        return await asyncio.to_thread(self._session.export_alt_svc)
 
     async def import_alt_svc(self, snapshot: AltSvcSnapshot) -> None:
         """Validate atomically, then merge compatible unexpired direct alternatives."""
-        if type(snapshot) is not AltSvcSnapshot:
-            raise TypeError("snapshot must be AltSvcSnapshot")
-        await asyncio.to_thread(
-            lambda: _call(self._native.import_alt_svc, snapshot._fields())
-        )
+        await asyncio.to_thread(self._session.prepare_alt_svc_import(snapshot))
 
     async def export_session_tickets(self, key: bytes) -> bytes:
         """Export authenticated encrypted tickets using a caller-owned 32-byte key."""
-        return await asyncio.to_thread(
-            _call, self._native.export_session_tickets, _ticket_key(key)
-        )
+        return await asyncio.to_thread(self._session.prepare_ticket_export(key))
 
     async def import_session_tickets(
         self,
@@ -447,18 +412,12 @@ class AsyncClient:
         Running native CPU work cannot be stopped by cancelling the await.
         """
         await asyncio.to_thread(
-            _call,
-            self._native.import_session_tickets,
-            _ticket_bytes(snapshot),
-            _ticket_key(key),
-            _receiving_routes(receiving_routes),
+            self._session.prepare_ticket_import(snapshot, key, receiving_routes)
         )
 
     async def export_session(self, key: bytes) -> bytes:
         """Export encrypted state; already-running native CPU work cannot be cancelled."""
-        return await asyncio.to_thread(
-            _call, self._native.export_session, _checkpoint_bytes(key)
-        )
+        return await asyncio.to_thread(self._session.prepare_export(key))
 
     async def restore_session(
         self,
@@ -469,15 +428,9 @@ class AsyncClient:
     ) -> AsyncClient:
         """Restore into independent pools using this client's compatible settings."""
         native = await asyncio.to_thread(
-            _call,
-            self._native.restore_session,
-            _checkpoint_bytes(snapshot),
-            _checkpoint_bytes(key),
-            _receiving_routes(receiving_routes),
+            self._session.prepare_restore(snapshot, key, receiving_routes)
         )
-        return AsyncClient._from_native(
-            native, self._header_hooks, self._redirect_policy, self._request_hooks
-        )
+        return self._with_native(native)
 
     async def save_session(
         self,
@@ -610,6 +563,7 @@ class AsyncClient:
         *,
         budget: AttemptBudget | None = None,
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
+        without_client_hooks: bool = False,
         request_hooks: _request_hooks.Observers | None = None,
         transfer_control: TransferControl | None = None,
         diagnostics: RequestDiagnostics | None = None,
@@ -627,6 +581,7 @@ class AsyncClient:
             **request._request_controls(),
             budget=budget,
             header_hooks=header_hooks,
+            without_client_hooks=without_client_hooks,
             request_hooks=request_hooks,
             transfer_control=transfer_control,
             diagnostics=diagnostics,
@@ -649,14 +604,11 @@ class AsyncClient:
         headers: _Headers = (),
         slot_headers: _Headers = (),
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
+        without_client_hooks: bool = False,
         request_hooks: _request_hooks.Observers | None = None,
         trailers: _Headers = (),
         expect_continue_ms: int | None = None,
-        body: bytes
-        | PreparedBody
-        | StreamingMultipartBody
-        | AsyncIterable[bytes]
-        | None = None,
+        body: _AsyncBody = None,
         body_length: int | None = None,
         upload: _UploadPath | None = None,
         budget: AttemptBudget | None = None,
@@ -693,6 +645,7 @@ class AsyncClient:
             headers=headers,
             slot_headers=slot_headers,
             header_hooks=header_hooks,
+            without_client_hooks=without_client_hooks,
             request_hooks=request_hooks,
             trailers=trailers,
             expect_continue_ms=expect_continue_ms,
@@ -710,9 +663,22 @@ class AsyncClient:
             diagnostics=diagnostics,
         )
 
+    async def request_from_http1(
+        self,
+        url: str,
+        message: bytes,
+        *,
+        maximum_bytes: int,
+        **options: Unpack[_AsyncRawHttp1Options],
+    ) -> AsyncResponse:
+        """Import one bounded HTTP/1.1 message and send it to its matching URL."""
+        return await self._request(
+            None, url, _raw_http1=_raw_http1(message, maximum_bytes, options), **options
+        )
+
     async def _request(
         self,
-        method: str,
+        method: str | None,
         url: str,
         *,
         context: _RequestContext | None = None,
@@ -727,14 +693,11 @@ class AsyncClient:
         headers: _Headers = (),
         slot_headers: _Headers = (),
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
+        without_client_hooks: bool = False,
         request_hooks: _request_hooks.Observers | None = None,
         trailers: _Headers = (),
         expect_continue_ms: int | None = None,
-        body: bytes
-        | PreparedBody
-        | StreamingMultipartBody
-        | AsyncIterable[bytes]
-        | None = None,
+        body: _AsyncBody = None,
         body_length: int | None = None,
         upload: _UploadPath | None = None,
         budget: AttemptBudget | None = None,
@@ -747,12 +710,15 @@ class AsyncClient:
         transfer_control: TransferControl | None = None,
         diagnostics: RequestDiagnostics | None = None,
         _synchronous: bool = False,
+        _raw_http1: tuple[bytes, int] | None = None,
     ) -> AsyncResponse:
         """Return the response head without collecting its body.
 
         Producer body_length checks demanded frames and EOF. An unread source
         suffix is not pulled after the transport finishes or abandons the body.
         """
+        if type(without_client_hooks) is not bool:
+            raise TypeError("without_client_hooks must be bool")
         multipart = body if isinstance(body, StreamingMultipartBody) else None
         pump: _upload.Upload | None = None
         hooks: _header_hooks.Hooks | None = None
@@ -765,6 +731,8 @@ class AsyncClient:
             )
         try:
             native_fields: _RequestFields = {}
+            if _raw_http1 is not None:
+                native_fields["raw_http1"] = _raw_http1
             if protocol is not None:
                 native_fields["protocol"] = protocol
             if not isinstance(proxy, _Inherit):
@@ -812,13 +780,19 @@ class AsyncClient:
             _validate_expect_continue(expect_continue_ms)
             if multipart is not None:
                 multipart._prepare(cast(_multipart.Upload, pump))
+            elif isinstance(body, StreamingBody):
+                if body.trailer_names and ordered_trailers:
+                    raise ValueError("use either static or streaming body trailers")
+                pump = body._open(body_length, synchronous=_synchronous)
             elif producer is not None:
                 pump = _upload.Upload(producer, body_length)
-                self._uploads.add(pump)
-                pump.settled.add_done_callback(lambda _: self._uploads.discard(pump))
-            callbacks = self._header_hooks + _header_hooks._snapshot(header_hooks)
-            if len(callbacks) > 256:
-                raise ValueError("header hooks exceed 256 callbacks")
+            if multipart is None and pump is not None:
+                owner = pump
+                self._uploads.add(owner)
+                owner.settled.add_done_callback(lambda _: self._uploads.discard(owner))
+            callbacks = _header_hooks._callbacks(
+                self._header_hooks, header_hooks, without_client_hooks
+            )
             redirect_callback = (
                 None if redirect_policy is None else redirect_policy._callback
             )
@@ -868,25 +842,32 @@ class AsyncClient:
             if expect_continue_ms is not None:
                 native_fields["expect_continue_ms"] = expect_continue_ms
 
-            native = await self._native.request(
-                method,
-                url,
-                ordered,
-                None
-                if producer is not None or prepared is not None or multipart is not None
-                else cast(bytes | None, body),
-                upload,
-                None if budget is None else budget._native,
-                timeout_ms,
-                None if timeouts is None else timeouts._native_fields(),
-                None
-                if content_decoding is None
-                else content_decoding.maximum_decoded_bytes,
-                None if redirect_policy is None else redirect_policy.maximum_hops,
-                redirect_history_limit,
-                retry_policy,
+            request: _RequestInput = {
+                "method": method,
+                "url": url,
+                "headers": ordered,
+                "body": (
+                    None
+                    if pump is not None or prepared is not None
+                    else cast(bytes | None, body)
+                ),
+                "upload": upload,
+                "budget": None if budget is None else budget._native,
+                "timeout_ms": timeout_ms,
+                "timeouts": None if timeouts is None else timeouts._native_fields(),
+                "maximum_decoded_bytes": (
+                    None
+                    if content_decoding is None
+                    else content_decoding.maximum_decoded_bytes
+                ),
+                "redirect_maximum_hops": (
+                    None if redirect_policy is None else redirect_policy.maximum_hops
+                ),
+                "redirect_history_limit": redirect_history_limit,
+                "retry_policy": retry_policy,
                 **native_fields,
-            )
+            }
+            native = await self._native.request(request)
             if hooks is not None:
                 hooks.request_finished = True
             return AsyncResponse(native, pump)

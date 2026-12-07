@@ -25,13 +25,27 @@ from ._proxy import _ProxyInput
 from ._request import _Headers, _Protocol, _request_fields, _RequestContext, _UploadPath
 from ._request_template import RequestTemplate
 from ._session import AttemptBudget
+from ._streaming_body import StreamingBody
 from ._transfer import TransferControl
 
 _QueryValue: TypeAlias = str | int | float | bool | None
 _Params: TypeAlias = Mapping[str, _QueryValue] | Iterable[tuple[str, _QueryValue]]
 _Form: TypeAlias = Mapping[str, str] | Iterable[tuple[str, str]]
 _AsyncBody: TypeAlias = (
-    bytes | PreparedBody | StreamingMultipartBody | AsyncIterable[bytes] | None
+    bytes
+    | PreparedBody
+    | StreamingBody
+    | StreamingMultipartBody
+    | AsyncIterable[bytes]
+    | None
+)
+_SyncBody: TypeAlias = (
+    bytes
+    | PreparedBody
+    | StreamingBody
+    | StreamingMultipartBody
+    | Iterable[bytes]
+    | None
 )
 
 
@@ -70,6 +84,7 @@ class _RequestOptions(_RequestControls, _RequestContent, total=False):
     budget: AttemptBudget | None
     transfer_control: TransferControl | None
     diagnostics: RequestDiagnostics | None
+    without_client_hooks: bool
 
 
 class _AsyncRequestOptions(_RequestOptions, total=False):
@@ -81,7 +96,7 @@ class _AsyncRequestOptions(_RequestOptions, total=False):
 class _SyncRequestOptions(_RequestOptions, total=False):
     request_hooks: _request_hooks.RequestHooks | None
     header_hooks: Iterable[_header_hooks.HeaderHook]
-    body: bytes | PreparedBody | StreamingMultipartBody | Iterable[bytes] | None
+    body: _SyncBody
 
 
 _DEFAULT_BODY_LIMIT = 16 * 1024 * 1024
@@ -266,13 +281,13 @@ def _request_body_sources(
 ) -> tuple[PreparedBody | None, AsyncIterable[bytes] | None]:
     prepared = body if isinstance(body, PreparedBody) else None
     producer = body is not None and not isinstance(
-        body, (bytes, PreparedBody, StreamingMultipartBody)
+        body, (bytes, PreparedBody, StreamingBody, StreamingMultipartBody)
     )
     if body is not None and upload is not None:
         raise ValueError("pass body or upload, not both")
     if producer and not isinstance(body, AsyncIterable):
         raise TypeError(
-            "AsyncClient body must be bytes, PreparedBody or AsyncIterable[bytes]"
+            "AsyncClient body must be bytes, PreparedBody, StreamingBody or AsyncIterable[bytes]"
         )
     if isinstance(body, StreamingMultipartBody) and body_length is not None:
         raise ValueError("body_length is not available for streaming multipart")
@@ -280,5 +295,5 @@ def _request_body_sources(
         if type(body_length) is not int or body_length != prepared.length:
             raise ValueError("body_length must equal the prepared encoded length")
     else:
-        _upload.length(body_length, producer)
+        _upload.length(body_length, producer or isinstance(body, StreamingBody))
     return prepared, cast(AsyncIterable[bytes], body) if producer else None

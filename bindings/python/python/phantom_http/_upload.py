@@ -17,6 +17,7 @@ from typing import cast
 from . import _native
 
 CHUNK_SIZE = 65536
+_Terminal = Callable[[], Awaitable[list[tuple[str, bytes, bool]]]]
 
 
 def _closed(error: _native.NativeError) -> bool:
@@ -52,9 +53,24 @@ class SyncSource:
 class Upload:
     native: _native.NativeUpload | _native.NativeStreamingMultipart
 
-    def __init__(self, source: AsyncIterable[bytes], length: int | None) -> None:
-        self.native = _native.NativeUpload(length)
+    def __init__(
+        self,
+        source: AsyncIterable[bytes],
+        length: int | None,
+        *,
+        replay_limit: int | None = None,
+        trailer_names: tuple[str, ...] = (),
+        terminal: _Terminal | None = None,
+    ) -> None:
+        self.native = (
+            _native.NativeUpload(length)
+            if replay_limit is None and not trailer_names
+            else _native.NativeUpload(
+                length, replay_limit=replay_limit, trailer_names=trailer_names
+            )
+        )
         self.source = source
+        self.terminal = terminal
         self.iterator: AsyncIterator[bytes] | None = None
         self.error: BaseException | None = None
         self.cleanup_error: BaseException | None = None
@@ -94,9 +110,12 @@ class Upload:
             if not _closed(error):
                 self.cleanup_error = error
 
-    def _finish(self) -> None:
+    def _finish(self, fields: list[tuple[str, bytes, bool]] | None) -> None:
         try:
-            self.native.finish()
+            if fields is None:
+                self.native.finish()
+            else:
+                cast("_native.NativeUpload", self.native).finish_trailers(fields)
         except _native.NativeError as error:
             if not _closed(error):
                 raise
@@ -105,6 +124,7 @@ class Upload:
         self,
         source: AsyncIterable[bytes],
         before_finish: Callable[[], Awaitable[None]] | None = None,
+        terminal: _Terminal | None = None,
     ) -> bool:
         current = b""
         offset = 0
@@ -112,29 +132,21 @@ class Upload:
             if offset == len(current):
                 if self.iterator is None:
                     self.iterator = aiter(source)
-                try:
-                    current = await anext(self.iterator)
-                except StopAsyncIteration:
-                    if before_finish is not None:
-                        await before_finish()
-                    self._finish()
-                    return True
-                if not isinstance(current, bytes):
-                    raise TypeError("upload chunks must be bytes")
-                offset = 0
-                # Empty chunks retain the same credit; yield for cooperative
-                # cancellation without requesting another native frame.
-                while not current:
-                    await asyncio.sleep(0)
+                while True:
                     try:
                         current = await anext(self.iterator)
                     except StopAsyncIteration:
                         if before_finish is not None:
                             await before_finish()
-                        self._finish()
+                        self._finish(None if terminal is None else await terminal())
                         return True
                     if not isinstance(current, bytes):
                         raise TypeError("upload chunks must be bytes")
+                    if current:
+                        break
+                    # Empty chunks retain the current credit.
+                    await asyncio.sleep(0)
+                offset = 0
             length = min(CHUNK_SIZE, len(current) - offset)
             try:
                 self.native.write(current, offset, length)
@@ -147,7 +159,7 @@ class Upload:
 
     async def _pump(self) -> None:
         try:
-            await self._send(self.source)
+            await self._send(self.source, terminal=self.terminal)
         except asyncio.CancelledError as error:
             if not self.closing:
                 self.error = error

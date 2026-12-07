@@ -158,8 +158,8 @@ class CredentialFacadeTests(unittest.IsolatedAsyncioTestCase):
         class Native:
             cookies = object()
 
-            async def request(self, *arguments, **fields):
-                calls.append(fields)
+            async def request(self, request):
+                calls.append(request)
                 return types.SimpleNamespace(status=204, protocol="h1", headers=[])
 
         with patch.object(

@@ -86,7 +86,13 @@ class ExplicitHttp3Tests(unittest.IsolatedAsyncioTestCase):
                         self.assertRaises(_native.NativeError) as caught,
                     ):
                         client._native.request(
-                            "GET", https, [], protocol="h3", alt_svc_alternative=value
+                            {
+                                "method": "GET",
+                                "url": https,
+                                "headers": [],
+                                "protocol": "h3",
+                                "alt_svc_alternative": value,
+                            }
                         )
                     self.assertEqual(caught.exception.args[:2], ("input", kind))
                     self.assertNotIn("private.test", str(caught.exception))

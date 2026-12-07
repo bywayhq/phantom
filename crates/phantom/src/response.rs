@@ -25,7 +25,7 @@ pub enum ResponseTrailers {
 #[cfg(feature = "charset")]
 mod charset;
 #[cfg(feature = "charset")]
-pub use charset::response_text_with_charset;
+pub use charset::{ResponseTextDecoder, response_text_with_charset};
 #[cfg(feature = "xml")]
 mod xml;
 #[cfg(feature = "xml")]

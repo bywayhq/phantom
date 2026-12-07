@@ -48,15 +48,21 @@ class SnapshotFacadeTests(unittest.IsolatedAsyncioTestCase):
 
         source = AsyncClient._from_native(Native())
         self.assertEqual(await source.export_session(KEY), b"encrypted")
-        child = await source.restore_session(
-            b"encrypted",
-            KEY,
-            receiving_routes=(
+        route_threads = []
+
+        def routes():
+            for route in (
                 None,
                 "http://127.0.0.1:80",
                 Proxy("socks5h://127.0.0.1:81", "user", "password"),
-            ),
+            ):
+                route_threads.append(threading.get_ident())
+                yield route
+
+        child = await source.restore_session(
+            b"encrypted", KEY, receiving_routes=routes()
         )
+        self.assertEqual(route_threads, [loop_thread] * 3)
         self.assertIsNot(child._native, source._native)
         self.assertTrue(all(call[1] != loop_thread for call in calls))
         self.assertEqual(

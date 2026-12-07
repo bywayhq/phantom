@@ -1,7 +1,11 @@
 use crate::error;
+use http::HeaderMap;
 use http_body::{Body, Frame, SizeHint};
-use phantom::Bytes;
-use pyo3::{prelude::*, types::PyBytes};
+use phantom::{Bytes, RequestBuilder, RequestTrailerName};
+use pyo3::{
+    prelude::*,
+    types::{PyBytes, PyInt, PyList},
+};
 use std::{
     io,
     pin::Pin,
@@ -10,10 +14,12 @@ use std::{
 };
 use tokio::sync::Notify;
 
+mod trailers;
+
 pub(super) const CHUNK: usize = 65536;
 enum Payload {
     Data(Bytes),
-    End,
+    End(Option<HeaderMap>),
     Failed,
 }
 struct State {
@@ -28,9 +34,19 @@ pub(crate) struct Producer {
     state: Mutex<State>,
     changed: Notify,
     length: Option<u64>,
+    replay_limit: Option<usize>,
+    trailer_names: Vec<RequestTrailerName>,
 }
 impl Producer {
     pub(crate) fn new(length: Option<u64>) -> Arc<Self> {
+        Self::with_options(length, None, Vec::new())
+    }
+
+    fn with_options(
+        length: Option<u64>,
+        replay_limit: Option<usize>,
+        trailer_names: Vec<RequestTrailerName>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             state: Mutex::new(State {
                 payload: None,
@@ -42,6 +58,8 @@ impl Producer {
             }),
             changed: Notify::new(),
             length,
+            replay_limit,
+            trailer_names,
         })
     }
     pub(crate) fn body(self: &Arc<Self>) -> PyResult<ProducerBody> {
@@ -115,14 +133,47 @@ impl Producer {
 pub(crate) struct NativeUpload {
     pub(crate) inner: Arc<Producer>,
 }
+
+impl NativeUpload {
+    pub(crate) fn attach(&self, request: RequestBuilder) -> PyResult<RequestBuilder> {
+        let body = self.inner.body()?;
+        let names = &self.inner.trailer_names;
+        Ok(match (self.inner.replay_limit, names.is_empty()) {
+            (None, true) => request.streaming_body(body),
+            (Some(limit), true) => request.buffered_streaming_body(body, limit),
+            (None, false) => request.streaming_body_with_trailers(body, names.clone()),
+            (Some(limit), false) => {
+                request.buffered_streaming_body_with_trailers(body, names.clone(), limit)
+            }
+        })
+    }
+}
 #[pymethods]
 impl NativeUpload {
     #[new]
-    #[pyo3(signature = (length=None))]
-    fn new(length: Option<u64>) -> Self {
-        Self {
-            inner: Producer::new(length),
-        }
+    #[pyo3(signature = (length=None, *, replay_limit=None, trailer_names=None))]
+    fn new(
+        length: Option<u64>,
+        replay_limit: Option<&Bound<'_, PyAny>>,
+        trailer_names: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        let replay_limit = replay_limit
+            .map(|limit| {
+                let invalid = || error::input("invalid_upload_replay_limit");
+                limit
+                    .cast_exact::<PyInt>()
+                    .map_err(|_| invalid())?
+                    .extract::<usize>()
+                    .map_err(|_| invalid())
+            })
+            .transpose()?;
+        Ok(Self {
+            inner: Producer::with_options(
+                length,
+                replay_limit,
+                trailers::declaration(trailer_names)?,
+            ),
+        })
     }
     fn credit<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.inner);
@@ -157,7 +208,14 @@ impl NativeUpload {
             .submit(Payload::Data(Bytes::copy_from_slice(bytes)))
     }
     pub(crate) fn finish(&self) -> PyResult<()> {
-        self.inner.submit(Payload::End)
+        if !self.inner.trailer_names.is_empty() {
+            return Err(error::input("upload_trailers_required"));
+        }
+        self.inner.submit(Payload::End(None))
+    }
+    fn finish_trailers(&self, fields: &Bound<'_, PyList>) -> PyResult<()> {
+        let trailers = trailers::terminal(fields, &self.inner.trailer_names)?;
+        self.inner.submit(Payload::End(Some(trailers)))
     }
     pub(crate) fn fail(&self) -> PyResult<()> {
         let mut state = self
@@ -234,7 +292,7 @@ impl Body for ProducerBody {
                 self.emitted = self.emitted.saturating_add(bytes.len() as u64);
                 Poll::Ready(Some(Ok(Frame::data(bytes))))
             }
-            Some(Payload::End) => {
+            Some(Payload::End(trailers)) => {
                 self.done = true;
                 drop(state);
                 owner.close();
@@ -244,7 +302,7 @@ impl Body for ProducerBody {
                         "upload ended before declared length",
                     ))))
                 } else {
-                    Poll::Ready(None)
+                    Poll::Ready(trailers.map(|trailers| Ok(Frame::trailers(trailers))))
                 }
             }
             Some(Payload::Failed) => {
@@ -294,7 +352,7 @@ mod tests {
             assert!(owner.wait(false).await?);
             assert!(poll(&mut body).is_pending());
             owner.submit(Payload::Data(Bytes::from_static(b"abc")))?;
-            assert!(owner.submit(Payload::End).is_err());
+            assert!(owner.submit(Payload::End(None)).is_err());
             let frame = body
                 .frame()
                 .await
@@ -309,7 +367,7 @@ mod tests {
             );
             assert!(poll(&mut body).is_pending());
             assert!(owner.wait(false).await?);
-            owner.submit(Payload::End)?;
+            owner.submit(Payload::End(None))?;
             assert!(body.frame().await.is_none());
             assert!(!owner.wait(true).await?);
             Ok(())
@@ -337,7 +395,7 @@ mod tests {
             let mut body = owner.body()?;
             assert!(poll(&mut body).is_pending());
             owner.wait(false).await?;
-            owner.submit(Payload::End)?;
+            owner.submit(Payload::End(None))?;
             assert!(body.frame().await.transpose().is_err());
             Ok(())
         })

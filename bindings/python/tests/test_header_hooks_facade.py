@@ -58,7 +58,8 @@ class Native:
     def __init__(self, *args, **kwargs):
         self.calls = []
 
-    async def request(self, *args, header_hooks=None, **kwargs):
+    async def request(self, request):
+        header_hooks = request.get("header_hooks")
         self.calls.append(header_hooks)
         if header_hooks is not None:
             try:
@@ -309,12 +310,11 @@ class HookPumpTests(unittest.IsolatedAsyncioTestCase):
             class FailingNative(Native):
                 async def request(
                     self,
-                    *args,
-                    header_hooks=None,
+                    request,
                     _cancellation=cancellation,
                     _entered=entered,
-                    **kwargs,
                 ):
+                    header_hooks = request["header_hooks"]
                     invocation = asyncio.create_task(header_hooks.invoke(0))
                     try:
                         await _entered.wait()
@@ -412,7 +412,8 @@ class HookPumpTests(unittest.IsolatedAsyncioTestCase):
                     raise original
 
                 class ClosingNative(Native):
-                    async def request(self, *args, header_hooks=None, **kwargs):
+                    async def request(self, request):
+                        header_hooks = request["header_hooks"]
                         invocation = asyncio.create_task(header_hooks.invoke(0))
                         try:
                             await entered.wait()

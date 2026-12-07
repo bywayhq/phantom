@@ -19,8 +19,10 @@ a feature.
   workflow order. Use docstrings for caller-facing contracts and comments for
   ordering, ownership or wire invariants that the code alone cannot explain.
 - `src/` owns the private native extension. Keep PyO3 signatures at the entry
-  points. Move substantial Rust request preparation or lifecycle work into
-  domain modules with Rust types. Keep `_native.pyi` aligned with that interface.
+  points. The request bridge takes one named request record, typed in
+  `_native.pyi` and extracted into a Rust request input. Keep both definitions
+  aligned when adding a field. Rust request preparation and dispatch stay in
+  `src/client/request.rs`.
 - `tests/` exercises the installed package. Use facade tests for Python argument
   conversion and exception precedence, and loopback integration tests for
   behavior involving the runtime, sockets or wire ordering.
@@ -33,7 +35,8 @@ Maturin's mixed Python/Rust layout. [PEP 8](https://peps.python.org/pep-0008/),
 
 `Client` drives the same asynchronous facade through its own event loop. Keep
 sync and async options aligned and test both where their callback or cleanup
-rules differ. `AsyncClient` reuses the Rust client and connection pools. Response
+rules differ. Both clients use the same session-transfer code. Async calls run
+native transfer work off the event loop after preparing caller-supplied routes. `AsyncClient` reuses the Rust client and connection pools. Response
 objects own unread bodies, and stream contexts release them on exit. Keep
 upload demand, callback deadlines and cancellation connected to the same request.
 
@@ -75,11 +78,11 @@ interface can provide the same capability with a different shape, such as
 | --- | --- |
 | Requests and routing | HTTP, WebSocket and EventSource share typed HTTP, SOCKS and CONNECT-UDP routes where the selected protocol supports them. Clients can opt into immutable environment proxy snapshots. HTTP also supports explicit HTTP/3 alternatives. |
 | DNS and HTTP/3 discovery | Encrypted DNS supports origin and learned Alt-Svc destination HTTPS-record discovery. A checkpoint namespace enables transfer of completed answers. Custom address resolvers, host overrides, address-cache settings, Alt-Svc racing and HTTP/3 early-data controls are available. |
-| Request construction | Ordered headers, common body encodings, request contexts, prepared templates, strict slot filling and reusable prepared requests exist. Add inherited-hook suppression and bounded raw HTTP/1 import. Cover the interaction with redirects and retries. |
-| Body transfer | Prepared and streamed bodies, multipart, static trailers and transfer budgets exist. Add bounded streaming replay and producer-supplied trailers with demand and cancellation tests. |
-| Response consumption | Bounded byte, text and JSON readers, ordered headers and trailers, and Link parsing exist. Evaluate text/line iteration and native charset-aware reading. Python applications can apply their own XML decoder to bounded bytes. |
+| Request construction | Ordered headers, common body encodings, request contexts, prepared templates, strict slot filling and reusable prepared requests are available. Ordinary requests also support inherited header-hook suppression and bounded HTTP/1.1 import. |
+| Body transfer | Prepared and streamed bodies, multipart, transfer budgets, and static or producer-supplied trailers are available. Streaming producers can opt into bounded replay through the core request policy. |
+| Response consumption | Bounded byte, text and JSON readers, charset-aware text and line iteration, ordered headers and trailers, and Link parsing are available. Python applications can apply their own XML decoder to bounded bytes. |
 | Session and tuning | Cookie jar limits, sharing, snapshots, storage, pool capacities, and HTTP/1 write strategy are available. TLS key logging and qlog use explicit transport diagnostics settings. |
-| Profiles and WebSocket | Catalog profiles, sparse declarations, capture import, complete profile documents and offline bundles exist. Add catalog evidence and availability metadata, and WebSocket compression offers and negotiated settings. |
+| Profiles and WebSocket | Catalog profiles expose layer evidence and request context availability. Sparse declarations, capture import, complete profile documents and offline bundles are available. WebSockets support ordered compression offers and negotiated settings. |
 | Caller-owned networking | Rust stream and connector traits need a Python ownership and cancellation contract. Verify callback execution, backpressure, error mapping and destination checks before adding transport injection. |
 
 The Rust [HTTP client](../../crates/phantom/src/client.rs),

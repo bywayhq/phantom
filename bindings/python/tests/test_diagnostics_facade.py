@@ -98,8 +98,8 @@ class DiagnosticsForwardingTests(unittest.IsolatedAsyncioTestCase):
         class NativeClient:
             cookies = object()
 
-            async def request(self, *arguments, **options):
-                calls.append(options)
+            async def request(self, request):
+                calls.append(request)
                 return types.SimpleNamespace(status=200, protocol="h1", headers=[])
 
         with patch.object(

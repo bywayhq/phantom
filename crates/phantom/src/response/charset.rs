@@ -1,12 +1,15 @@
 //! Strict, bounded decoding using Encoding Standard labels and Unicode BOMs.
 
-use encoding_rs::{DecoderResult, Encoding, UTF_8};
+use encoding_rs::{Encoding, UTF_8};
 use http::{HeaderMap, Response, header, response::Parts};
 
 use super::{ResponseReadCause, ResponseReadError, ResponseReadErrorKind, response_bytes};
 use crate::ResponseBody;
 
 mod content_type;
+mod decoder;
+
+pub use decoder::ResponseTextDecoder;
 
 /// Reads bounded text using the response's charset or UTF-8 by default.
 ///
@@ -53,8 +56,8 @@ pub async fn response_text_with_charset(
     maximum_bytes: usize,
     maximum_utf8_bytes: usize,
 ) -> Result<Response<String>, ResponseReadError> {
-    let encoding = match declared_encoding(response.headers()) {
-        Ok(encoding) => encoding,
+    let mut decoder = match ResponseTextDecoder::from_response_headers(response.headers()) {
+        Ok(decoder) => decoder,
         Err(error) => {
             let (mut parts, body) = response.into_parts();
             parts.extensions.insert(body.into_trailers());
@@ -62,7 +65,7 @@ pub async fn response_text_with_charset(
         }
     };
     let (parts, bytes) = response_bytes(response, maximum_bytes).await?.into_parts();
-    match decode(&bytes, encoding, maximum_utf8_bytes) {
+    match decoder.decode_chunk(&bytes, maximum_utf8_bytes, true) {
         Ok(text) => Ok(Response::from_parts(parts, text)),
         Err(error) => Err(read_error(parts, error)),
     }
@@ -110,48 +113,6 @@ fn declared_encoding(headers: &HeaderMap) -> Result<&'static Encoding, TextError
     }
 }
 
-fn decode(
-    bytes: &[u8],
-    declared: &'static Encoding,
-    maximum_utf8_bytes: usize,
-) -> Result<String, TextError> {
-    // Encoding Standard §6.1: a Unicode BOM overrides the fallback encoding.
-    // https://encoding.spec.whatwg.org/#decode
-    let (encoding, skip) = Encoding::for_bom(bytes).unwrap_or((declared, 0));
-    let mut input = &bytes[skip..];
-    let mut decoder = encoding.new_decoder_without_bom_handling();
-    let mut output = String::new();
-    // At least four bytes are required for progress with every UTF-8 scalar.
-    let mut scratch = [0_u8; 4096];
-    loop {
-        let (result, read, written) =
-            decoder.decode_to_utf8_without_replacement(input, &mut scratch, true);
-        if matches!(result, DecoderResult::Malformed(..)) {
-            return Err(TextError::Malformed);
-        }
-        let required = output.len().checked_add(written).ok_or(TextError::Limit)?;
-        if required > maximum_utf8_bytes {
-            return Err(TextError::Limit);
-        }
-        let text = std::str::from_utf8(&scratch[..written]).map_err(|_| TextError::Malformed)?;
-        if output.capacity().saturating_sub(output.len()) < written {
-            // Amortize copying while clipping every requested allocation to
-            // the output bound, even when doubling capacity would overflow.
-            let target = required
-                .max(output.capacity().saturating_mul(2))
-                .min(maximum_utf8_bytes);
-            output
-                .try_reserve_exact(target - output.len())
-                .map_err(|_| TextError::Limit)?;
-        }
-        output.push_str(text);
-        input = &input[read..];
-        if matches!(result, DecoderResult::InputEmpty) {
-            return Ok(output);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -161,6 +122,14 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(header::CONTENT_TYPE, value.parse()?);
         Ok(headers)
+    }
+
+    fn decode(
+        bytes: &[u8],
+        declared: &'static Encoding,
+        maximum_utf8_bytes: usize,
+    ) -> Result<String, TextError> {
+        ResponseTextDecoder::new(declared).decode_chunk(bytes, maximum_utf8_bytes, true)
     }
 
     #[test]
@@ -285,5 +254,48 @@ mod tests {
         ));
         assert!(matches!(decode(b"x", UTF_8, 0), Err(TextError::Limit)));
         assert_eq!(decode(b"x", UTF_8, usize::MAX), Ok("x".into()));
+    }
+
+    #[test]
+    fn incremental_decode_retains_split_bom_and_character_state() {
+        for source in [
+            b"\xef\xbb\xbfA\xf0\x9f\x98\x80".as_slice(),
+            b"\xff\xfeA\0=\xd8\0\xde",
+            b"\xfe\xff\0A\xd8=\xde\0",
+        ] {
+            let mut decoder = ResponseTextDecoder::new(encoding_rs::WINDOWS_1252);
+            let mut text = String::new();
+            for byte in source.chunks(1) {
+                let chunk = decoder.decode(byte, 4, false);
+                assert!(chunk.is_ok());
+                text.push_str(&chunk.unwrap_or_default());
+            }
+            assert_eq!(text, "A\u{1f600}");
+            assert_eq!(decoder.decode(b"", 0, true), Ok(String::new()));
+            assert_eq!(
+                decoder.decode(b"", 0, true),
+                Err(ResponseReadErrorKind::MalformedText)
+            );
+        }
+    }
+
+    #[test]
+    fn incremental_decode_rejects_incomplete_eof_and_per_call_overflow() {
+        let mut decoder = ResponseTextDecoder::new(UTF_8);
+        assert_eq!(decoder.decode(b"\xc3", 4, false), Ok(String::new()));
+        assert_eq!(
+            decoder.decode(b"", 4, true),
+            Err(ResponseReadErrorKind::MalformedText)
+        );
+
+        let mut decoder = ResponseTextDecoder::new(encoding_rs::WINDOWS_1252);
+        assert_eq!(
+            decoder.decode(b"\x80", 2, false),
+            Err(ResponseReadErrorKind::TextLimit)
+        );
+        assert_eq!(
+            decoder.decode(b"", 4, true),
+            Err(ResponseReadErrorKind::MalformedText)
+        );
     }
 }

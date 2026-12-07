@@ -352,13 +352,9 @@ class _EventSourceConnect:
     ) -> None:
         if not isinstance(url, str):
             raise TypeError("EventSource url must be str")
-        if type(without_client_hooks) is not bool:
-            raise TypeError("without_client_hooks must be bool")
-        callbacks = _header_hooks._snapshot(header_hooks)
-        inherited = () if without_client_hooks else client._header_hooks
-        if len(inherited) + len(callbacks) > 256:
-            raise ValueError("header hooks exceed 256 callbacks")
-        self._callbacks = inherited + callbacks
+        self._callbacks = _header_hooks._callbacks(
+            client._header_hooks, header_hooks, without_client_hooks
+        )
         selected = _request_hooks._checked(request_hooks)
         self._observers = tuple(
             observer

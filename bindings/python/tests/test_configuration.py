@@ -80,8 +80,8 @@ class FacadeMappingTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, *arguments):
                 construction.append(arguments)
 
-            async def request(self, *arguments):
-                requests.append(arguments)
+            async def request(self, request):
+                requests.append(request)
                 return types.SimpleNamespace(status=200, protocol="h2", headers=[])
 
             async def close_idle_connections(self):
@@ -148,29 +148,31 @@ class FacadeMappingTests(unittest.IsolatedAsyncioTestCase):
                 ),
                 timeouts=TimeoutOverrides(connect=None, read_idle=0),
             )
+            self.assertEqual(len(requests), 1)
+            request = requests[0]
+            self.assertEqual((request["method"], request["url"]), ("GET", "child"))
             self.assertEqual(
-                requests,
+                request["timeouts"], [("connect", None), ("read_idle", 0.0)]
+            )
+            self.assertEqual(
+                request["headers"],
                 [
-                    (
-                        "GET",
-                        "child",
-                        [
-                            ("X-First", b"one", False),
-                            ("X-Secret", b"two", True),
-                            ("X-First", b"three", False),
-                        ],
-                        None,
-                        None,
-                        None,
-                        None,
-                        [("connect", None), ("read_idle", 0.0)],
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
+                    ("X-First", b"one", False),
+                    ("X-Secret", b"two", True),
+                    ("X-First", b"three", False),
                 ],
             )
+            for key in (
+                "body",
+                "upload",
+                "budget",
+                "timeout_ms",
+                "maximum_decoded_bytes",
+                "redirect_maximum_hops",
+                "redirect_history_limit",
+                "retry_policy",
+            ):
+                self.assertIsNone(request[key])
             await client.close_idle_connections()
             await client.refresh_connections()
             self.assertEqual(client.clear_session_tickets(), 3)

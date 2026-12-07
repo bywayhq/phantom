@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Generator
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal, TypeAlias, cast
+from typing import TYPE_CHECKING, Literal, TypeAlias, TypedDict, cast
 
 from . import _native
 from ._configuration import INHERIT, _Inherit
@@ -13,11 +13,21 @@ from ._errors import Error, TimeoutError, _error, _primary_error
 from ._proxy import _proxy_fields, _ProxyInput
 from ._request import _Headers, _request_fields
 from ._response import AsyncResponse, ResponseHeader, ResponseHeaders
+from ._websocket_compression import (
+    NegotiatedPerMessageDeflate,
+    PerMessageDeflate,
+    _NativeCompression,
+)
 
 if TYPE_CHECKING:
     from ._sync import Response
 
 _WebSocketProtocol: TypeAlias = Literal["profile", "h1", "h2", "h3"]
+
+
+class _NativeOpeningOptions(TypedDict, total=False):
+    route: _native.NativeRoute
+    compression: _NativeCompression
 
 
 @dataclass(frozen=True)
@@ -156,6 +166,12 @@ class AsyncWebSocket:
     @property
     def is_closed(self) -> bool:
         return self._native.is_closed
+
+    @property
+    def negotiated_permessage_deflate(self) -> NegotiatedPerMessageDeflate | None:
+        """Return the effective settings if the server selected compression."""
+        settings = self._native.negotiated_permessage_deflate
+        return None if settings is None else NegotiatedPerMessageDeflate(*settings)
 
     def _check_loop(self) -> None:
         if asyncio.get_running_loop() is not self._loop:
@@ -325,7 +341,7 @@ class _WebSocketConnect:
         handshake_timeout_ms: int | None | _Inherit,
         retry: WebSocketRetry | None,
         proxy: _ProxyInput | _Inherit,
-        permessage_deflate: bool,
+        permessage_deflate: bool | PerMessageDeflate,
     ) -> None:
         if not isinstance(url, str):
             raise TypeError("WebSocket url must be str")
@@ -335,8 +351,14 @@ class _WebSocketConnect:
             raise ValueError("WebSocket protocol must be profile, h1, h2 or h3")
         if not isinstance(limits, WebSocketLimits):
             raise TypeError("limits must be WebSocketLimits")
-        if type(permessage_deflate) is not bool:
-            raise TypeError("permessage_deflate must be bool")
+        options: _NativeOpeningOptions = {}
+        if isinstance(permessage_deflate, PerMessageDeflate):
+            options["compression"] = permessage_deflate._native_fields()
+            default_compression = False
+        elif type(permessage_deflate) is bool:
+            default_compression = permessage_deflate
+        else:
+            raise TypeError("permessage_deflate must be bool or PerMessageDeflate")
         if (
             handshake_timeout_ms is not INHERIT
             and handshake_timeout_ms is not None
@@ -350,9 +372,12 @@ class _WebSocketConnect:
             )
         if retry is not None and not isinstance(retry, WebSocketRetry):
             raise TypeError("retry must be WebSocketRetry or None")
-        proxy_fields, self._route = _proxy_fields(proxy, allow_inherit=True)
+        proxy_fields, route = _proxy_fields(proxy, allow_inherit=True)
+        if route is not None:
+            options["route"] = route
         proxy_url, proxy_username, proxy_password = proxy_fields or (None, None, None)
         self._native = native
+        self._options = options
         self._arguments = (
             url,
             protocol,
@@ -368,7 +393,7 @@ class _WebSocketConnect:
             proxy_url,
             proxy_username,
             proxy_password,
-            permessage_deflate,
+            default_compression,
         )
         self._used = False
         self._socket: AsyncWebSocket | None = None
@@ -378,12 +403,7 @@ class _WebSocketConnect:
             raise RuntimeError("a WebSocket opening can only be awaited once")
         self._used = True
         try:
-            if self._route is None:
-                native = await self._native.websocket(*self._arguments)
-            else:
-                native = await self._native.websocket(
-                    *self._arguments, route=self._route
-                )
+            native = await self._native.websocket(*self._arguments, **self._options)
             self._socket = AsyncWebSocket(native)
         except _native.NativeError as error:
             raise _failure(error) from None

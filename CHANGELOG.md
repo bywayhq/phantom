@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Suppress inherited Python header hooks for individual requests and prepared sends.
+- Import bounded HTTP/1.1 messages through Python's normal request path.
+- Opt streamed Python request bodies into bounded replay and terminal trailers.
+- Stream charset-aware text and bounded lines from Python responses.
+- Inspect installed profile catalog evidence and request contexts from Python.
+- Configure Python WebSocket compression offers and inspect negotiated settings.
+
 - Go and Rust can present a dedicated TLS client certificate to an explicit
   HTTPS proxy over HTTP/1.1 or HTTP/2.
 - Go can opt in to sending the origin's first TLS write with an HTTP/1.1

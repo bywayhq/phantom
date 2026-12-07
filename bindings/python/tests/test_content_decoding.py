@@ -74,8 +74,8 @@ class DecodingFacadeTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, *_):
                 pass
 
-            async def request(self, *arguments):
-                received.append(arguments)
+            async def request(self, request):
+                received.append(request)
                 return types.SimpleNamespace(
                     status=200,
                     protocol="h1",
@@ -91,7 +91,7 @@ class DecodingFacadeTests(unittest.IsolatedAsyncioTestCase):
                     "http://origin.invalid/",
                     content_decoding=ContentDecoding.advertised(maximum),
                 )
-                self.assertEqual(received[-1][-4], maximum)
+                self.assertEqual(received[-1]["maximum_decoded_bytes"], maximum)
                 for owner in (response, Response(None, response)):
                     self.assertEqual(owner.decoded_content_codings, ("gzip", "deflate"))
                     with self.assertRaises(AttributeError):

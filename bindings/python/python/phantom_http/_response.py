@@ -5,10 +5,13 @@ from __future__ import annotations
 import asyncio
 import codecs
 import json as _json
+import re
 import sys
 from collections.abc import (
     AsyncGenerator,
+    AsyncIterator,
 )
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from dataclasses import field as _field
 from typing import (
@@ -20,6 +23,7 @@ from typing import (
 
 from . import _native, _upload
 from ._errors import (
+    BodyLimitExceeded,
     DecodeError,
     Error,
     TimeoutError,
@@ -29,6 +33,8 @@ from ._errors import (
 )
 from ._links import Link, _parse_links
 from ._sse import _DEFAULT_SSE_LIMITS, AsyncEventStream, SseLimits
+
+_LINE_ENDING = re.compile(r"\r\n?|\n")
 
 
 @dataclass(frozen=True)
@@ -243,6 +249,69 @@ class AsyncResponse:
         try:
             while (chunk := await self.read_chunk(chunk_size)) is not None:
                 yield chunk
+        except BaseException as error:
+            raise await self._close_after_error(error) from None
+        else:
+            await self.aclose()
+
+    async def iter_text(self, chunk_size: int = 65536) -> AsyncGenerator[str, None]:
+        """Decode an unread body using its charset and any Unicode BOM.
+
+        Decoding is strict and defaults to UTF-8. Each source read is capped
+        at chunk_size bytes (1 through 1 MiB). Close the iterator or response
+        when stopping early.
+        """
+        async with self._text_stream(chunk_size) as stream:
+            while (chunk := await stream.next_text()) is not None:
+                self._check_upload()
+                yield chunk
+
+    async def iter_lines(
+        self, chunk_size: int = 65536, *, max_line_bytes: int = 1024 * 1024
+    ) -> AsyncGenerator[str, None]:
+        """Decode lines delimited by CR, LF or CRLF, omitting the delimiters.
+
+        max_line_bytes limits each line's UTF-8 byte length, including an
+        unterminated last line. Empty lines count as zero bytes.
+        """
+        if type(max_line_bytes) is not int or max_line_bytes < 0:
+            raise ValueError("max_line_bytes must be a nonnegative integer")
+
+        parts: list[str] = []
+        line_bytes = 0
+        skip_lf = False
+
+        def append(text: str) -> None:
+            nonlocal line_bytes
+            line_bytes += len(text) if text.isascii() else len(text.encode("utf-8"))
+            if line_bytes > max_line_bytes:
+                raise BodyLimitExceeded("response", "text_line_limit", self.protocol)
+            if text:
+                parts.append(text)
+
+        async with self._text_stream(chunk_size) as stream:
+            while (chunk := await stream.next_text()) is not None:
+                self._check_upload()
+                offset = int(skip_lf and chunk.startswith("\n"))
+                for ending in _LINE_ENDING.finditer(chunk, offset):
+                    append(chunk[offset : ending.start()])
+                    line = "".join(parts)
+                    parts.clear()
+                    line_bytes = 0
+                    offset = ending.end()
+                    yield line
+                skip_lf = chunk.endswith("\r")
+                append(chunk[offset:])
+        if parts:
+            yield "".join(parts)
+
+    @asynccontextmanager
+    async def _text_stream(
+        self, chunk_size: int
+    ) -> AsyncIterator[_native.NativeTextStream]:
+        stream = _call(self._native.text_stream, chunk_size)
+        try:
+            yield stream
         except BaseException as error:
             raise await self._close_after_error(error) from None
         else:

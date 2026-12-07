@@ -16,6 +16,10 @@ use pyo3::{
     types::{PyBytes, PyBytesMethods},
 };
 
+mod catalog_metadata;
+
+use catalog_metadata::{CatalogEntryFields, catalog_entry_fields};
+
 create_exception!(_native, NativeProfileError, PyException);
 
 enum ProfileSource {
@@ -158,6 +162,20 @@ impl NativeProfile {
     }
 
     #[staticmethod]
+    fn catalog_entries() -> PyResult<Vec<CatalogEntryFields>> {
+        catalog::profiles()
+            .iter()
+            .map(catalog_entry_fields)
+            .collect()
+    }
+
+    #[staticmethod]
+    fn catalog_entry(name: &str) -> PyResult<CatalogEntryFields> {
+        let definition = catalog::profile(name).map_err(|_| error::input("unknown_profile"))?;
+        catalog_entry_fields(definition)
+    }
+
+    #[staticmethod]
     fn from_declaration(py: Python<'_>, input: &Bound<'_, PyBytes>) -> PyResult<Self> {
         let input = input.as_bytes();
         let custom = py
@@ -264,6 +282,14 @@ impl NativeProfile {
         match self.source {
             ProfileSource::Catalog(definition) => Some(definition.id().as_str()),
             _ => None,
+        }
+    }
+
+    #[getter]
+    fn catalog_metadata(&self) -> PyResult<Option<CatalogEntryFields>> {
+        match self.source {
+            ProfileSource::Catalog(definition) => catalog_entry_fields(definition).map(Some),
+            _ => Ok(None),
         }
     }
 }

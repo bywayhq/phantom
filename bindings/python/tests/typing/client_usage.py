@@ -1,6 +1,12 @@
 """Type-check this consumer against the installed package, outside the checkout."""
 
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Generator
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterable,
+    AsyncIterator,
+    Awaitable,
+    Generator,
+)
 from pathlib import Path
 from typing import cast
 
@@ -44,12 +50,14 @@ from phantom_http import (
     HTTPStatusError,
     ImportedProfile,
     LastEventId,
+    LayerEvidence,
     Link,
     NetworkOptions,
     PoolOptions,
     PreparedRequest,
     Profile,
     ProfileBundle,
+    ProfileCatalogEntry,
     ProfileError,
     ProfileProvenance,
     Proxy,
@@ -69,6 +77,7 @@ from phantom_http import (
     SseError,
     SseLimits,
     StatusRetry,
+    StreamingBody,
     TimeoutOverrides,
     Timeouts,
     TransferControl,
@@ -239,6 +248,27 @@ def headers() -> Generator[tuple[str, str | bytes], None, None]:
     yield "X-Duplicate", "second"
 
 
+async def imported_and_streamed(
+    client: AsyncClient, sync: Client, source: AsyncIterable[bytes]
+) -> None:
+    raw = b"GET / HTTP/1.1\r\nHost: example.invalid\r\n\r\n"
+    async with await client.request_from_http1(
+        "http://example.invalid/", raw, maximum_bytes=1024, without_client_hooks=True
+    ) as imported:
+        await imported.read(max_bytes=1024)
+    body = StreamingBody(
+        source,
+        replay_limit=1024,
+        trailer_names=("x-check",),
+        trailers=lambda: [Header("x-check", "complete")],
+    )
+    async with await client.post("http://example.invalid/", body=body) as streamed:
+        await streamed.read(max_bytes=1024)
+    prepared = sync.build_request("GET", "http://example.invalid/")
+    with sync.send(prepared, without_client_hooks=True) as response:
+        response.read(max_bytes=1024)
+
+
 def synchronous(profile: str, url: str, upload: Path) -> bytes:
     budget = AttemptBudget(10)
     _remaining: int = budget.remaining
@@ -392,6 +422,17 @@ async def async_response_readers(
     return await json_response.json(max_bytes=100)
 
 
+async def response_text_streams(text: Response, lines: AsyncResponse) -> None:
+    chunks: Generator[str, None, None] = text.iter_text(8192)
+    decoded: AsyncGenerator[str, None] = lines.iter_lines(max_line_bytes=16384)
+    with text:
+        for chunk in chunks:
+            print(chunk)
+    async with lines:
+        async for line in decoded:
+            print(line)
+
+
 def response_errors(error: DecodeError | HTTPStatusError) -> None:
     _kind: str = error.kind
     if isinstance(error, HTTPStatusError):
@@ -402,6 +443,10 @@ def response_errors(error: DecodeError | HTTPStatusError) -> None:
 def authored_profile(exact_id: str, document: bytes, error: ProfileError) -> Profile:
     catalog = Profile.from_catalog(exact_id, context="fetch")
     _identity: str | None = catalog.catalog_id
+    _installed: tuple[ProfileCatalogEntry, ...] = Profile.catalog_entries()
+    entry: ProfileCatalogEntry = Profile.catalog_entry(exact_id)
+    _evidence: LayerEvidence | None = entry.evidence("tcp_tls")
+    _metadata: ProfileCatalogEntry | None = catalog.catalog_metadata
     _editable: dict[str, object] = catalog.describe()
     imported = Profile.import_json(document)
     _document: bytes = imported.export_json()
@@ -643,6 +688,8 @@ async def everyday_async(profile: str, url: str) -> None:
 
 async def websocket_usage(client: AsyncClient, sync: Client, url: str) -> None:
     from phantom_http import (
+        NegotiatedPerMessageDeflate,
+        PerMessageDeflate,
         WebSocketClose,
         WebSocketLimits,
         WebSocketPing,
@@ -655,7 +702,11 @@ async def websocket_usage(client: AsyncClient, sync: Client, url: str) -> None:
         handshake_timeout_ms=None,
         retry=WebSocketRetry(maximum=2, delay_ms=10),
         proxy=Proxy("http://proxy.invalid", username="user", password="secret"),
+        permessage_deflate=PerMessageDeflate(offer_parameters=()),
     ) as socket:
+        _compression: NegotiatedPerMessageDeflate | None = (
+            socket.negotiated_permessage_deflate
+        )
         await socket.send("hello")
         data: str | bytes = await socket.recv()
         event = await socket.receive()

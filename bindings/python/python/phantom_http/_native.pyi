@@ -1,13 +1,15 @@
 from collections.abc import Awaitable, Iterable, Mapping
 from os import PathLike
-from typing import Literal, TypeAlias
+from typing import Literal, TypeAlias, TypedDict
 
 from ._configuration import RetryPolicy, _Http1WriteStrategy
 from ._cookie_limits import CookieLimits
 from ._network import NetworkOptions
 from ._pool import PoolOptions
+from ._profile_catalog import _CatalogEntryFields
 from ._state_transfer import _AltSvcFields, _CookieFields
 from ._transport_diagnostics import TransportDiagnostics
+from ._websocket_compression import _NativeCompression
 
 class NativeError(Exception): ...
 class NativeEnvironmentProxyError(Exception): ...
@@ -79,6 +81,8 @@ class NativeWebSocket:
     selected_protocol: str | None
     headers: list[tuple[str, bytes, bool]]
     is_closed: bool
+    @property
+    def negotiated_permessage_deflate(self) -> tuple[bool, bool, int, int] | None: ...
     def send(self, data: str | bytes) -> Awaitable[None]: ...
     def receive(
         self,
@@ -197,6 +201,10 @@ class NativeProfile:
     @staticmethod
     def catalog_ids() -> list[str]: ...
     @staticmethod
+    def catalog_entries() -> list[_CatalogEntryFields]: ...
+    @staticmethod
+    def catalog_entry(name: str) -> _CatalogEntryFields: ...
+    @staticmethod
     def from_declaration(document: bytes) -> NativeProfile: ...
     def inspect_json(self) -> list[int]: ...
     @staticmethod
@@ -232,6 +240,8 @@ class NativeProfile:
     def export_json(self) -> bytes: ...
     @property
     def catalog_id(self) -> str | None: ...
+    @property
+    def catalog_metadata(self) -> _CatalogEntryFields | None: ...
 
 class NativeRequestTemplate:
     @staticmethod
@@ -257,11 +267,18 @@ class NativeCookies:
     def __len__(self) -> int: ...
 
 class NativeUpload:
-    def __init__(self, length: int | None = None) -> None: ...
+    def __init__(
+        self,
+        length: int | None = None,
+        *,
+        replay_limit: int | None = None,
+        trailer_names: tuple[str, ...] | None = None,
+    ) -> None: ...
     def credit(self) -> Awaitable[bool]: ...
     def terminal(self) -> Awaitable[None]: ...
     def write(self, bytes: bytes, offset: int, length: int) -> None: ...
     def finish(self) -> None: ...
+    def finish_trailers(self, trailers: list[tuple[str, bytes, bool]]) -> None: ...
     def fail(self) -> None: ...
     def abort(self) -> None: ...
 
@@ -285,6 +302,7 @@ class NativeStreamingMultipart:
     def abort(self) -> None: ...
 
 class NativeResponse:
+    def text_stream(self, chunk_size: int) -> NativeTextStream: ...
     def events(
         self, maximum_line_bytes: int, maximum_event_bytes: int
     ) -> NativeEventStream: ...
@@ -311,6 +329,9 @@ class NativeResponse:
     def close(self) -> None: ...
     def read_chunk(self, maximum: int) -> Awaitable[bytes | None]: ...
     def read(self, maximum: int) -> Awaitable[bytes]: ...
+
+class NativeTextStream:
+    def next_text(self) -> Awaitable[str | None]: ...
 
 class NativeEventStream:
     @property
@@ -359,6 +380,42 @@ class NativeTlsKeyLog:
     def dropped_line_count(self) -> int: ...
     def write_pending(self, path: str) -> int: ...
 
+class _RequestFields(TypedDict, total=False):
+    protocol: str | None
+    proxy: tuple[str | None, str | None, str | None] | None
+    route: NativeRoute | None
+    context: str | None
+    template: NativeRequestTemplate | None
+    slot_headers: list[tuple[str, bytes, bool]] | None
+    alt_svc_alternative: tuple[str, int] | None
+    raw_http1: tuple[bytes, int] | None
+
+    body: bytes | None
+    upload: str | PathLike[str] | None
+    producer: NativeUpload | None
+    prepared_body: NativePreparedBody | None
+    multipart: NativeStreamingMultipart | None
+    body_length: int | None
+    trailers: list[tuple[str, bytes, bool]] | None
+    expect_continue_ms: int | None
+
+    budget: AttemptBudget | None
+    timeout_ms: int | None
+    timeouts: list[tuple[str, float | None]] | None
+    maximum_decoded_bytes: int | None
+    redirect_maximum_hops: int | None
+    redirect_history_limit: int | None
+    redirect_credential_headers: tuple[str, ...] | None
+    retry_policy: RetryPolicy | None
+    transfer_control: NativeTransferControl | None
+    diagnostics: NativeRequestDiagnostics | None
+    header_hooks: NativeHeaderHooks | None
+
+class _RequestInput(_RequestFields):
+    method: str | None
+    url: str
+    headers: list[tuple[str, bytes, bool]]
+
 class NativeClient:
     @property
     def key_log(self) -> NativeTlsKeyLog | None: ...
@@ -405,6 +462,7 @@ class NativeClient:
         permessage_deflate: bool = False,
         *,
         route: NativeRoute | None = None,
+        compression: _NativeCompression | None = None,
     ) -> Awaitable[NativeWebSocket]: ...
     def __init__(
         self,
@@ -467,39 +525,7 @@ class NativeClient:
         key: bytes,
         receiving_routes: list[tuple[str | None, str | None, str | None]],
     ) -> NativeClient: ...
-    def request(
-        self,
-        method: str,
-        url: str,
-        headers: list[tuple[str, bytes, bool]],
-        body: bytes | None = None,
-        upload: str | PathLike[str] | None = None,
-        budget: AttemptBudget | None = None,
-        timeout_ms: int | None = None,
-        timeouts: list[tuple[str, float | None]] | None = None,
-        maximum_decoded_bytes: int | None = None,
-        redirect_maximum_hops: int | None = None,
-        redirect_history_limit: int | None = None,
-        retry_policy: RetryPolicy | None = None,
-        producer: NativeUpload | None = None,
-        transfer_control: NativeTransferControl | None = None,
-        trailers: list[tuple[str, bytes, bool]] | None = None,
-        expect_continue_ms: int | None = None,
-        prepared_body: NativePreparedBody | None = None,
-        body_length: int | None = None,
-        diagnostics: NativeRequestDiagnostics | None = None,
-        multipart: NativeStreamingMultipart | None = None,
-        redirect_credential_headers: tuple[str, ...] | None = None,
-        context: str | None = None,
-        header_hooks: NativeHeaderHooks | None = None,
-        *,
-        protocol: str | None = None,
-        proxy: tuple[str | None, str | None, str | None] | None = None,
-        template: NativeRequestTemplate | None = None,
-        slot_headers: list[tuple[str, bytes, bool]] | None = None,
-        alt_svc_alternative: tuple[str, int] | None = None,
-        route: NativeRoute | None = None,
-    ) -> Awaitable[NativeResponse]: ...
+    def request(self, input: _RequestInput) -> Awaitable[NativeResponse]: ...
     def close_idle_connections(self) -> Awaitable[None]: ...
     def refresh_connections(self) -> Awaitable[None]: ...
     def clear_session_tickets(self) -> int: ...

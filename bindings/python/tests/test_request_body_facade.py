@@ -12,32 +12,23 @@ class RequestFieldTests(unittest.IsolatedAsyncioTestCase):
         class NativeClient:
             cookies = object()
 
-            async def request(
-                self,
-                *arguments,
-                producer=None,
-                transfer_control=None,
-                trailers=None,
-                expect_continue_ms=None,
-            ):
-                calls.append(
-                    (
-                        arguments,
-                        {
-                            "producer": producer,
-                            "transfer_control": transfer_control,
-                            "trailers": trailers,
-                            "expect_continue_ms": expect_continue_ms,
-                        },
-                    )
-                )
+            async def request(self, request):
+                calls.append(request)
                 return NativeResponse()
 
         client = FACADE.AsyncClient._from_native(NativeClient())
         await client.request("POST", "http://origin.invalid", body=b"data")
-        self.assertEqual(calls[-1][0][3], b"data")
+        self.assertEqual(calls[-1]["body"], b"data")
         self.assertEqual(
-            calls[-1][1],
+            {
+                key: calls[-1].get(key)
+                for key in (
+                    "producer",
+                    "transfer_control",
+                    "trailers",
+                    "expect_continue_ms",
+                )
+            },
             {
                 "producer": None,
                 "transfer_control": None,
@@ -55,9 +46,17 @@ class RequestFieldTests(unittest.IsolatedAsyncioTestCase):
             ),
             expect_continue_ms=0,
         )
-        self.assertEqual(calls[-1][0][2], [("X-First", b"head", False)])
+        self.assertEqual(calls[-1]["headers"], [("X-First", b"head", False)])
         self.assertEqual(
-            calls[-1][1],
+            {
+                key: calls[-1].get(key)
+                for key in (
+                    "producer",
+                    "transfer_control",
+                    "trailers",
+                    "expect_continue_ms",
+                )
+            },
             {
                 "producer": None,
                 "transfer_control": None,
@@ -66,10 +65,10 @@ class RequestFieldTests(unittest.IsolatedAsyncioTestCase):
             },
         )
         await client.request("POST", "http://origin.invalid", trailers=())
-        self.assertIsNone(calls[-1][1]["trailers"])
-        self.assertIsNone(calls[-1][1]["expect_continue_ms"])
+        self.assertIsNone(calls[-1].get("trailers"))
+        self.assertIsNone(calls[-1].get("expect_continue_ms"))
         await client.request("POST", "http://origin.invalid", expect_continue_ms=None)
-        self.assertIsNone(calls[-1][1]["expect_continue_ms"])
+        self.assertIsNone(calls[-1].get("expect_continue_ms"))
 
     async def test_validation_stops_before_native_submission(self):
         class NativeClient:

@@ -1,10 +1,12 @@
-"""Shared cookie/attempt owners and encrypted-checkpoint input projection."""
+"""Session transfer, cookie ownership and attempt budgets."""
 
 from __future__ import annotations
 
 from collections.abc import (
+    Callable,
     Iterable,
 )
+from functools import partial
 
 from . import _native
 from ._configuration import (
@@ -12,6 +14,7 @@ from ._configuration import (
     SessionSharing,
 )
 from ._errors import _call
+from ._state_transfer import AltSvcSnapshot, CookieSnapshot, _ticket_bytes, _ticket_key
 
 _NO_SHARED_STATE = SessionSharing()
 
@@ -56,6 +59,71 @@ def _checkpoint_bytes(value: bytes) -> bytes:
     if not isinstance(value, bytes):
         raise TypeError("checkpoint and key must be bytes")
     return value
+
+
+class _SessionTransfer:
+    def __init__(self, native: _native.NativeClient) -> None:
+        self._native = native
+
+    def export_cookies(self) -> CookieSnapshot | None:
+        fields = _call(self._native.export_cookies)
+        return None if fields is None else CookieSnapshot._from_fields(fields)
+
+    def prepare_cookie_import(self, snapshot: CookieSnapshot) -> Callable[[], None]:
+        if type(snapshot) is not CookieSnapshot:
+            raise TypeError("snapshot must be CookieSnapshot")
+
+        def import_snapshot() -> None:
+            _call(self._native.import_cookies, snapshot._fields())
+
+        return import_snapshot
+
+    def export_alt_svc(self) -> AltSvcSnapshot | None:
+        fields = _call(self._native.export_alt_svc)
+        return None if fields is None else AltSvcSnapshot._from_fields(fields)
+
+    def prepare_alt_svc_import(self, snapshot: AltSvcSnapshot) -> Callable[[], None]:
+        if type(snapshot) is not AltSvcSnapshot:
+            raise TypeError("snapshot must be AltSvcSnapshot")
+
+        def import_snapshot() -> None:
+            _call(self._native.import_alt_svc, snapshot._fields())
+
+        return import_snapshot
+
+    def prepare_ticket_export(self, key: bytes) -> Callable[[], bytes]:
+        return partial(_call, self._native.export_session_tickets, _ticket_key(key))
+
+    def prepare_ticket_import(
+        self,
+        snapshot: bytes,
+        key: bytes,
+        receiving_routes: Iterable[str | Proxy | None],
+    ) -> Callable[[], None]:
+        return partial(
+            _call,
+            self._native.import_session_tickets,
+            _ticket_bytes(snapshot),
+            _ticket_key(key),
+            _receiving_routes(receiving_routes),
+        )
+
+    def prepare_export(self, key: bytes) -> Callable[[], bytes]:
+        return partial(_call, self._native.export_session, _checkpoint_bytes(key))
+
+    def prepare_restore(
+        self,
+        snapshot: bytes,
+        key: bytes,
+        receiving_routes: Iterable[str | Proxy | None],
+    ) -> Callable[[], _native.NativeClient]:
+        return partial(
+            _call,
+            self._native.restore_session,
+            _checkpoint_bytes(snapshot),
+            _checkpoint_bytes(key),
+            _receiving_routes(receiving_routes),
+        )
 
 
 class AttemptBudget:

@@ -440,6 +440,13 @@ impl ProfileDefinition {
         self.default_context
     }
 
+    /// Lists the available request contexts in catalog order without building templates.
+    pub fn request_template_kinds(
+        &self,
+    ) -> impl ExactSizeIterator<Item = RequestTemplateKind> + '_ {
+        self.templates.iter().map(|entry| entry.kind)
+    }
+
     /// Instantiates this browser recipe with its declared default context.
     ///
     /// # Errors

@@ -16,6 +16,7 @@ from typing import (
 from . import _native
 from ._errors import _P, _T, ProfileError, _call
 from ._native import NativeProfile as _NativeProfile
+from ._profile_catalog import ProfileCatalogEntry, _catalog_entry
 from ._request import _CatalogContext
 
 
@@ -56,6 +57,19 @@ class Profile:
     def catalog_ids() -> list[str]:
         """List the exact identifiers available in the installed library."""
         return _native.NativeProfile.catalog_ids()
+
+    @staticmethod
+    def catalog_entries() -> tuple[ProfileCatalogEntry, ...]:
+        """List installed recipe metadata in exact identifier order."""
+        return tuple(
+            _catalog_entry(fields)
+            for fields in _profile_call(_native.NativeProfile.catalog_entries)
+        )
+
+    @staticmethod
+    def catalog_entry(name: str) -> ProfileCatalogEntry:
+        """Look up installed recipe metadata by exact identifier or short selector."""
+        return _catalog_entry(_profile_call(_native.NativeProfile.catalog_entry, name))
 
     @classmethod
     def browser(cls, selector: str) -> Profile:
@@ -147,6 +161,12 @@ class Profile:
     @property
     def catalog_id(self) -> str | None:
         return self._native.catalog_id
+
+    @property
+    def catalog_metadata(self) -> ProfileCatalogEntry | None:
+        """Return evidence for the catalog record that created this profile."""
+        fields = _profile_call(lambda: self._native.catalog_metadata)
+        return None if fields is None else _catalog_entry(fields)
 
 
 @dataclass(frozen=True, slots=True)

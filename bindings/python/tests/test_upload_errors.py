@@ -212,6 +212,32 @@ class UploadErrorTests(unittest.IsolatedAsyncioTestCase):
                     self.assert_primary(caught.exception, kind, cleanup)
                     self.assertTrue(native.closed)
 
+    async def test_line_limit_retains_upload_cleanup_failure(self):
+        original = ValueError("private-producer")
+        cleanup = OSError("private-cleanup")
+
+        class UploadThatFailsOnClose(Pump):
+            async def wait(self, *_):
+                self.error = original
+                self.cleanup_error = cleanup
+                return await super().wait()
+
+        class TextResponse(NativeResponse):
+            def text_stream(self, _):
+                return self
+
+            async def next_text(self):
+                return "longer than the limit"
+
+        native = TextResponse()
+        response = FACADE.AsyncResponse(native, UploadThatFailsOnClose())
+        with self.assertRaises(FACADE.BodyLimitExceeded) as caught:
+            await anext(response.iter_lines(max_line_bytes=1))
+        self.assertEqual(caught.exception.kind, "text_line_limit")
+        self.assertIs(caught.exception.original, original)
+        self.assertIs(caught.exception.cleanup_error, cleanup)
+        self.assertTrue(native.closed)
+
     async def test_successful_read_still_reports_cleanup_failure(self):
         cleanup = OSError("private-cleanup")
         response = FACADE.AsyncResponse(NativeResponse(), Pump(cleanup=cleanup))

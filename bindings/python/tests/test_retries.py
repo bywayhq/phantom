@@ -62,8 +62,8 @@ class RetryFacadeTests(unittest.IsolatedAsyncioTestCase):
             def __init__(self, *arguments):
                 constructors.append(arguments)
 
-            async def request(self, *arguments):
-                requests.append(arguments)
+            async def request(self, request):
+                requests.append(request)
                 return types.SimpleNamespace(status=200, protocol="h1", headers=[])
 
         with patch.object(phantom_http._native, "NativeClient", Native):
@@ -73,7 +73,7 @@ class RetryFacadeTests(unittest.IsolatedAsyncioTestCase):
                 await client.request(
                     "GET", "http://origin.invalid", retry_policy=replacement
                 )
-                self.assertIs(requests[-1][-1], replacement)
+                self.assertIs(requests[-1]["retry_policy"], replacement)
             with self.assertRaises(TypeError):
                 AsyncClient(**OPTIONS, retry_policy={})
             with self.assertRaises(TypeError):

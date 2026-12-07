@@ -47,8 +47,16 @@ The default protocol is negotiated from the profile. Set `protocol="h1"`,
 Set it on an individual request to override the client, or use `"negotiated"`
 to negotiate for that request.
 
-`Profile.catalog_ids()` lists installed recipes. `Client.browser(selector)` and
-`AsyncClient.browser(selector)` attach the selected recipe's declared default.
+`Profile.catalog_ids()` lists installed recipe IDs. Use
+`Profile.catalog_entries()` to browse their metadata, or
+`Profile.catalog_entry(name)` to inspect an exact ID or short selector.
+Each entry includes its identity, per-layer support, sources and limitations,
+and its default and available request contexts. For example,
+`entry.evidence("http3")` returns its HTTP/3 record if one is present.
+`profile.catalog_metadata` links a catalog-created profile to its record.
+
+`Client.browser(selector)` and `AsyncClient.browser(selector)` attach the
+selected recipe's declared default.
 
 ```python
 profile = Profile.from_declaration(
@@ -144,7 +152,9 @@ also accepts awaited callbacks. Observers borrow immutable metadata, run client
 first and run once across retries and redirects. Errors retain `original`; a
 failed error observer is retained separately as `hook_error`. Dedicated
 EventSource observers run on every fresh GET, including reconnects. WebSockets
-do not use them. `without_client_hooks` skips inherited header hooks only.
+do not use them. Pass `without_client_hooks=True` on a request, prepared send
+or EventSource opening to skip the client's header callbacks. Per-call header
+callbacks, logical observers and redirect policy still apply.
 
 ## Streaming and lifetime
 
@@ -193,9 +203,17 @@ Import `ContentDecoding` from `phantom_http`. Its limit bounds the decoded strea
 fail during reads. Headers remain unchanged. `decoded_content_codings` records
 the selected chain in application order, independently of body completion.
 
-Text uses your chosen Python codec and error policy, with UTF-8/strict defaults.
-JSON uses Python's standard decoder. Collection bounds input bytes, not parsed
-objects or parsing time. Parsing runs on your Python thread.
+`text()` uses your chosen Python codec and error policy, with UTF-8/strict
+defaults. JSON uses Python's standard decoder. Collection bounds input bytes,
+and parsing runs on your Python thread.
+
+On an unread response, `iter_text(chunk_size=65536)` incrementally decodes its
+declared charset using the Encoding Standard. It defaults to UTF-8 and honors
+a Unicode BOM. Invalid charset metadata or malformed text raises `DecodeError`.
+`iter_lines(max_line_bytes=1_048_576)` splits the decoded text on CR, LF or CRLF
+and omits the delimiters. The line limit counts UTF-8 bytes. Use `for` or
+`async for` according to the client, and close the response or iterator if
+you stop early.
 
 ## WebSockets
 
@@ -226,8 +244,14 @@ and raises `WebSocketClosed` on a peer Close. `receive()` also exposes
 `WebSocketPing`, `WebSocketPong` and `WebSocketClose`. Ping replies are automatic.
 Iteration ends on normal closure. One async reader and writer may run together.
 `WebSocketLimits` bounds frames, reassembled messages and fragment counts.
-Compression is off by default. Pass `permessage_deflate=True` to offer it for
-an opening. The message limit also bounds decompressed data.
+Compression is off by default. Pass `permessage_deflate=True` for the
+default offer or a `PerMessageDeflate` policy to select the ordered offer
+parameters, local encoder window cap, compression level and empty-message
+behavior. For example, pass
+`PerMessageDeflate(offer_parameters=("client_no_context_takeover", "client_max_window_bits"))`
+to offer both parameters in that order. After opening,
+`socket.negotiated_permessage_deflate` gives the effective settings or `None`.
+The message limit also bounds decompressed data.
 
 Reads pull messages without a background Python reader. Cancelling an operation
 aborts that socket. `close()` or async `aclose()` completes the peer handshake
@@ -283,6 +307,22 @@ HTTP/2 and HTTP/3 names must be lowercase. `expect_continue_ms=1000` opts into
 100-continue; `None` disables it and zero is a zero wait. The wait spends the
 request's head/total deadlines. Headers and trailers share a 256-field/64-KiB
 input bound; core trailer restrictions also apply.
+
+Wrap an iterable in `StreamingBody(source, replay_limit=1_000_000)` to retain
+data for another attempt allowed by the redirect or retry policy. The first
+attempt streams on demand. If the body exceeds the limit, that attempt can
+finish sending it and subsequent body-bearing attempts lose replay. Create
+a fresh owner for each logical request.
+
+Use `StreamingBody(source, trailer_names=("x-final",), trailers=finish)` when
+the trailer values depend on the body. The callback runs once when the
+transport asks past the last data chunk. The declaration sets the wire order.
+Supply matching names and duplicate counts, using lowercase for HTTP/2 and
+HTTP/3. Dynamic trailers are bounded to 100 fields and 32 KiB.
+`AsyncClient` accepts an async iterable and an ordinary or awaitable trailer
+callback. `Client` uses synchronous
+iterables and callbacks. Choose static or producer-supplied trailers for each
+upload. A replay retains the terminal frame separately from the data byte limit.
 
 `PreparedBody.form(pairs, maximum_bytes=N)` encodes ordered UTF-8 pairs.
 `PreparedBody.multipart(parts, boundary="explicit", maximum_bytes=N)` accepts
@@ -386,6 +426,21 @@ to receive the response head. The sending client resolves relative URLs and
 applies its defaults. Pass per-send hooks, diagnostics or a shared attempt
 budget to `send()`. Use `request()` or `stream()` for a one-shot upload producer
 or a file upload.
+
+### Import an HTTP/1.1 request
+
+`client.request_from_http1(url, message, maximum_bytes=N)` imports one complete
+CRLF-framed HTTP/1.1 message, then sends it through the normal request path.
+Supply the absolute HTTP(S) destination. Its path and query must match the
+request target and its authority must match the single `Host` field, including
+any explicit port. A body requires a single matching `Content-Length`.
+Transfer coding, upgrades and proxy authorization are rejected.
+
+The byte limit covers the entire message. The parser also caps the head at 32
+KiB and 100 fields. Phantom regenerates `Host`, preserves ordinary field
+spelling and duplicate order, and marks imported fields sensitive. The
+client's templates, hooks, routes and replay policies still apply. Invalid
+messages raise `RawRequestError` with a redacted failure kind before network I/O.
 
 ## Routing and trust
 

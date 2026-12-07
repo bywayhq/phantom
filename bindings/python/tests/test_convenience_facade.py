@@ -18,8 +18,8 @@ class NativeClient:
         self.calls = []
         self.responses = []
 
-    async def request(self, *arguments, **options):
-        self.calls.append((arguments, options))
+    async def request(self, request):
+        self.calls.append(request)
         response = NativeResponse()
         self.responses.append(response)
         return response
@@ -58,16 +58,16 @@ class ConvenienceTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
         self.assertEqual(
-            native.calls[0][0][:2],
+            (native.calls[0]["method"], native.calls[0]["url"]),
             (
                 "GET",
                 "/resource?raw=%2f&tag=one&tag=two&space=a+b&enabled=true&empty=&utf8=%C3%A9#fragment",
             ),
         )
         await client.get("/untouched?", params={"skip": None})
-        self.assertEqual(native.calls[-1][0][1], "/untouched?")
+        self.assertEqual(native.calls[-1]["url"], "/untouched?")
         await client.get("/empty?", params={"page": 1})
-        self.assertEqual(native.calls[-1][0][1], "/empty?page=1")
+        self.assertEqual(native.calls[-1]["url"], "/empty?page=1")
 
     async def test_query_accepts_exact_byte_limit_for_each_existing_separator(self):
         native = NativeClient()
@@ -85,7 +85,7 @@ class ConvenienceTests(unittest.IsolatedAsyncioTestCase):
                     + suffix
                 )
                 await client.get(url, params={"p": 1})
-                self.assertEqual(len(native.calls[-1][0][1].encode()), 65536)
+                self.assertEqual(len(native.calls[-1]["url"].encode()), 65536)
 
                 admitted = len(native.calls)
                 with self.assertRaisesRegex(ValueError, "65536 bytes"):
@@ -96,9 +96,9 @@ class ConvenienceTests(unittest.IsolatedAsyncioTestCase):
         native = NativeClient()
         client = FACADE.AsyncClient._from_native(native)
         await client.post("/", json=None)
-        self.assertEqual(native.calls[-1][1]["prepared_body"].data, b"null")
+        self.assertEqual(native.calls[-1]["prepared_body"].data, b"null")
         self.assertEqual(
-            native.calls[-1][0][2], [("content-type", b"application/json", False)]
+            native.calls[-1]["headers"], [("content-type", b"application/json", False)]
         )
         await client.put(
             "/",
@@ -110,10 +110,10 @@ class ConvenienceTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
         self.assertEqual(
-            native.calls[-1][1]["prepared_body"].data, '{"city":"Zürich"}'.encode()
+            native.calls[-1]["prepared_body"].data, '{"city":"Zürich"}'.encode()
         )
         self.assertEqual(
-            native.calls[-1][0][2],
+            native.calls[-1]["headers"],
             [
                 ("X-Before", b"a", False),
                 ("Content-Type", b"application/json", True),
@@ -132,11 +132,11 @@ class ConvenienceTests(unittest.IsolatedAsyncioTestCase):
             FACADE._native, "NativePreparedBody", constructor, create=True
         ):
             await client.post("/", form=[("tag", "one"), ("tag", "two")])
-        arguments, options = native.calls[-1]
-        self.assertIsNone(arguments[3])
-        self.assertIs(options["prepared_body"], body)
+        request = native.calls[-1]
+        self.assertIsNone(request["body"])
+        self.assertIs(request["prepared_body"], body)
         self.assertEqual(
-            arguments[2],
+            request["headers"],
             [("content-type", body.content_type.encode(), False)],
         )
 
@@ -161,7 +161,7 @@ class ConvenienceTests(unittest.IsolatedAsyncioTestCase):
                 await client.post("/", **options)
         await client.post("/", json="é", maximum_body_bytes=4)
         self.assertEqual(len(native.calls), 1)
-        self.assertEqual(native.calls[0][1]["prepared_body"].data, b'"\xc3\xa9"')
+        self.assertEqual(native.calls[0]["prepared_body"].data, b'"\xc3\xa9"')
 
     async def test_header_consumption_follows_request_validation_order(self):
         native = NativeClient()
@@ -216,10 +216,10 @@ class ConvenienceTests(unittest.IsolatedAsyncioTestCase):
         budget = SimpleNamespace(_native=object())
         for verb in ("get", "head", "post", "put", "patch", "delete", "options"):
             await getattr(client, verb)("/", budget=budget, timeout_ms=99)
-            arguments, _ = native.calls[-1]
-            self.assertEqual(arguments[0], verb.upper())
-            self.assertIs(arguments[5], budget._native)
-            self.assertEqual(arguments[6], 99)
+            request = native.calls[-1]
+            self.assertEqual(request["method"], verb.upper())
+            self.assertIs(request["budget"], budget._native)
+            self.assertEqual(request["timeout_ms"], 99)
         await client.aclose()
         self.assertTrue(native.is_closed)
 
@@ -242,8 +242,11 @@ class SyncAndHeaderTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 200)
             self.assertTrue(native.responses[-1].closed)
             client.get("/", params={"page": 2})
-            self.assertEqual(native.calls[-1][0][:2], ("GET", "/?page=2"))
-            self.assertEqual(native.calls[0][1]["prepared_body"].data, b'{"ok":true}')
+            self.assertEqual(
+                (native.calls[-1]["method"], native.calls[-1]["url"]),
+                ("GET", "/?page=2"),
+            )
+            self.assertEqual(native.calls[0]["prepared_body"].data, b'{"ok":true}')
 
     def test_headers_preserve_order_markers_bytes_and_tuple_compatibility(self):
         native = NativeResponse()

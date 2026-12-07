@@ -18,17 +18,34 @@ HeaderHook: TypeAlias = Callable[["HeaderHookContext"], None]
 AsyncHeaderHook: TypeAlias = Callable[["HeaderHookContext"], None | Awaitable[None]]
 _Edit: TypeAlias = tuple[str, str, bytes, bool]
 _ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+_MAX_CALLBACKS = 256
 
 
 def _snapshot(hooks: Iterable[AsyncHeaderHook]) -> tuple[AsyncHeaderHook, ...]:
     result: list[AsyncHeaderHook] = []
     for hook in hooks:
-        if len(result) >= 256:
-            raise ValueError("header hooks exceed 256 callbacks")
+        if len(result) >= _MAX_CALLBACKS:
+            raise ValueError(f"header hooks exceed {_MAX_CALLBACKS} callbacks")
         if not callable(hook):
             raise TypeError("header hooks must be callable")
         result.append(hook)
     return tuple(result)
+
+
+def _callbacks(
+    inherited: tuple[AsyncHeaderHook, ...],
+    explicit: Iterable[AsyncHeaderHook],
+    without_client_hooks: bool,
+) -> tuple[AsyncHeaderHook, ...]:
+    if type(without_client_hooks) is not bool:
+        raise TypeError("without_client_hooks must be bool")
+
+    callbacks = _snapshot(explicit)
+    if without_client_hooks:
+        return callbacks
+    if len(inherited) + len(callbacks) > _MAX_CALLBACKS:
+        raise ValueError(f"header hooks exceed {_MAX_CALLBACKS} callbacks")
+    return inherited + callbacks
 
 
 class HeaderHookContext:

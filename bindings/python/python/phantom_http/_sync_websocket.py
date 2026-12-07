@@ -10,6 +10,7 @@ from ._websocket import (
     WebSocketClosed,
     WebSocketMessage,
 )
+from ._websocket_compression import NegotiatedPerMessageDeflate
 
 if TYPE_CHECKING:
     from ._sync import Client
@@ -29,6 +30,11 @@ class WebSocket:
     @property
     def is_closed(self) -> bool:
         return self._socket.is_closed
+
+    @property
+    def negotiated_permessage_deflate(self) -> NegotiatedPerMessageDeflate | None:
+        """Return the effective settings if the server selected compression."""
+        return self._socket.negotiated_permessage_deflate
 
     def send(self, data: str | bytes) -> None:
         """Flush one complete text or binary message."""

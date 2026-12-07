@@ -16,15 +16,15 @@ class ContextTests(unittest.IsolatedAsyncioTestCase):
         for method in ("get", "head", "post", "put", "patch", "delete", "options"):
             response = await getattr(client, method)("/", context="fetch")
             await response.aclose()
-            self.assertEqual(native.calls[-1][1]["context"], "fetch")
+            self.assertEqual(native.calls[-1]["context"], "fetch")
 
         async with client.stream("GET", "/", context="raw"):
-            self.assertEqual(native.calls[-1][1]["context"], "raw")
+            self.assertEqual(native.calls[-1]["context"], "raw")
 
         await client.get("/")
-        self.assertNotIn("context", native.calls[-1][1])
+        self.assertNotIn("context", native.calls[-1])
         await client.get("/", context=None)
-        self.assertNotIn("context", native.calls[-1][1])
+        self.assertNotIn("context", native.calls[-1])
 
     async def test_concurrent_overrides_remain_local_to_each_call(self):
         native = NativeClient()
@@ -34,14 +34,14 @@ class ContextTests(unittest.IsolatedAsyncioTestCase):
             *(client.get("/" + context, context=context) for context in contexts)
         )
         self.assertEqual(
-            {args[1]: options["context"] for args, options in native.calls},
+            {request["url"]: request["context"] for request in native.calls},
             {"/" + context: context for context in contexts},
         )
 
     async def test_native_context_rejection_settles_unrequested_upload(self):
         class RejectingClient(NativeClient):
-            def request(self, *arguments, **options):
-                self.calls.append((arguments, options))
+            def request(self, request):
+                self.calls.append(request)
                 raise FACADE._native.NativeError(
                     "request", "request_template", None, None
                 )
@@ -83,8 +83,8 @@ class SyncContextTests(unittest.TestCase):
             FACADE.Client(profile="exact", context="navigation") as client,
         ):
             with client.get("/", context="fetch"):
-                self.assertEqual(native.calls[-1][1]["context"], "fetch")
+                self.assertEqual(native.calls[-1]["context"], "fetch")
             with client.stream("GET", "/", context="raw"):
-                self.assertEqual(native.calls[-1][1]["context"], "raw")
+                self.assertEqual(native.calls[-1]["context"], "raw")
             with client.request("GET", "/"):
-                self.assertNotIn("context", native.calls[-1][1])
+                self.assertNotIn("context", native.calls[-1])

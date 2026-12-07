@@ -162,6 +162,10 @@ class DecodeError(Error):
     """Text or JSON decoding failed without including response content."""
 
 
+class RawRequestError(Error):
+    """A bounded HTTP/1.1 import failed without exposing request contents."""
+
+
 class SseError(Error):
     """SSE response validation or decoding exceeded its configured contract."""
 
@@ -183,8 +187,16 @@ def _error(error: _native.NativeError, *, report: bool = True) -> Error:
         index = cast(object, getattr(error, "entry_index", None))
         transfer.entry_index = index if type(index) is int else None
         return transfer
+    if category == "response" and kind in (
+        "invalid_content_type",
+        "unsupported_charset",
+        "text_decode",
+    ):
+        return DecodeError(category, kind, protocol, phase)
     if category == "prepared_body":
         return PreparedBodyError(category, kind, protocol, phase)
+    if category == "raw_request":
+        return RawRequestError(category, kind, protocol, phase)
     if category == "sse":
         failure = SseError(category, kind, protocol, phase)
         original = cast(object, getattr(error, "original", None))

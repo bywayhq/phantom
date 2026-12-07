@@ -167,10 +167,18 @@ class HttpProxyFacadeTests(unittest.IsolatedAsyncioTestCase):
                 ]
                 for proxy, options in expected:
                     async with await client.get(TARGET, proxy=proxy):
-                        self.assertEqual(native.calls[-1][1], options)
+                        fields = native.calls[-1]
+                        routing = {
+                            key: fields[key]
+                            for key in ("proxy", "route")
+                            if key in fields
+                        }
+                        self.assertEqual(routing, options)
                 request = client.build_request("GET", TARGET, proxy=route)
                 async with await client.send(request):
-                    self.assertEqual(native.calls[-1][1], {"route": owner})
+                    fields = native.calls[-1]
+                    self.assertIs(fields["route"], owner)
+                    self.assertNotIn("proxy", fields)
         self.assertEqual(
             factories,
             [
@@ -304,7 +312,13 @@ class HttpProxyWireTests(unittest.TestCase):
             self.assertRaises(phantom_http._native.NativeError) as failure,
         ):
             client._async._native.request(
-                "GET", TARGET, [], proxy=(None, None, None), route=route._native
+                {
+                    "method": "GET",
+                    "url": TARGET,
+                    "headers": [],
+                    "proxy": (None, None, None),
+                    "route": route._native,
+                }
             )
         self.assertEqual(failure.exception.args[1], "proxy_and_route")
 

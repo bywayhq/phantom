@@ -65,14 +65,15 @@ class RequestTemplateFacadeTests(unittest.IsolatedAsyncioTestCase):
             trailers=[("T", "b")],
             slot_headers=iter((Header("S", b"yz", sensitive=True),)),
         )
-        native_args, options = native.calls[-1]
-        self.assertEqual(native_args[2], [("X", b"a" * 65530, False)])
-        self.assertEqual(options["trailers"], [("T", b"b", False)])
-        self.assertEqual(options["slot_headers"], [("S", b"yz", True)])
-        self.assertIs(options["template"], owner)
+        fields = native.calls[-1]
+        self.assertEqual(fields["headers"], [("X", b"a" * 65530, False)])
+        self.assertEqual(fields["trailers"], [("T", b"b", False)])
+        self.assertEqual(fields["slot_headers"], [("S", b"yz", True)])
+        self.assertIs(fields["template"], owner)
 
         await client.get("/", slot_headers=iter(()))
-        self.assertEqual(native.calls[-1][1], {})
+        for key in ("trailers", "slot_headers", "template"):
+            self.assertNotIn(key, native.calls[-1])
 
 
 class RequestTemplateTests(unittest.TestCase):
