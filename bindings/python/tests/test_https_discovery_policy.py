@@ -165,8 +165,8 @@ class HttpsDiscoveryPolicyTests(unittest.IsolatedAsyncioTestCase):
                         replace(after_entry, expires_at_ns=before_entry.expires_at_ns),
                         before_entry,
                     )
-                    # Snapshot expiry reconstructs wall time from a monotonic deadline.
-                    self.assertLess(
+                    # Exports reconstruct wall time from a monotonic deadline and floor to seconds.
+                    self.assertLessEqual(
                         abs(after_entry.expires_at_ns - before_entry.expires_at_ns),
                         1_000_000_000,
                     )
