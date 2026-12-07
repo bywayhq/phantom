@@ -17,7 +17,7 @@ func (*ClientCertificate) GoString() string { return "phantom.ClientCertificate(
 
 // ClientCertificateOrigin selects an identity for one HTTPS/WSS origin. Core URL
 // normalization applies; the last mapping for a host and port wins. Other origins
-// use Config.ClientCertificate. A certificate never authenticates outer proxy TLS.
+// use Config.ClientCertificate. These identities apply to origin TLS.
 type ClientCertificateOrigin struct {
 	Origin      string
 	Certificate *ClientCertificate

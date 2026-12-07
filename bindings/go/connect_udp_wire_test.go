@@ -76,7 +76,7 @@ func TestConnectUDPWireTransportAndCredentials(t *testing.T) {
 			if auth != nil {
 				requestFlags, eventFlags, rowFlags = 1, eventFlags|32, rowFlags|1
 			}
-			request, err := requestOptionsWire(&Request{ConnectUDP: udp}, nil, 1024)
+			request, err := requestOptionsWire(&Request{ConnectUDP: udp}, nil, 0, 1024)
 			if err != nil || request == nil || request.Route != test.requestRoute || request.Flags != requestFlags || request.Proxy.Length != uint64(len(udp.Template)) {
 				t.Errorf("request route %q, credentials %t: error = %v", test.transport, auth != nil, err)
 			}
@@ -88,7 +88,7 @@ func TestConnectUDPWireTransportAndCredentials(t *testing.T) {
 			if err != nil || socket.route == nil || socket.route.Credentials != rowFlags || socket.route.Proxy.Length != uint64(len(udp.Template)) {
 				t.Errorf("WebSocket route %q, credentials %t: error = %v", test.transport, auth != nil, err)
 			}
-			routes, err := ticketRoutes([]SessionRoute{{ConnectUDP: udp}})
+			routes, _, err := ticketRoutes([]SessionRoute{{ConnectUDP: udp}})
 			if err != nil || len(routes) != 1 || routes[0].Credentials != rowFlags || routes[0].Proxy.Length != uint64(len(udp.Template)) {
 				t.Errorf("ticket route %q, credentials %t: error = %v", test.transport, auth != nil, err)
 			}
@@ -125,10 +125,10 @@ func TestConnectUDPJSONProjectionAndRouteTextLimits(t *testing.T) {
 	}
 	udp := &ConnectUDPProxy{Template: strings.Repeat("a", 32*1024), Credentials: &ProxyCredentials{Password: strings.Repeat("b", 32*1024+1)}}
 	_, configErr := configWire(Config{Profile: profile, Protocol: "h1", ConnectUDP: udp})
-	_, requestErr := requestOptionsWire(&Request{ConnectUDP: udp}, nil, 64*1024)
+	_, requestErr := requestOptionsWire(&Request{ConnectUDP: udp}, nil, 0, 64*1024)
 	_, sourceErr := eventSourceOpeningValue(1, "http://example.test/", EventSourceOptions{Protocol: "h1", ConnectUDP: udp})
 	_, socketErr := websocketOpeningValue(1, "ws://example.test/", WebSocketOptions{ConnectUDP: udp})
-	_, ticketErr := ticketRoutes([]SessionRoute{{ConnectUDP: udp}})
+	_, _, ticketErr := ticketRoutes([]SessionRoute{{ConnectUDP: udp}})
 	client := &Client{}
 	client.id.Store(1)
 	_, restoreErr := client.RestoreSession(context.Background(), nil, [32]byte{}, []SessionRoute{{ConnectUDP: udp}})

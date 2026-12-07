@@ -70,7 +70,7 @@ func TestProxyDigestTypedFlagsAndCredentialSpans(t *testing.T) {
 		{"https://proxy.test", ProxyHTTP2, true, 57, 1648, 51},
 	} {
 		digest := &ProxyDigestCredentials{Username: "user", Password: "password", AllowLegacyMD5: test.legacy}
-		request, err := requestOptionsWire(&Request{Proxy: &test.proxy, ProxyProtocol: test.protocol, ProxyDigestCredentials: digest}, nil, 1024)
+		request, err := requestOptionsWire(&Request{Proxy: &test.proxy, ProxyProtocol: test.protocol, ProxyDigestCredentials: digest}, nil, 0, 1024)
 		if err != nil || request == nil || request.Flags != test.request || request.Username.Length != 4 || request.Password.Length != 8 {
 			t.Errorf("request with H2 %t and legacy %t: want flags %d and credential spans, error = %v", test.protocol == ProxyHTTP2, test.legacy, test.request, err)
 		}
@@ -84,7 +84,7 @@ func TestProxyDigestTypedFlagsAndCredentialSpans(t *testing.T) {
 		if err != nil || socket.route == nil || socket.route.Credentials != test.row || socket.route.Username.Length != 4 || socket.route.Password.Length != 8 {
 			t.Errorf("WebSocket with H2 %t and legacy %t: want flags %d and credential spans, error = %v", test.protocol == ProxyHTTP2, test.legacy, test.row, err)
 		}
-		routes, err := ticketRoutes([]SessionRoute{{Proxy: test.proxy, ProxyProtocol: test.protocol, ProxyDigestCredentials: digest}})
+		routes, _, err := ticketRoutes([]SessionRoute{{Proxy: test.proxy, ProxyProtocol: test.protocol, ProxyDigestCredentials: digest}})
 		if err != nil || len(routes) != 1 || routes[0].Credentials != test.row || routes[0].Username.Length != 4 || routes[0].Password.Length != 8 {
 			t.Errorf("ticket route with H2 %t and legacy %t: want flags %d and credential spans, error = %v", test.protocol == ProxyHTTP2, test.legacy, test.row, err)
 		} else if routes[0].Credentials&native.RouteConnectUDPMask != 0 {
@@ -127,7 +127,7 @@ func TestProxyDigestJSONLimitsAndRedaction(t *testing.T) {
 	digest := &ProxyDigestCredentials{Username: strings.Repeat("a", 32*1024), Password: strings.Repeat("b", 32*1024)}
 	uri := proxy
 	_, configErr := configWire(Config{Profile: profile, Protocol: "h1", Proxy: uri, ProxyDigestCredentials: digest})
-	_, requestErr := requestOptionsWire(&Request{Proxy: &uri, ProxyDigestCredentials: digest}, nil, 64*1024)
+	_, requestErr := requestOptionsWire(&Request{Proxy: &uri, ProxyDigestCredentials: digest}, nil, 0, 64*1024)
 	_, sourceErr := eventSourceOpeningValue(1, "http://example.test/", EventSourceOptions{Protocol: "h1", Proxy: &uri, ProxyDigestCredentials: digest})
 	_, socketErr := websocketOpeningValue(1, "ws://example.test/", WebSocketOptions{Proxy: &uri, ProxyDigestCredentials: digest})
 	client := &Client{}

@@ -401,8 +401,34 @@ mod tests {
                 true,
             )),
             None,
+            crate::client::HttpProxyOptions::default(),
         )?;
         assert_eq!(digest, [expected]);
+
+        let envelope = br#"{"proxy":"https://proxy.example:8443","connect_headers":[
+            {"kind":3,"name":"proxy-authorization"},{"kind":2,"name":"host"}
+        ]}"#;
+        route.proxy = Span {
+            pointer: envelope.as_ptr(),
+            length: envelope.len(),
+        };
+        route.credentials |= 64;
+        value.routes = &route;
+        // SAFETY: The same transfer and its new envelope are live during decode.
+        let Input::ImportTickets(_, _, custom) = (unsafe { decode(&value)? }) else {
+            return Err(Failure::new("test_input"));
+        };
+        assert_eq!(custom.len(), 1);
+        assert_ne!(custom, digest);
+
+        route.credentials = 1 | 64 | 128;
+        value.routes = &route;
+        // SAFETY: The same transfer and CONNECT envelope remain readable.
+        let Input::ImportTickets(_, _, speculative) = (unsafe { decode(&value)? }) else {
+            return Err(Failure::new("test_input"));
+        };
+        assert_eq!(speculative.len(), 1);
+        assert!(format!("{speculative:?}").contains("speculative_tls: true"));
 
         let template = b"https://proxy.example/udp/{target_host}/{target_port}/";
         route.proxy = Span {
@@ -420,6 +446,22 @@ mod tests {
             [phantom::Route::ConnectUdp(_)]
         ));
         assert!(format!("{connect_udp:?}").contains("proxy_protocol: \"http/1.1\""));
+
+        let certificate = br#"{"proxy":"https://proxy.example:8443","proxy_client_certificate":0}"#;
+        route.proxy = Span {
+            pointer: certificate.as_ptr(),
+            length: certificate.len(),
+        };
+        route.username = empty;
+        route.password = empty;
+        route.credentials = 256;
+        value.routes = &route;
+        // SAFETY: All spans remain readable while the receiving route is decoded.
+        let error = unsafe { decode(&value) }.err();
+        assert_eq!(
+            error.map(|error| error.kind),
+            Some("client_certificate_closed")
+        );
         Ok(())
     }
 

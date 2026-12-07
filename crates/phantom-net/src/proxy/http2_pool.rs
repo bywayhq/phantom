@@ -341,27 +341,7 @@ impl RouteKey {
     }
 }
 
-/// Identifies one set of connector settings that shape a proxy connection.
-///
-/// A connector gets a new identity whenever a builder method changes how it
-/// opens a proxy connection, and clones keep it, so a pool never hands one
-/// connector a connection another connector opened differently.
-#[derive(Clone, Default)]
-pub(super) struct ConnectionSettingsId(Arc<()>);
-
-impl PartialEq for ConnectionSettingsId {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-impl Eq for ConnectionSettingsId {}
-
-impl fmt::Debug for ConnectionSettingsId {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("ConnectionSettingsId")
-    }
-}
+pub(super) use crate::connection_identity::ConnectionIdentity as ConnectionSettingsId;
 
 /// One route's connections, oldest first.
 #[derive(Default)]

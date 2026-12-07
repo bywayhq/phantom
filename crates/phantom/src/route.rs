@@ -1,6 +1,7 @@
 use std::{error::Error as StdError, fmt, sync::Arc};
 
 use phantom_net::{
+    ClientCertificate, ClientCertificateError,
     proxy::{
         HttpBasicCredentials, HttpConnectError, HttpConnectHeader, HttpDigestCredentials,
         HttpProxyAuthentication, HttpProxyCredentials, HttpsProxyConnector, HttpsProxyProtocol,
@@ -273,7 +274,8 @@ impl Route {
 /// ([`ClientProfile::with_proxy_connect`](crate::profile::ClientProfile::with_proxy_connect)).
 /// Fields set with [`Self::header`], [`Self::headers`], or
 /// [`Self::connect_headers`] replace the profile's. The scheme, protocol,
-/// CONNECT fields you set, and credentials are all part of the route, so
+/// CONNECT fields you set, credentials, and the proxy client certificate are
+/// all part of the route, so
 /// proxies that differ in any of them never share a pooled connection. The
 /// profile's fields are not: a tunnel opened for one request serves later
 /// requests on the same route, as a browser's does.
@@ -305,6 +307,12 @@ pub struct HttpProxy {
     profile_connect_headers: Option<Arc<[HttpConnectHeader]>>,
     credentials: Option<HttpProxyCredentials>,
     speculative_tls: bool,
+    client_certificate: Option<Arc<ProxyClientIdentity>>,
+}
+
+struct ProxyClientIdentity {
+    certificate: ClientCertificate,
+    fingerprint: [u8; 32],
 }
 
 impl PartialEq for HttpProxy {
@@ -316,6 +324,7 @@ impl PartialEq for HttpProxy {
             && self.connect_headers_set == other.connect_headers_set
             && self.credentials == other.credentials
             && self.speculative_tls == other.speculative_tls
+            && self.client_certificate_fingerprint() == other.client_certificate_fingerprint()
     }
 }
 
@@ -422,6 +431,7 @@ impl HttpProxy {
             profile_connect_headers: None,
             credentials: None,
             speculative_tls: false,
+            client_certificate: None,
         })
     }
 
@@ -569,6 +579,63 @@ impl HttpProxy {
         self
     }
 
+    /// Presents a client certificate when this HTTPS proxy requests one.
+    ///
+    /// The certificate authenticates the outer TLS connection. TLS to a
+    /// tunneled origin continues to use the client's origin certificate policy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a plaintext proxy or an invalid certificate chain.
+    ///
+    /// # Examples
+    ///
+    /// ```no_run
+    /// use phantom::{ClientCertificate, HttpProxy, Route};
+    ///
+    /// # fn run() -> Result<(), Box<dyn std::error::Error>> {
+    /// let certificate = ClientCertificate::from_pem(
+    ///     &std::fs::read("proxy-client-chain.pem")?,
+    ///     &std::fs::read("proxy-client-key.pem")?,
+    /// )?;
+    /// let proxy = HttpProxy::new("https://proxy.example:8443")?
+    ///     .with_client_certificate(certificate)?;
+    /// let route = Route::http_proxy(proxy);
+    /// # drop(route);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn with_client_certificate(
+        mut self,
+        certificate: ClientCertificate,
+    ) -> Result<Self, ProxyConfigError> {
+        if !self.uses_tls() {
+            return Err(ProxyConfigError::without_source(
+                ProxyConfigErrorKind::InvalidClientCertificate,
+                "proxy client certificate requires an HTTPS proxy",
+            ));
+        }
+        let fingerprint =
+            certificate
+                .certificate_chain_sha256()
+                .map_err(|source| ProxyConfigError {
+                    kind: ProxyConfigErrorKind::InvalidClientCertificate,
+                    message: "invalid proxy client certificate chain",
+                    source: Some(ProxyConfigSource::ClientCertificate(source)),
+                })?;
+        self.client_certificate = Some(Arc::new(ProxyClientIdentity {
+            certificate,
+            fingerprint,
+        }));
+        Ok(self)
+    }
+
+    pub(crate) fn client_certificate_fingerprint(&self) -> Option<&[u8; 32]> {
+        self.client_certificate
+            .as_ref()
+            .map(|identity| &identity.fingerprint)
+    }
+
     pub(crate) const fn speculative_tls(&self) -> bool {
         self.speculative_tls
     }
@@ -644,9 +711,13 @@ impl HttpProxy {
         }
     }
 
-    /// Applies this route's proxy protocol to a client-owned TLS connector.
+    /// Applies this route's protocol and identity to a client-owned TLS connector.
     pub(crate) fn https_connector(&self, base: &HttpsProxyConnector) -> HttpsProxyConnector {
-        base.clone().with_protocol(self.protocol)
+        let connector = base.clone().with_protocol(self.protocol);
+        match &self.client_certificate {
+            Some(identity) => connector.with_client_certificate(&identity.certificate),
+            None => connector,
+        }
     }
 
     pub(crate) fn ordered_connect_headers(&self) -> &[HttpConnectHeader] {
@@ -775,6 +846,7 @@ impl fmt::Debug for HttpProxy {
             .field("connect_header_count", &self.connect_headers.len())
             .field("credentials_configured", &self.credentials.is_some())
             .field("speculative_tls", &self.speculative_tls)
+            .field("client_certificate", &self.client_certificate.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -795,6 +867,8 @@ pub enum ProxyConfigErrorKind {
     InvalidCredentials,
     /// The requested proxy protocol cannot be used with the proxy scheme.
     UnsupportedTransport,
+    /// This proxy cannot use the supplied client certificate.
+    InvalidClientCertificate,
 }
 
 /// Error returned while constructing an HTTP proxy route.
@@ -812,6 +886,7 @@ enum ProxyConfigSource {
     Uri(http::uri::InvalidUri),
     Authority(AuthorityError),
     Credentials(Box<HttpConnectError>),
+    ClientCertificate(ClientCertificateError),
     Target(ConnectUdpTargetError),
 }
 
@@ -821,6 +896,7 @@ impl ProxyConfigSource {
             Self::Uri(error) => error,
             Self::Authority(error) => error,
             Self::Credentials(error) => error.as_ref(),
+            Self::ClientCertificate(error) => error,
             Self::Target(error) => error,
         }
     }

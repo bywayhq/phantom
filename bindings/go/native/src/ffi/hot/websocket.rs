@@ -471,6 +471,52 @@ mod tests {
     }
 
     #[test]
+    fn route_extension_resolves_the_proxy_certificate_before_open() {
+        let mut descriptor =
+            route_wire(br#"{"proxy":"https://proxy.example","proxy_client_certificate":0}"#);
+        for (flags, kind) in [
+            (256, "client_certificate_closed"),
+            (64 | 256, "invalid_connect_headers"),
+            ((1 << 2) | 256, "conflicting_proxy_route"),
+        ] {
+            descriptor.credentials = flags;
+            let mut remaining = operations::MAX_COMMAND;
+            // SAFETY: The descriptor and static envelope span are live for this call.
+            let error = unsafe { route(&descriptor, &mut remaining) }.err();
+            assert_eq!(error.map(|error| error.kind), Some(kind));
+        }
+    }
+
+    #[test]
+    fn route_extension_copies_the_connect_headers_envelope() -> Result<(), Failure> {
+        let envelope =
+            br#"{"proxy":"http://proxy.example","connect_headers":[{"kind":2,"name":"Host"}]}"#;
+        let mut descriptor = route_wire(envelope);
+        descriptor.credentials = 64;
+        let mut remaining = envelope.len();
+        // SAFETY: All nested spans are static and the route remains live through the call.
+        let selected = unsafe { route(&descriptor, &mut remaining)? };
+        assert_eq!(remaining, 0);
+        descriptor.credentials |= 128;
+        remaining = operations::MAX_COMMAND;
+        // SAFETY: Only the flag word changed and all existing spans remain live.
+        let speculative = unsafe { route(&descriptor, &mut remaining)? };
+        assert_ne!(speculative, selected);
+        let default = route_wire(b"http://proxy.example");
+        remaining = operations::MAX_COMMAND;
+        // SAFETY: The URI literal and descriptor live through the call.
+        assert_ne!(selected, unsafe { route(&default, &mut remaining)? });
+        descriptor.credentials |= 1 << 2;
+        // SAFETY: The descriptor remains live and conflicting flags are rejected.
+        let failure = unsafe { route(&descriptor, &mut remaining) };
+        assert_eq!(
+            failure.err().map(|error| error.kind),
+            Some("conflicting_proxy_route")
+        );
+        Ok(())
+    }
+
+    #[test]
     fn route_extension_selects_digest_with_the_existing_credentials_word() -> Result<(), Failure> {
         let span = |bytes: &'static [u8]| Span {
             pointer: bytes.as_ptr(),
@@ -515,7 +561,7 @@ mod tests {
             failure.map(|error| error.kind),
             Some("invalid_proxy_credentials")
         );
-        descriptor.credentials = 64;
+        descriptor.credentials = 512;
         // SAFETY: Invalid flags are rejected before any span access.
         let failure = unsafe { route(&descriptor, &mut remaining) }.err();
         assert_eq!(

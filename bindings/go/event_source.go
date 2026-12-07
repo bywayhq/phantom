@@ -79,13 +79,7 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 	if err != nil {
 		return nil, err
 	}
-	if err := loadConnectUDP(options.ConnectUDP != nil); err != nil {
-		return nil, err
-	}
-	if err := loadProxyDigest(options.ProxyDigestCredentials != nil); err != nil {
-		return nil, err
-	}
-	if err := loadProxyProtocol(options.ProxyProtocol); err != nil {
+	if err := opening.proxyCapabilities.load(); err != nil {
 		return nil, err
 	}
 	if err := ensureNativeIdentity(); err != nil {

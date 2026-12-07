@@ -200,6 +200,24 @@ extern "C" fn phantom_go_proxy_digest_version() -> u64 {
     1
 }
 
+// SAFETY: This pointer-free symbol negotiates the CONNECT header extension.
+#[unsafe(no_mangle)]
+extern "C" fn phantom_go_connect_headers_version() -> u64 {
+    1
+}
+
+// SAFETY: This pointer-free symbol negotiates the CONNECT strategy extension.
+#[unsafe(no_mangle)]
+extern "C" fn phantom_go_connect_strategy_version() -> u64 {
+    1
+}
+
+// SAFETY: This pointer-free symbol negotiates explicit HTTPS proxy client certificates.
+#[unsafe(no_mangle)]
+extern "C" fn phantom_go_proxy_client_certificate_version() -> u64 {
+    1
+}
+
 mod hot;
 
 #[cfg(test)]
@@ -209,6 +227,24 @@ mod tests {
     const _: extern "C" fn() -> u64 = phantom_go_proxy_protocol_version;
     const _: extern "C" fn() -> u64 = phantom_go_connect_udp_version;
     const _: extern "C" fn() -> u64 = phantom_go_proxy_digest_version;
+    const _: extern "C" fn() -> u64 = phantom_go_connect_headers_version;
+    const _: extern "C" fn() -> u64 = phantom_go_connect_strategy_version;
+    const _: extern "C" fn() -> u64 = phantom_go_proxy_client_certificate_version;
+
+    #[test]
+    fn reports_proxy_client_certificate_version_one() {
+        assert_eq!(phantom_go_proxy_client_certificate_version(), 1);
+    }
+
+    #[test]
+    fn reports_connect_strategy_version_one() {
+        assert_eq!(phantom_go_connect_strategy_version(), 1);
+    }
+
+    #[test]
+    fn reports_connect_headers_version_one() {
+        assert_eq!(phantom_go_connect_headers_version(), 1);
+    }
 
     #[test]
     fn reports_connect_udp_version_one() {

@@ -20,6 +20,10 @@ struct ReceivingRoute {
     proxy_credentials: Option<client::ProxyCredentials>,
     proxy_digest_credentials: Option<client::ProxyDigestCredentials>,
     connect_udp: Option<client::ConnectUdpConfig>,
+    connect_headers: Option<crate::connect_headers::ConnectHeaders>,
+    proxy_client_certificate: Option<crate::client_certificate::ProxyCertificateId>,
+    #[serde(default)]
+    connect_strategy: client::ConnectStrategy,
 }
 
 #[derive(Deserialize)]
@@ -126,6 +130,11 @@ pub(super) fn dispatch(
                             route.proxy_credentials,
                             route.proxy_digest_credentials,
                             route.connect_udp,
+                            client::HttpProxyOptions {
+                                headers: route.connect_headers,
+                                strategy: route.connect_strategy,
+                                client_certificate: route.proxy_client_certificate,
+                            },
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()?;
@@ -152,6 +161,95 @@ pub(super) fn dispatch(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restore_validates_proxy_certificate_handles_before_admission()
+    -> Result<(), serde_json::Error> {
+        for (proxy, certificate, kind) in [
+            (
+                "http://proxy.example",
+                json!(0),
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                "https://proxy.example",
+                json!(-1),
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                "https://proxy.example",
+                json!(0),
+                "client_certificate_closed",
+            ),
+        ] {
+            let command = serde_json::to_vec(&json!({
+                "kind": "restore", "client": 0, "receiving_routes": [{
+                    "proxy": proxy, "proxy_client_certificate": certificate,
+                }],
+            }))?;
+            let (reply, _) = dispatch(&command, &[0; 32], b"opaque", 0);
+            let reply: Value = serde_json::from_slice(&reply)?;
+            assert_eq!(reply["error"]["kind"].as_str(), Some(kind));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn restore_accepts_only_defined_and_compatible_connect_strategies()
+    -> Result<(), serde_json::Error> {
+        for (route, kind) in [
+            (json!({"connect_strategy": ""}), "client_closed"),
+            (
+                json!({"proxy": "http://proxy.example", "connect_strategy": "speculative_tls"}),
+                "client_closed",
+            ),
+            (
+                json!({"proxy": "https://proxy.example", "connect_strategy": "speculative_tls"}),
+                "client_closed",
+            ),
+            (
+                json!({"connect_strategy": "speculative_tls"}),
+                "invalid_connect_strategy",
+            ),
+            (
+                json!({"connect_strategy": "unknown"}),
+                "invalid_connect_strategy",
+            ),
+        ] {
+            let command = serde_json::to_vec(&json!({
+                "kind": "restore", "client": 0, "receiving_routes": [route],
+            }))?;
+            let (reply, _) = dispatch(&command, &[0; 32], b"opaque", 0);
+            let reply: Value = serde_json::from_slice(&reply)?;
+            assert_eq!(reply["error"]["kind"].as_str(), Some(kind));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn restore_checks_connect_headers_before_handle_admission() -> Result<(), serde_json::Error> {
+        for (headers, kind) in [
+            (json!([{"kind": 2, "name": "Host"}]), "client_closed"),
+            (
+                json!({"kind": 2, "name": "Host"}),
+                "invalid_connect_headers",
+            ),
+            (
+                json!([{"kind": 1, "name": "Host"}]),
+                "invalid_connect_headers",
+            ),
+        ] {
+            let command = serde_json::to_vec(&json!({
+                "kind": "restore", "client": 0, "receiving_routes": [{
+                    "proxy": "https://proxy.example", "connect_headers": headers,
+                }],
+            }))?;
+            let (reply, _) = dispatch(&command, &[0; 32], b"opaque", 0);
+            let reply: Value = serde_json::from_slice(&reply)?;
+            assert_eq!(reply["error"]["kind"].as_str(), Some(kind));
+        }
+        Ok(())
+    }
 
     #[test]
     fn restore_accepts_digest_receiving_routes_before_handle_admission()

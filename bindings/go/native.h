@@ -28,8 +28,10 @@ uint64_t phantom_go_wait_event(struct phantom_go_event *, struct phantom_go_fiel
  * 2 h2, 3 h3, 4 negotiated. Route codes are 0 inherit, 1 direct, 2 proxy,
  * and 3/4/5 CONNECT-UDP with outer H3/H2/H1 respectively.
  * Flags are 1 proxy credentials, 2 SSE, 4 redirect callback, 8 HTTPS proxy H2,
- * 16 Digest credentials, and 32 legacy Digest MD5 opt-in.
- * The proxy span holds a URI for route 2 or a URI template for routes 3/4/5.
+ * 16 Digest credentials, 32 legacy Digest MD5 opt-in, 64 CONNECT headers,
+ * 128 speculative CONNECT TLS, and 256 HTTPS proxy client certificate.
+ * The proxy span holds a URI for route 2 or a URI template for routes 3/4/5,
+ * except when flag 64 or 256 selects a proxy route envelope on route 2.
  * Credentials require a proxy route and flag 1. Flag 8 requires route 2.
  * Header hooks (up to 256),
  * logical hook phase bits (1/2/4), SSE limits and redirects use the existing
@@ -58,9 +60,10 @@ uint64_t phantom_go_proxy_protocol_version(void);
  * spans. Combining CONNECT-UDP with the ordinary HTTPS proxy H2 bit is invalid.
  * For Config and checkpoint receiving-route JSON, supply optional connect_udp
  * with template, transport ("h1", "h2", "h3" or omitted/empty for H3), and
- * credentials. It is mutually exclusive with proxy, proxy_protocol and
- * proxy_credentials or proxy_digest_credentials. Existing descriptor layouts
- * and versions are unchanged.
+ * credentials. It is mutually exclusive with proxy, proxy_protocol,
+ * proxy_credentials, proxy_digest_credentials, connect_headers,
+ * proxy_client_certificate, and nonempty connect_strategy. Existing
+ * descriptor layouts and versions are unchanged.
  */
 uint64_t phantom_go_connect_udp_version(void);
 /* Optional Digest proxy ABI 1. Query this capability before using the Digest
@@ -72,6 +75,40 @@ uint64_t phantom_go_connect_udp_version(void);
  * requires Digest. Existing username and password spans, bounds, layouts
  * and versions are unchanged. */
 uint64_t phantom_go_proxy_digest_version(void);
+/* Optional CONNECT header ABI 1. Query this capability before using templates.
+ * Cold Config and checkpoint receiving-route JSON accept an optional
+ * connect_headers list for an explicit HTTP(S) proxy.
+ * Hot descriptors put {"proxy": "<uri>", "connect_headers": [...]} in the
+ * existing proxy span when the CONNECT headers flag is set. The full span
+ * shares the existing 64 KiB input bound. Layouts and versions are unchanged.
+ * Lists have at most 100 ordered rows with kind, name, optional value (standard
+ * base64), and optional sensitive boolean. Kind 1 holds literal bytes, kind 2
+ * denotes the single Host authority slot, and kind 3 denotes a generated
+ * Proxy-Authorization slot present exactly once when Basic or Digest is set.
+ * Slots carry no literal value or sensitivity. CONNECT-UDP is incompatible.
+ */
+uint64_t phantom_go_connect_headers_version(void);
+/* Optional CONNECT strategy ABI 1. Query this capability before selecting
+ * speculative TLS. Cold Config and checkpoint receiving-route JSON accept
+ * connect_strategy "speculative_tls". Omitted or empty uses sequential
+ * CONNECT. Speculative TLS requires an explicit HTTP(S) proxy with HTTP/1.1
+ * transport and applies to HTTPS and WSS tunnels. It sends configured Basic
+ * credentials on the first CONNECT without challenge retry. CONNECT headers
+ * are supported. Digest and CONNECT-UDP are incompatible.
+ * Descriptors retain their layouts, versions, spans, and text bounds.
+ */
+uint64_t phantom_go_connect_strategy_version(void);
+/* Optional HTTPS proxy client certificate ABI 1. Query this capability before
+ * using a proxy client certificate. Cold Config and checkpoint receiving-route
+ * JSON accept a numeric proxy_client_certificate from the existing client
+ * certificate registry. The handle selects the outer TLS identity of an
+ * explicit ordinary https:// proxy. With the hot certificate or CONNECT header
+ * flag set, the proxy span holds a JSON object with proxy and each flagged
+ * field (proxy_client_certificate and/or connect_headers). Fields must match
+ * the flags exactly. The full envelope shares the existing text bound.
+ * Layouts and capability versions for the underlying descriptors are unchanged.
+ */
+uint64_t phantom_go_proxy_client_certificate_version(void);
 /* Synchronous profile authoring: command <=64 KiB, raw input/output <=16 MiB,
  * metadata >=256 KiB. A zero output capacity probes the exact export length.
  * No pointers are retained; no HTTP operation or body handle is allocated.
@@ -113,7 +150,9 @@ uint64_t phantom_go_websocket_result(uint64_t, struct phantom_go_websocket_messa
  * all bytes are bounded and copied before opening admission. Its credentials
  * word uses flag 1 for credentials, flag 2 for HTTPS proxy H2, and bits
  * 2 and 3 (zero-based) for the CONNECT-UDP transport code, flag 16 for Digest,
- * and flag 32 for legacy Digest MD5 opt-in. */
+ * flag 32 for legacy Digest MD5 opt-in, flag 64 for CONNECT headers, and
+ * flag 128 for speculative CONNECT TLS, and flag 256 for an HTTPS proxy
+ * client certificate. */
 struct phantom_go_websocket_route;
 uint64_t phantom_go_websocket_route_version(void);
 uint64_t phantom_go_websocket_open_with_route(const struct phantom_go_websocket_opening *, const struct phantom_go_websocket_route *, struct phantom_go_reply *);
@@ -122,10 +161,12 @@ uint64_t phantom_go_websocket_open_with_route(const struct phantom_go_websocket_
  * cancel-next preserves completion until the Rust read lease is restored;
  * callers wait for it before starting another next. result reuses SSE payload
  * lengths and carries effective retry/reconnect/closed state. Probe at zero
- * capacity, copy before ack. The opening flags use flag 64 for HTTPS proxy H2
+ * capacity, copy before ack. The opening flags use flag 64 for HTTPS proxy H2,
  * bits 7 and 8 (zero-based) for the CONNECT-UDP transport code, flag 512 for
- * Digest and flag 1024 for legacy Digest MD5 opt-in. Each
- * requires the explicit route flag 16. No foreign pointer survives any call.
+ * Digest, flag 1024 for legacy Digest MD5 opt-in, flag 2048 for CONNECT
+ * headers, flag 4096 for speculative CONNECT TLS, and flag 8192 for an HTTPS
+ * proxy client certificate. Each requires the explicit route flag 16.
+ * No foreign pointer survives any call.
  */
 struct phantom_go_event_source_opening;
 struct phantom_go_event_source_result;
@@ -192,7 +233,9 @@ uint64_t phantom_go_redirect_hook_reply(uint64_t, uint64_t, uint64_t, uint64_t, 
  * Import accepts <=256 receiving routes, sharing 64 KiB of route text.
  * A receiving route's credentials word uses flag 1 for credentials, flag 2
  * for HTTPS proxy H2, bits 2 and 3 (zero-based) for the CONNECT-UDP
- * transport code, flag 16 for Digest, and flag 32 for legacy Digest MD5 opt-in.
+ * transport code, flag 16 for Digest, flag 32 for legacy Digest MD5 opt-in,
+ * flag 64 for CONNECT headers, flag 128 for speculative CONNECT TLS, and
+ * flag 256 for an HTTPS proxy client certificate.
  * Input pointers are borrowed only during submit. Result probes/copies precede
  * ack; cancellation drops late results after the blocking work actually exits.
  */

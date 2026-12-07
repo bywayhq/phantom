@@ -43,6 +43,7 @@ struct Identity {
     private_key: PKey<Private>,
     /// The same certificate, chain, and key for QUIC sessions.
     quic: QuicClientCertificate,
+    chain_fingerprint: [u8; 32],
 }
 
 impl ClientCertificate {
@@ -53,39 +54,12 @@ impl ClientCertificate {
     /// identifies certificate content only; it does not bind server trust,
     /// a TLS profile, an origin, a route, or proxy authentication.
     ///
-    /// # Errors
-    ///
-    /// Returns a certificate error if a parsed certificate cannot be encoded.
     pub fn certificate_chain_sha256(&self) -> Result<[u8; 32], ClientCertificateError> {
-        let mut digest = Sha256::new();
-        digest.update(b"phantom-client-certificate-chain\0\x01");
-        let count = u64::try_from(self.identity.chain.len() + 1).map_err(|_| {
-            ClientCertificateError::new(
-                ClientCertificateErrorKind::Certificate,
-                "the certificate chain count cannot be encoded",
-            )
-        })?;
-        digest.update(&count.to_be_bytes());
-        for certificate in
-            std::iter::once(&self.identity.certificate).chain(self.identity.chain.iter())
-        {
-            let der = certificate.to_der().map_err(|error| {
-                ClientCertificateError::with_source(
-                    ClientCertificateErrorKind::Certificate,
-                    "the certificate chain cannot be encoded for content identity",
-                    error,
-                )
-            })?;
-            let len = u64::try_from(der.len()).map_err(|_| {
-                ClientCertificateError::new(
-                    ClientCertificateErrorKind::Certificate,
-                    "the certificate byte length cannot be encoded",
-                )
-            })?;
-            digest.update(&len.to_be_bytes());
-            digest.update(&der);
-        }
-        Ok(digest.finish())
+        Ok(self.chain_fingerprint())
+    }
+
+    pub(crate) fn chain_fingerprint(&self) -> [u8; 32] {
+        self.identity.chain_fingerprint
     }
 
     /// Parses a PEM certificate chain and an unencrypted PEM private key.
@@ -189,13 +163,14 @@ impl ClientCertificate {
             ));
         }
         let chain: Box<[X509]> = chain.collect();
-        let quic = quic_certificate(&certificate, &chain, &private_key)?;
+        let (quic, chain_fingerprint) = quic_certificate(&certificate, &chain, &private_key)?;
         Ok(Self {
             identity: Arc::new(Identity {
                 certificate,
                 chain,
                 private_key,
                 quic,
+                chain_fingerprint,
             }),
         })
     }
@@ -273,7 +248,7 @@ fn quic_certificate(
     certificate: &X509,
     chain: &[X509],
     private_key: &PKey<Private>,
-) -> Result<QuicClientCertificate, ClientCertificateError> {
+) -> Result<(QuicClientCertificate, [u8; 32]), ClientCertificateError> {
     let certificates = std::iter::once(certificate)
         .chain(chain)
         .map(|certificate| certificate.to_der())
@@ -294,13 +269,22 @@ fn quic_certificate(
             error,
         )
     })?);
-    QuicClientCertificate::from_der(certificates.iter().map(Vec::as_slice), &key).map_err(|error| {
-        ClientCertificateError::with_source(
-            ClientCertificateErrorKind::Certificate,
-            "the QUIC adapter rejected the certificate chain",
-            error,
-        )
-    })
+    let quic = QuicClientCertificate::from_der(certificates.iter().map(Vec::as_slice), &key)
+        .map_err(|error| {
+            ClientCertificateError::with_source(
+                ClientCertificateErrorKind::Certificate,
+                "the QUIC adapter rejected the certificate chain",
+                error,
+            )
+        })?;
+    let mut digest = Sha256::new();
+    digest.update(b"phantom-client-certificate-chain\0\x01");
+    digest.update(&(certificates.len() as u64).to_be_bytes());
+    for der in &certificates {
+        digest.update(&(der.len() as u64).to_be_bytes());
+        digest.update(der);
+    }
+    Ok((quic, digest.finish()))
 }
 
 impl fmt::Debug for ClientCertificate {

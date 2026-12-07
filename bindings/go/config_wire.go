@@ -1,39 +1,44 @@
 package phantom
 
 type wireConfig struct {
-	Profile            string                  `json:"profile"`
-	ProfileSettings    *uint64                 `json:"profile_settings,omitempty"`
-	Protocol           string                  `json:"protocol"`
-	Context            string                  `json:"context,omitempty"`
-	Proxy              string                  `json:"proxy,omitempty"`
-	ProxyProtocol      ProxyProtocol           `json:"proxy_protocol,omitempty"`
-	ConnectUDP         *ConnectUDPProxy        `json:"connect_udp,omitempty"`
-	Cookies            bool                    `json:"cookies"`
-	BaseURL            string                  `json:"base_url,omitempty"`
-	Credentials        *ProxyCredentials       `json:"proxy_credentials,omitempty"`
-	DigestCredentials  *ProxyDigestCredentials `json:"proxy_digest_credentials,omitempty"`
-	Roots              [][]uint16              `json:"additional_roots_der"`
-	ProxyRoots         [][]uint16              `json:"proxy_additional_roots_der"`
-	ServerPins         [][32]byte              `json:"server_spki_pins,omitempty"`
-	ProxyPins          [][32]byte              `json:"proxy_server_spki_pins,omitempty"`
-	Certificate        *uint64                 `json:"client_certificate,omitempty"`
-	CertificateOrigins []wireCertificateOrigin `json:"client_certificates_for,omitempty"`
-	Timeouts           wireTimeouts            `json:"timeouts"`
-	RedirectPolicy     RedirectPolicy          `json:"redirect_policy"`
-	RetryPolicy        wireRetryPolicy         `json:"retry_policy"`
-	Network            *wireNetworkOptions     `json:"network,omitempty"`
-	Pool               *wirePoolOptions        `json:"pool,omitempty"`
-	TCPConnector       uint64                  `json:"tcp_connector,omitempty"`
+	Profile                string                  `json:"profile"`
+	ProfileSettings        *uint64                 `json:"profile_settings,omitempty"`
+	Protocol               string                  `json:"protocol"`
+	Context                string                  `json:"context,omitempty"`
+	Proxy                  string                  `json:"proxy,omitempty"`
+	ProxyProtocol          ProxyProtocol           `json:"proxy_protocol,omitempty"`
+	ConnectUDP             *ConnectUDPProxy        `json:"connect_udp,omitempty"`
+	Cookies                bool                    `json:"cookies"`
+	BaseURL                string                  `json:"base_url,omitempty"`
+	Credentials            *ProxyCredentials       `json:"proxy_credentials,omitempty"`
+	DigestCredentials      *ProxyDigestCredentials `json:"proxy_digest_credentials,omitempty"`
+	ConnectHeaders         []ConnectHeader         `json:"connect_headers,omitempty"`
+	ConnectStrategy        ConnectStrategy         `json:"connect_strategy,omitempty"`
+	ProxyClientCertificate uint64                  `json:"proxy_client_certificate,omitempty"`
+	Roots                  [][]uint16              `json:"additional_roots_der"`
+	ProxyRoots             [][]uint16              `json:"proxy_additional_roots_der"`
+	ServerPins             [][32]byte              `json:"server_spki_pins,omitempty"`
+	ProxyPins              [][32]byte              `json:"proxy_server_spki_pins,omitempty"`
+	Certificate            *uint64                 `json:"client_certificate,omitempty"`
+	CertificateOrigins     []wireCertificateOrigin `json:"client_certificates_for,omitempty"`
+	Timeouts               wireTimeouts            `json:"timeouts"`
+	RedirectPolicy         RedirectPolicy          `json:"redirect_policy"`
+	RetryPolicy            wireRetryPolicy         `json:"retry_policy"`
+	Network                *wireNetworkOptions     `json:"network,omitempty"`
+	Pool                   *wirePoolOptions        `json:"pool,omitempty"`
+	TCPConnector           uint64                  `json:"tcp_connector,omitempty"`
+
+	proxyCapabilities proxyCapabilities
 }
 
 func configWire(config Config) (*wireConfig, error) {
-	if err := validateConnectUDP(config.ConnectUDP, config.Proxy != "" || config.ProxyProtocol != "" || config.ProxyCredentials != nil || config.ProxyDigestCredentials != nil); err != nil {
-		return nil, err
-	}
-	if err := validateProxyDigest(config.ProxyDigestCredentials, &config.Proxy, config.ProxyCredentials); err != nil {
-		return nil, err
-	}
-	if err := validateProxyProtocol(config.ProxyProtocol, &config.Proxy); err != nil {
+	proxyRoute, err := prepareProxyRoute(proxyRouteInput{
+		proxy: explicitProxy(config.Proxy), protocol: config.ProxyProtocol,
+		basic: config.ProxyCredentials, digest: config.ProxyDigestCredentials,
+		headers: config.ConnectHeaders, strategy: config.ConnectStrategy,
+		certificate: config.ProxyClientCertificate, connectUDP: config.ConnectUDP,
+	}, maxRequestText)
+	if err != nil {
 		return nil, err
 	}
 	pool, err := poolWire(config.Pool)
@@ -77,6 +82,10 @@ func configWire(config Config) (*wireConfig, error) {
 	if config.ProxyServerSPKIPins != nil && (len(config.ProxyServerSPKIPins) == 0 || len(config.ProxyServerSPKIPins) > 32) {
 		return nil, &Error{Kind: "invalid_proxy_server_spki_pins"}
 	}
+	if proxyRoute.headerBytes > maxRequestText-size {
+		return nil, &Error{Kind: "input_limit"}
+	}
+	size += proxyRoute.headerBytes
 	// Bound inputs before expanding DER bytes into JSON arrays.
 	values := []string{config.Profile, config.Protocol, config.Context, config.Proxy, config.BaseURL}
 	for _, mapping := range config.ClientCertificatesFor {
@@ -87,6 +96,9 @@ func configWire(config Config) (*wireConfig, error) {
 	}
 	if config.ProxyDigestCredentials != nil {
 		values = append(values, config.ProxyDigestCredentials.Username, config.ProxyDigestCredentials.Password)
+	}
+	if config.ConnectStrategy != ConnectSequential {
+		values = append(values, string(config.ConnectStrategy))
 	}
 	values = connectUDPCommandValues(values, config.ConnectUDP)
 	for _, value := range values {
@@ -122,26 +134,30 @@ func configWire(config Config) (*wireConfig, error) {
 		return nil, err
 	}
 	return &wireConfig{
-		Profile:            config.Profile,
-		ProfileSettings:    profileID,
-		Protocol:           config.Protocol,
-		Context:            config.Context,
-		Proxy:              config.Proxy,
-		ProxyProtocol:      config.ProxyProtocol,
-		ConnectUDP:         config.ConnectUDP,
-		Cookies:            !config.DisableCookies,
-		BaseURL:            config.BaseURL,
-		Credentials:        config.ProxyCredentials,
-		DigestCredentials:  config.ProxyDigestCredentials,
-		Roots:              originRoots,
-		ProxyRoots:         proxyRoots,
-		ServerPins:         config.ServerSPKIPins,
-		ProxyPins:          config.ProxyServerSPKIPins,
-		Certificate:        certificate,
-		CertificateOrigins: certificateOrigins,
-		Timeouts:           timeouts,
-		RedirectPolicy:     redirects,
-		RetryPolicy:        retries,
-		Pool:               pool,
+		Profile:                config.Profile,
+		ProfileSettings:        profileID,
+		Protocol:               config.Protocol,
+		Context:                config.Context,
+		Proxy:                  config.Proxy,
+		ProxyProtocol:          config.ProxyProtocol,
+		ConnectUDP:             config.ConnectUDP,
+		Cookies:                !config.DisableCookies,
+		BaseURL:                config.BaseURL,
+		Credentials:            config.ProxyCredentials,
+		DigestCredentials:      config.ProxyDigestCredentials,
+		ConnectHeaders:         config.ConnectHeaders,
+		ConnectStrategy:        config.ConnectStrategy,
+		ProxyClientCertificate: proxyRoute.certificateID,
+		proxyCapabilities:      proxyRoute.capabilities,
+		Roots:                  originRoots,
+		ProxyRoots:             proxyRoots,
+		ServerPins:             config.ServerSPKIPins,
+		ProxyPins:              config.ProxyServerSPKIPins,
+		Certificate:            certificate,
+		CertificateOrigins:     certificateOrigins,
+		Timeouts:               timeouts,
+		RedirectPolicy:         redirects,
+		RetryPolicy:            retries,
+		Pool:                   pool,
 	}, nil
 }

@@ -384,8 +384,11 @@ impl PreparedTicketPolicy {
         encoder.bytes(&context.proxy_trust)?;
         let selected = match leg {
             TicketCacheLeg::Origin => context.selected_certificate(origin),
-            // Existing proxy constructors never attach an origin client certificate.
-            TicketCacheLeg::HttpProxy | TicketCacheLeg::ConnectUdp => None,
+            TicketCacheLeg::HttpProxy => route
+                .as_http_proxy()
+                .and_then(crate::HttpProxy::client_certificate_fingerprint)
+                .copied(),
+            TicketCacheLeg::ConnectUdp => None,
         };
         encoder.option(selected.as_ref(), |e, content| e.bytes(content))?;
         encoder.bytes(&context.source_binding)?;

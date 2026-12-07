@@ -36,6 +36,12 @@ type Request struct {
 	ProxyCredentials *ProxyCredentials
 	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
 	ProxyDigestCredentials *ProxyDigestCredentials
+	// ConnectHeaders replaces the ordered CONNECT header policy for this proxy.
+	ConnectHeaders []ConnectHeader
+	// ConnectStrategy selects when origin TLS starts for this explicit proxy.
+	ConnectStrategy ConnectStrategy
+	// ProxyClientCertificate authenticates outer TLS to the explicit HTTPS proxy.
+	ProxyClientCertificate *ClientCertificate
 	// ConnectUDP overrides the route with a CONNECT-UDP proxy.
 	ConnectUDP *ConnectUDPProxy
 	// Trailers are emitted after the body, in order. HTTP/1 uses chunked coding;
@@ -76,6 +82,9 @@ type Request struct {
 	// RedirectHistoryLimit opts into first-N selected hops. Nil disables; zero is invalid.
 	RedirectHistoryLimit *uint64
 }
+
+// Preserve error precedence around hook loading and descriptor preparation.
+const requestEarlyProxyCapabilities = proxyCertificateCapability | proxyStrategyCapability | proxyHeadersCapability
 
 // Do returns the response head and an owned pull-driven body. Keep ctx valid until
 // EOF or Body.Close; cancelling it also closes a body already returned to you.
@@ -135,13 +144,13 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 	if c.closing.Load() || c.id.Load() == 0 {
 		return nil, &Error{Kind: "client_closed"}
 	}
-	if err := validateConnectUDP(request.ConnectUDP, request.Proxy != nil || request.ProxyProtocol != "" || request.ProxyCredentials != nil || request.ProxyDigestCredentials != nil); err != nil {
-		return nil, err
-	}
-	if err := validateProxyDigest(request.ProxyDigestCredentials, request.Proxy, request.ProxyCredentials); err != nil {
-		return nil, err
-	}
-	if err := validateProxyProtocol(request.ProxyProtocol, request.Proxy); err != nil {
+	proxyRoute, err := prepareProxyRoute(proxyRouteInput{
+		proxy: request.Proxy, protocol: request.ProxyProtocol,
+		basic: request.ProxyCredentials, digest: request.ProxyDigestCredentials,
+		headers: request.ConnectHeaders, strategy: request.ConnectStrategy,
+		certificate: request.ProxyClientCertificate, connectUDP: request.ConnectUDP,
+	}, maxRequestText)
+	if err != nil {
 		return nil, err
 	}
 	ctx = c.networkContext(ctx)
@@ -170,6 +179,9 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 	}
 	if hookOwner != nil {
 		defer hookOwner.cancel()
+	}
+	if err := (proxyRoute.capabilities & requestEarlyProxyCapabilities).load(); err != nil {
+		return nil, err
 	}
 	if err := loadRequestCapabilities(hookOwner, events); err != nil {
 		return nil, err
@@ -218,18 +230,12 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 	var submission requestSubmission
 	if err := submission.prepare(c, &request, requestWireOptions{
 		prepared: prepared, contextFlags: contextFlags, timeouts: timeouts,
-		expectContinue: expectContinue, decoding: decoding, redirects: redirects,
+		expectContinue: expectContinue, decoding: decoding, redirects: redirects, proxyCertificate: proxyRoute.certificateID,
 		history: history, retries: retries,
 	}); err != nil {
 		return nil, err
 	}
-	if err := loadConnectUDP(request.ConnectUDP != nil); err != nil {
-		return nil, err
-	}
-	if err := loadProxyDigest(request.ProxyDigestCredentials != nil); err != nil {
-		return nil, err
-	}
-	if err := loadProxyProtocol(request.ProxyProtocol); err != nil {
+	if err := (proxyRoute.capabilities &^ requestEarlyProxyCapabilities).load(); err != nil {
 		return nil, err
 	}
 	if submission.options != nil {

@@ -2,8 +2,6 @@ package phantom
 
 import (
 	"strings"
-
-	"github.com/bywayhq/phantom/bindings/go/internal/native"
 )
 
 // ProxyDigestCredentials enables Digest authentication to an explicit HTTP or
@@ -28,14 +26,4 @@ func validateProxyDigest(credentials *ProxyDigestCredentials, proxy *string, bas
 		return &Error{Kind: "invalid_proxy_credentials"}
 	}
 	return nil
-}
-
-func loadProxyDigest(selected bool) error {
-	if !selected {
-		return nil
-	}
-	if err := ensureNativeIdentity(); err != nil {
-		return err
-	}
-	return nativeBoundaryError(native.LoadProxyDigest())
 }

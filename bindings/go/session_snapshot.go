@@ -19,12 +19,32 @@ type SessionRoute struct {
 	ProxyCredentials *ProxyCredentials `json:"proxy_credentials,omitempty"`
 	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
 	ProxyDigestCredentials *ProxyDigestCredentials `json:"proxy_digest_credentials,omitempty"`
+	// ConnectHeaders replaces the ordered CONNECT header policy for this proxy.
+	ConnectHeaders []ConnectHeader `json:"connect_headers,omitempty"`
+	// ConnectStrategy selects when origin TLS starts for this explicit proxy.
+	ConnectStrategy ConnectStrategy `json:"connect_strategy,omitempty"`
+	// ProxyClientCertificate authenticates outer TLS to the explicit HTTPS proxy.
+	ProxyClientCertificate *ClientCertificate `json:"-"`
 	// ConnectUDP selects a CONNECT-UDP receiving route.
 	ConnectUDP *ConnectUDPProxy `json:"connect_udp,omitempty"`
 }
 
 func (SessionRoute) String() string   { return "phantom.SessionRoute([redacted])" }
 func (SessionRoute) GoString() string { return "phantom.SessionRoute([redacted])" }
+
+func (route SessionRoute) prepareProxy(headerBudget int) (preparedProxyRoute, error) {
+	return prepareProxyRoute(proxyRouteInput{
+		proxy: explicitProxy(route.Proxy), protocol: route.ProxyProtocol,
+		basic: route.ProxyCredentials, digest: route.ProxyDigestCredentials,
+		headers: route.ConnectHeaders, strategy: route.ConnectStrategy,
+		certificate: route.ProxyClientCertificate, connectUDP: route.ConnectUDP,
+	}, headerBudget)
+}
+
+type wireSessionRoute struct {
+	SessionRoute
+	ProxyClientCertificate uint64 `json:"proxy_client_certificate,omitempty"`
+}
 
 // SessionSnapshotError preserves a core checkpoint error kind. Unwrap exposes
 // the redacted native Error; neither value contains a key or ciphertext.
@@ -159,6 +179,7 @@ func (c *Client) RestoreSession(ctx context.Context, snapshot []byte, key [32]by
 		return nil, err
 	}
 	defer runtime.KeepAlive(c)
+	defer runtime.KeepAlive(receivingRoutes)
 	if len(snapshot) > maxSessionSnapshot {
 		return nil, snapshotError("too_large")
 	}
@@ -168,21 +189,23 @@ func (c *Client) RestoreSession(ctx context.Context, snapshot []byte, key [32]by
 		return nil, &Error{Kind: "input_limit"}
 	}
 	size := 0
-	var proxyProtocol ProxyProtocol
-	hasConnectUDP := false
-	hasProxyDigest := false
-	for _, route := range receivingRoutes {
-		if err := validateConnectUDP(route.ConnectUDP, route.Proxy != "" || route.ProxyProtocol != "" || route.ProxyCredentials != nil || route.ProxyDigestCredentials != nil); err != nil {
+	var capabilities proxyCapabilities
+	var certificateRoutes []wireSessionRoute
+	for index, route := range receivingRoutes {
+		proxyRoute, err := route.prepareProxy(maxRequestText - size)
+		if err != nil {
 			return nil, err
 		}
-		if err := validateProxyDigest(route.ProxyDigestCredentials, &route.Proxy, route.ProxyCredentials); err != nil {
-			return nil, err
-		}
-		if err := validateProxyProtocol(route.ProxyProtocol, &route.Proxy); err != nil {
-			return nil, err
-		}
-		if route.ProxyProtocol != "" {
-			proxyProtocol = route.ProxyProtocol
+		capabilities |= proxyRoute.capabilities
+		size += proxyRoute.headerBytes
+		if proxyRoute.certificateID != 0 {
+			if certificateRoutes == nil {
+				certificateRoutes = make([]wireSessionRoute, len(receivingRoutes))
+				for i, original := range receivingRoutes {
+					certificateRoutes[i].SessionRoute = original
+				}
+			}
+			certificateRoutes[index].ProxyClientCertificate = proxyRoute.certificateID
 		}
 		values := []string{route.Proxy}
 		if route.ProxyCredentials != nil {
@@ -190,10 +213,11 @@ func (c *Client) RestoreSession(ctx context.Context, snapshot []byte, key [32]by
 		}
 		if digest := route.ProxyDigestCredentials; digest != nil {
 			values = append(values, digest.Username, digest.Password)
-			hasProxyDigest = true
+		}
+		if route.ConnectStrategy != ConnectSequential {
+			values = append(values, string(route.ConnectStrategy))
 		}
 		values = connectUDPCommandValues(values, route.ConnectUDP)
-		hasConnectUDP = hasConnectUDP || route.ConnectUDP != nil
 		for _, value := range values {
 			if len(value) > 64*1024-size {
 				return nil, &Error{Kind: "input_limit"}
@@ -205,20 +229,17 @@ func (c *Client) RestoreSession(ctx context.Context, snapshot []byte, key [32]by
 	if receivingRoutes == nil {
 		receivingRoutes = []SessionRoute{}
 	}
-	err := loadConnectUDP(hasConnectUDP)
-	if err == nil {
-		err = loadProxyDigest(hasProxyDigest)
-	}
-	if err == nil {
-		err = loadProxyProtocol(proxyProtocol)
-	}
-	if err != nil {
+	if err := capabilities.load(); err != nil {
 		if cancelled := ctx.Err(); cancelled != nil {
 			return nil, cancelled
 		}
 		return nil, err
 	}
-	value, err := sessionCall(ctx, map[string]any{"kind": "restore", "client": c.id.Load(), "receiving_routes": receivingRoutes}, key[:], snapshot, nil)
+	var wireRoutes any = receivingRoutes
+	if certificateRoutes != nil {
+		wireRoutes = certificateRoutes
+	}
+	value, err := sessionCall(ctx, map[string]any{"kind": "restore", "client": c.id.Load(), "receiving_routes": wireRoutes}, key[:], snapshot, nil)
 	if err != nil {
 		if cancelled := ctx.Err(); cancelled != nil {
 			return nil, cancelled

@@ -31,6 +31,8 @@ use tracing::debug;
 /// `phantom-profile` validates up to the same number.
 const MAX_SESSIONS: usize = 10;
 
+pub(crate) use crate::connection_identity::ConnectionIdentity as TlsSessionCompatibility;
+
 #[derive(Clone)]
 pub(crate) struct TlsSessionCache {
     inner: Arc<CacheInner>,
@@ -57,7 +59,7 @@ struct CaptureState {
 }
 
 struct CacheInner {
-    compatibility: Arc<()>,
+    compatibility: TlsSessionCompatibility,
     context: SslContext,
     scope: SslSessionScope,
     /// The profile's TCP session-ticket limit, applied per verified
@@ -125,9 +127,9 @@ impl TlsSessionControl {
 impl TlsSessionOwner {
     pub(crate) fn cache_with_compatibility(
         &self,
-        compatibility: &Arc<()>,
+        compatibility: &TlsSessionCompatibility,
     ) -> Option<TlsSessionCache> {
-        Arc::ptr_eq(&self.inner.compatibility, compatibility).then(|| TlsSessionCache {
+        (&self.inner.compatibility == compatibility).then(|| TlsSessionCache {
             inner: Arc::clone(&self.inner),
         })
     }
@@ -287,14 +289,19 @@ struct Arrival {
 impl TlsSessionCache {
     #[cfg(test)]
     pub(super) fn new(per_hostname: u8, order: TicketOrder, context: SslContext) -> Self {
-        Self::with_compatibility(per_hostname, order, context, Arc::new(()))
+        Self::with_compatibility(
+            per_hostname,
+            order,
+            context,
+            TlsSessionCompatibility::default(),
+        )
     }
 
     pub(super) fn with_compatibility(
         per_hostname: u8,
         order: TicketOrder,
         context: SslContext,
-        compatibility: Arc<()>,
+        compatibility: TlsSessionCompatibility,
     ) -> Self {
         Self {
             inner: Arc::new(CacheInner {

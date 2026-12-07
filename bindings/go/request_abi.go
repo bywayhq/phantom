@@ -10,14 +10,15 @@ import (
 const maxRequestText = 64 * 1024
 
 type requestWireOptions struct {
-	prepared       *uint64
-	contextFlags   uint64
-	timeouts       wireTimeouts
-	expectContinue *uint64
-	decoding       wireContentDecoding
-	redirects      *RedirectPolicy
-	history        *uint64
-	retries        *wireRetryPolicy
+	prepared         *uint64
+	contextFlags     uint64
+	proxyCertificate uint64
+	timeouts         wireTimeouts
+	expectContinue   *uint64
+	decoding         wireContentDecoding
+	redirects        *RedirectPolicy
+	history          *uint64
+	retries          *wireRetryPolicy
 }
 
 // requestSubmission keeps the encoded arrays alive through one synchronous ABI call.
@@ -73,7 +74,7 @@ func loadRequestOptions() error {
 	return nativeBoundaryError(native.LoadRequestOptions())
 }
 
-func requestOptionsWire(request *Request, redirects *RedirectPolicy, remaining int) (*native.RequestOptions, error) {
+func requestOptionsWire(request *Request, redirects *RedirectPolicy, proxyCertificate uint64, remaining int) (*native.RequestOptions, error) {
 	var options native.RequestOptions
 	switch request.Protocol {
 	case "":
@@ -101,6 +102,9 @@ func requestOptionsWire(request *Request, redirects *RedirectPolicy, remaining i
 			options.Proxy = native.BorrowedString(proxy)
 		}
 	}
+	if request.ConnectStrategy == ConnectSpeculativeTLS {
+		options.Flags |= native.RequestOptionsSpeculativeTLS
+	}
 	if request.ProxyProtocol == ProxyHTTP2 {
 		options.Flags |= native.RequestOptionsProxyHTTP2
 	}
@@ -119,7 +123,7 @@ func requestOptionsWire(request *Request, redirects *RedirectPolicy, remaining i
 		options.Username = native.BorrowedString(credentials.Username)
 		options.Password = native.BorrowedString(credentials.Password)
 	}
-	for _, field := range [...]native.Span{options.Proxy, options.Username, options.Password} {
+	for _, field := range [...]native.Span{options.Username, options.Password} {
 		if field.Length > uint64(remaining) {
 			return nil, &Error{Kind: "input_limit"}
 		}
@@ -132,6 +136,21 @@ func requestOptionsWire(request *Request, redirects *RedirectPolicy, remaining i
 			}
 			remaining -= len(name)
 		}
+	}
+	if request.ConnectHeaders != nil || proxyCertificate != 0 {
+		span, err := marshalProxyRouteOptions(*request.Proxy, request.ConnectHeaders, proxyCertificate, remaining)
+		if err != nil {
+			return nil, err
+		}
+		options.Proxy = span
+		if request.ConnectHeaders != nil {
+			options.Flags |= native.RequestOptionsConnectHeaders
+		}
+		if proxyCertificate != 0 {
+			options.Flags |= native.RequestOptionsProxyClientCertificate
+		}
+	} else if options.Proxy.Length > uint64(remaining) {
+		return nil, &Error{Kind: "input_limit"}
 	}
 	return &options, nil
 }
@@ -165,7 +184,7 @@ func (s *requestSubmission) prepare(c *Client, request *Request, wire requestWir
 		return err
 	}
 	if request.Protocol != "" || request.Proxy != nil || request.ProxyCredentials != nil || request.ProxyDigestCredentials != nil || request.ConnectUDP != nil {
-		s.options, err = requestOptionsWire(request, wire.redirects, maxRequestText-size)
+		s.options, err = requestOptionsWire(request, wire.redirects, wire.proxyCertificate, maxRequestText-size)
 		if err != nil {
 			return err
 		}

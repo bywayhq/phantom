@@ -7,10 +7,18 @@ pub(super) fn encode(e: &mut Encoder, route: &Route) -> Result<(), PreparationEr
     e.u16(2)?;
     match route {
         Route::Direct => e.u8(0),
-        Route::HttpProxy(proxy) => {
-            e.u8(1)?;
-            proxy.encode_ticket_route(e)
-        }
+        Route::HttpProxy(proxy) => match proxy.client_certificate_fingerprint() {
+            Some(fingerprint) => {
+                // Routes without a client certificate keep their existing ticket encoding.
+                e.u8(5)?;
+                proxy.encode_ticket_route(e)?;
+                e.bytes(fingerprint)
+            }
+            None => {
+                e.u8(1)?;
+                proxy.encode_ticket_route(e)
+            }
+        },
         Route::Socks4(proxy) => {
             e.u8(2)?;
             proxy.encode_ticket_route(e)

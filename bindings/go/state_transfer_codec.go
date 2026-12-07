@@ -130,21 +130,20 @@ func altSvcTransfer(snapshot AltSvcSnapshot) ([]native.StateAlternative, []byte,
 	return rows, arena, nil
 }
 
-func ticketRoutes(input []SessionRoute) ([]native.StateRoute, error) {
+func ticketRoutes(input []SessionRoute) ([]native.StateRoute, proxyCapabilities, error) {
 	if len(input) > 256 {
-		return nil, &Error{Kind: "input_limit"}
+		return nil, 0, &Error{Kind: "input_limit"}
 	}
 	size := 0
-	for _, route := range input {
-		if err := validateConnectUDP(route.ConnectUDP, route.Proxy != "" || route.ProxyProtocol != "" || route.ProxyCredentials != nil || route.ProxyDigestCredentials != nil); err != nil {
-			return nil, err
+	var capabilities proxyCapabilities
+	var prepared [256]preparedProxyRoute
+	for index, route := range input {
+		proxyRoute, err := route.prepareProxy(maxRequestText)
+		if err != nil {
+			return nil, 0, err
 		}
-		if err := validateProxyDigest(route.ProxyDigestCredentials, &route.Proxy, route.ProxyCredentials); err != nil {
-			return nil, err
-		}
-		if err := validateProxyProtocol(route.ProxyProtocol, &route.Proxy); err != nil {
-			return nil, err
-		}
+		prepared[index] = proxyRoute
+		capabilities |= proxyRoute.capabilities
 		proxy, credentials := route.Proxy, route.ProxyCredentials
 		if udp := route.ConnectUDP; udp != nil {
 			proxy, credentials = udp.Template, udp.Credentials
@@ -153,19 +152,24 @@ func ticketRoutes(input []SessionRoute) ([]native.StateRoute, error) {
 			credentials = digest.wirePair()
 		}
 		values := []string{proxy}
+		if proxyRoute.headerBytes > maxRequestText-size {
+			return nil, 0, &Error{Kind: "input_limit"}
+		}
+		size += proxyRoute.headerBytes
 		if credentials != nil {
 			values = append(values, credentials.Username, credentials.Password)
 		}
 		for _, value := range values {
 			if len(value) > 64*1024-size {
-				return nil, &Error{Kind: "input_limit"}
+				return nil, 0, &Error{Kind: "input_limit"}
 			}
 			if !utf8.ValidString(value) {
-				return nil, &Error{Kind: "invalid_proxy_credentials"}
+				return nil, 0, &Error{Kind: "invalid_proxy_credentials"}
 			}
 			size += len(value)
 		}
 	}
+	remaining := maxRequestText - size
 	rows := make([]native.StateRoute, len(input))
 	for index, route := range input {
 		proxy, credentials := route.Proxy, route.ProxyCredentials
@@ -180,7 +184,26 @@ func ticketRoutes(input []SessionRoute) ([]native.StateRoute, error) {
 				rows[index].Credentials |= native.RouteDigestMD5
 			}
 		}
+		proxyRoute := prepared[index]
 		rows[index].Proxy = native.BorrowedString(proxy)
+		if route.ConnectHeaders != nil || proxyRoute.certificateID != 0 {
+			remaining += len(proxy) + proxyRoute.headerBytes
+			span, err := marshalProxyRouteOptions(proxy, route.ConnectHeaders, proxyRoute.certificateID, remaining)
+			if err != nil {
+				return nil, 0, err
+			}
+			remaining -= int(span.Length)
+			rows[index].Proxy = span
+			if route.ConnectHeaders != nil {
+				rows[index].Credentials |= native.RouteConnectHeaders
+			}
+			if proxyRoute.certificateID != 0 {
+				rows[index].Credentials |= native.RouteProxyClientCertificate
+			}
+		}
+		if route.ConnectStrategy == ConnectSpeculativeTLS {
+			rows[index].Credentials |= native.RouteSpeculativeTLS
+		}
 		if route.ProxyProtocol == ProxyHTTP2 {
 			rows[index].Credentials |= native.RouteProxyHTTP2
 		}
@@ -190,7 +213,7 @@ func ticketRoutes(input []SessionRoute) ([]native.StateRoute, error) {
 			rows[index].Password = native.BorrowedString(credentials.Password)
 		}
 	}
-	return rows, nil
+	return rows, capabilities, nil
 }
 
 func stateString(arena []byte, span native.Slice) (string, error) {

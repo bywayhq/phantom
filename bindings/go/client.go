@@ -45,13 +45,7 @@ func New(config Config) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := loadConnectUDP(wire.ConnectUDP != nil); err != nil {
-		return nil, err
-	}
-	if err := loadProxyDigest(wire.DigestCredentials != nil); err != nil {
-		return nil, err
-	}
-	if err := loadProxyProtocol(wire.ProxyProtocol); err != nil {
+	if err := wire.proxyCapabilities.load(); err != nil {
 		return nil, err
 	}
 	var connector *tcpConnector

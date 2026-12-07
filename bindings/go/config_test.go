@@ -65,7 +65,7 @@ func TestTimeoutModesRetainNanosecondsAndLegacyDefaults(t *testing.T) {
 }
 
 // Distinct self-signed CAs ensure origin and proxy roots cannot cover each other.
-func tlsPeer(t *testing.T, handler http.Handler) *httptest.Server {
+func loopbackTLSCertificate(t *testing.T) tls.Certificate {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -83,8 +83,13 @@ func tlsPeer(t *testing.T, handler http.Handler) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+func tlsPeer(t *testing.T, handler http.Handler) *httptest.Server {
+	t.Helper()
 	server := httptest.NewUnstartedServer(handler)
-	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{loopbackTLSCertificate(t)}}
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)
 	server.StartTLS()
 	t.Cleanup(server.Close)

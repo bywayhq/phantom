@@ -138,18 +138,29 @@ func (fixture clientIdentityFixture) parse(t *testing.T, der bool) *ClientCertif
 	return owner
 }
 
+func requireClientIdentity(t *testing.T, peer *httptest.Server, identities ...clientIdentityFixture) {
+	t.Helper()
+	roots := x509.NewCertPool()
+	for _, identity := range identities {
+		authority, err := x509.ParseCertificate(identity.ca)
+		if err != nil {
+			t.Fatal(err)
+		}
+		roots.AddCert(authority)
+	}
+	peer.TLS = &tls.Config{
+		Certificates: []tls.Certificate{loopbackTLSCertificate(t)},
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+		ClientCAs:    roots,
+	}
+	peer.Config.ErrorLog = log.New(io.Discard, "", 0)
+}
+
 func clientIdentityPeer(t *testing.T, identity clientIdentityFixture, h2 bool, handler http.Handler) *httptest.Server {
 	t.Helper()
-	authority, err := x509.ParseCertificate(identity.ca)
-	if err != nil {
-		t.Fatal(err)
-	}
-	roots := x509.NewCertPool()
-	roots.AddCert(authority)
 	peer := httptest.NewUnstartedServer(handler)
 	peer.EnableHTTP2 = h2
-	peer.TLS = &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: roots}
-	peer.Config.ErrorLog = log.New(io.Discard, "", 0)
+	requireClientIdentity(t, peer, identity)
 	peer.StartTLS()
 	t.Cleanup(peer.Close)
 	return peer

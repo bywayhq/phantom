@@ -26,6 +26,7 @@ pub mod address_cache;
 mod attempt_budget;
 mod authorization;
 mod connection_diagnostics;
+mod connection_identity;
 mod connection_leg;
 mod destination_policy;
 mod direct;

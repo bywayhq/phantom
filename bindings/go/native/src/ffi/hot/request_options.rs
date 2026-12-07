@@ -6,10 +6,11 @@ use std::{
 };
 
 use super::{
-    ProxyAuth, Reply, Request, Span, bytes, proxy_texts, request_with_budget, sse, submitted,
+    ProxyAuth, ProxyEnvelope, Reply, Request, Span, bytes, proxy_texts, request_with_budget,
+    selected_proxy_route, sse, submitted,
 };
 use crate::{
-    client::{self, ConnectUdpTransport, ProxyProtocol, RequestSelection},
+    client::{ConnectStrategy, ConnectUdpTransport, ProxyProtocol, RequestSelection},
     error::Failure,
     operations::{self, Command},
 };
@@ -20,6 +21,9 @@ const REDIRECT_CALLBACK: u64 = 4;
 const PROXY_HTTP2: u64 = 8;
 const PROXY_DIGEST: u64 = 16;
 const PROXY_LEGACY_MD5: u64 = 32;
+const PROXY_CONNECT_HEADERS: u64 = 64;
+const PROXY_SPECULATIVE_TLS: u64 = 128;
+const PROXY_CLIENT_CERTIFICATE: u64 = 256;
 
 #[repr(C)]
 struct RequestOptions {
@@ -52,23 +56,34 @@ unsafe fn route(
         None
     };
     let proxy_http2 = options.flags & PROXY_HTTP2 != 0;
+    let envelope = ProxyEnvelope {
+        headers: options.flags & PROXY_CONNECT_HEADERS != 0,
+        client_certificate: options.flags & PROXY_CLIENT_CERTIFICATE != 0,
+    };
+    let speculative = options.flags & PROXY_SPECULATIVE_TLS != 0;
+    let digest = options.flags & PROXY_DIGEST != 0;
     if connect_udp.is_some() {
-        if proxy_http2 || options.flags & PROXY_DIGEST != 0 {
+        if proxy_http2 || digest || envelope.headers || speculative || envelope.client_certificate {
             return Err(Failure::new("conflicting_proxy_route"));
         }
         if options.proxy.length == 0 {
             return Err(Failure::new("invalid_connect_udp_proxy"));
         }
     }
+    if envelope.client_certificate && (options.route != 2 || options.proxy.length == 0) {
+        return Err(Failure::new("invalid_proxy_client_certificate"));
+    }
+    if speculative && (options.route != 2 || options.proxy.length == 0 || proxy_http2 || digest) {
+        return Err(Failure::new("invalid_connect_strategy"));
+    }
+    if envelope.headers && (options.route != 2 || options.proxy.length == 0) {
+        return Err(Failure::new("invalid_connect_headers"));
+    }
     if proxy_http2 && (options.route != 2 || options.proxy.length == 0) {
         return Err(Failure::new("invalid_proxy_protocol"));
     }
     let credentials = options.flags & PROXY_CREDENTIALS != 0;
-    let auth = ProxyAuth::decode(
-        credentials,
-        options.flags & PROXY_DIGEST != 0,
-        options.flags & PROXY_LEGACY_MD5 != 0,
-    )?;
+    let auth = ProxyAuth::decode(credentials, digest, options.flags & PROXY_LEGACY_MD5 != 0)?;
     if (credentials && (!(2..=5).contains(&options.route) || options.proxy.length == 0))
         || (!credentials && (options.username.length != 0 || options.password.length != 0))
     {
@@ -87,13 +102,16 @@ unsafe fn route(
                     remaining,
                     connect_udp.is_some(),
                     auth,
+                    envelope,
                 )?
             };
-            client::selected_route(
+            selected_proxy_route(
                 Some(&proxy),
                 ProxyProtocol::from_http2_flag(proxy_http2),
                 auth.credentials(username, password),
                 connect_udp,
+                envelope,
+                ConnectStrategy::from_speculative_flag(speculative),
             )
             .map(Some)
         }
@@ -111,7 +129,10 @@ unsafe fn decode(
             | REDIRECT_CALLBACK
             | PROXY_HTTP2
             | PROXY_DIGEST
-            | PROXY_LEGACY_MD5)
+            | PROXY_LEGACY_MD5
+            | PROXY_CONNECT_HEADERS
+            | PROXY_SPECULATIVE_TLS
+            | PROXY_CLIENT_CERTIFICATE)
         != 0
     {
         return Err(Failure::new("invalid_command"));
@@ -312,7 +333,7 @@ mod tests {
         let cases = [
             (
                 RequestOptions {
-                    flags: 64,
+                    flags: 512,
                     ..options()
                 },
                 "invalid_command",
@@ -446,6 +467,169 @@ mod tests {
             assert_eq!(&reply.error.kind[..expected.len()], expected.as_bytes());
             assert_eq!(reply.error.kind[expected.len()], 0);
         }
+    }
+
+    #[test]
+    fn request_proxy_certificate_requires_https_and_uses_the_shared_budget() {
+        let certificate = br#"{"proxy":"https://proxy.example","proxy_client_certificate":0}"#;
+        let combined = br#"{"proxy":"https://proxy.example","proxy_client_certificate":0,
+            "connect_headers":[{"kind":2,"name":"Host"}]}"#;
+        for (route_code, flags, proxy, budget, kind) in [
+            (
+                0,
+                0,
+                EMPTY,
+                operations::MAX_COMMAND,
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                1,
+                0,
+                EMPTY,
+                operations::MAX_COMMAND,
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                3,
+                0,
+                span(certificate),
+                operations::MAX_COMMAND,
+                "conflicting_proxy_route",
+            ),
+            (
+                2,
+                0,
+                span(br#"{"proxy":"http://proxy.example","proxy_client_certificate":0}"#),
+                operations::MAX_COMMAND,
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                2,
+                0,
+                span(br#"{"proxy":"https://proxy.example","proxy_client_certificate":null}"#),
+                operations::MAX_COMMAND,
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                2,
+                0,
+                span(certificate),
+                certificate.len(),
+                "client_certificate_closed",
+            ),
+            (
+                2,
+                PROXY_HTTP2 | PROXY_CONNECT_HEADERS,
+                span(combined),
+                combined.len(),
+                "client_certificate_closed",
+            ),
+            (
+                2,
+                0,
+                span(certificate),
+                certificate.len() - 1,
+                "input_limit",
+            ),
+        ] {
+            let options = RequestOptions {
+                route: route_code,
+                flags: PROXY_CLIENT_CERTIFICATE | flags,
+                proxy,
+                ..options()
+            };
+            let mut remaining = budget;
+            // SAFETY: Every nonempty span borrows live static bytes.
+            let error = unsafe { route(&options, &mut remaining) };
+            assert_eq!(error.err().map(|error| error.kind), Some(kind));
+        }
+    }
+
+    #[test]
+    fn speculative_tls_preserves_the_headers_envelope_and_basic_credentials() -> Result<(), Failure>
+    {
+        let envelope = br#"{"proxy":"https://proxy.example","connect_headers":[
+            {"kind":3,"name":"Proxy-Authorization"},{"kind":2,"name":"Host"}
+        ]}"#;
+        let mut options = RequestOptions {
+            route: 2,
+            flags: PROXY_CREDENTIALS | PROXY_CONNECT_HEADERS,
+            proxy: span(envelope),
+            username: span(b"user"),
+            password: span(b"pass"),
+            ..options()
+        };
+        let mut remaining = operations::MAX_COMMAND;
+        // SAFETY: The descriptor borrows static route and credential text.
+        let sequential = unsafe { route(&options, &mut remaining)? };
+        options.flags |= PROXY_SPECULATIVE_TLS;
+        remaining = operations::MAX_COMMAND;
+        // SAFETY: Every borrowed span is still backed by live static text.
+        let speculative = unsafe { route(&options, &mut remaining)? };
+        assert!(speculative.is_some());
+        assert_ne!(speculative, sequential);
+        for (route_code, proxy, flags, kind) in [
+            (0, EMPTY, 0, "invalid_connect_strategy"),
+            (1, EMPTY, 0, "invalid_connect_strategy"),
+            (
+                2,
+                span(b"socks4://proxy.example"),
+                0,
+                "invalid_connect_strategy",
+            ),
+            (2, span(envelope), PROXY_HTTP2, "invalid_connect_strategy"),
+            (2, span(envelope), PROXY_DIGEST, "invalid_connect_strategy"),
+            (3, span(envelope), 0, "conflicting_proxy_route"),
+        ] {
+            options.route = route_code;
+            options.proxy = proxy;
+            options.flags = PROXY_SPECULATIVE_TLS | flags;
+            options.username = EMPTY;
+            options.password = EMPTY;
+            remaining = operations::MAX_COMMAND;
+            // SAFETY: Nonempty spans borrow static bytes and remain live.
+            let error = unsafe { route(&options, &mut remaining) }.err();
+            assert_eq!(error.map(|error| error.kind), Some(kind));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn request_connect_headers_requires_an_explicit_ordinary_proxy_and_shares_text_budget()
+    -> Result<(), Failure> {
+        let envelope = br#"{"proxy":"https://proxy.example","connect_headers":[
+            {"kind":2,"name":"Host"},{"kind":1,"name":"X-Marker","value":"bWFya2Vy"}
+        ]}"#;
+        let mut options = RequestOptions {
+            route: 2,
+            flags: PROXY_CONNECT_HEADERS | PROXY_HTTP2,
+            proxy: span(envelope),
+            ..options()
+        };
+        let mut remaining = envelope.len();
+        // SAFETY: Every nonempty span is backed by live static data.
+        assert!(unsafe { route(&options, &mut remaining)? }.is_some());
+        assert_eq!(remaining, 0);
+        remaining = envelope.len() - 1;
+        // SAFETY: Same live spans, with the shared budget short by one byte.
+        let oversized = unsafe { route(&options, &mut remaining) };
+        assert_eq!(oversized.err().map(|error| error.kind), Some("input_limit"));
+        for (route_code, proxy, kind) in [
+            (0, span(envelope), "invalid_connect_headers"),
+            (1, EMPTY, "invalid_connect_headers"),
+            (2, EMPTY, "invalid_connect_headers"),
+            (2, span(b"https://proxy.example"), "invalid_connect_headers"),
+            (2, span(b"\xff"), "invalid_connect_headers"),
+            (3, span(envelope), "conflicting_proxy_route"),
+        ] {
+            remaining = operations::MAX_COMMAND;
+            options.route = route_code;
+            options.proxy = proxy;
+            // SAFETY: Each nonempty span is backed by static text or bytes.
+            let failure = unsafe { route(&options, &mut remaining) };
+            assert_eq!(failure.err().map(|error| error.kind), Some(kind));
+        }
+        Ok(())
     }
 
     #[test]

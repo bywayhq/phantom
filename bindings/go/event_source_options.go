@@ -59,13 +59,20 @@ type EventSourceOptions struct {
 	ProxyCredentials *ProxyCredentials
 	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
 	ProxyDigestCredentials *ProxyDigestCredentials
+	// ConnectHeaders replaces the ordered CONNECT header policy for this proxy.
+	ConnectHeaders []ConnectHeader
+	// ConnectStrategy selects when origin TLS starts for this explicit proxy.
+	ConnectStrategy ConnectStrategy
+	// ProxyClientCertificate authenticates outer TLS to the explicit HTTPS proxy.
+	ProxyClientCertificate *ClientCertificate
 	// ConnectUDP overrides the route with a CONNECT-UDP proxy.
 	ConnectUDP *ConnectUDPProxy
 }
 
 type eventSourceOpening struct {
-	descriptor native.EventSourceOpening
-	headers    []native.EventSourceHeader
+	proxyCapabilities proxyCapabilities
+	descriptor        native.EventSourceOpening
+	headers           []native.EventSourceHeader
 }
 
 func eventSourceRedirectPolicy(client RedirectPolicy, override *RedirectPolicy) (*RedirectPolicy, error) {
@@ -136,15 +143,16 @@ func eventSourceOpeningValue(client uint64, url string, options EventSourceOptio
 		value.Timeouts[i] = native.Timeout{Mode: mode, Nanoseconds: pointed(field.Nanoseconds)}
 	}
 	proxy, credentials := options.Proxy, options.ProxyCredentials
-	if err := validateConnectUDP(options.ConnectUDP, proxy != nil || options.ProxyProtocol != "" || credentials != nil || options.ProxyDigestCredentials != nil); err != nil {
+	proxyRoute, err := prepareProxyRoute(proxyRouteInput{
+		proxy: proxy, protocol: options.ProxyProtocol,
+		basic: options.ProxyCredentials, digest: options.ProxyDigestCredentials,
+		headers: options.ConnectHeaders, strategy: options.ConnectStrategy,
+		certificate: options.ProxyClientCertificate, connectUDP: options.ConnectUDP,
+	}, maxRequestText)
+	if err != nil {
 		return result, err
 	}
-	if err := validateProxyDigest(options.ProxyDigestCredentials, proxy, credentials); err != nil {
-		return result, err
-	}
-	if err := validateProxyProtocol(options.ProxyProtocol, proxy); err != nil {
-		return result, err
-	}
+	result.proxyCapabilities = proxyRoute.capabilities
 	if route := options.ConnectUDP; route != nil {
 		proxy, credentials = &route.Template, route.Credentials
 		value.Flags |= route.Transport.code() << native.EventSourceConnectUDPShift
@@ -162,8 +170,13 @@ func eventSourceOpeningValue(client uint64, url string, options EventSourceOptio
 	size := len(url)
 	if proxy != nil {
 		value.Flags |= 16
-		value.Proxy = native.BorrowedString(*proxy)
-		size += len(*proxy)
+		if options.ConnectHeaders == nil && proxyRoute.certificateID == 0 {
+			value.Proxy = native.BorrowedString(*proxy)
+			size += len(*proxy)
+		}
+	}
+	if options.ConnectStrategy == ConnectSpeculativeTLS {
+		value.Flags |= native.EventSourceSpeculativeTLS
 	}
 	if options.ProxyProtocol == ProxyHTTP2 {
 		value.Flags |= native.EventSourceProxyHTTP2
@@ -190,8 +203,21 @@ func eventSourceOpeningValue(client uint64, url string, options EventSourceOptio
 		value.Headers = unsafe.Pointer(unsafe.SliceData(result.headers))
 		value.HeaderCount = uint64(len(result.headers))
 	}
-	if size > 64*1024 {
+	if size > maxRequestText {
 		return result, &Error{Kind: "input_limit"}
+	}
+	if options.ConnectHeaders != nil || proxyRoute.certificateID != 0 {
+		span, err := marshalProxyRouteOptions(*proxy, options.ConnectHeaders, proxyRoute.certificateID, maxRequestText-size)
+		if err != nil {
+			return result, err
+		}
+		value.Proxy = span
+		if options.ConnectHeaders != nil {
+			value.Flags |= native.EventSourceConnectHeaders
+		}
+		if proxyRoute.certificateID != 0 {
+			value.Flags |= native.EventSourceProxyClientCertificate
+		}
 	}
 	return result, nil
 }

@@ -165,7 +165,10 @@ impl SessionTicketCache {
 }
 
 impl SessionTicketCacheOwner {
-    pub(crate) fn tcp_cache(&self, compatibility: &Arc<()>) -> Option<crate::tls::TlsSessionCache> {
+    pub(crate) fn tcp_cache(
+        &self,
+        compatibility: &crate::tls::TlsSessionCompatibility,
+    ) -> Option<crate::tls::TlsSessionCache> {
         match &self.cache {
             OwnedCache::Tcp(owner) => owner.cache_with_compatibility(compatibility),
             OwnedCache::Quic(_) => None,

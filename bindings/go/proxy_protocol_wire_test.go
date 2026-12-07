@@ -92,7 +92,7 @@ func TestProxyProtocolTypedFlagsPreserveCredentialBits(t *testing.T) {
 		{ProxyHTTP2, nil, 8, 80, 2},
 		{ProxyHTTP2, credentials, 9, 112, 3},
 	} {
-		request, err := requestOptionsWire(&Request{Proxy: &proxy, ProxyProtocol: test.protocol, ProxyCredentials: test.credentials}, nil, 1024)
+		request, err := requestOptionsWire(&Request{Proxy: &proxy, ProxyProtocol: test.protocol, ProxyCredentials: test.credentials}, nil, 0, 1024)
 		if err != nil || request == nil || request.Flags != test.requestFlags {
 			t.Errorf("request with selector %q and credentials %t: want flags %d, error = %v", test.protocol, test.credentials != nil, test.requestFlags, err)
 		}
@@ -108,7 +108,7 @@ func TestProxyProtocolTypedFlagsPreserveCredentialBits(t *testing.T) {
 		if err != nil || socket.route == nil || socket.route.Credentials != test.routeBits {
 			t.Errorf("WebSocket with selector %q and credentials %t: want route bits %d, error = %v", test.protocol, test.credentials != nil, test.routeBits, err)
 		}
-		routes, err := ticketRoutes([]SessionRoute{{Proxy: proxy, ProxyProtocol: test.protocol, ProxyCredentials: test.credentials}})
+		routes, _, err := ticketRoutes([]SessionRoute{{Proxy: proxy, ProxyProtocol: test.protocol, ProxyCredentials: test.credentials}})
 		if err != nil || len(routes) != 1 || routes[0].Credentials != test.routeBits {
 			t.Errorf("ticket route with selector %q and credentials %t: want route bits %d, error = %v", test.protocol, test.credentials != nil, test.routeBits, err)
 		}

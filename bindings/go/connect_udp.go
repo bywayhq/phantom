@@ -1,7 +1,5 @@
 package phantom
 
-import "github.com/bywayhq/phantom/bindings/go/internal/native"
-
 // ConnectUDPTransport selects the HTTP transport to the CONNECT-UDP proxy.
 // Its zero value selects HTTP/3.
 type ConnectUDPTransport string
@@ -58,14 +56,4 @@ func connectUDPCommandValues(values []string, proxy *ConnectUDPProxy) []string {
 		values = append(values, proxy.Credentials.Username, proxy.Credentials.Password)
 	}
 	return values
-}
-
-func loadConnectUDP(selected bool) error {
-	if !selected {
-		return nil
-	}
-	if err := ensureNativeIdentity(); err != nil {
-		return err
-	}
-	return nativeBoundaryError(native.LoadConnectUDP())
 }

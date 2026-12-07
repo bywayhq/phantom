@@ -9,7 +9,8 @@ use std::{
 use phantom::{HttpProtocol, SseHeader};
 
 use super::{
-    Field, ProxyAuth, Reply, Span, Timeout, fields, proxy_texts, sse, submitted, text, timeout,
+    Field, ProxyAuth, ProxyEnvelope, Reply, Span, Timeout, fields, proxy_texts,
+    selected_proxy_route, sse, submitted, text, timeout,
 };
 use crate::{
     client,
@@ -64,7 +65,10 @@ pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, F
     const PROXY_HTTP2: u64 = 64;
     const PROXY_DIGEST: u64 = 512;
     const PROXY_LEGACY_MD5: u64 = 1024;
-    if value.flags & !2047 != 0
+    const PROXY_CONNECT_HEADERS: u64 = 2048;
+    const PROXY_SPECULATIVE_TLS: u64 = 4096;
+    const PROXY_CLIENT_CERTIFICATE: u64 = 8192;
+    if value.flags & !16383 != 0
         || value.headers_present > 1
         || value.header_count > 256
         || (value.header_count != 0 && value.headers.is_null())
@@ -80,8 +84,14 @@ pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, F
     };
     let connect_udp = client::ConnectUdpTransport::from_code((value.flags >> 7) & 3)?;
     let proxy_http2 = value.flags & PROXY_HTTP2 != 0;
+    let envelope = ProxyEnvelope {
+        headers: value.flags & PROXY_CONNECT_HEADERS != 0,
+        client_certificate: value.flags & PROXY_CLIENT_CERTIFICATE != 0,
+    };
+    let speculative = value.flags & PROXY_SPECULATIVE_TLS != 0;
+    let digest = value.flags & PROXY_DIGEST != 0;
     if connect_udp.is_some() {
-        if proxy_http2 || value.flags & PROXY_DIGEST != 0 {
+        if proxy_http2 || digest || envelope.headers || speculative || envelope.client_certificate {
             return Err(Failure::new("conflicting_proxy_route"));
         }
         if value.flags & 16 == 0 {
@@ -91,12 +101,21 @@ pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, F
             return Err(Failure::new("invalid_connect_udp_proxy"));
         }
     }
+    if envelope.client_certificate && (value.flags & 16 == 0 || value.proxy.length == 0) {
+        return Err(Failure::new("invalid_proxy_client_certificate"));
+    }
+    if speculative && (value.flags & 16 == 0 || value.proxy.length == 0 || proxy_http2 || digest) {
+        return Err(Failure::new("invalid_connect_strategy"));
+    }
+    if envelope.headers && (value.flags & 16 == 0 || value.proxy.length == 0) {
+        return Err(Failure::new("invalid_connect_headers"));
+    }
     if proxy_http2 && (value.flags & 16 == 0 || value.proxy.length == 0) {
         return Err(Failure::new("invalid_proxy_protocol"));
     }
     let auth = ProxyAuth::decode(
         value.flags & 32 != 0,
-        value.flags & PROXY_DIGEST != 0,
+        digest,
         value.flags & PROXY_LEGACY_MD5 != 0,
     )?;
     let mut remaining = operations::MAX_COMMAND;
@@ -111,6 +130,7 @@ pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, F
                 &mut remaining,
                 connect_udp.is_some(),
                 auth,
+                envelope,
             )?,
         )
     };
@@ -167,11 +187,13 @@ pub(super) unsafe fn opening(value: &Opening) -> Result<event_source::Opening, F
         return Err(Failure::new("invalid_proxy_credentials"));
     }
     let route = if value.flags & 16 != 0 {
-        Some(client::selected_route(
+        Some(selected_proxy_route(
             (!proxy.is_empty()).then_some(proxy.as_str()),
             client::ProxyProtocol::from_http2_flag(proxy_http2),
             auth.credentials(username, password),
             connect_udp,
+            envelope,
+            client::ConnectStrategy::from_speculative_flag(speculative),
         )?)
     } else {
         None
@@ -444,6 +466,76 @@ mod tests {
     }
 
     #[test]
+    fn source_proxy_certificate_uses_its_own_flag_and_requires_an_explicit_route() {
+        let mut value = wire(b"https://example.test/events");
+        let proxy = br#"{"proxy":"https://proxy.example","proxy_client_certificate":0}"#;
+        value.proxy = Span {
+            pointer: proxy.as_ptr(),
+            length: proxy.len(),
+        };
+        for (flags, kind) in [
+            (8192, "invalid_proxy_client_certificate"),
+            (16 | 8192, "client_certificate_closed"),
+            (16 | (1 << 7) | 8192, "conflicting_proxy_route"),
+        ] {
+            value.flags = flags;
+            // SAFETY: The opening and both static text spans remain live through the call.
+            let error = unsafe { opening(&value) }.err();
+            assert_eq!(error.map(|error| error.kind), Some(kind));
+        }
+    }
+
+    #[test]
+    fn source_speculative_connect_requires_explicit_proxy_override() -> Result<(), Failure> {
+        let mut value = wire(b"https://example.test/events");
+        let proxy = b"http://proxy.example";
+        value.proxy = Span {
+            pointer: proxy.as_ptr(),
+            length: proxy.len(),
+        };
+        value.flags = 16;
+        // SAFETY: All spans are static and the opening lives through the call.
+        let sequential = unsafe { opening(&value)? }.route;
+        value.flags |= 4096;
+        // SAFETY: The same opening and spans remain readable in this call.
+        let speculative = unsafe { opening(&value)? }.route;
+        assert!(speculative.is_some());
+        assert_ne!(speculative, sequential);
+        value.flags = 4096;
+        // SAFETY: The opening and spans remain live while validating flags.
+        let error = unsafe { opening(&value) }.err();
+        assert_eq!(
+            error.map(|error| error.kind),
+            Some("invalid_connect_strategy")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn source_connect_headers_flags_still_require_the_route_presence_bit() -> Result<(), Failure> {
+        let mut value = wire(b"https://example.test/events");
+        let envelope =
+            br#"{"proxy":"https://proxy.example","connect_headers":[{"kind":2,"name":"Host"}]}"#;
+        value.proxy = Span {
+            pointer: envelope.as_ptr(),
+            length: envelope.len(),
+        };
+        value.flags = 16 | 2048;
+        // SAFETY: URL and envelope are static and the opening lives for the call.
+        assert!(unsafe { opening(&value)? }.route.is_some());
+        for (flags, kind) in [
+            (2048, "invalid_connect_headers"),
+            (16 | (1 << 7) | 2048, "conflicting_proxy_route"),
+        ] {
+            value.flags = flags;
+            // SAFETY: The same descriptor and all referenced text are still live.
+            let failure = unsafe { opening(&value) };
+            assert_eq!(failure.err().map(|error| error.kind), Some(kind));
+        }
+        Ok(())
+    }
+
+    #[test]
     fn source_digest_uses_existing_credential_presence_and_rejects_connect_udp()
     -> Result<(), Failure> {
         let span = |bytes: &'static [u8]| Span {
@@ -466,7 +558,7 @@ mod tests {
             (16 | 512, "invalid_proxy_credentials"),
             (16 | 32 | 1024, "invalid_proxy_credentials"),
             (16 | 32 | 512 | (1 << 7), "conflicting_proxy_route"),
-            (16 | (1 << 11), "invalid_event_source_options"),
+            (16 | (1 << 14), "invalid_event_source_options"),
         ] {
             value.flags = flags;
             // SAFETY: The call borrows the same live descriptor and static text.

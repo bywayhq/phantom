@@ -37,6 +37,12 @@ type Config struct {
 	ProxyCredentials *ProxyCredentials
 	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
 	ProxyDigestCredentials *ProxyDigestCredentials
+	// ConnectHeaders replaces the ordered CONNECT header policy for this proxy.
+	ConnectHeaders []ConnectHeader
+	// ConnectStrategy selects when origin TLS starts for this explicit proxy.
+	ConnectStrategy ConnectStrategy
+	// ProxyClientCertificate authenticates outer TLS to the explicit HTTPS proxy.
+	ProxyClientCertificate *ClientCertificate
 	// ConnectUDP selects a CONNECT-UDP route instead of the other proxy fields.
 	ConnectUDP *ConnectUDPProxy
 	// BaseURL resolves relative request URLs using the Rust client's URL rules.

@@ -113,13 +113,13 @@ func TestStateCodecAltSvcOrderAndPreEpochTimestamp(t *testing.T) {
 }
 
 func TestStateCodecTicketRoutesContextAndErrorIdentity(t *testing.T) {
-	if _, err := ticketRoutes(make([]SessionRoute, 257)); kind(err) != "input_limit" {
+	if _, _, err := ticketRoutes(make([]SessionRoute, 257)); kind(err) != "input_limit" {
 		t.Fatal("route count admitted")
 	}
-	if _, err := ticketRoutes([]SessionRoute{{Proxy: strings.Repeat("p", 65537)}}); kind(err) != "input_limit" {
+	if _, _, err := ticketRoutes([]SessionRoute{{Proxy: strings.Repeat("p", 65537)}}); kind(err) != "input_limit" {
 		t.Fatal("route text admitted")
 	}
-	if _, err := ticketRoutes([]SessionRoute{{ProxyCredentials: &ProxyCredentials{Password: string([]byte{0xff})}}}); err == nil {
+	if _, _, err := ticketRoutes([]SessionRoute{{ProxyCredentials: &ProxyCredentials{Password: string([]byte{0xff})}}}); err == nil {
 		t.Fatal("invalid credential encoding admitted")
 	}
 	var missing *Client
@@ -146,5 +146,38 @@ func TestStateCodecTicketRoutesContextAndErrorIdentity(t *testing.T) {
 	}
 	if got := networkWire(&NetworkOptions{MaxAltSvcOrigins: 64}); got.MaxAltSvcOrigins != 64 {
 		t.Fatal("Alt-Svc opt-in lost")
+	}
+}
+
+func TestTicketRoutesCollectProxyCapabilities(t *testing.T) {
+	certificate := &ClientCertificate{}
+	certificate.id.Store(42)
+	routes := []SessionRoute{
+		{
+			Proxy: "https://proxy.test", ConnectStrategy: ConnectSpeculativeTLS,
+			ConnectHeaders: []ConnectHeader{ConnectAuthority("Host")}, ProxyClientCertificate: certificate,
+		},
+		{
+			Proxy: "https://digest.test", ProxyProtocol: ProxyHTTP2,
+			ProxyDigestCredentials: &ProxyDigestCredentials{Username: "user", Password: "password"},
+		},
+		{ConnectUDP: &ConnectUDPProxy{Template: "https://udp.test/{target_host}/{target_port}"}},
+		{},
+	}
+	rows, capabilities, err := ticketRoutes(routes)
+	if err != nil || len(rows) != len(routes) {
+		t.Fatalf("ticket routes = %d, error = %v", len(rows), err)
+	}
+	want := requestEarlyProxyCapabilities | proxyUDPCapability | proxyDigestCapability | proxyHTTP2Capability
+	if capabilities != want {
+		t.Fatalf("ticket route capabilities = %b, want %b", capabilities, want)
+	}
+
+	_, capabilities, err = ticketRoutes([]SessionRoute{{}})
+	if err != nil || capabilities != 0 {
+		t.Fatalf("direct route capabilities = %b, error = %v", capabilities, err)
+	}
+	if err := capabilities.load(); err != nil {
+		t.Fatalf("direct route required a proxy capability: %v", err)
 	}
 }

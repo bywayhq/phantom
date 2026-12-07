@@ -21,6 +21,12 @@ type WebSocketOptions struct {
 	ProxyCredentials *ProxyCredentials
 	// ProxyDigestCredentials enables Digest for the explicit HTTP or HTTPS proxy.
 	ProxyDigestCredentials *ProxyDigestCredentials
+	// ConnectHeaders replaces the ordered CONNECT header policy for this proxy.
+	ConnectHeaders []ConnectHeader
+	// ConnectStrategy selects when origin TLS starts for this explicit proxy.
+	ConnectStrategy ConnectStrategy
+	// ProxyClientCertificate authenticates outer TLS to the explicit HTTPS proxy.
+	ProxyClientCertificate *ClientCertificate
 	// ConnectUDP overrides the route with a CONNECT-UDP proxy.
 	ConnectUDP *ConnectUDPProxy
 	// Template replaces the opening fields in order. Nil keeps profile fields.
@@ -73,11 +79,12 @@ type WebSocketDeflateParameter struct {
 }
 
 type websocketOpening struct {
-	descriptor native.WebSocketOpening
-	headers    []native.Field
-	template   []native.WebSocketTemplateField
-	parameters []native.WebSocketDeflateParameter
-	route      *native.WebSocketRoute
+	proxyCapabilities proxyCapabilities
+	descriptor        native.WebSocketOpening
+	headers           []native.Field
+	template          []native.WebSocketTemplateField
+	parameters        []native.WebSocketDeflateParameter
+	route             *native.WebSocketRoute
 }
 
 func websocketOpeningValue(client uint64, url string, options WebSocketOptions) (websocketOpening, error) {
@@ -121,15 +128,16 @@ func websocketOpeningValue(client uint64, url string, options WebSocketOptions) 
 	}
 	size := len(url)
 	proxy, credentials := options.Proxy, options.ProxyCredentials
-	if err := validateConnectUDP(options.ConnectUDP, proxy != nil || options.ProxyProtocol != "" || credentials != nil || options.ProxyDigestCredentials != nil); err != nil {
+	proxyRoute, err := prepareProxyRoute(proxyRouteInput{
+		proxy: proxy, protocol: options.ProxyProtocol,
+		basic: options.ProxyCredentials, digest: options.ProxyDigestCredentials,
+		headers: options.ConnectHeaders, strategy: options.ConnectStrategy,
+		certificate: options.ProxyClientCertificate, connectUDP: options.ConnectUDP,
+	}, maxRequestText)
+	if err != nil {
 		return result, err
 	}
-	if err := validateProxyDigest(options.ProxyDigestCredentials, proxy, credentials); err != nil {
-		return result, err
-	}
-	if err := validateProxyProtocol(options.ProxyProtocol, proxy); err != nil {
-		return result, err
-	}
+	result.proxyCapabilities = proxyRoute.capabilities
 	var routeBits uint64
 	if route := options.ConnectUDP; route != nil {
 		proxy, credentials = &route.Template, route.Credentials
@@ -146,15 +154,10 @@ func websocketOpeningValue(client uint64, url string, options WebSocketOptions) 
 		return result, &Error{Kind: "invalid_proxy_credentials"}
 	}
 	if proxy != nil {
-		result.route = &native.WebSocketRoute{Proxy: native.BorrowedString(*proxy), Credentials: routeBits}
-		size += len(*proxy)
-		if options.ProxyProtocol == ProxyHTTP2 {
-			result.route.Credentials |= native.RouteProxyHTTP2
+		if options.ConnectHeaders == nil && proxyRoute.certificateID == 0 {
+			size += len(*proxy)
 		}
 		if credentials != nil {
-			result.route.Credentials |= native.RouteHasCredentials
-			result.route.Username = native.BorrowedString(credentials.Username)
-			result.route.Password = native.BorrowedString(credentials.Password)
 			size += len(credentials.Username) + len(credentials.Password)
 		}
 	}
@@ -166,6 +169,33 @@ func websocketOpeningValue(client uint64, url string, options WebSocketOptions) 
 	}
 	if size > 64*1024 {
 		return result, &Error{Kind: "input_limit"}
+	}
+	if proxy != nil {
+		span := native.BorrowedString(*proxy)
+		if options.ConnectHeaders != nil || proxyRoute.certificateID != 0 {
+			span, err = marshalProxyRouteOptions(*proxy, options.ConnectHeaders, proxyRoute.certificateID, maxRequestText-size)
+			if err != nil {
+				return result, err
+			}
+			if options.ConnectHeaders != nil {
+				routeBits |= native.RouteConnectHeaders
+			}
+			if proxyRoute.certificateID != 0 {
+				routeBits |= native.RouteProxyClientCertificate
+			}
+		}
+		result.route = &native.WebSocketRoute{Proxy: span, Credentials: routeBits}
+		if options.ConnectStrategy == ConnectSpeculativeTLS {
+			result.route.Credentials |= native.RouteSpeculativeTLS
+		}
+		if options.ProxyProtocol == ProxyHTTP2 {
+			result.route.Credentials |= native.RouteProxyHTTP2
+		}
+		if credentials != nil {
+			result.route.Credentials |= native.RouteHasCredentials
+			result.route.Username = native.BorrowedString(credentials.Username)
+			result.route.Password = native.BorrowedString(credentials.Password)
+		}
 	}
 	result.headers = make([]native.Field, len(options.Headers))
 	for i, header := range options.Headers {

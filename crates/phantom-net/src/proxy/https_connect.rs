@@ -34,7 +34,7 @@ use crate::{
         connect_selected, connect_selected_extended, translate_proxy_extended_connect_settings,
         translate_proxy_settings, validate_http2,
     },
-    tls::{ServerAuthentication, TlsConnector, TlsStream},
+    tls::{ClientCertificate, ServerAuthentication, TlsConnector, TlsStream},
 };
 
 /// Application protocol spoken to an HTTPS proxy after its TLS handshake.
@@ -182,7 +182,7 @@ impl HttpsProxyConnector {
     #[must_use]
     pub fn with_http2_settings(mut self, settings: &Http2Settings) -> Self {
         self.http2 = Some(settings.clone());
-        self.connection_settings = ConnectionSettingsId::default();
+        self.connection_settings.reconfigure();
         self
     }
 
@@ -209,7 +209,7 @@ impl HttpsProxyConnector {
     #[must_use]
     pub fn with_tcp_settings(mut self, settings: &TcpSettings) -> Self {
         self.tcp = Some(*settings);
-        self.connection_settings = ConnectionSettingsId::default();
+        self.connection_settings.reconfigure();
         self
     }
 
@@ -276,7 +276,7 @@ impl HttpsProxyConnector {
     #[must_use]
     pub fn with_source_binding(mut self, binding: SourceBinding) -> Self {
         self.source = Some(binding);
-        self.connection_settings = ConnectionSettingsId::default();
+        self.connection_settings.reconfigure();
         self
     }
 
@@ -296,7 +296,7 @@ impl HttpsProxyConnector {
     #[must_use]
     pub fn with_host_resolver(mut self, resolver: HostResolver) -> Self {
         self.host_resolver = Some(resolver);
-        self.connection_settings = ConnectionSettingsId::default();
+        self.connection_settings.reconfigure();
         self
     }
 
@@ -336,6 +336,19 @@ impl HttpsProxyConnector {
     #[must_use]
     pub fn with_protocol(mut self, protocol: HttpsProxyProtocol) -> Self {
         self.protocol = protocol;
+        self
+    }
+
+    /// Presents this certificate when the proxy requests TLS client authentication.
+    ///
+    /// A separate session cache and HTTP/2 pool key isolate this identity.
+    /// Connectors with the same certificate chain and otherwise identical settings
+    /// may share an HTTP/2 connection.
+    #[must_use]
+    pub fn with_client_certificate(mut self, certificate: &ClientCertificate) -> Self {
+        self.tls = self.tls.with_client_certificate(certificate);
+        self.connection_settings
+            .set_client_certificate(certificate.chain_fingerprint());
         self
     }
 

@@ -608,6 +608,34 @@ async fn client_certificate_connector_does_not_offer_sessions_learned_without_it
     Ok(())
 }
 
+#[test]
+fn attaching_a_tcp_ticket_store_requires_the_tls_context_and_client_certificate() -> TestResult<()>
+{
+    let settings = tls12_settings();
+    let base = TlsConnector::new(&settings)?.with_isolated_session_cache();
+    let certificate = client_certificate()?;
+    let selected = base.with_client_certificate(&certificate);
+    let cache = selected
+        .session_ticket_cache()
+        .and_then(|cache| cache.upgrade())
+        .ok_or("missing client certificate ticket store")?;
+    base.with_client_certificate(&certificate)
+        .with_session_ticket_cache(&cache)?;
+    assert!(base.with_session_ticket_cache(&cache).is_err());
+    assert!(
+        base.with_client_certificate(&client_certificate()?)
+            .with_session_ticket_cache(&cache)
+            .is_err()
+    );
+    assert!(
+        TlsConnector::new(&settings)?
+            .with_client_certificate(&certificate)
+            .with_session_ticket_cache(&cache)
+            .is_err()
+    );
+    Ok(())
+}
+
 fn isolated_connector(
     identity: &TestIdentity,
     settings: &TlsSettings,

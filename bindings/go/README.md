@@ -410,6 +410,76 @@ Request protocol and proxy overrides require a native library with request
 options support. A paired library from before this feature returns
 `native_request_options_unavailable` when an override is set.
 
+### Custom CONNECT headers
+
+Set `ConnectHeaders` with an explicit `http://` or `https://` proxy. A nil
+slice uses the profile's CONNECT fields. A supplied slice replaces the whole
+template and must include one `ConnectAuthority` slot. When Basic or Digest
+credentials are configured, include one `ConnectProxyAuthorization` slot.
+With sequential setup, the proxy's challenge triggers the initial
+authorization.
+
+```go
+client, err := phantom.New(phantom.Config{
+    Profile:  profile,
+    Protocol: "negotiated",
+    Proxy:    "https://proxy.example:8443",
+    ProxyCredentials: &phantom.ProxyCredentials{
+        Username: username,
+        Password: password,
+    },
+    ConnectHeaders: []phantom.ConnectHeader{
+        phantom.ConnectField(phantom.Header{Name: "X-Proxy-Region", Value: []byte("west")}),
+        phantom.ConnectAuthority("Host"),
+        phantom.ConnectProxyAuthorization("Proxy-Authorization"),
+    },
+})
+```
+
+Literal fields preserve duplicates and byte values. HTTP/1.1 preserves
+field order and name casing. With `ProxyProtocol: phantom.ProxyHTTP2`, the
+authority slot becomes `:authority`, and regular field names are lowercase.
+Mark sensitive fields with `Header.Sensitive` for never-indexed HTTP/2
+encoding. The template applies only to classic CONNECT. Forwarded HTTP
+requests and requests inside the tunnel use their own headers.
+[HTTP CONNECT](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.6),
+[HTTP/2 CONNECT](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.5).
+
+`Request`, `EventSourceOptions`, and `WebSocketOptions` accept the same
+option alongside an explicit proxy override. An older paired native library
+returns `native_connect_headers_unavailable` when the option is set.
+
+### CONNECT tunnel strategy
+
+The default `ConnectSequential` waits for the proxy to accept CONNECT before
+starting TLS with the origin. Set `ConnectStrategy: phantom.ConnectSpeculativeTLS`
+only with a proxy that accepts and buffers tunnel bytes before responding to
+CONNECT. This sends the origin's first TLS write with CONNECT for HTTPS and
+`wss://` origins. The proxy connection uses HTTP/1.1, over either TCP or TLS.
+Plain HTTP forwarding and `ws://` use their usual setup. [HTTP CONNECT](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.3.6).
+
+```go
+client, err := phantom.New(phantom.Config{
+    Profile:         profile,
+    Protocol:        "negotiated",
+    Proxy:           "https://proxy.example:8443",
+    ConnectStrategy: phantom.ConnectSpeculativeTLS,
+})
+```
+
+Speculative CONNECT sends configured Basic credentials on the first attempt
+and closes a rejected tunnel without an authentication retry. An
+`https://` proxy protects those credentials in transit. Origin TLS
+verification still applies. HTTP/2 proxy transport, Digest authentication,
+and CONNECT-UDP cannot be combined with speculative TLS.
+
+`Request`, `EventSourceOptions`, and `WebSocketOptions` accept the same
+strategy alongside an explicit proxy override. An opening that inherits the
+client route also inherits its strategy. An explicit HTTP or HTTPS proxy
+override uses sequential setup by default. A paired native library without
+this capability returns `native_connect_strategy_unavailable` when
+speculative TLS is selected.
+
 ### Digest proxy authentication
 
 Set `ProxyDigestCredentials` with an explicit `http://` or `https://` proxy.
@@ -490,13 +560,46 @@ a non-nil empty slice is invalid. Proxy pins require TLS when a proxy is used,
 while direct routes remain usable.
 
 `ParseClientCertificatePEM(chain, key)` or `ParseClientCertificateDER(chain, key)`
-creates an immutable origin identity from bytes, without file I/O. Set
+creates an immutable client identity from bytes, without file I/O. Set
 `Config.ClientCertificate` and optional ordered `ClientCertificatesFor` overrides;
 normal server verification remains enabled. Close the owner after constructing
 clients; their identities remain valid. Parsing allows 8 MiB aggregate input,
 1..256 DER certificates and 64 open owners; configuration allows 256 origin
-mappings within its 64 KiB command. Keys must be unencrypted. Outer proxy mTLS
-is outside the Go API.
+mappings within its 64 KiB command. Keys must be unencrypted.
+
+### HTTPS proxy client certificates
+
+Set `ProxyClientCertificate` with an explicit `https://` proxy to present a
+parsed identity when the proxy requests TLS client authentication. Both
+HTTP/1.1 and `ProxyProtocol: phantom.ProxyHTTP2` use the certificate. The
+proxy's roots and pins govern server verification on that connection.
+`ClientCertificate` and `ClientCertificatesFor` independently select the
+identity presented inside a tunnel. [TLS client authentication](https://www.rfc-editor.org/rfc/rfc8446.html#section-4.3.2).
+
+```go
+proxyCert, err := phantom.ParseClientCertificatePEM(proxyChain, proxyKey)
+if err != nil {
+    return err
+}
+defer proxyCert.Close()
+
+client, err := phantom.New(phantom.Config{
+    Profile:                profile,
+    Protocol:               "negotiated",
+    Proxy:                  "https://proxy.example:8443",
+    ProxyClientCertificate: proxyCert,
+})
+if err != nil {
+    return err
+}
+defer client.Close()
+```
+
+Close a configured certificate owner after `New` returns. Keep the owner
+open while submitting request, event stream, or WebSocket overrides with
+`ProxyClientCertificate` and an explicit HTTPS proxy. Proxy mTLS requires
+an ordinary HTTPS proxy. Older native libraries return
+`native_proxy_client_certificate_unavailable` when the option is set.
 
 ## Cookies and checkpoints
 
@@ -530,7 +633,12 @@ Checkpoints contain enabled cookies, direct Alt-Svc and TLS tickets, within
 `SessionRoute{}` means direct. Its proxy fields follow `Config` rules.
 Include `ProxyProtocol: phantom.ProxyHTTP2` for a request-only HTTP/2 proxy
 route when restoring a checkpoint or importing tickets. The proxy transport
-is part of the route identity. `SessionRoute.ConnectUDP` supplies the
+is part of the route identity. Include the same `SessionRoute.ConnectHeaders`
+for an explicit CONNECT template, including field order and sensitivity.
+For a speculative route, also set `SessionRoute.ConnectStrategy` to
+`ConnectSpeculativeTLS`. For proxy mTLS, set
+`SessionRoute.ProxyClientCertificate` to an owner with the same ordered
+certificate chain. `SessionRoute.ConnectUDP` supplies the
 CONNECT-UDP template, transport and credentials for matching an imported
 ticket route. Use a configured default for a reusable CONNECT-UDP route.
 For Digest-authenticated routes, `SessionRoute.ProxyDigestCredentials` must

@@ -16,6 +16,22 @@ pub(super) enum Format {
     Der,
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(super) enum ProxyCertificateId {
+    Handle(u64),
+    Invalid(serde::de::IgnoredAny),
+}
+
+impl ProxyCertificateId {
+    pub(super) fn resolve(self) -> Result<ClientCertificate, Failure> {
+        match self {
+            Self::Handle(id) => get(id),
+            Self::Invalid(_) => Err(Failure::new("invalid_proxy_client_certificate")),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Registry {
     last: u64,
@@ -114,6 +130,55 @@ pub(super) fn release(id: u64) -> Result<Value, Failure> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn cold_proxy_certificate_selection_requires_an_explicit_https_proxy()
+    -> Result<(), serde_json::Error> {
+        use crate::client::NativeClient;
+
+        for (proxy, certificate, connect_udp, kind) in [
+            (None, json!(1), None, "invalid_proxy_client_certificate"),
+            (
+                Some("http://proxy.example"),
+                json!(1),
+                None,
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                Some("socks5://proxy.example"),
+                json!(1),
+                None,
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                Some("https://proxy.example"),
+                json!("1"),
+                None,
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                Some("https://proxy.example"),
+                json!(0),
+                None,
+                "client_certificate_closed",
+            ),
+            (
+                None,
+                json!(1),
+                Some(json!({"template": "https://proxy.example/udp/{target_host}/{target_port}/"})),
+                "conflicting_proxy_route",
+            ),
+        ] {
+            let config = serde_json::from_value(json!({
+                "profile": "chrome/154.0.8037.97/windows-11-26200/r1",
+                "protocol": "h1", "cookies": false, "proxy": proxy,
+                "proxy_client_certificate": certificate, "connect_udp": connect_udp,
+            }))?;
+            let error = NativeClient::new(config).err();
+            assert_eq!(error.map(|error| error.kind), Some(kind));
+        }
+        Ok(())
+    }
+
     fn spans(lengths: &[usize]) -> Result<Vec<Span>, serde_json::Error> {
         let mut offset = 0;
         let value: Vec<_> = lengths
@@ -140,8 +205,26 @@ mod tests {
         let reply = parse(Format::Pem, vec![cert], key, &input).map_err(|_| "parse failed")?;
         let id = reply["id"].as_u64().ok_or("id missing")?;
         let owner = get(id).map_err(|_| "owner missing")?;
+        let uri = "https://proxy.example";
+        let route = crate::client::selected_route(
+            Some(uri),
+            crate::client::ProxyProtocol::Http2,
+            None,
+            None,
+            crate::client::HttpProxyOptions {
+                client_certificate: Some(ProxyCertificateId::Handle(id)),
+                ..crate::client::HttpProxyOptions::default()
+            },
+        )
+        .map_err(|error| error.kind)?;
         release(id).map_err(|_| "release failed")?;
         assert!(get(id).is_err());
+        let plain_proxy = phantom::HttpProxy::new(uri)?.with_http2_transport()?;
+        assert_ne!(route, phantom::Route::http_proxy(plain_proxy.clone()));
+        assert_eq!(
+            route,
+            phantom::Route::http_proxy(plain_proxy.with_client_certificate(owner.clone())?)
+        );
         assert!(owner.certificate_chain_sha256().is_ok());
         release(id).map_err(|_| "second release failed")?;
         let empty: Span = serde_json::from_value(json!({"offset":0,"length":0}))?;

@@ -26,7 +26,7 @@ type httpsH2ProxyConnection struct {
 	tls *tls.Conn
 }
 
-func newHTTPSH2ProxyPeer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
+func newHTTPSH2ProxyPeer(t *testing.T, handler http.HandlerFunc, identities ...clientIdentityFixture) *httptest.Server {
 	t.Helper()
 	peer := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		connection, _ := r.Context().Value(httpsH2ProxyConnectionKey{}).(httpsH2ProxyConnection)
@@ -51,6 +51,9 @@ func newHTTPSH2ProxyPeer(t *testing.T, handler http.HandlerFunc) *httptest.Serve
 		return context.WithValue(ctx, httpsH2ProxyConnectionKey{}, httpsH2ProxyConnection{id: connections.Add(1), tls: tlsConn})
 	}
 	peer.EnableHTTP2 = true
+	if len(identities) != 0 {
+		requireClientIdentity(t, peer, identities...)
+	}
 	peer.StartTLS()
 	t.Cleanup(peer.Close)
 	return peer

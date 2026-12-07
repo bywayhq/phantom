@@ -46,6 +46,12 @@ defines the response, and `body.go` owns its lifetime.
 [request submission](../../bindings/go/request_abi.go),
 [response](../../bindings/go/response.go).
 
+`proxy_route.go` validates shared proxy options, resolves the client
+certificate handle, and selects the required native capabilities. Config,
+request and stream openings, and both session receiving paths use this step.
+Each caller owns its descriptor and keeps the borrowed data alive through
+submission. [Proxy route preparation](../../bindings/go/proxy_route.go).
+
 ## Public API
 
 Start with `NewBrowser` for a catalog profile and `New(Config)` for explicit
@@ -141,7 +147,7 @@ the public Go interface.
 
 | Priority | Capability | Acceptance |
 | --- | --- | --- |
-| 2 | Go projects direct, HTTP(S) Basic and Digest, SOCKS and CONNECT-UDP routes. Rust also exposes CONNECT headers and strategies, proxy mTLS, and opt-in environment proxies. | Scope each route feature separately. Verify controlled peers, separate origin and proxy trust, credential scope, pooling, and cancellation. [Rust routes](../../crates/phantom/src/route.rs), [Go native client](../../bindings/go/native/src/client.rs). |
+| 2 | Go projects direct, HTTP(S) Basic and Digest, SOCKS and CONNECT-UDP routes, classic CONNECT header templates, speculative CONNECT, and HTTPS proxy mTLS. Rust also exposes opt-in environment proxies. | Scope each route feature separately. Verify controlled peers, separate origin and proxy trust, credential scope, pooling, and cancellation. [Rust routes](../../crates/phantom/src/route.rs), [Go native client](../../bindings/go/native/src/client.rs). |
 | 2 | Go projects address DoH and DoT, caller DNS, and sequential Alt-Svc state. Rust also exposes HTTPS records and ECH, HTTPS-record checkpoint identity, alternate racing and pinned alternatives, and runtime HTTP/3 early-data controls. | Qualify each mode for authority, trust and expiry. Observe the winning path, and verify redirect, replay and checkpoint policy. [Rust client](../../crates/phantom/src/client.rs), [Go network options](../../bindings/go/network.go). |
 | 2 | Go can send static trailers, a replayable byte or prepared body, or a one-shot stream. Rust also supports producer-supplied terminal trailers and bounded replay capture. | Verify framing and order for all supported protocols, exact and unknown lengths, replay overflow, early responses, cancellation, and single close. [Rust request](../../crates/phantom/src/request.rs), [Go request](../../bindings/go/request.go). |
 | 3 | Go has sparse custom profiles and compact imports. Rust also has reusable request templates with slots, raw HTTP/1 import, offline fingerprint bundles with provenance, and per-layer catalog evidence selection. | Verify ordered edits, missing slots, invalid framing, portable round trips, and submitted requests through controlled peers. [Rust request](../../crates/phantom/src/request.rs), [Go profiles](../../bindings/go/profile.go), [Rust catalog](../../crates/phantom-profile/src/catalog.rs). |
@@ -205,6 +211,48 @@ import or checkpoint restore. [Go proxy tests](../../bindings/go/proxy_digest_te
 [Go session test](../../bindings/go/proxy_digest_session_test.go),
 [Rust proxy tests](../../crates/phantom/tests/proxies/digest_proxy.rs).
 
+## Custom CONNECT headers
+
+`ConnectHeaders` replaces the classic CONNECT field sequence on an explicit
+HTTP or HTTPS proxy route. Literal fields preserve byte values, duplicates,
+and sensitivity. A separate slot places the tunnel authority, and another
+places generated proxy authorization when the route has credentials. A nil
+list retains the profile's template. The same ordered sequence identifies
+the route when importing tickets or restoring a checkpoint.
+
+Go peers check HTTP/1.1 wire order and Basic challenge replay, HTTPS HTTP/2
+overrides, and isolation from origin and forward-proxy requests. Tests also
+exercise event streams, WebSocket openings, and TLS resumption with the
+matching template. [Rust routes](../../crates/phantom/src/route.rs),
+[Go CONNECT tests](../../bindings/go/connect_headers_test.go),
+[Go session test](../../bindings/go/connect_headers_session_test.go).
+
+## CONNECT tunnel strategies
+
+`ConnectStrategy` selects sequential setup or opts in to sending the first
+origin TLS write with CONNECT. Speculation requires HTTP/1.1 proxy transport
+and a proxy that buffers those bytes. A speculative tunnel sends configured
+Basic authorization on the first attempt. The strategy is part of the
+receiving route for tickets and checkpoints. Go loopback peers observe
+whether the ClientHello arrives before acceptance, verify that a rejection
+ends the attempt, and exercise secure streams and TLS ticket resumption.
+[Rust routes](../../crates/phantom/src/route.rs),
+[Rust loopback tests](../../crates/phantom/tests/proxies/speculative_connect.rs),
+[Go loopback tests](../../bindings/go/connect_strategy_test.go),
+[Go stream and session tests](../../bindings/go/connect_strategy_routes_test.go).
+
+## HTTPS proxy mTLS
+
+`ProxyClientCertificate` uses the existing parsed certificate owner and
+authenticates the outer TLS connection to an explicit HTTPS proxy over
+HTTP/1.1 or HTTP/2. The route, HTTP/2 proxy pool, and TLS ticket policy bind
+the certificate chain. Go loopback peers verify independent proxy and
+origin identities, changes to the identity at one proxy endpoint, and
+ticket import and restore with matching certificate content.
+[Rust proxy route](../../crates/phantom/src/route.rs),
+[Go proxy tests](../../bindings/go/proxy_client_certificate_test.go),
+[Go stream and session tests](../../bindings/go/proxy_mtls_routes_test.go).
+
 ## Implementation sequence
 
 1. The first pass adds a runnable external consumer example, corrects the
@@ -235,6 +283,13 @@ import or checkpoint restore. [Go proxy tests](../../bindings/go/proxy_digest_te
 8. The eighth pass exposes HTTP Digest proxy credentials on clients,
    requests, streams, and session receiving routes. An optional native
    capability preserves ordinary requests on older libraries.
+9. The ninth pass exposes ordered CONNECT fields on clients, request and
+   stream overrides, and session receiving routes.
+10. The tenth pass exposes speculative CONNECT alongside the sequential
+    default on clients, request and stream overrides, and session receiving
+    routes.
+11. The eleventh pass adds HTTPS proxy client certificates in Rust and Go,
+    with separate proxy and origin identities.
 
 Document each subsequent parity gap with its own acceptance tests before
 exposing its settings. Sequence shared request and configuration changes

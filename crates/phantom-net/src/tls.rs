@@ -44,7 +44,8 @@ pub(crate) use self::session_cache::{
     FrozenTlsSessionCache, MixedSessionOwner, MixedSessionStoreExport, MixedSessionStoreHeader,
     PreparedMixedSessionReplacement, PreparedTlsSessionReplacement, RetiredMixedSessionStores,
     RetiredTlsSessionReplacements, RetiredTlsTicketPublications, TlsSessionCache,
-    TlsSessionControl, TlsSessionOwner, capture_mixed_stores, replace_mixed_stores,
+    TlsSessionCompatibility, TlsSessionControl, TlsSessionOwner, capture_mixed_stores,
+    replace_mixed_stores,
 };
 use self::{early_data::EarlyData, session_cache::TicketOrder};
 
@@ -210,7 +211,7 @@ pub(crate) struct TlsConnector {
     /// early-data capability their server granted.
     early_data: bool,
     session_cache: Option<TlsSessionCache>,
-    session_cache_compatibility: Arc<()>,
+    session_cache_compatibility: TlsSessionCompatibility,
     client_certificate: Option<ClientCertificate>,
     #[cfg(feature = "keylog")]
     key_log: key_log::KeyLogSlot,
@@ -385,7 +386,7 @@ impl TlsConnector {
                     limit.get(),
                     self.session_ticket_order,
                     self.backend.context().to_owned(),
-                    Arc::clone(&self.session_cache_compatibility),
+                    self.session_cache_compatibility.clone(),
                 )
             });
         connector
@@ -429,7 +430,9 @@ impl TlsConnector {
     /// resumed by a connector without it, or the reverse.
     pub(crate) fn with_client_certificate(&self, certificate: &ClientCertificate) -> Self {
         let mut connector = self.clone();
-        connector.session_cache_compatibility = Arc::new(());
+        connector
+            .session_cache_compatibility
+            .set_client_certificate(certificate.chain_fingerprint());
         connector = connector.with_isolated_session_cache();
         if self.session_cache.is_none() {
             connector.session_cache = None;
@@ -655,7 +658,7 @@ impl TlsConnector {
             session_ticket_extension_when_resuming: settings.session_ticket_extension_when_resuming,
             early_data,
             session_cache: None,
-            session_cache_compatibility: Arc::new(()),
+            session_cache_compatibility: TlsSessionCompatibility::default(),
             client_certificate: None,
             peer_role: crate::connection_diagnostics::TlsPeerRole::Origin,
             #[cfg(feature = "keylog")]
@@ -1157,7 +1160,7 @@ impl<S> TlsStream<S> {
             early.set_ech_retry_peer(EchRetryPeer {
                 address,
                 server_name: server_name.into(),
-                compatibility: Arc::clone(&connector.session_cache_compatibility),
+                compatibility: connector.session_cache_compatibility.clone(),
             });
         }
     }
@@ -1404,7 +1407,7 @@ impl EchRejection {
 struct EchRetryPeer {
     address: std::net::SocketAddr,
     server_name: Box<str>,
-    compatibility: Arc<()>,
+    compatibility: TlsSessionCompatibility,
 }
 
 /// One fresh connection allowed by an authenticated deferred ECH rejection.
@@ -1445,10 +1448,7 @@ impl EchRetry {
         server_name: &str,
     ) -> Result<(std::net::SocketAddr, Option<&[u8]>), TlsError> {
         if !self.0.peer.server_name.eq_ignore_ascii_case(server_name)
-            || !Arc::ptr_eq(
-                &self.0.peer.compatibility,
-                &connector.session_cache_compatibility,
-            )
+            || self.0.peer.compatibility != connector.session_cache_compatibility
         {
             return Err(TlsError::configuration(
                 "ECH retry",

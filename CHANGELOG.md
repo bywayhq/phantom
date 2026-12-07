@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Go and Rust can present a dedicated TLS client certificate to an explicit
+  HTTPS proxy over HTTP/1.1 or HTTP/2.
+- Go can opt in to sending the origin's first TLS write with an HTTP/1.1
+  CONNECT request.
+- Go can set ordered CONNECT headers on HTTP and HTTPS proxy routes,
+  including custom placement of the tunnel authority and proxy authorization.
+
 ## 0.7.1 - 2026-12-07
 
 - Publish verified Python wheels and source distributions to PyPI from a

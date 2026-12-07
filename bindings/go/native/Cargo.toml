@@ -12,6 +12,7 @@ version.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+base64 = "=0.22.1"
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
 http = "1.4.0"
 http-body = "1.1.0"

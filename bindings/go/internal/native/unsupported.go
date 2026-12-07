@@ -71,9 +71,12 @@ func SubmitWithOptions(*Request, []byte, *RequestOptions, *Reply) error {
 	return LoadRequestOptions()
 }
 
-func LoadProxyProtocol() error { return &Failure{Kind: "unsupported_platform"} }
-func LoadConnectUDP() error    { return &Failure{Kind: "unsupported_platform"} }
-func LoadProxyDigest() error   { return &Failure{Kind: "unsupported_platform"} }
+func LoadProxyProtocol() error          { return &Failure{Kind: "unsupported_platform"} }
+func LoadConnectUDP() error             { return &Failure{Kind: "unsupported_platform"} }
+func LoadProxyDigest() error            { return &Failure{Kind: "unsupported_platform"} }
+func LoadConnectHeaders() error         { return &Failure{Kind: "unsupported_platform"} }
+func LoadConnectStrategy() error        { return &Failure{Kind: "unsupported_platform"} }
+func LoadProxyClientCertificate() error { return &Failure{Kind: "unsupported_platform"} }
 
 func Operation(uint64, uint64, uint64, []byte, *Reply) error {
 	return &Failure{Kind: "unsupported_platform"}

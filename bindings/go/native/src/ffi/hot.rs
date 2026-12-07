@@ -4,12 +4,16 @@
 use super::{input, output};
 use crate::{
     client::{
-        self, ConnectUdpTransport, Header, ProxyCredentials, ProxyProtocol, RouteCredentials,
+        self, ConnectStrategy, ConnectUdpTransport, Header, HttpProxyOptions, ProxyCredentials,
+        ProxyProtocol, RouteCredentials,
     },
+    client_certificate::ProxyCertificateId,
+    connect_headers::ConnectHeaders,
     error::Failure,
     operations::{self, Command, Completed},
     policy, retry, timeouts,
 };
+use serde::{Deserialize, Deserializer};
 use std::{
     panic::{AssertUnwindSafe, catch_unwind},
     ptr, slice,
@@ -200,9 +204,14 @@ unsafe fn proxy_texts(
     remaining: &mut usize,
     connect_udp: bool,
     auth: ProxyAuth,
+    envelope: ProxyEnvelope,
 ) -> Result<(String, String, String), Failure> {
     let proxy_kind = if connect_udp {
         "invalid_connect_udp_proxy"
+    } else if envelope.client_certificate {
+        "invalid_proxy_client_certificate"
+    } else if envelope.headers {
+        "invalid_connect_headers"
     } else {
         "invalid_command"
     };
@@ -219,6 +228,84 @@ unsafe fn proxy_texts(
             text_or_error(password, remaining, credential_kind)?,
         ))
     }
+}
+
+#[derive(Clone, Copy)]
+struct ProxyEnvelope {
+    headers: bool,
+    client_certificate: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EncodedProxyRoute {
+    proxy: String,
+    #[serde(default, deserialize_with = "present")]
+    connect_headers: Option<ConnectHeaders>,
+    #[serde(default, deserialize_with = "present")]
+    proxy_client_certificate: Option<ProxyCertificateId>,
+}
+
+fn present<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    // A present JSON null is invalid content, distinct from an omitted field.
+    T::deserialize(deserializer).map(Some)
+}
+
+impl ProxyEnvelope {
+    fn decode(self, text: &str) -> Result<EncodedProxyRoute, Failure> {
+        let kind = if self.client_certificate {
+            "invalid_proxy_client_certificate"
+        } else {
+            "invalid_connect_headers"
+        };
+        let decoded: EncodedProxyRoute =
+            serde_json::from_str(text).map_err(|_| Failure::new(kind))?;
+        if decoded.proxy_client_certificate.is_some() != self.client_certificate {
+            return Err(Failure::new("invalid_proxy_client_certificate"));
+        }
+        if decoded.connect_headers.is_some() != self.headers {
+            return Err(Failure::new("invalid_connect_headers"));
+        }
+        Ok(decoded)
+    }
+}
+
+fn selected_proxy_route(
+    proxy: Option<&str>,
+    protocol: ProxyProtocol,
+    credentials: Option<RouteCredentials>,
+    connect_udp: Option<ConnectUdpTransport>,
+    envelope: ProxyEnvelope,
+    connect_strategy: ConnectStrategy,
+) -> Result<phantom::Route, Failure> {
+    if envelope.headers || envelope.client_certificate {
+        let encoded = envelope.decode(proxy.unwrap_or_default())?;
+        return client::selected_route(
+            Some(&encoded.proxy),
+            protocol,
+            credentials,
+            connect_udp,
+            HttpProxyOptions {
+                headers: encoded.connect_headers,
+                strategy: connect_strategy,
+                client_certificate: encoded.proxy_client_certificate,
+            },
+        );
+    }
+    client::selected_route(
+        proxy,
+        protocol,
+        credentials,
+        connect_udp,
+        HttpProxyOptions {
+            strategy: connect_strategy,
+            ..HttpProxyOptions::default()
+        },
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -267,26 +354,42 @@ unsafe fn proxy_route_with_flags(
 ) -> Result<phantom::Route, Failure> {
     const DIGEST: u64 = 16;
     const LEGACY_MD5: u64 = 32;
-    if flags & !63 != 0 {
+    const CONNECT_HEADERS: u64 = 64;
+    const SPECULATIVE_TLS: u64 = 128;
+    const CLIENT_CERTIFICATE: u64 = 256;
+    if flags & !511 != 0 {
         return Err(Failure::new("invalid_proxy_credentials"));
     }
     let connect_udp = ConnectUdpTransport::from_code((flags >> 2) & 3)?;
     let proxy_http2 = flags & 2 != 0;
-    if connect_udp.is_some() && (proxy_http2 || flags & DIGEST != 0) {
+    let envelope = ProxyEnvelope {
+        headers: flags & CONNECT_HEADERS != 0,
+        client_certificate: flags & CLIENT_CERTIFICATE != 0,
+    };
+    let speculative = flags & SPECULATIVE_TLS != 0;
+    let digest = flags & DIGEST != 0;
+    if connect_udp.is_some()
+        && (proxy_http2 || digest || envelope.headers || speculative || envelope.client_certificate)
+    {
         return Err(Failure::new("conflicting_proxy_route"));
     }
     if connect_udp.is_some() && proxy.length == 0 {
         return Err(Failure::new("invalid_connect_udp_proxy"));
     }
+    if envelope.client_certificate && proxy.length == 0 {
+        return Err(Failure::new("invalid_proxy_client_certificate"));
+    }
+    if speculative && (proxy.length == 0 || proxy_http2 || digest) {
+        return Err(Failure::new("invalid_connect_strategy"));
+    }
+    if envelope.headers && proxy.length == 0 {
+        return Err(Failure::new("invalid_connect_headers"));
+    }
     if proxy_http2 && proxy.length == 0 {
         return Err(Failure::new("invalid_proxy_protocol"));
     }
     let has_credentials = flags & 1 != 0;
-    let auth = ProxyAuth::decode(
-        has_credentials,
-        flags & DIGEST != 0,
-        flags & LEGACY_MD5 != 0,
-    )?;
+    let auth = ProxyAuth::decode(has_credentials, digest, flags & LEGACY_MD5 != 0)?;
     // SAFETY: All spans live through this call and share one owned copy bound.
     let (proxy, username, password) = unsafe {
         proxy_texts(
@@ -296,16 +399,19 @@ unsafe fn proxy_route_with_flags(
             remaining,
             connect_udp.is_some(),
             auth,
+            envelope,
         )?
     };
     if !has_credentials && (!username.is_empty() || !password.is_empty()) {
         return Err(Failure::new("invalid_proxy_credentials"));
     }
-    client::selected_route(
+    selected_proxy_route(
         (!proxy.is_empty()).then_some(proxy.as_str()),
         ProxyProtocol::from_http2_flag(proxy_http2),
         auth.credentials(username, password),
         connect_udp,
+        envelope,
+        ConnectStrategy::from_speculative_flag(speculative),
     )
 }
 
@@ -764,6 +870,43 @@ unsafe extern "C" fn phantom_go_wait_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn proxy_envelope_fields_match_the_flags_and_preserve_zero() -> Result<(), Failure> {
+        let proxy = r#"{"proxy":"https://proxy.example","proxy_client_certificate":0}"#;
+        let certificate = ProxyEnvelope {
+            headers: false,
+            client_certificate: true,
+        };
+        let decoded = certificate.decode(proxy)?;
+        assert!(matches!(
+            decoded.proxy_client_certificate,
+            Some(ProxyCertificateId::Handle(0))
+        ));
+        for (flags, text, kind) in [
+            (
+                certificate,
+                r#"{"proxy":"https://proxy.example"}"#,
+                "invalid_proxy_client_certificate",
+            ),
+            (
+                certificate,
+                r#"{"proxy":"https://proxy.example","connect_headers":null,"proxy_client_certificate":0}"#,
+                "invalid_connect_headers",
+            ),
+            (
+                ProxyEnvelope {
+                    headers: true,
+                    client_certificate: false,
+                },
+                proxy,
+                "invalid_proxy_client_certificate",
+            ),
+        ] {
+            assert_eq!(flags.decode(text).err().map(|error| error.kind), Some(kind));
+        }
+        Ok(())
+    }
 
     // The typed request and completion signatures declared in bindings/go/native.h.
     const _: unsafe extern "C" fn(*const Request, *const u8, usize, *mut Reply) -> u64 =
