@@ -2,8 +2,12 @@
 
 ## Unreleased
 
+## 0.7.1 - 2026-12-07
+
 - Publish verified Python wheels and source distributions to PyPI from a
   signed release using Trusted Publishing.
+
+- Promote checked native packages into a draft GitHub Release before publishing it.
 
 - Restore fresh Cargo installs by updating the yanked `pin-project-lite` pin.
 

@@ -162,12 +162,19 @@ class GitHub:
         )
 
 
-def release_identity(api, tag):
+def release_identity(api, tag, draft_id=None):
     require(
         re.fullmatch(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", tag),
         "select a stable vX.Y.Z Release tag",
     )
-    release = api.api(f"releases/tags/{quote(tag, safe='')}")
+    if draft_id is None:
+        release = api.api(f"releases/tags/{quote(tag, safe='')}")
+    else:
+        release = api.api(f"releases/{positive_id(draft_id)}")
+        require(
+            release["id"] == draft_id and release["draft"] is True,
+            "expected the identified Release draft",
+        )
     require(release["tag_name"] == tag, "Release tag differs")
     positive_id(release["id"])
     require(not release.get("immutable", False), "Release is immutable")
@@ -440,9 +447,12 @@ def validate_receipt(
                 "native archive identity differs",
             )
             if family == "cli":
+                expected_checks = CLI_CHECKS
+                if tuple(map(int, version.split("."))) >= (0, 7, 0):
+                    expected_checks = expected_checks | {"sparse-browser-profile"}
                 require(
-                    set(receipt["checks"]) == CLI_CHECKS
-                    and len(receipt["checks"]) == len(CLI_CHECKS),
+                    set(receipt["checks"]) == expected_checks
+                    and len(receipt["checks"]) == len(expected_checks),
                     "CLI installation checks are incomplete",
                 )
             else:
@@ -539,8 +549,8 @@ def no_collisions(api, release_id, names):
     )
 
 
-def unchanged_release(api, tag, release_id, revision):
-    current, current_revision = release_identity(api, tag)
+def unchanged_release(api, tag, release_id, revision, draft_id):
+    current, current_revision = release_identity(api, tag, draft_id)
     require(
         current["id"] == release_id and current_revision == revision,
         "Release identity changed during validation or upload",
@@ -559,7 +569,7 @@ def uploaded_assets(api, release_id, ready, names):
         )
 
 
-def promote(api, tag, runs, output, *, publish=False):
+def promote(api, tag, runs, output, *, publish=False, draft_id=None):
     # Installed wheel qualification also imports this module on CPython 3.10.
     import tomllib
 
@@ -569,7 +579,7 @@ def promote(api, tag, runs, output, *, publish=False):
     )
     for run_id in runs.values():
         positive_id(run_id)
-    release, revision = release_identity(api, tag)
+    release, revision = release_identity(api, tag, draft_id)
     version = tag[1:]
     source = tomllib.loads(api.source("Cargo.toml", revision).decode())
     require(
@@ -631,7 +641,7 @@ def promote(api, tag, runs, output, *, publish=False):
         "promotion asset names collide",
     )
     no_collisions(api, release["id"], names)
-    unchanged_release(api, tag, release["id"], revision)
+    unchanged_release(api, tag, release["id"], revision, draft_id)
     ready = output / "verified"
     ready.mkdir()
     checksums = []
@@ -674,22 +684,23 @@ def promote(api, tag, runs, output, *, publish=False):
         "".join(sorted(checksums)), encoding="utf-8", newline="\n"
     )
     if publish:
-        unchanged_release(api, tag, release["id"], revision)
+        unchanged_release(api, tag, release["id"], revision, draft_id)
         no_collisions(api, release["id"], names)
         # Upload the manifest last. Partial uploads are retained on failure; never delete assets.
         data_names = [name for name in names if name != manifest_name]
         api.upload(tag, [ready / name for name in data_names])
         uploaded_assets(api, release["id"], ready, data_names)
-        unchanged_release(api, tag, release["id"], revision)
+        unchanged_release(api, tag, release["id"], revision, draft_id)
         api.upload(tag, [manifest_path])
         uploaded_assets(api, release["id"], ready, names)
-        unchanged_release(api, tag, release["id"], revision)
+        unchanged_release(api, tag, release["id"], revision, draft_id)
     return manifest
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tag", required=True)
+    parser.add_argument("--draft-id", type=int, help="numeric GitHub Release draft ID")
     for family in WORKFLOWS:
         parser.add_argument(f"--{family}-run", required=True, type=int)
     parser.add_argument(
@@ -710,6 +721,7 @@ def main():
             {family: getattr(args, f"{family}_run") for family in WORKFLOWS},
             args.output,
             publish=args.publish,
+            draft_id=args.draft_id,
         )
     except (
         ValueError,

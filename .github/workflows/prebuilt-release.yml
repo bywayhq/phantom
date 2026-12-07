@@ -7,6 +7,10 @@ on:
         description: Existing stable Release tag (vX.Y.Z)
         required: true
         type: string
+      draft_id:
+        description: Numeric draft Release ID, if attaching before publication
+        required: false
+        type: string
       cli_run:
         description: Successful manually dispatched CLI candidate run ID
         required: true
@@ -38,6 +42,7 @@ concurrency:
 
 env:
   RELEASE_TAG: ${{ inputs.tag }}
+  DRAFT_ID: ${{ inputs.draft_id }}
   CLI_RUN: ${{ inputs.cli_run }}
   PYTHON_RUN: ${{ inputs.python_run }}
   NODE_RUN: ${{ inputs.node_run }}
@@ -63,7 +68,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/release/promote_prebuilds.py --tag "$RELEASE_TAG" \
+          draft=()
+          if [[ -n "$DRAFT_ID" ]]; then
+            draft+=(--draft-id "$DRAFT_ID")
+          fi
+          python scripts/release/promote_prebuilds.py --tag "$RELEASE_TAG" "${draft[@]}" \
             --cli-run "$CLI_RUN" --python-run "$PYTHON_RUN" \
             --node-run "$NODE_RUN" --go-run "$GO_RUN" --output target/prebuilt-release
       - name: Retain validation evidence
@@ -98,7 +107,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python scripts/release/promote_prebuilds.py --tag "$RELEASE_TAG" \
+          draft=()
+          if [[ -n "$DRAFT_ID" ]]; then
+            draft+=(--draft-id "$DRAFT_ID")
+          fi
+          python scripts/release/promote_prebuilds.py --tag "$RELEASE_TAG" "${draft[@]}" \
             --cli-run "$CLI_RUN" --python-run "$PYTHON_RUN" \
             --node-run "$NODE_RUN" --go-run "$GO_RUN" --output target/prebuilt-release --publish
       - name: Retain promotion evidence

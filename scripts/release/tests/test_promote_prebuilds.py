@@ -18,7 +18,7 @@ SPEC.loader.exec_module(promotion)
 REVISION = "a" * 40
 LOCK = b"locked dependency bytes\n"
 NPM_LOCK = b"locked npm dependency bytes\n"
-VERSION = "0.3.0"
+VERSION = "0.7.1"
 RUNS = {family: index for index, family in enumerate(promotion.WORKFLOWS, 11)}
 
 
@@ -62,7 +62,7 @@ def candidate(family, target):
             "identity": identity,
             "archive": filename,
             "sha256": payload_hash,
-            "checks": sorted(promotion.CLI_CHECKS)
+            "checks": sorted(promotion.CLI_CHECKS | {"sparse-browser-profile"})
             if family == "cli"
             else {
                 "external_consumer": "passed",
@@ -174,7 +174,7 @@ class FakeGitHub:
                 )
 
     def api(self, endpoint):
-        if endpoint.startswith("releases/tags/"):
+        if endpoint.startswith("releases/tags/") or endpoint == "releases/42":
             return copy.deepcopy(self.release)
         if endpoint.startswith("git/ref/tags/"):
             return {"object": copy.deepcopy(self.reference)}
@@ -228,6 +228,35 @@ class FakeGitHub:
 
 
 class PromotionTests(unittest.TestCase):
+    def test_draft_requires_an_exact_id_and_a_matching_tag(self):
+        api = FakeGitHub()
+        api.release["draft"] = True
+        release, revision = promotion.release_identity(api, f"v{VERSION}", 42)
+        self.assertEqual(revision, REVISION)
+        self.assertEqual(release["id"], 42)
+        with self.assertRaisesRegex(ValueError, "Release tag differs"):
+            promotion.release_identity(api, "v0.7.0", 42)
+        api.release["draft"] = False
+        with self.assertRaisesRegex(ValueError, "identified Release draft"):
+            promotion.release_identity(api, f"v{VERSION}", 42)
+
+    def test_cli_receipt_requires_sparse_profile_coverage(self):
+        target = "x86_64-unknown-linux-gnu"
+        filename, payload, receipt = candidate("cli", target)
+        receipt["checks"].remove("sparse-browser-profile")
+        with self.assertRaisesRegex(ValueError, "CLI installation checks"):
+            promotion.validate_receipt(
+                "cli",
+                target,
+                VERSION,
+                REVISION,
+                LOCK,
+                NPM_LOCK,
+                receipt,
+                filename,
+                hashed(payload),
+            )
+
     def test_python_wheel_qualification_accepts_only_named_platform_skips(self):
         skip = (
             "test_dns_cache.DnsCacheTests."

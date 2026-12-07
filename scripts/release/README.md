@@ -45,6 +45,15 @@ Only successful candidates are uploaded. This workflow does not publish a
 GitHub Release or upload packages to any registry. Builds are native and require
 the runtime dependencies listed in their receipts. Check those before deployment.
 
+## Promote verified GitHub Release assets
+
+To attach candidates before publishing an immutable GitHub Release, create a
+draft for the signed tag and use **Promote prebuilt Release assets** with the
+tag, the numeric draft ID, and the four successful exact-tag candidate run
+IDs. Enable the publish input to attach the files. Check the manifest and
+attached digests before publishing the draft. Draft access requires a GitHub
+credential with repository contents write access.
+
 ## Prepare and verify
 
 Use Python 3.12 or later for these scripts. Run from a clean release commit
