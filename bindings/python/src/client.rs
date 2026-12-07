@@ -17,6 +17,7 @@ use crate::{
     network, pool, profile,
     proxy_route::NativeRoute,
     runtime, session,
+    tcp_connector::{Connector, NativeTcpConnector},
     transport_diagnostics::{self, NativeTlsKeyLog},
 };
 
@@ -93,12 +94,13 @@ pub(super) struct NativeClient {
     client: Client,
     protocol: String,
     lifecycle: Arc<Lifecycle>,
+    tcp_connector: Option<Arc<Connector>>,
 }
 
 #[pymethods]
 impl NativeClient {
     #[new]
-    #[pyo3(signature = (profile, protocol, context=None, proxy=None, cookies=true, timeout_ms=None, base_url=None, roots=Vec::new(), proxy_roots=Vec::new(), proxy_username=None, proxy_password=None, timeouts=None, redirect_maximum_hops=None, retry_policy=None, server_spki_pins=None, proxy_server_spki_pins=None, client_certificate=None, client_certificates_for=None, network=None, pool=None, redirect_credential_headers=None, *, route=None, environment_proxies=None, cookie_limits=None, http1_write_strategy=None, transport_diagnostics=None))]
+    #[pyo3(signature = (profile, protocol, context=None, proxy=None, cookies=true, timeout_ms=None, base_url=None, roots=Vec::new(), proxy_roots=Vec::new(), proxy_username=None, proxy_password=None, timeouts=None, redirect_maximum_hops=None, retry_policy=None, server_spki_pins=None, proxy_server_spki_pins=None, client_certificate=None, client_certificates_for=None, network=None, pool=None, redirect_credential_headers=None, *, route=None, environment_proxies=None, cookie_limits=None, http1_write_strategy=None, transport_diagnostics=None, tcp_connector=None))]
     #[allow(clippy::too_many_arguments)]
     fn new(
         profile: &Bound<'_, PyAny>,
@@ -127,6 +129,7 @@ impl NativeClient {
         cookie_limits: Option<&Bound<'_, PyAny>>,
         http1_write_strategy: Option<&Bound<'_, PyAny>>,
         transport_diagnostics: Option<&Bound<'_, PyAny>>,
+        tcp_connector: Option<&NativeTcpConnector>,
     ) -> PyResult<Self> {
         let mut network = network::parse(network)?;
         let pool = pool::parse(pool)?;
@@ -145,6 +148,10 @@ impl NativeClient {
         if !matches!(protocol, "h1" | "h2" | "h3" | "negotiated") {
             return Err(error::input("invalid_protocol"));
         }
+        if tcp_connector.is_some() && protocol == "h3" {
+            return Err(error::input("tcp_connector_requires_tcp"));
+        }
+        let tcp_connector = tcp_connector.map(NativeTcpConnector::owner);
         let profile = profile::select(profile, context)?;
         let resolver = network.prepare_dns(&profile)?;
         let mut builder = Client::builder(profile)
@@ -206,6 +213,9 @@ impl NativeClient {
         } else if cookies {
             builder = builder.cookies();
         }
+        if let Some(connector) = &tcp_connector {
+            builder = builder.tcp_connector(connector.connector());
+        }
         let builder = pool.apply(network.apply(builder)?);
         let client = transport_diagnostics
             .apply(builder)
@@ -215,6 +225,7 @@ impl NativeClient {
             client,
             protocol: protocol.to_owned(),
             lifecycle: Arc::default(),
+            tcp_connector,
         })
     }
 
@@ -235,6 +246,7 @@ impl NativeClient {
         self.lifecycle.is_closed() || self.client.is_closed()
     }
 
+    #[pyo3(signature = (cookies, dns, client_hints, discovery, tickets, *, tcp_connector=None))]
     fn fork(
         &self,
         cookies: bool,
@@ -242,19 +254,32 @@ impl NativeClient {
         client_hints: bool,
         discovery: bool,
         tickets: bool,
-    ) -> Self {
-        Self {
-            client: self.client.fork(
-                SessionSharing::none()
-                    .cookies(cookies)
-                    .dns(dns)
-                    .client_hints(client_hints)
-                    .discovery(discovery)
-                    .tickets(tickets),
-            ),
+        tcp_connector: Option<&NativeTcpConnector>,
+    ) -> PyResult<Self> {
+        let sharing = SessionSharing::none()
+            .cookies(cookies)
+            .dns(dns)
+            .client_hints(client_hints)
+            .discovery(discovery)
+            .tickets(tickets);
+        let tcp_connector = tcp_connector.map(NativeTcpConnector::owner).or_else(|| {
+            self.tcp_connector
+                .as_ref()
+                .map(|connector| connector.fork())
+        });
+        let client = match &tcp_connector {
+            Some(connector) => self
+                .client
+                .fork_with_tcp_connector(sharing, connector.connector())
+                .map_err(client_certificate::build_error)?,
+            None => self.client.fork(sharing),
+        };
+        Ok(Self {
+            client,
             protocol: self.protocol.clone(),
             lifecycle: Arc::default(),
-        }
+            tcp_connector,
+        })
     }
 
     fn export_session(&self, py: Python<'_>, key: &Bound<'_, PyBytes>) -> PyResult<Vec<u8>> {
@@ -306,6 +331,7 @@ impl NativeClient {
             client: session::restore(py, &self.client, snapshot, key, receiving_routes)?,
             protocol: self.protocol.clone(),
             lifecycle: Arc::default(),
+            tcp_connector: None,
         })
     }
 
@@ -314,6 +340,7 @@ impl NativeClient {
         py: Python<'py>,
         input: request::Input<'py>,
     ) -> PyResult<Bound<'py, PyAny>> {
+        self.bind_tcp_connector(py)?;
         input.send(py, self)
     }
 
@@ -340,6 +367,7 @@ impl NativeClient {
         route: Option<&NativeRoute>,
         compression: Option<&Bound<'py, PyAny>>,
     ) -> PyResult<Bound<'py, PyAny>> {
+        self.bind_tcp_connector(py)?;
         crate::websocket::connect(
             &self.client,
             self.lifecycle.admit("websocket")?,
@@ -389,6 +417,7 @@ impl NativeClient {
         redirect_credential_headers: Option<&Bound<'_, PyAny>>,
         route: Option<&NativeRoute>,
     ) -> PyResult<Bound<'py, PyAny>> {
+        self.bind_tcp_connector(py)?;
         crate::event_source::connect(
             py,
             &self.client,
@@ -416,6 +445,7 @@ impl NativeClient {
     }
 
     fn close_idle_connections<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.check_tcp_connector_loop(py)?;
         let client = self.client.clone();
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             client.close_idle_connections().await;
@@ -424,6 +454,7 @@ impl NativeClient {
     }
 
     fn refresh_connections<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.check_tcp_connector_loop(py)?;
         let client = self.client.clone();
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             client.refresh_connections().await;
@@ -457,20 +488,44 @@ impl NativeClient {
         let deadline = tokio::time::Instant::now()
             .checked_add(Duration::from_millis(timeout_ms))
             .ok_or_else(|| error::input("invalid_timeout"))?;
+        self.check_tcp_connector_loop(py)?;
         self.lifecycle.close();
         let client = self.client.clone();
         let lifecycle = Arc::clone(&self.lifecycle);
+        let connector = self.tcp_connector.clone();
         pyo3_async_runtimes::tokio::future_into_py(py, async move {
             tokio::time::timeout_at(deadline, async {
                 lifecycle.drained().await;
                 client.shutdown().await;
+                if let Some(connector) = connector {
+                    connector.drained().await?;
+                }
+                Ok(())
             })
             .await
-            .map_err(|_| error::input("shutdown_timeout"))
+            .map_err(|_| error::input("shutdown_timeout"))?
         })
     }
 
-    fn abort(&self) {
+    fn abort(&self, py: Python<'_>) -> PyResult<()> {
+        self.check_tcp_connector_loop(py)?;
         self.lifecycle.abort();
+        Ok(())
+    }
+}
+
+impl NativeClient {
+    fn bind_tcp_connector(&self, py: Python<'_>) -> PyResult<()> {
+        if let Some(connector) = &self.tcp_connector {
+            connector.bind(py)?;
+        }
+        Ok(())
+    }
+
+    fn check_tcp_connector_loop(&self, py: Python<'_>) -> PyResult<()> {
+        if let Some(connector) = &self.tcp_connector {
+            connector.check_loop(py)?;
+        }
+        Ok(())
     }
 }

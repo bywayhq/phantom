@@ -28,6 +28,7 @@ mod response;
 mod runtime;
 mod session;
 mod streaming_multipart;
+mod tcp_connector;
 mod transfer;
 mod transport_diagnostics;
 mod upload;
@@ -36,6 +37,8 @@ mod websocket;
 #[pymodule]
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<client::NativeClient>()?;
+    module.add_class::<tcp_connector::NativeTcpConnector>()?;
+    module.add_class::<tcp_connector::NativeTcpOperation>()?;
     module.add_class::<client_certificate::NativeClientCertificate>()?;
     module.add_class::<diagnostics::NativeRequestDiagnostics>()?;
     module.add_class::<transport_diagnostics::NativeTlsKeyLog>()?;

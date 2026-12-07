@@ -83,11 +83,25 @@ interface can provide the same capability with a different shape, such as
 | Response consumption | Bounded byte, text and JSON readers, charset-aware text and line iteration, ordered headers and trailers, and Link parsing are available. Python applications can apply their own XML decoder to bounded bytes. |
 | Session and tuning | Cookie jar limits, sharing, snapshots, storage, pool capacities, and HTTP/1 write strategy are available. TLS key logging and qlog use explicit transport diagnostics settings. |
 | Profiles and WebSocket | Catalog profiles expose layer evidence and request context availability. Sparse declarations, capture import, complete profile documents and offline bundles are available. WebSockets support ordered compression offers and negotiated settings. |
-| Caller-owned networking | Rust stream and connector traits need a Python ownership and cancellation contract. Verify callback execution, backpressure, error mapping and destination checks before adding transport injection. |
+| Caller-owned networking | Async clients can install or fork with a custom TCP connector for direct HTTP/1.1, HTTP/2 and ALPN. Tokio drives bounded read and write operations on streams owned by the Python event loop. The async client waits for connector cleanup during shutdown. |
 
 The Rust [HTTP client](../../crates/phantom/src/client.rs),
 [request builder](../../crates/phantom/src/request.rs), and
 [route types](../../crates/phantom/src/route.rs) define transport semantics.
+
+## Caller-owned TCP streams
+
+Each native client binds its connector to the first event loop that opens a
+request, WebSocket or EventSource. A fork owns independent callback admission
+and connection lifetimes. The Rust stream adapter holds at most one read and
+one write operation per stream, with a 64 KiB limit per operation.
+The write operation completes after Python stream backpressure permits progress.
+
+The callback adapter cancels pending work on its owning loop when Tokio drops
+an operation. A callback may return a stream after cancellation. The adapter
+takes ownership and closes that stream before client shutdown settles.
+A full close waits for cancelled I/O to unwind. The owning loop must stay alive
+through shutdown. Core route checks, TLS verification and pooling still apply.
 
 ## Verify changes
 

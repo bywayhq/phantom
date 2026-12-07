@@ -193,7 +193,22 @@ class SignatureTests(unittest.TestCase):
 
     def test_sync_options_and_defaults_match_async_signatures(self):
         # Callback return types differ: only AsyncClient accepts awaitables.
-        constructors = [inspect.signature(owner) for owner in (Client, AsyncClient)]
+        sync_constructor = inspect.signature(Client)
+        async_constructor = inspect.signature(AsyncClient)
+        self.assertNotIn("tcp_connector", sync_constructor.parameters)
+        connector = async_constructor.parameters["tcp_connector"]
+        self.assertIs(connector.kind, inspect.Parameter.KEYWORD_ONLY)
+        self.assertIsNone(connector.default)
+        constructors = [
+            sync_constructor,
+            async_constructor.replace(
+                parameters=[
+                    parameter
+                    for parameter in async_constructor.parameters.values()
+                    if parameter.name != "tcp_connector"
+                ]
+            ),
+        ]
         self.assertEqual(
             *(
                 signature.replace(

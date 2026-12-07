@@ -128,6 +128,7 @@ def _failure(error: _native.NativeError) -> Error:
     failure = WebSocketError(
         mapped.category, mapped.kind, mapped.protocol, mapped.timeout_phase
     )
+    failure.original = mapped.original
     response = cast("_native.NativeResponse | None", getattr(error, "response", None))
     if response is not None:
         failure.response = AsyncResponse(response)

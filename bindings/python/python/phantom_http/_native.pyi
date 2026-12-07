@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from os import PathLike
 from typing import Literal, TypeAlias, TypedDict
 
@@ -416,6 +416,20 @@ class _RequestInput(_RequestFields):
     url: str
     headers: list[tuple[str, bytes, bool]]
 
+class NativeTcpOperation:
+    @property
+    def cancelled(self) -> bool: ...
+    def set_cancel(self, cancel: Callable[[], object], /) -> None: ...
+    def complete(self, result: object, /) -> None: ...
+    def fail(self, error: BaseException, /) -> None: ...
+
+class NativeTcpConnector:
+    def __init__(
+        self,
+        dispatch: Callable[..., None],
+        maximum: int,
+    ) -> None: ...
+
 class NativeClient:
     @property
     def key_log(self) -> NativeTlsKeyLog | None: ...
@@ -494,6 +508,7 @@ class NativeClient:
         cookie_limits: CookieLimits | None = None,
         http1_write_strategy: _Http1WriteStrategy | None = None,
         transport_diagnostics: TransportDiagnostics | None = None,
+        tcp_connector: NativeTcpConnector | None = None,
     ) -> None: ...
     @property
     def cookies(self) -> NativeCookies: ...
@@ -506,6 +521,8 @@ class NativeClient:
         client_hints: bool,
         discovery: bool,
         tickets: bool,
+        *,
+        tcp_connector: NativeTcpConnector | None = None,
     ) -> NativeClient: ...
     def export_cookies(self) -> list[_CookieFields] | None: ...
     def import_cookies(self, entries: list[_CookieFields]) -> None: ...

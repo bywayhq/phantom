@@ -78,7 +78,11 @@ fn error_details(error: &WebSocketError) -> PyErr {
         _ => "unknown",
     };
     let phase = error.timeout_phase().map(error::timeout_phase);
-    error::NativeError::new_err(("websocket", kind, None::<String>, phase))
+    let failure = error::NativeError::new_err(("websocket", kind, None::<String>, phase));
+    Python::attach(|py| {
+        error::attach_original(failure.value(py).as_any(), error)
+            .map_or_else(|error| error, |()| failure)
+    })
 }
 
 fn handshake_error(error: WebSocketError, url: String, lifecycle: &Arc<Lifecycle>) -> PyErr {

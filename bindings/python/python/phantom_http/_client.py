@@ -86,6 +86,7 @@ from ._session import (
 from ._sse import _DEFAULT_SSE_LIMITS, AsyncEventStream, SseLimits
 from ._state_transfer import AltSvcSnapshot, CookieSnapshot
 from ._streaming_body import StreamingBody
+from ._tcp_connector import AsyncTcpConnector
 from ._transfer import TransferControl
 from ._transport_diagnostics import TlsKeyLog, TransportDiagnostics
 from ._websocket import (
@@ -117,6 +118,7 @@ class _ClientFields(TypedDict, total=False):
     network: NetworkOptions
     pool: PoolOptions
     transport_diagnostics: TransportDiagnostics
+    tcp_connector: _native.NativeTcpConnector
     server_spki_pins: tuple[bytes, ...]
     proxy_server_spki_pins: tuple[bytes, ...]
 
@@ -148,6 +150,7 @@ class AsyncClient:
         client_certificate: ClientCertificate | None = None,
         client_certificates_for: tuple[tuple[str, ClientCertificate], ...] = (),
         network: NetworkOptions | None = None,
+        tcp_connector: AsyncTcpConnector | None = None,
         pool: PoolOptions | None = None,
         transport_diagnostics: TransportDiagnostics | None = None,
         header_hooks: Iterable[_header_hooks.AsyncHeaderHook] = (),
@@ -202,6 +205,10 @@ class AsyncClient:
         proxy_uri, proxy_username, proxy_password = proxy_fields or (None, None, None)
         roots = Trust() if trust is None else trust
         client_fields: _ClientFields = {}
+        if tcp_connector is not None:
+            if type(tcp_connector) is not AsyncTcpConnector:
+                raise TypeError("tcp_connector must be AsyncTcpConnector")
+            client_fields["tcp_connector"] = tcp_connector._native
         if http1_write_strategy != "automatic":
             client_fields["http1_write_strategy"] = http1_write_strategy
         if environment_proxies is not None:
@@ -365,20 +372,31 @@ class AsyncClient:
             permessage_deflate,
         )
 
-    def fork(self, *, sharing: SessionSharing = _NO_SHARED_STATE) -> AsyncClient:
-        """Create open independent pools, sharing only selected live state."""
+    def fork(
+        self,
+        *,
+        sharing: SessionSharing = _NO_SHARED_STATE,
+        tcp_connector: AsyncTcpConnector | None = None,
+    ) -> AsyncClient:
+        """Create independent pools and optionally replace a custom TCP opener."""
         if not isinstance(sharing, SessionSharing):
             raise TypeError("sharing must be SessionSharing")
-        return self._with_native(
-            _call(
-                self._native.fork,
-                sharing.cookies,
-                sharing.dns,
-                sharing.client_hints,
-                sharing.discovery,
-                sharing.tickets,
-            )
+        sharing_flags = (
+            sharing.cookies,
+            sharing.dns,
+            sharing.client_hints,
+            sharing.discovery,
+            sharing.tickets,
         )
+        if tcp_connector is None:
+            native = _call(self._native.fork, *sharing_flags)
+        else:
+            if type(tcp_connector) is not AsyncTcpConnector:
+                raise TypeError("tcp_connector must be AsyncTcpConnector")
+            native = _call(
+                self._native.fork, *sharing_flags, tcp_connector=tcp_connector._native
+            )
+        return self._with_native(native)
 
     async def export_cookies(self) -> CookieSnapshot | None:
         """Export cookies oldest first; None means the cookie jar is disabled."""

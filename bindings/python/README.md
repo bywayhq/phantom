@@ -604,6 +604,53 @@ buffers separate from the header buffer. The default, `"automatic"`, selects
 buffering based on the connected stream's vectored-write support. The choice
 can affect TLS record grouping while preserving HTTP fields and framing.
 
+### Custom TCP connectors
+
+Use `AsyncTcpConnector` when your application needs to select how direct TCP
+connections open. The callback receives a `ConnectTarget` with the URL host
+and effective port. It can return the pair from `asyncio.open_connection()`.
+
+```python
+import asyncio
+
+from phantom_http import AsyncClient, AsyncTcpConnector, ConnectTarget
+
+
+async def connect(target: ConnectTarget):
+    return await asyncio.open_connection(target.host, target.port)
+
+
+async with AsyncClient(
+    profile=PROFILE, tcp_connector=AsyncTcpConnector(connect)
+) as client:
+    async with await client.get("https://example.com/") as response:
+        print(await response.text(max_bytes=8192))
+```
+
+Return a fresh, connected plaintext stream on each call, including for HTTPS.
+Phantom runs TLS and verifies the URL host. It also owns the HTTP authority,
+deadlines, and connection pools. The callback owns DNS and socket setup.
+This option applies to direct HTTP/1.1, HTTP/2 and ALPN on `AsyncClient`.
+Proxy routing, HTTP/3, discovery, Phantom-managed DNS and source binding are
+incompatible with a custom connector. Portable session and TLS ticket
+snapshots are unavailable for these clients. In-memory TLS resumption still
+works.
+
+A custom stream can implement `AsyncByteStream`. Its `read(maximum)` returns
+at most that many bytes, with empty bytes indicating EOF. Its `write(data)`
+accepts the full buffer and awaits flow control. `write_eof()` closes the
+write direction, and `aclose()` closes the stream. One read and one write may
+be active together. Once Phantom adopts a stream, it owns closing it.
+Invalid or already-owned results are rejected before adoption.
+
+Keep each client's first-use event loop running through `close()` or
+`abort()`. A cancelled open unwinds on that loop, and a late stream returned
+by the callback is closed. Client shutdown waits for stream cleanup within
+its deadline. A timed-out shutdown can be called again after cleanup settles.
+`max_concurrent` limits opening callbacks per client. `fork()` keeps the
+opener with independent pools and callback admission. Use
+`fork(tcp_connector=...)` to replace the opener on a custom-connector client.
+
 ## Budgets and deadlines
 
 Attach one `AttemptBudget(maximum)` as `budget` across requests and clients.

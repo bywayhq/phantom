@@ -1,5 +1,6 @@
 """Type-check this consumer against the installed package, outside the checkout."""
 
+from asyncio import StreamReader, StreamWriter, open_connection
 from collections.abc import (
     AsyncGenerator,
     AsyncIterable,
@@ -15,6 +16,7 @@ from phantom_http import (
     AltSvcAlternative,
     AltSvcRace,
     AltSvcRttDelay,
+    AsyncByteStream,
     AsyncClient,
     AsyncDnsResolver,
     AsyncEventSource,
@@ -23,10 +25,12 @@ from phantom_http import (
     AsyncRedirectCallback,
     AsyncResponse,
     AsyncSessionStore,
+    AsyncTcpConnector,
     AttemptBudget,
     BodyLimitExceeded,
     Client,
     ConnectionRetry,
+    ConnectTarget,
     ConnectUdpProxy,
     ContentDecoding,
     CookieLimits,
@@ -167,6 +171,22 @@ def alternative_racing_options() -> NetworkOptions:
         max_alt_svc_origins=32,
         alt_svc_race=AltSvcRace(origin_delay=AltSvcRttDelay(capacity=64, max_age=60)),
     )
+
+
+async def custom_tcp_connector(profile: str, stream: AsyncByteStream) -> None:
+    async def open_tcp(target: ConnectTarget) -> tuple[StreamReader, StreamWriter]:
+        return await open_connection(target.host, target.port)
+
+    async def open_stream(target: ConnectTarget) -> AsyncByteStream:
+        return stream
+
+    async with (
+        AsyncClient(
+            profile=profile, tcp_connector=AsyncTcpConnector(open_tcp)
+        ) as client,
+        client.fork(tcp_connector=AsyncTcpConnector(open_stream)),
+    ):
+        pass
 
 
 async def typed_proxy_usage(async_client: AsyncClient, sync: Client, url: str) -> None:

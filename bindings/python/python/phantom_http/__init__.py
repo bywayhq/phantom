@@ -124,6 +124,7 @@ from ._storage import AsyncSessionStore, SessionStorageError, SessionStore
 from ._streaming_body import StreamingBody
 from ._sync import Client, HTTPStatusError, Response
 from ._sync_websocket import WebSocket
+from ._tcp_connector import AsyncByteStream, AsyncTcpConnector, ConnectTarget
 from ._transfer import TransferControl, TransferLimits, TransferSnapshot
 from ._transport_diagnostics import TlsKeyLog, TransportDiagnostics
 from ._websocket import (
@@ -213,6 +214,8 @@ for _public_type in (
     AsyncResponse,
     Response,
     AsyncClient,
+    AsyncTcpConnector,
+    ConnectTarget,
     Client,
     HeaderHookContext,
     RequestHooks,
@@ -242,6 +245,7 @@ __all__ = [
     "AltSvcSnapshot",
     "AltSvcSnapshotEntry",
     "AltSvcSnapshotError",
+    "AsyncByteStream",
     "AsyncClient",
     "AsyncDnsResolver",
     "AsyncEventSource",
@@ -251,6 +255,7 @@ __all__ = [
     "AsyncRequestHooks",
     "AsyncResponse",
     "AsyncSessionStore",
+    "AsyncTcpConnector",
     "AsyncWebSocket",
     "AttemptBudget",
     "AttemptBudgetExhausted",
@@ -261,6 +266,7 @@ __all__ = [
     "Client",
     "ClientCertificate",
     "ClientClosed",
+    "ConnectTarget",
     "ConnectUdpProxy",
     "ConnectionRetry",
     "ContentDecoding",
