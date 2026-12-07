@@ -462,13 +462,15 @@ def validate_receipt(
                     and checks["external_consumer"] == "passed",
                     "Go external installation check is incomplete",
                 )
+                tests = checks["tests"]
                 require(
-                    len(checks["tests"]) >= 10
-                    and len(checks["tests"]) == len(set(checks["tests"]))
+                    isinstance(tests, list)
                     and all(
-                        isinstance(item, str) and item.startswith("Test")
-                        for item in checks["tests"]
-                    ),
+                        isinstance(name, str) and name.startswith(("Test", "Example"))
+                        for name in tests
+                    )
+                    and len(tests) == len(set(tests))
+                    and sum(name.startswith("Test") for name in tests) >= 10,
                     "Go installed tests are incomplete",
                 )
     return locks

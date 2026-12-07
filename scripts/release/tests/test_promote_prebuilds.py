@@ -66,7 +66,8 @@ def candidate(family, target):
             if family == "cli"
             else {
                 "external_consumer": "passed",
-                "tests": [f"TestControl{index}" for index in range(10)],
+                "tests": [f"TestControl{index}" for index in range(10)]
+                + ["ExampleClient_Do"],
             },
         }
     else:
@@ -585,6 +586,9 @@ class PromotionTests(unittest.TestCase):
             "go": [
                 lambda r: r["checks"].update(external_consumer="failed"),
                 lambda r: r["checks"].update(tests=[]),
+                lambda r: r["checks"]["tests"].pop(0),
+                lambda r: r["checks"]["tests"].append("ExampleClient_Do"),
+                lambda r: r["checks"]["tests"].append("BenchmarkClient"),
                 lambda r: r["identity"]["tested_host"].update(system="other"),
             ],
         }

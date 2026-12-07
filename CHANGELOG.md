@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Accept passing Go examples in prebuilt release verification receipts.
+
 - Let Python AsyncClient open direct connections through a caller-provided TCP
   connector, with bounded stream I/O and cancellation.
 
