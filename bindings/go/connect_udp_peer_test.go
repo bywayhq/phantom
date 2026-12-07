@@ -14,6 +14,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -59,6 +62,7 @@ func startConnectUDPPeer(t *testing.T, command *exec.Cmd, directory string) conn
 	defer deadline.Stop()
 	poll := time.NewTicker(20 * time.Millisecond)
 	defer poll.Stop()
+	readyPath := filepath.Join(directory, "ready.json")
 	for {
 		select {
 		case err := <-exited:
@@ -67,16 +71,59 @@ func startConnectUDPPeer(t *testing.T, command *exec.Cmd, directory string) conn
 		case <-deadline.C:
 			t.Fatal("CONNECT-UDP peer did not report readiness")
 		case <-poll.C:
-			data, err := os.ReadFile(filepath.Join(directory, "ready.json"))
-			if errors.Is(err, os.ErrNotExist) {
-				continue
+			ready, err := readConnectUDPPeerReady(readyPath)
+			if err != nil {
+				t.Fatal(err)
 			}
-			var ready connectUDPPeerReady
-			if err != nil || json.Unmarshal(data, &ready) != nil || ready.Port == 0 {
-				t.Fatalf("invalid CONNECT-UDP peer readiness: %q, %v", data, err)
+			if ready != nil {
+				return *ready
 			}
-			return ready
 		}
+	}
+}
+
+func readConnectUDPPeerReady(path string) (*connectUDPPeerReady, error) {
+	data, err := os.ReadFile(path)
+	// Windows can briefly deny reads while the peer renames the finished file.
+	const windowsSharingViolation = syscall.Errno(32)
+	if errors.Is(err, os.ErrNotExist) ||
+		(runtime.GOOS == "windows" && errors.Is(err, windowsSharingViolation)) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read CONNECT-UDP peer readiness: %w", err)
+	}
+	var ready connectUDPPeerReady
+	if err := json.Unmarshal(data, &ready); err != nil {
+		return nil, fmt.Errorf("invalid CONNECT-UDP peer readiness %q: %w", data, err)
+	}
+	if ready.Port == 0 {
+		return nil, fmt.Errorf("invalid CONNECT-UDP peer readiness %q: missing or zero port", data)
+	}
+	return &ready, nil
+}
+
+func TestConnectUDPPeerReadinessRejectsInvalidMetadata(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ready.json")
+	if ready, err := readConnectUDPPeerReady(path); err != nil || ready != nil {
+		t.Fatalf("missing readiness = %+v, %v", ready, err)
+	}
+	for _, tc := range []struct {
+		name, data, want string
+	}{
+		{name: "malformed JSON", data: `{"port":`, want: "unexpected end of JSON input"},
+		{name: "missing port", data: `{"leg":"h2"}`, want: "missing or zero port"},
+		{name: "invalid port", data: `{"port":65536}`, want: "cannot unmarshal"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(tc.data), 0600); err != nil {
+				t.Fatal(err)
+			}
+			ready, err := readConnectUDPPeerReady(path)
+			if ready != nil || err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("readiness = %+v, %v; want %q", ready, err, tc.want)
+			}
+		})
 	}
 }
 
