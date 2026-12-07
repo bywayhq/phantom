@@ -45,8 +45,8 @@ func ExampleClient_Do_requestContext() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	client, err := phantom.New(phantom.Config{
-		Profile: "chrome-154-windows", Protocol: "negotiated", Context: "navigation",
+	client, err := phantom.NewBrowserWithConfig("chrome-154-windows", phantom.Config{
+		Timeout: 20 * time.Second,
 	})
 	if err != nil {
 		fmt.Println(err)

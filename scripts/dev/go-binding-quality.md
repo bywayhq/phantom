@@ -65,11 +65,10 @@ request context active through response EOF or close.
 [Go errors](https://pkg.go.dev/errors),
 [Phantom examples](../../bindings/go/example_test.go).
 
-The browser shortcut currently takes only a selector. Using the recipe's
-default context with custom settings goes through `NewBrowserProfile`,
-`New(Config)`, and closing the profile. Evaluate a direct path for this
-workflow when designing the additional routing options. Define precedence
-between named profiles, owned profiles, and explicit context overrides.
+`NewBrowserWithConfig` accepts the existing client settings while preserving
+negotiation and the recipe's default context for empty overrides. The selector
+owns profile selection, and explicit protocol and context settings are honored.
+Use `New(Config)` for a caller-owned profile.
 [Client construction](../../bindings/go/client.go),
 [Go profiles](../../bindings/go/profile.go).
 

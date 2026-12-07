@@ -24,12 +24,31 @@ type Client struct {
 
 // NewBrowser creates a negotiated client with the recipe's declared default context.
 func NewBrowser(selector string) (*Client, error) {
+	return NewBrowserWithConfig(selector, Config{})
+}
+
+// NewBrowserWithConfig creates a client for the selected recipe using config.
+// Leave Profile and ProfileSettings unset. An empty Protocol uses "negotiated"
+// and an empty Context uses the recipe's default. Set Context to "raw" to omit
+// the template. All other settings follow New.
+func NewBrowserWithConfig(selector string, config Config) (*Client, error) {
+	if config.Profile != "" || config.ProfileSettings != nil {
+		return nil, &Error{Kind: "invalid_profile_selection"}
+	}
 	profile, err := NewBrowserProfile(selector)
 	if err != nil {
 		return nil, err
 	}
 	defer profile.Close()
-	return New(Config{ProfileSettings: profile, Context: "profile", Protocol: "negotiated"})
+
+	config.ProfileSettings = profile
+	if config.Protocol == "" {
+		config.Protocol = "negotiated"
+	}
+	if config.Context == "" {
+		config.Context = "profile"
+	}
+	return New(config)
 }
 
 // New creates a client without making a request. It reads proxy environment

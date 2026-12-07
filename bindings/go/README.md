@@ -14,10 +14,7 @@ import (
 )
 
 func example(ctx context.Context) error {
-    client, err := phantom.New(phantom.Config{
-        Profile: "chrome-154-windows",
-        Protocol: "negotiated",
-        Context: "navigation",
+    client, err := phantom.NewBrowserWithConfig("chrome-154-windows", phantom.Config{
         Timeout: 30 * time.Second,
     })
     if err != nil { return err }
@@ -59,7 +56,12 @@ Supply required fields such as `Referer` and `Origin` in `Request.Headers`.
 Unavailable contexts return a `request_template` error before sending.
 
 `CatalogProfileIDs` lists installed recipes. `NewBrowser(selector)` attaches
-the selected recipe's declared default on a negotiated client.
+the selected recipe's declared default on a negotiated client. Use
+`NewBrowserWithConfig(selector, config)` to keep those defaults while setting
+timeouts, routing, trust, or any other client option. Leave `Profile` and
+`ProfileSettings` unset because the selector supplies the recipe. Set
+`Config.Protocol` for an exact protocol, or `Config.Context` for an available
+named context. Set `Config.Context` to `"raw"` to omit the template.
 
 ```go
 profile, err := phantom.NewCustomProfile(phantom.ProfileDeclaration{
