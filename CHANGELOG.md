@@ -10,6 +10,8 @@
 - Promote checked native packages into a draft GitHub Release before publishing it.
 
 - Restore fresh Cargo installs by updating the yanked `pin-project-lite` pin.
+- Require `serde_json` 1.0.157 or newer for the fixes in RUSTSEC-2026-0649 and
+  RUSTSEC-2026-0650.
 
 - Go supports challenge-driven Digest authentication for HTTP and HTTPS
   proxies, with SHA-2 by default and an explicit legacy MD5 option.
