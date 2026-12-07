@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Let Python AsyncClient open direct connections through a caller-provided TCP
+  connector, with bounded stream I/O and cancellation.
+
 - Let Node clients enable HTTPS-record discovery for HTTP/3 and ECH using
   explicit or OS-configured nameservers.
 - Let Node clients use explicit or OS-configured nameservers and set a minimum
