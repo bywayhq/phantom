@@ -32,7 +32,8 @@ func NewBrowser(selector string) (*Client, error) {
 	return New(Config{ProfileSettings: profile, Context: "profile", Protocol: "negotiated"})
 }
 
-// New creates a client. It performs no request and ignores proxy environment variables.
+// New creates a client without making a request. It reads proxy environment
+// variables only when Config.ProxyFromEnvironment is set.
 func New(config Config) (*Client, error) {
 	hooks, err := snapshotHeaderHooks(config.HeaderHooks, nil)
 	if err != nil {
@@ -57,7 +58,12 @@ func New(config Config) (*Client, error) {
 		wire.TCPConnector = connector.id
 	}
 	wire.Network = networkWire(config.Network)
-	value, err := dispatch(map[string]any{"kind": "new_client", "config": wire}, nil)
+	var proxyEnvironment []byte
+	if wire.ProxyFromEnvironment {
+		proxyEnvironment = snapshotProxyEnvironment()
+		defer clear(proxyEnvironment)
+	}
+	value, err := dispatch(map[string]any{"kind": "new_client", "config": wire}, proxyEnvironment)
 	if err != nil {
 		if connector != nil {
 			connector.beginClose()

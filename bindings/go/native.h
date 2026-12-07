@@ -109,6 +109,12 @@ uint64_t phantom_go_connect_strategy_version(void);
  * Layouts and capability versions for the underlying descriptors are unchanged.
  */
 uint64_t phantom_go_proxy_client_certificate_version(void);
+/* Optional environment proxy ABI 1. Config accepts proxy_from_environment.
+ * When true, new_client takes a caller snapshot in the dispatch body as
+ * NUL-separated name=value entries. An empty body is an empty snapshot.
+ * Omitted or false ignores the environment. Explicit routes take precedence.
+ */
+uint64_t phantom_go_environment_proxy_version(void);
 /* Synchronous profile authoring: command <=64 KiB, raw input/output <=16 MiB,
  * metadata >=256 KiB. A zero output capacity probes the exact export length.
  * No pointers are retained; no HTTP operation or body handle is allocated.

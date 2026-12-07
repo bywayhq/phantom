@@ -5,6 +5,7 @@ type wireConfig struct {
 	ProfileSettings        *uint64                 `json:"profile_settings,omitempty"`
 	Protocol               string                  `json:"protocol"`
 	Context                string                  `json:"context,omitempty"`
+	ProxyFromEnvironment   bool                    `json:"proxy_from_environment,omitempty"`
 	Proxy                  string                  `json:"proxy,omitempty"`
 	ProxyProtocol          ProxyProtocol           `json:"proxy_protocol,omitempty"`
 	ConnectUDP             *ConnectUDPProxy        `json:"connect_udp,omitempty"`
@@ -133,11 +134,16 @@ func configWire(config Config) (*wireConfig, error) {
 	if err != nil {
 		return nil, err
 	}
+	capabilities := proxyRoute.capabilities
+	if config.ProxyFromEnvironment {
+		capabilities |= proxyEnvironmentCapability
+	}
 	return &wireConfig{
 		Profile:                config.Profile,
 		ProfileSettings:        profileID,
 		Protocol:               config.Protocol,
 		Context:                config.Context,
+		ProxyFromEnvironment:   config.ProxyFromEnvironment,
 		Proxy:                  config.Proxy,
 		ProxyProtocol:          config.ProxyProtocol,
 		ConnectUDP:             config.ConnectUDP,
@@ -148,7 +154,7 @@ func configWire(config Config) (*wireConfig, error) {
 		ConnectHeaders:         config.ConnectHeaders,
 		ConnectStrategy:        config.ConnectStrategy,
 		ProxyClientCertificate: proxyRoute.certificateID,
-		proxyCapabilities:      proxyRoute.capabilities,
+		proxyCapabilities:      capabilities,
 		Roots:                  originRoots,
 		ProxyRoots:             proxyRoots,
 		ServerPins:             config.ServerSPKIPins,

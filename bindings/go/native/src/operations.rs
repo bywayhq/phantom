@@ -1446,6 +1446,7 @@ pub(super) fn execute_with_request_options(
                         .cloned()
                         .ok_or_else(|| Failure::new("tcp_connector_closed"))
                 })?;
+                config.prepare_environment_proxies(bytes)?;
                 let client = NativeClient::new(config)?;
                 let id = state.id()?;
                 state.clients.insert(id, client);

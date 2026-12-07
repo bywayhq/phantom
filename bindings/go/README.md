@@ -356,11 +356,22 @@ can leave some pools unvisited. Use `ClearSessionTickets`, `ClearDNSCache`,
 ## Routing and trust
 
 `Config.BaseURL` joins relative request URLs; a trailing slash appends to its
-directory. Routing is direct unless `Proxy` selects HTTP(S), SOCKS4(a) or
-SOCKS5(h). Proxy environment variables are ignored. Set `ProxyCredentials` for
-HTTP Basic or SOCKS5 username/password auth, separately from the URI.
+directory. Routing defaults to direct, and `Proxy` selects HTTP(S), SOCKS4(a)
+or SOCKS5(h). Set `ProxyCredentials` for HTTP Basic or SOCKS5 username/password
+auth, separately from the URI.
 `AdditionalRootsDER` and `ProxyAdditionalRootsDER` separately extend origin
 and HTTPS-proxy trust while retaining certificate verification.
+
+Set `Config.ProxyFromEnvironment` to read `HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY`, and `NO_PROXY` once at client creation. Lowercase names take
+precedence. A matching `NO_PROXY` rule selects direct routing before the
+scheme-specific proxy or `ALL_PROXY`. When `REQUEST_METHOD` is present, the
+uppercase `HTTP_PROXY` setting is ignored. Explicit client and request routes
+take precedence, and each redirect resolves the route for its destination.
+An older native library returns `native_environment_proxy_unavailable` when
+the option is enabled. Session checkpoints are unavailable on clients with
+environment proxy routing enabled.
+[Environment proxy parsing rules](../../crates/phantom/src/environment_proxy.rs).
 
 Set `ProxyProtocol: phantom.ProxyHTTP2` with an explicit `https://` proxy
 URL to speak HTTP/2 to the proxy. This option is available in `Config`,

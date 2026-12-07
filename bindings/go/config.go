@@ -29,7 +29,10 @@ type Config struct {
 	// Protocol is required. Use "h1", "h2", "h3", or "negotiated".
 	Protocol string
 	Context  string
-	Proxy    string
+	// ProxyFromEnvironment reads the proxy environment once during New.
+	// Explicit client and request routes take precedence over the snapshot.
+	ProxyFromEnvironment bool
+	Proxy                string
 	// ProxyProtocol optionally requires HTTP/2 to the explicit HTTPS proxy.
 	ProxyProtocol ProxyProtocol
 	// ProxyCredentials configures HTTP Basic or SOCKS5 username/password auth.

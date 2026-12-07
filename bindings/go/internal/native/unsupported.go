@@ -77,6 +77,7 @@ func LoadProxyDigest() error            { return &Failure{Kind: "unsupported_pla
 func LoadConnectHeaders() error         { return &Failure{Kind: "unsupported_platform"} }
 func LoadConnectStrategy() error        { return &Failure{Kind: "unsupported_platform"} }
 func LoadProxyClientCertificate() error { return &Failure{Kind: "unsupported_platform"} }
+func LoadEnvironmentProxy() error       { return &Failure{Kind: "unsupported_platform"} }
 
 func Operation(uint64, uint64, uint64, []byte, *Reply) error {
 	return &Failure{Kind: "unsupported_platform"}

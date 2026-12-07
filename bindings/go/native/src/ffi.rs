@@ -218,6 +218,12 @@ extern "C" fn phantom_go_proxy_client_certificate_version() -> u64 {
     1
 }
 
+// SAFETY: This pointer-free symbol negotiates environment proxy configuration.
+#[unsafe(no_mangle)]
+extern "C" fn phantom_go_environment_proxy_version() -> u64 {
+    1
+}
+
 mod hot;
 
 #[cfg(test)]
@@ -230,6 +236,7 @@ mod tests {
     const _: extern "C" fn() -> u64 = phantom_go_connect_headers_version;
     const _: extern "C" fn() -> u64 = phantom_go_connect_strategy_version;
     const _: extern "C" fn() -> u64 = phantom_go_proxy_client_certificate_version;
+    const _: extern "C" fn() -> u64 = phantom_go_environment_proxy_version;
 
     #[test]
     fn reports_proxy_client_certificate_version_one() {

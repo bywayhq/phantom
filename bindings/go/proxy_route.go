@@ -38,6 +38,7 @@ const (
 	proxyUDPCapability
 	proxyDigestCapability
 	proxyHTTP2Capability
+	proxyEnvironmentCapability
 )
 
 func explicitProxy(proxy string) *string {
@@ -118,6 +119,7 @@ func (capabilities proxyCapabilities) load() error {
 		{proxyUDPCapability, native.LoadConnectUDP},
 		{proxyDigestCapability, native.LoadProxyDigest},
 		{proxyHTTP2Capability, native.LoadProxyProtocol},
+		{proxyEnvironmentCapability, native.LoadEnvironmentProxy},
 	} {
 		if capabilities&capability.flag != 0 {
 			if err := nativeBoundaryError(capability.load()); err != nil {

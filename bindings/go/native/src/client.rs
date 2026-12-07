@@ -4,8 +4,9 @@ use crate::error::Failure;
 use crate::policy::{RedirectPolicy, RequestPolicy};
 use crate::timeouts::Timeouts;
 use phantom::{
-    Client, ConnectUdpProxy, DigestPolicy, HttpAttemptBudget, HttpDigestCredentials, HttpProtocol,
-    Method, RequestBuilder, RequestHeader, Route, ServerSpkiPins,
+    Client, ConnectUdpProxy, DigestPolicy, EnvironmentProxies, EnvironmentProxyErrorKind,
+    HttpAttemptBudget, HttpDigestCredentials, HttpProtocol, Method, RequestBuilder, RequestHeader,
+    Route, ServerSpkiPins,
 };
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroize;
@@ -18,6 +19,10 @@ pub(super) struct Config {
     profile_settings: Option<u64>,
     protocol: String,
     context: Option<String>,
+    #[serde(default)]
+    proxy_from_environment: bool,
+    #[serde(skip)]
+    environment_proxies: Option<Box<EnvironmentProxies>>,
     proxy: Option<String>,
     proxy_protocol: Option<String>,
     proxy_client_certificate: Option<Box<ProxyCertificateId>>,
@@ -52,6 +57,13 @@ pub(super) struct Config {
 }
 
 impl Config {
+    pub(super) fn prepare_environment_proxies(&mut self, snapshot: &[u8]) -> Result<(), Failure> {
+        if self.proxy_from_environment {
+            self.environment_proxies = Some(Box::new(parse_proxy_environment(snapshot)?));
+        }
+        Ok(())
+    }
+
     pub(super) fn prepare_tcp_connector(
         &mut self,
         resolve: impl FnOnce(
@@ -75,6 +87,22 @@ impl Config {
         }
         Ok(())
     }
+}
+
+fn parse_proxy_environment(snapshot: &[u8]) -> Result<EnvironmentProxies, Failure> {
+    let values = snapshot.split(|byte| *byte == 0).filter_map(|entry| {
+        let separator = entry.iter().position(|byte| *byte == b'=')?;
+        let name = std::str::from_utf8(&entry[..separator]).ok()?;
+        // The parser rejects control characters only in selected values.
+        let value = std::str::from_utf8(&entry[separator + 1..]).unwrap_or("\0");
+        Some((name, value))
+    });
+    EnvironmentProxies::from_values(values).map_err(|error| {
+        Failure::new(match error.kind() {
+            EnvironmentProxyErrorKind::TooLarge => "input_limit",
+            _ => "invalid_environment_proxy",
+        })
+    })
 }
 
 #[derive(Deserialize)]
@@ -522,8 +550,9 @@ impl NativeClient {
         let mut builder = match config.network {
             Some(network) => (*network).apply(profile)?,
             None => Client::builder(profile),
-        }
-        .route(configured_route(
+        };
+        let explicit_route = config.proxy.is_some() || config.connect_udp.is_some();
+        let route = configured_route(
             config.proxy.as_deref(),
             config.proxy_protocol.as_deref(),
             config.proxy_credentials,
@@ -536,7 +565,13 @@ impl NativeClient {
                     .proxy_client_certificate
                     .map(|certificate| *certificate),
             },
-        )?);
+        )?;
+        if explicit_route || config.environment_proxies.is_none() {
+            builder = builder.route(route);
+        }
+        if let Some(proxies) = config.environment_proxies {
+            builder = builder.environment_proxies(*proxies);
+        }
         if let Some(owner) = &config.tcp_owner {
             builder = builder.tcp_connector(owner.connector());
         }
@@ -634,6 +669,19 @@ impl NativeClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn environment_proxy_validates_only_selected_snapshot_values() {
+        let ignored = b"REQUEST_METHOD=\0HTTP_PROXY=\xff\0";
+        assert!(parse_proxy_environment(ignored).is_ok());
+        let selected = b"https_proxy=\xff\0HTTPS_PROXY=http://127.0.0.1:8080\0";
+        assert_eq!(
+            parse_proxy_environment(selected)
+                .err()
+                .map(|error| error.kind),
+            Some("invalid_environment_proxy")
+        );
+    }
 
     const CONNECT_UDP_TEMPLATE: &str =
         "https://proxy.example:8443/.well-known/masque/udp/{target_host}/{target_port}/";
