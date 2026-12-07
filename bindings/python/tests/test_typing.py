@@ -148,7 +148,10 @@ class SignatureTests(unittest.TestCase):
         self.assertIs(response["client"], Client)
         self.assertIs(response["response"], AsyncResponse)
         status_error = get_type_hints(phantom_http.HTTPStatusError.__init__)
-        self.assertEqual(status_error["response"], Response | AsyncResponse)
+        self.assertEqual(
+            status_error["response"],
+            Response | AsyncResponse | phantom_http.BufferedResponse,
+        )
 
     def test_public_value_types_keep_their_import_and_serialization_identity(self):
         values = (

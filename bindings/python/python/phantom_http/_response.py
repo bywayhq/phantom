@@ -15,6 +15,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from dataclasses import field as _field
 from typing import (
+    TYPE_CHECKING,
     Literal,
     TypeVar,
     cast,
@@ -33,6 +34,9 @@ from ._errors import (
 )
 from ._links import Link, _parse_links
 from ._sse import _DEFAULT_SSE_LIMITS, AsyncEventStream, SseLimits
+
+if TYPE_CHECKING:
+    from ._sync import Response
 
 _LINE_ENDING = re.compile(r"\r\n?|\n")
 
@@ -110,6 +114,87 @@ class ResponseTrailers:
 
     state: Literal["pending", "unavailable", "complete"]
     headers: tuple[ResponseHeader, ...] | None
+
+
+@dataclass(frozen=True, slots=True)
+class BufferedResponse:
+    """An immutable response snapshot with its complete body in memory."""
+
+    status: int
+    protocol: str
+    url: str = _field(repr=False)
+    headers: ResponseHeaders = _field(repr=False)
+    content: bytes = _field(repr=False)
+    trailers: ResponseTrailers = _field(repr=False)
+    redirects_followed: int
+    connection_setup_retries: int
+    redirect_history: RedirectHistory | None
+    decoded_content_codings: tuple[str, ...]
+
+    @classmethod
+    def _from_response(
+        cls, response: Response | AsyncResponse, content: bytes
+    ) -> BufferedResponse:
+        return cls(
+            status=response.status,
+            protocol=response.protocol,
+            url=response.url,
+            headers=response.headers,
+            content=content,
+            trailers=response.trailers,
+            redirects_followed=response.redirects_followed,
+            connection_setup_retries=response.connection_setup_retries,
+            redirect_history=response.redirect_history,
+            decoded_content_codings=response.decoded_content_codings,
+        )
+
+    @property
+    def status_code(self) -> int:
+        return self.status
+
+    def raise_for_status(self) -> None:
+        """Raise for HTTP 4xx/5xx while retaining this snapshot on the error."""
+        from ._sync import HTTPStatusError
+
+        if 400 <= self.status < 600:
+            raise HTTPStatusError(self)
+
+    def text(self, *, encoding: str = "utf-8", errors: str = "strict") -> str:
+        """Decode the stored bytes with a Python codec and error policy."""
+        _validate_text_codec(encoding, errors, self.protocol)
+        return _decode_text(self.content, encoding, errors, self.protocol)
+
+    def json(self) -> object:
+        """Parse the stored bytes with Python's JSON decoder."""
+        return _decode_json(self.content, self.protocol)
+
+
+def _read_limit(max_bytes: int) -> int:
+    if not isinstance(max_bytes, int) or max_bytes < 0:
+        raise ValueError("max_bytes must be a nonnegative integer")
+    return min(max_bytes, sys.maxsize)
+
+
+def _validate_text_codec(encoding: str, errors: str, protocol: str) -> None:
+    try:
+        codecs.lookup(encoding)
+        codecs.lookup_error(errors)
+    except LookupError:
+        raise DecodeError("response", "encoding", protocol) from None
+
+
+def _decode_text(body: bytes, encoding: str, errors: str, protocol: str) -> str:
+    try:
+        return body.decode(encoding, errors)
+    except (UnicodeError, LookupError):
+        raise DecodeError("response", "text_decode", protocol) from None
+
+
+def _decode_json(body: bytes, protocol: str) -> object:
+    try:
+        return cast(object, _json.loads(body))
+    except (ValueError, RecursionError):
+        raise DecodeError("response", "json_decode", protocol) from None
 
 
 class AsyncResponse:
@@ -319,10 +404,9 @@ class AsyncResponse:
 
     async def read(self, *, max_bytes: int) -> bytes:
         """Collect up to max_bytes; close on completion or a body failure."""
-        if not isinstance(max_bytes, int) or max_bytes < 0:
-            raise ValueError("max_bytes must be a nonnegative integer")
+        maximum = _read_limit(max_bytes)
         try:
-            body = await self._native.read(min(max_bytes, sys.maxsize))
+            body = await self._native.read(maximum)
         except BaseException as error:
             raise await self._close_after_error(error) from None
         await self.aclose()
@@ -332,24 +416,14 @@ class AsyncResponse:
         self, *, max_bytes: int, encoding: str = "utf-8", errors: str = "strict"
     ) -> str:
         """Collect and decode remaining bytes with an explicit input limit."""
-        try:
-            codecs.lookup(encoding)
-            codecs.lookup_error(errors)
-        except LookupError:
-            raise DecodeError("response", "encoding", self.protocol) from None
+        _validate_text_codec(encoding, errors, self.protocol)
         body = await self.read(max_bytes=max_bytes)
-        try:
-            return body.decode(encoding, errors)
-        except (UnicodeError, LookupError):
-            raise DecodeError("response", "text_decode", self.protocol) from None
+        return _decode_text(body, encoding, errors, self.protocol)
 
     async def json(self, *, max_bytes: int) -> object:
         """Collect and parse remaining bytes using Python's JSON decoder."""
         body = await self.read(max_bytes=max_bytes)
-        try:
-            return cast(object, _json.loads(body))
-        except (ValueError, RecursionError):
-            raise DecodeError("response", "json_decode", self.protocol) from None
+        return _decode_json(body, self.protocol)
 
     async def __aenter__(self) -> AsyncResponse:
         return self

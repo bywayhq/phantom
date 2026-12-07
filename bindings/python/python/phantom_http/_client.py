@@ -76,7 +76,7 @@ from ._request_options import (
     _validate_request_template,
 )
 from ._request_template import RequestTemplate
-from ._response import AsyncResponse
+from ._response import AsyncResponse, BufferedResponse, _read_limit
 from ._session import (
     _NO_SHARED_STATE,
     AttemptBudget,
@@ -542,6 +542,20 @@ class AsyncClient:
     ) -> AsyncResponse:
         """Send OPTIONS and return the response head."""
         return await self.request("OPTIONS", url, **options)
+
+    async def request_buffered(
+        self,
+        method: str,
+        url: str,
+        *,
+        max_bytes: int,
+        **options: Unpack[_AsyncRequestOptions],
+    ) -> BufferedResponse:
+        """Send a request and collect its complete body within max_bytes."""
+        maximum = _read_limit(max_bytes)
+        response = await self.request(method, url, **options)
+        content = await response.read(max_bytes=maximum)
+        return BufferedResponse._from_response(response, content)
 
     @asynccontextmanager
     async def stream(

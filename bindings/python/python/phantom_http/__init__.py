@@ -105,6 +105,7 @@ from ._request_template import RequestTemplate
 from ._resolver import AsyncDnsResolver, DnsAnswer, DnsResolver
 from ._response import (
     AsyncResponse,
+    BufferedResponse,
     RedirectHistory,
     RedirectHop,
     ResponseHeader,
@@ -211,6 +212,7 @@ for _public_type in (
     ResponseHeader,
     ResponseHeaders,
     ResponseTrailers,
+    BufferedResponse,
     AsyncResponse,
     Response,
     AsyncClient,
@@ -261,6 +263,7 @@ __all__ = [
     "AttemptBudgetExhausted",
     "Awaitable",
     "BodyLimitExceeded",
+    "BufferedResponse",
     "Callable",
     "CaptureEnvironment",
     "Client",

@@ -28,6 +28,7 @@ from phantom_http import (
     AsyncTcpConnector,
     AttemptBudget,
     BodyLimitExceeded,
+    BufferedResponse,
     Client,
     ConnectionRetry,
     ConnectTarget,
@@ -442,6 +443,20 @@ async def async_response_readers(
     return await json_response.json(max_bytes=100)
 
 
+async def buffered_requests(
+    client: Client, asynchronous: AsyncClient, url: str
+) -> None:
+    sync_response: BufferedResponse = client.request_buffered(
+        "GET", url, max_bytes=8192, params={"page": 1}
+    )
+    response: BufferedResponse = await asynchronous.request_buffered(
+        "GET", url, max_bytes=8192, params={"page": 1}
+    )
+    response.raise_for_status()
+    content: bytes = response.content
+    print(sync_response.text(), content, response.json())
+
+
 async def response_text_streams(text: Response, lines: AsyncResponse) -> None:
     chunks: Generator[str, None, None] = text.iter_text(8192)
     decoded: AsyncGenerator[str, None] = lines.iter_lines(max_line_bytes=16384)
@@ -457,7 +472,7 @@ def response_errors(error: DecodeError | HTTPStatusError) -> None:
     _kind: str = error.kind
     if isinstance(error, HTTPStatusError):
         _status: int = error.status_code
-        _response: Response | AsyncResponse = error.response
+        _response: Response | AsyncResponse | BufferedResponse = error.response
 
 
 def authored_profile(exact_id: str, document: bytes, error: ProfileError) -> Profile:

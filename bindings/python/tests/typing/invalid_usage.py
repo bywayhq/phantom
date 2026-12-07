@@ -378,3 +378,10 @@ async def invalid_logical_hooks(client: AsyncClient, sync: Client) -> None:
         protocol="h1",
         request_hooks=(wrong_result,),  # E: arg-type
     )
+
+
+async def invalid_buffered_requests(
+    client: AsyncClient, sync: Client, url: str
+) -> None:
+    await client.request_buffered("GET", url)  # E: call-arg
+    sync.request_buffered("GET", url, max_bytes="4096")  # E: arg-type

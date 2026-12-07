@@ -64,7 +64,13 @@ from ._request_options import (
 )
 from ._request_template import RequestTemplate
 from ._resolver import AsyncDnsResolver
-from ._response import AsyncResponse, RedirectHistory, ResponseTrailers
+from ._response import (
+    AsyncResponse,
+    BufferedResponse,
+    RedirectHistory,
+    ResponseTrailers,
+    _read_limit,
+)
 from ._session import (
     _NO_SHARED_STATE,
     AttemptBudget,
@@ -89,7 +95,7 @@ from ._websocket_compression import PerMessageDeflate
 class HTTPStatusError(Error):
     """An explicit status check failed; the response remains readable."""
 
-    def __init__(self, response: Response | AsyncResponse) -> None:
+    def __init__(self, response: Response | AsyncResponse | BufferedResponse) -> None:
         super().__init__("response", "http_status", response.protocol)
         self.response = response
         self.status_code = response.status_code
@@ -547,6 +553,20 @@ class Client:
     def options(self, url: str, **options: Unpack[_SyncRequestOptions]) -> Response:
         """Send OPTIONS and return the response head."""
         return self.request("OPTIONS", url, **options)
+
+    def request_buffered(
+        self,
+        method: str,
+        url: str,
+        *,
+        max_bytes: int,
+        **options: Unpack[_SyncRequestOptions],
+    ) -> BufferedResponse:
+        """Send a request and collect its complete body within max_bytes."""
+        maximum = _read_limit(max_bytes)
+        response = self.request(method, url, **options)
+        content = response.read(max_bytes=maximum)
+        return BufferedResponse._from_response(response, content)
 
     @contextlib.contextmanager
     def stream(

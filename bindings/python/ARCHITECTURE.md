@@ -59,10 +59,10 @@ CPython and subinterpreters each need lifecycle and packaging qualification.
 ## Public workflow and Rust coverage
 
 Use `Client` and `AsyncClient` with their matching context managers. Preserve the
-head-first request contract and explicit body limits. A future buffered helper
-can offer a common one-call workflow with an explicit limit and deterministic
-cleanup. Useful precedents for request preparation, client defaults and streamed
-iteration are HTTPX's `build_request`/`send` and Requests' prepared request and
+head-first request contract and explicit body limits. Both clients offer
+`request_buffered()` for bounded collection. It returns an immutable snapshot
+after the live response releases its body. Useful precedents for request
+preparation, client defaults and streamed iteration are HTTPX's `build_request`/`send` and Requests' prepared request and
 session workflows. Carry over the calling conventions while preserving Phantom's
 ordered duplicate headers, sensitive flags and routing and protocol choices.
 [HTTPX clients](https://www.python-httpx.org/advanced/clients/),

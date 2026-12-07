@@ -215,6 +215,26 @@ and omits the delimiters. The line limit counts UTF-8 bytes. Use `for` or
 `async for` according to the client, and close the response or iterator if
 you stop early.
 
+### Buffered responses
+
+Use `request_buffered()` when you want the complete response in one call.
+It accepts the same request options as `request()` and requires a response
+body limit. Use `await` with `AsyncClient`.
+
+```python
+with Client(profile=PROFILE) as client:
+    response = client.request_buffered("GET", "https://example.com/", max_bytes=262_144)
+    response.raise_for_status()
+    print(response.text())
+```
+
+The result is a `BufferedResponse` with immutable `content` bytes, status, URL,
+protocol, ordered headers and trailers, and redirect and retry metadata.
+Its `text()` and `json()` methods read the stored bytes, so you can use them
+after the client closes. The limit applies to body bytes after any configured
+content decoding. Overflow raises `BodyLimitExceeded` and releases the live
+response. The status remains available for explicit checks.
+
 ## WebSockets
 
 Use `client.websocket(url)` with `with`, or `async with` on an async client:
