@@ -1,4 +1,4 @@
-//! DNS cache overrides, host overrides and socket source selection.
+//! Client discovery, DNS cache, host overrides and socket source selection.
 
 use std::{net::IpAddr, time::Duration};
 
@@ -20,8 +20,27 @@ pub(crate) fn apply(
     options: NetworkOptions,
     profile_dns_cache: Option<DnsCacheSettings>,
 ) -> Result<ClientBuilder> {
-    if let Some(maximum) = options.max_alt_svc_origins {
-        builder = builder.alt_svc(positive_count(maximum)?);
+    let max_alt_svc_origins = options
+        .max_alt_svc_origins
+        .map(positive_count)
+        .transpose()?;
+    if let Some(maximum) = max_alt_svc_origins {
+        builder = builder.alt_svc(maximum);
+    }
+    if let Some(Either::A(discovery)) = options.https_record_discovery {
+        if options.unix_socket.is_some() {
+            return Err(failure(
+                "InvalidConfiguration",
+                "httpsRecordDiscovery cannot be combined with unixSocket",
+            ));
+        }
+        if max_alt_svc_origins.is_none() {
+            return Err(failure(
+                "InvalidConfiguration",
+                "httpsRecordDiscovery requires maxAltSvcOrigins",
+            ));
+        }
+        builder = builder.https_record_discovery(discovery.resolver()?);
     }
     match options.dns_cache {
         None => {}
@@ -132,6 +151,9 @@ fn dns_cache(
         },
     };
 
+    if let Some(milliseconds) = options.min_record_ttl_ms {
+        settings.min_record_ttl = cache_duration(milliseconds)?;
+    }
     if let Some(milliseconds) = options.stale_grace_ms {
         settings.stale_grace = cache_duration(milliseconds)?;
     }
@@ -282,6 +304,7 @@ mod tests {
             DnsCacheOptions {
                 max_entries: Some(BigInt::from(19_u64)),
                 ttl_ms: Some(0.25),
+                min_record_ttl_ms: Some(15.5),
                 stale_grace_ms: Some(12.75),
                 negative_ttl_ms: Some(Either::A(3.125)),
                 system_ttl: Some("firefox-windows".into()),
@@ -293,6 +316,7 @@ mod tests {
         )?;
         assert_eq!(settings.max_entries.get(), 19);
         assert_eq!(settings.ttl, Duration::from_micros(250));
+        assert_eq!(settings.min_record_ttl, Duration::from_micros(15500));
         assert_eq!(settings.stale_grace, Duration::from_micros(12750));
         assert_eq!(settings.negative_ttl, Some(Duration::from_micros(3125)));
         assert_eq!(settings.system_ttl, SystemDnsTtlPolicy::FirefoxWindows);
@@ -304,6 +328,7 @@ mod tests {
 
         let reset = dns_cache(
             DnsCacheOptions {
+                min_record_ttl_ms: Some(0.0),
                 negative_ttl_ms: Some(Either::A(0.0)),
                 system_ttl: Some("ignore".into()),
                 address_failure_policy: Some(Either::A("ignore".into())),
@@ -311,6 +336,7 @@ mod tests {
             },
             Some(settings),
         )?;
+        assert_eq!(reset.min_record_ttl, Duration::ZERO);
         assert_eq!(reset.negative_ttl, Some(Duration::ZERO));
         assert_eq!(reset.system_ttl, SystemDnsTtlPolicy::Ignore);
         assert_eq!(
@@ -322,13 +348,18 @@ mod tests {
 
     #[test]
     fn cache_rejects_invalid_durations_and_preserves_maximum_safe_milliseconds() -> Result<()> {
+        let profile = Some(phantom_profile::browser::chrome::v154_dns_cache());
         for milliseconds in [
             -0.5,
             f64::NAN,
             f64::INFINITY,
             MAXIMUM_SAFE_MILLISECONDS + 1.0,
         ] {
-            assert!(cache_duration(milliseconds).err().is_some_and(|error| {
+            let options = DnsCacheOptions {
+                min_record_ttl_ms: Some(milliseconds),
+                ..DnsCacheOptions::default()
+            };
+            assert!(dns_cache(options, profile).err().is_some_and(|error| {
                 error.reason.starts_with("PHANTOM:InvalidConfiguration:")
             }));
         }

@@ -2,7 +2,6 @@
 'use strict';
 
 const { addAbortListener } = require('node:events');
-const { types } = require('node:util');
 
 const { bytes, apply, lengthOf } = require('./bytes.cjs');
 const { prepareClientOptions } = require('./client-options.cjs');
@@ -12,7 +11,6 @@ const { PhantomError, translated } = require('./errors.cjs');
 const { openEventSource } = require('./event-source.cjs');
 const { headerHooks, isHeaderHookContext, pumpHeaderHooks } = require('./header-hooks.cjs');
 const native = require('./native.cjs');
-const { preparedBodyHandle } = require('./prepared-body.cjs');
 const { Profile } = require('./profile.cjs');
 const {
   requestHookBundles, logicalMask, requestFailure, pendingCallbackFailure, consumeCallbackFailure,
@@ -27,9 +25,7 @@ const {
   ticketKey, ticketBytes, ticketRoutes,
 } = require('./session.cjs');
 const { saveSession, loadSession } = require('./session-storage.cjs');
-const {
-  runUpload, pumpMultipart, pumpUpload, multipartOptions, uploadLength, claimMultipart, uploadError, isUploadContext,
-} = require('./upload.cjs');
+const { prepareRequestBody, uploadError, isUploadContext } = require('./upload.cjs');
 const { integer, positiveCount } = require('./validation.cjs');
 const { openWebSocket } = require('./websocket.cjs');
 
@@ -37,11 +33,7 @@ const { openWebSocket } = require('./websocket.cjs');
 /** @typedef {import('../index.js').RequestOptions} RequestOptions */
 /** @typedef {import('../index.js').MethodOptions} MethodOptions */
 /** @typedef {import('./client-native.cjs').NativeClient} NativeClient */
-/** @typedef {import('./client-native.cjs').NativeUpload} NativeUpload */
 /** @typedef {import('./request-preparation.cjs').RequestDefaults} RequestDefaults */
-/** @typedef {import('./upload.cjs').UploadIterator} UploadIterator */
-/** @typedef {import('./upload.cjs').MultipartSource} MultipartSource */
-/** @typedef {import('./upload.cjs').UploadProgress} UploadProgress */
 /** @typedef {import('./upload.cjs').UploadOutcome} UploadOutcome */
 /** @typedef {import('./upload.cjs').UploadFailure} UploadFailure */
 
@@ -70,14 +62,9 @@ class Client {
   /** @type {import('./header-hooks.cjs').HookOutcome | undefined} */
   #headerCleanupError;
 
-  /** @param {unknown} iterator
-   * @param {NativeUpload} upload @param {UploadProgress} outcome
-   * @returns {asserts outcome is UploadOutcome} */
-  #trackUpload(iterator, upload, outcome) {
-    outcome.context = this;
-    // Request preparation selects the matching producer before admitting upload.
-    const pumping = runUpload(this, () => outcome.multipart ? pumpMultipart(/** @type {(MultipartSource | undefined)[]} */ (iterator), upload, outcome) : pumpUpload(/** @type {UploadIterator} */ (iterator), upload, outcome));
-    outcome.finished = pumping;
+  /** @param {UploadOutcome} outcome */
+  #trackUpload(outcome) {
+    const pumping = outcome.finished;
     this.#uploads.add(pumping);
 
     const settled = () => {
@@ -216,12 +203,8 @@ class Client {
     let signal;
     /** @type {Disposable | undefined} */
     let abortListener;
-    /** @type {NativeUpload | undefined} */
+    /** @type {ReturnType<typeof prepareRequestBody>['streamUpload']} */
     let upload;
-    let producer;
-    /** @type {UploadIterator | (MultipartSource | undefined)[] | undefined} */
-    let iterator;
-    let multipartUpload = false;
     /** @type {import('./client-native.cjs').NativeHeaderHooks | undefined} */
     let hookOwner;
     /** @type {import('./header-hooks.cjs').HookOutcome | undefined} */
@@ -257,33 +240,8 @@ class Client {
 
       const fields = { headers: options.headers, trailers: options.trailers };
       const continueWait = expectContinue(options.expectContinueMs);
-
-      if (options.multipart !== undefined && (options.body !== undefined || options.file !== undefined || options.bodyLength !== undefined)) throw new PhantomError('InvalidArgument', 'multipart cannot be combined with body, file or bodyLength');
-      const multipart = multipartOptions(options.multipart);
-      const prepared = options.body === undefined ? undefined : preparedBodyHandle(options.body);
-      const streaming = options.body !== undefined && prepared === undefined && !types.isUint8Array(options.body);
-
-      if (options.file !== undefined && options.body !== undefined) throw new PhantomError('InvalidArgument', 'choose body or file');
-      if (options.bodyLength !== undefined && (options.body === undefined || options.file !== undefined)) {
-        throw new PhantomError('InvalidArgument', 'bodyLength requires a body');
-      }
-
-      const length = options.bodyLength === undefined ? undefined : uploadLength(options.bodyLength);
-      if (prepared !== undefined && length !== undefined && prepared.byteLength !== length) {
-        throw new PhantomError('UploadLength', 'body does not match bodyLength');
-      }
-
-      const byteBody = options.body === undefined || streaming || prepared !== undefined ? undefined : bytes(options.body);
-      if (byteBody !== undefined && length !== undefined && BigInt(apply(lengthOf, byteBody, [])) !== length) {
-        throw new PhantomError('UploadLength', 'body does not match bodyLength');
-      }
-
-      if (streaming) {
-        if (typeof (/** @type {AsyncIterable<Uint8Array> | undefined} */ (options.body))?.[Symbol.asyncIterator] !== 'function') throw new PhantomError('InvalidArgument', 'body must be bytes or an AsyncIterable of bytes');
-        iterator = (/** @type {AsyncIterable<Uint8Array>} */ (options.body))[Symbol.asyncIterator]();
-        if (iterator === null || typeof iterator?.next !== 'function') throw new PhantomError('InvalidArgument', 'body must provide an async iterator');
-        upload = new native.NativeUpload(length);
-      }
+      const body = prepareRequestBody(options, native.NativeUpload);
+      upload = body.streamUpload;
 
       if (signal) abortListener = addAbortListener(signal, abort);
       if (signal?.aborted) abort();
@@ -304,14 +262,7 @@ class Client {
         redirectHistoryLimit: options.redirectHistoryLimit === undefined ? undefined : positiveCount(options.redirectHistoryLimit),
       };
 
-      if (multipart) {
-        const candidate = new native.NativeUpload();
-        candidate.configureMultipart(multipart.boundary, multipart.fields, multipart.maximumBytes);
-        claimMultipart(multipart.descriptor);
-        upload = candidate;
-        iterator = multipart.sources;
-        multipartUpload = true;
-      }
+      if (body.configureMultipart) upload = body.configureMultipart();
 
       if (hooks.length || redirects?.callback || phases) {
         if (typeof native.NativeHeaderHooks !== 'function') throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for header hooks');
@@ -322,15 +273,14 @@ class Client {
       const request = {
         url: preparedUrl, method: options.method, protocol: options.protocol, context: options.context,
         ...(route === undefined ? {} : { route }),
-        ...fields, expectContinueMs: continueWait,
-        body: byteBody,
-        preparedBody: prepared,
-        file: options.file, timeoutMs: options.timeoutMs, ...policies,
+        ...fields, expectContinueMs: continueWait, ...body.fields,
+        timeoutMs: options.timeoutMs, ...policies,
       };
+      const handle = upload?.handle;
       const pending = hookOwner
-        ? this.#native.request(request, cancellation, budget, upload, transfer, diagnostics, hookOwner)
-        : diagnostics ? this.#native.request(request, cancellation, budget, upload, transfer, diagnostics)
-        : this.#native.request(request, cancellation, budget, upload, transfer);
+        ? this.#native.request(request, cancellation, budget, handle, transfer, diagnostics, hookOwner)
+        : diagnostics ? this.#native.request(request, cancellation, budget, handle, transfer, diagnostics)
+        : this.#native.request(request, cancellation, budget, handle, transfer);
 
       if (hookOwner && hookOutcome) {
         const outcome = hookOutcome;
@@ -339,10 +289,7 @@ class Client {
         this.#trackHeaderPump(pumping, outcome);
       }
 
-      if (upload) {
-        producer = { error: undefined, multipart: multipartUpload };
-        this.#trackUpload(iterator, upload, producer);
-      }
+      const producer = upload?.start(this, (outcome) => this.#trackUpload(outcome));
 
       const response = await pending;
       if (signal?.aborted) {
@@ -355,11 +302,7 @@ class Client {
       cancellation.cancel();
       cleanup();
 
-      if (upload && !producer) {
-        producer = { error: undefined, multipart: multipartUpload };
-        this.#trackUpload(iterator, upload, producer);
-      }
-
+      const producer = upload?.start(this, (outcome) => this.#trackUpload(outcome));
       const failure = uploadError(error, producer, true);
       if (hookOutcome?.logical) throw requestFailure(failure, hookOutcome);
       if (failure.code === 'HeaderHook' || failure.code === 'Redirect') {

@@ -4,13 +4,13 @@ use std::{fmt, time::Duration};
 
 use napi::{
     Result,
-    bindgen_prelude::{BigInt, Buffer, Either, Reference},
+    bindgen_prelude::{BigInt, Buffer, Either, Reference, Undefined},
 };
 use napi_derive::napi;
 
 use super::{
     certificates::{ClientCertificateOrigin, NativeClientCertificate},
-    dns::DnsOptions,
+    dns::{DnsOptions, HttpsRecordDiscoveryOptions, NameserverDnsOptions},
     prepared_body::NativePreparedBody,
 };
 use crate::error::failure;
@@ -129,6 +129,8 @@ pub struct DnsCacheOptions {
     pub max_entries: Option<BigInt>,
     /// Fallback lifetime for a positive answer without a supplied TTL.
     pub ttl_ms: Option<f64>,
+    /// Minimum reuse lifetime for positive nameserver records.
+    pub min_record_ttl_ms: Option<f64>,
     /// Grace period for stale positive answers with a reusable lifetime.
     pub stale_grace_ms: Option<f64>,
     /// Negative answer lifetime. False disables negative caching.
@@ -153,10 +155,13 @@ impl fmt::Debug for DnsCacheOptions {
 pub struct NetworkOptions {
     /// Positive capacity opts into direct-route Alt-Svc discovery.
     pub max_alt_svc_origins: Option<BigInt>,
-    /// Verified encrypted address resolver.
-    pub dns: Option<DnsOptions>,
+    /// Encrypted or native nameserver address resolver.
+    pub dns: Option<Either<DnsOptions, NameserverDnsOptions>>,
     /// False disables the cache. Omission inherits the selected profile.
     pub dns_cache: Option<Either<bool, DnsCacheOptions>>,
+    /// Optional HTTPS-record discovery for direct origins.
+    // Either checks the object type before the decoder reads its optional fields.
+    pub https_record_discovery: Option<Either<HttpsRecordDiscoveryOptions, Undefined>>,
     /// Ordered overrides; the last canonical matching hostname wins.
     pub host_overrides: Option<Vec<HostOverrideOptions>>,
     /// Ordered source IPs; the last address of each family wins.
@@ -173,8 +178,12 @@ impl std::fmt::Debug for NetworkOptions {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("NetworkOptions")
-            .field("encrypted_dns_configured", &self.dns.is_some())
+            .field("dns_resolver_configured", &self.dns.is_some())
             .field("dns_cache_configured", &self.dns_cache.is_some())
+            .field(
+                "https_record_discovery_configured",
+                &self.https_record_discovery.is_some(),
+            )
             .field("max_alt_svc_origins", &self.max_alt_svc_origins)
             .field("host_overrides", &self.host_overrides)
             .field("local_addresses", &self.local_addresses)

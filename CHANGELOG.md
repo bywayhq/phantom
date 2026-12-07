@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Let Node clients enable HTTPS-record discovery for HTTP/3 and ECH using
+  explicit or OS-configured nameservers.
+- Let Node clients use explicit or OS-configured nameservers and set a minimum
+  positive DNS record TTL with `network.dnsCache.minRecordTtlMs`.
+
 - Suppress inherited Python header hooks for individual requests and prepared sends.
 - Import bounded HTTP/1.1 messages through Python's normal request path.
 - Opt streamed Python request bodies into bounded replay and terminal trailers.

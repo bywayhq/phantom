@@ -1,7 +1,8 @@
 import {
   AttemptBudget, Client, ClientCertificate, DnsAnswer, DnsResolver, PreparedBody, Profile,
   RedirectDecision, RequestDiagnostics, TransferControl,
-  type DnsCacheOptions, type PoolOptions, type RequestTimeline, type Response, type ResponseTrailers, type Route,
+  type DnsCacheOptions, type HttpsRecordDiscoveryOptions, type NameserverDns, type PoolOptions,
+  type RequestTimeline, type Response, type ResponseTrailers, type Route,
 } from '@byway/phantom';
 // @ts-expect-error The ESM entry point has named exports only.
 import phantom from '@byway/phantom';
@@ -21,6 +22,24 @@ async function negativeCallerDns(): Promise<void> {
   new Client({profile: 'chrome-154-windows', route: 'direct', network: {dnsCache: {negativeTtlMs: false}}});
 }
 void negativeCallerDns;
+
+function nameserverDns(): void {
+  const dns: NameserverDns = {kind: 'nameservers', servers: ['192.0.2.53', '[2001:db8::53]:5353'] as const};
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {dns, dnsCache: {minRecordTtlMs: 20.5}}});
+  // @ts-expect-error A record TTL floor is specified in milliseconds.
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {dnsCache: {minRecordTtlMs: '100'}}});
+}
+void nameserverDns;
+
+function httpsDiscovery(): void {
+  const httpsRecordDiscovery: HttpsRecordDiscoveryOptions = {servers: ['192.0.2.53', '[2001:db8::53]:5353'] as const};
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {maxAltSvcOrigins: 8, httpsRecordDiscovery}});
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {
+    // @ts-expect-error Discovery accepts nameserver addresses without a DNS transport selector.
+    maxAltSvcOrigins: 8, httpsRecordDiscovery: {kind: 'nameservers'},
+  }});
+}
+void httpsDiscovery;
 
 function requestRouting(client: Client, route: Route) {
   void client.get('https://example.com', {route});

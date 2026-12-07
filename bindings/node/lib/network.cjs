@@ -3,7 +3,7 @@
 
 const { types } = require('node:util');
 
-const { dnsOptions } = require('./dns.cjs');
+const { dnsOptions, httpsRecordDiscoveryOptions } = require('./dns.cjs');
 const { PhantomError } = require('./errors.cjs');
 const { resolverHandle } = require('./resolver.cjs');
 const { orderedDataArray, integer, policyFields, positiveCount } = require('./validation.cjs');
@@ -12,7 +12,7 @@ const { orderedDataArray, integer, policyFields, positiveCount } = require('./va
 /** @typedef {import('../index.js').PoolOptions} PoolOptions */
 /** @typedef {import('./client-native.cjs').NativeDnsCacheOptions} NativeDnsCacheOptions */
 
-const cacheDurationFields = /** @type {const} */ (['ttlMs', 'staleGraceMs']);
+const cacheDurationFields = /** @type {const} */ (['ttlMs', 'minRecordTtlMs', 'staleGraceMs']);
 
 /** @param {unknown} value @param {string} name */
 function cacheDuration(value, name) {
@@ -82,11 +82,15 @@ function networkOptions(options) {
     }
     return result;
   };
-  const input = fields(field.value, ['hostOverrides', 'localAddresses', 'interface', 'unixSocket', 'publicOnly', 'dns', 'dnsCache', 'maxAltSvcOrigins']);
+  const input = fields(field.value, [
+    'hostOverrides', 'localAddresses', 'interface', 'unixSocket', 'publicOnly',
+    'dns', 'dnsCache', 'maxAltSvcOrigins', 'httpsRecordDiscovery',
+  ]);
   const maxAltSvcOrigins = input.maxAltSvcOrigins?.value === undefined ? undefined : positiveCount(input.maxAltSvcOrigins.value);
   const callerResolver = resolverHandle(input.dns?.value);
   const dns = callerResolver === undefined ? dnsOptions(input.dns?.value) : undefined;
   const dnsCache = dnsCacheOptions(input.dnsCache?.value);
+  const httpsRecordDiscovery = httpsRecordDiscoveryOptions(input.httpsRecordDiscovery?.value);
   let remainingBytes = 65536, remainingEntries = 1024;
   /** @param {unknown} value */
   const string = (value) => {
@@ -114,6 +118,9 @@ function networkOptions(options) {
   if (unixSocket !== undefined && (!unixSocket.length || !unixSocket.isWellFormed() || unixSocket.includes('\0'))) {
     throw new PhantomError('InvalidArgument', 'unixSocket must be a nonempty UTF-8 pathname without NUL');
   }
+  if (unixSocket !== undefined && httpsRecordDiscovery !== undefined) {
+    throw new PhantomError('InvalidConfiguration', 'httpsRecordDiscovery cannot be combined with unixSocket');
+  }
   const publicOnly = input.publicOnly?.value;
   if (publicOnly !== undefined && typeof publicOnly !== 'boolean') {
     throw new PhantomError('InvalidArgument', 'publicOnly must be boolean');
@@ -121,7 +128,8 @@ function networkOptions(options) {
   return Object.freeze({...(publicOnly === undefined ? {} : {publicOnly}), hostOverrides: Object.freeze(hostOverrides), localAddresses: Object.freeze(localAddresses),
     interface: interfaceName, ...(unixSocket === undefined ? {} : {unixSocket}),
     ...(dns === undefined ? {} : {dns}), ...(callerResolver === undefined ? {} : {callerResolver, callerProvider: input.dns.value}), ...(dnsCache === undefined ? {} : {dnsCache}),
-    ...(maxAltSvcOrigins === undefined ? {} : {maxAltSvcOrigins})});
+    ...(maxAltSvcOrigins === undefined ? {} : {maxAltSvcOrigins}),
+    ...(httpsRecordDiscovery === undefined ? {} : {httpsRecordDiscovery})});
 }
 
 /** @param {ClientOptions} options @returns {PoolOptions | undefined} */

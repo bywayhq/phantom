@@ -108,6 +108,43 @@ def build_records(raw, target):
     return packages, binaries[0]
 
 
+def build_ech_peer(commands, target, jobs):
+    """Build the test-only TLS peer separately from the packaged addon."""
+    output = commands.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--release",
+            "--target",
+            target,
+            "-p",
+            "phantom-http",
+            "--features",
+            "https-records",
+            "--example",
+            "node-ech-peer",
+            "--jobs",
+            jobs,
+            "--message-format=json-render-diagnostics",
+        ],
+        timeout=1800,
+    )
+    matches = []
+    for line in output.splitlines():
+        record = json.loads(line)
+        if (
+            record.get("reason") == "compiler-artifact"
+            and record["target"]["name"] == "node-ech-peer"
+            and record["target"]["kind"] == ["example"]
+            and record.get("executable")
+        ):
+            matches.append(Path(record["executable"]))
+    if len(matches) != 1 or not matches[0].is_file():
+        raise ValueError("Cargo did not produce exactly one Node ECH test peer")
+    return matches[0].resolve()
+
+
 def package_metadata(source, version, target):
     if (
         source["name"] != PACKAGE
@@ -213,6 +250,30 @@ def copied_tests(destination, native_package=None):
                 2,
             ),
         ),
+        "client-lifecycle-facade.test.cjs": (
+            (
+                "path.resolve(__dirname, '../index.cjs')",
+                "require.resolve('@byway/phantom')",
+                1,
+            ),
+        ),
+        "errors.test.cjs": (
+            (
+                "require('../lib/errors.cjs')",
+                "require(require('node:path').join(require('node:path').dirname(require.resolve('@byway/phantom')), 'lib/errors.cjs'))",
+                1,
+            ),
+        ),
+        "request-convenience.test.cjs": (
+            ("require('..')", "require('@byway/phantom')", 1),
+        ),
+        "request-defaults-facade.test.cjs": (
+            (
+                "path.resolve(__dirname, '../index.cjs')",
+                "require.resolve('@byway/phantom')",
+                1,
+            ),
+        ),
         "http2.test.cjs": (("require('..')", "require('@byway/phantom')", 1),),
         "pipeline.test.cjs": (("require('..')", "require('@byway/phantom')", 1),),
         "configuration.test.cjs": (("require('..')", "require('@byway/phantom')", 1),),
@@ -254,6 +315,7 @@ def copied_tests(destination, native_package=None):
         ),
         "network.test.cjs": (("require('..')", "require('@byway/phantom')", 1),),
         "dns.test.cjs": (("require('..')", "require('@byway/phantom')", 1),),
+        "https-records.test.cjs": (("require('..')", "require('@byway/phantom')", 1),),
         "dns-facade.test.cjs": (
             (
                 "path.resolve(__dirname, '../index.cjs')",
@@ -542,6 +604,8 @@ def public_checks(
     environment,
     cache,
     native_package=None,
+    *,
+    ech_peer=None,
 ):
     package = consumer / "node_modules/@byway/phantom"
     base = [str(node), str(cli)]
@@ -561,6 +625,9 @@ def public_checks(
     if Path(observed["entry"]).resolve() != (package / "index.cjs").resolve():
         raise ValueError("Node resolved a package outside the clean consumer")
     environment = h3_peer_environment(ROOT, consumer, environment)
+    if ech_peer is not None:
+        environment["PHANTOM_ECH_PEER"] = str(ech_peer)
+        environment["PHANTOM_ECH_PEER_REQUIRED"] = "1"
     # Keep the locked compiler and WebSocket peer outside the installed package.
     compiler = consumer / "compiler"
     compiler.mkdir()
@@ -589,6 +656,8 @@ def public_checks(
                 "--test-concurrency=1",
                 "--test-reporter=tap",
                 "tests/client.test.cjs",
+                "tests/client-lifecycle-facade.test.cjs",
+                "tests/errors.test.cjs",
                 "tests/http2.test.cjs",
                 "tests/pipeline.test.cjs",
                 "tests/configuration.test.cjs",
@@ -609,6 +678,7 @@ def public_checks(
                 "tests/network.test.cjs",
                 "tests/dns.test.cjs",
                 "tests/dns-facade.test.cjs",
+                *(["tests/https-records.test.cjs"] if ech_peer is not None else []),
                 "tests/resolver.test.cjs",
                 "tests/resolver-facade.test.cjs",
                 "tests/event-source.test.cjs",
@@ -624,6 +694,8 @@ def public_checks(
                 "tests/header-hooks-facade.test.cjs",
                 "tests/request-hooks-facade.test.cjs",
                 "tests/request-contexts.test.cjs",
+                "tests/request-convenience.test.cjs",
+                "tests/request-defaults-facade.test.cjs",
                 "tests/unix-socket.test.cjs",
                 "tests/network-facade.test.cjs",
                 "tests/multipart-facade.test.cjs",
@@ -682,7 +754,7 @@ def public_checks(
     }
 
 
-def installed_checks(archive, runtimes, version, files, commands, tools):
+def installed_checks(archive, runtimes, version, files, commands, tools, ech_peer):
     results = []
     with tempfile.TemporaryDirectory(prefix="phantom-node-package-") as temporary:
         directory = Path(temporary).resolve()
@@ -728,7 +800,15 @@ def installed_checks(archive, runtimes, version, files, commands, tools):
             if actual != files:
                 raise ValueError("installed Node package differs from verified archive")
             checked = public_checks(
-                consumer, node, cli, version, commands, tools, environment, cache
+                consumer,
+                node,
+                cli,
+                version,
+                commands,
+                tools,
+                environment,
+                cache,
+                ech_peer=ech_peer,
             )
             results.append(
                 {
@@ -849,7 +929,10 @@ def verify(args):
         raise ValueError("npm did not report exactly one expected package archive")
     archive = packed / filename
     files = inspect_archive(archive, staging, tools)
-    tests = installed_checks(archive, runtimes, version, files, commands, tools)
+    ech_peer = build_ech_peer(commands, args.target, jobs)
+    tests = installed_checks(
+        archive, runtimes, version, files, commands, tools, ech_peer
+    )
     if (
         commands.run(["git", "status", "--porcelain"]).strip()
         or commands.run(["git", "rev-parse", "HEAD"]).decode().strip() != revision

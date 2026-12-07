@@ -352,11 +352,14 @@ class NodeArtifactTests(unittest.TestCase):
                 self.assertTrue(
                     any(call[:3] == ["node", "npm-cli.js", "ci"] for call, _ in calls)
                 )
+                self.assertEqual(options["env"]["PHANTOM_ECH_PEER"], str(ech_peer))
+                self.assertEqual(options["env"]["PHANTOM_ECH_PEER_REQUIRED"], "1")
                 return successful_tap()
             return b""
 
+        ech_peer = self.directory / "node-ech-peer"
         with patch.object(
-            artifact, "h3_peer_environment", side_effect=lambda _r, _d, env: env
+            artifact, "h3_peer_environment", side_effect=lambda _r, _d, env: dict(env)
         ) as peer_environment:
             result = artifact.public_checks(
                 consumer,
@@ -368,11 +371,23 @@ class NodeArtifactTests(unittest.TestCase):
                 {"isolated": "environment"},
                 consumer / "cache",
                 "@byway/phantom-win32-x64-msvc",
+                ech_peer=ech_peer,
             )
         peer_environment.assert_called_once()
         self.assertEqual(result["loopback_checks"]["pass"], 19)
         self.assertEqual(len(calls), 4)
         peer = next(args for args, _ in calls if "--test" in args)
+        self.assertEqual(
+            {
+                Path(argument).name
+                for argument in peer
+                if argument.endswith(".test.cjs")
+            },
+            {
+                path.name
+                for path in (artifact.ROOT / "bindings/node/tests").glob("*.test.cjs")
+            },
+        )
         self.assertIn("tests/native-loader.test.cjs", peer)
         self.assertIn("tests/pipeline.test.cjs", peer)
         for name in (
@@ -434,8 +449,17 @@ class NodeArtifactTests(unittest.TestCase):
         self.assertEqual(calls[1][0][:3], ["node", "npm-cli.js", "ci"])
         self.assertEqual(calls[1][1]["cwd"], compiler)
         self.assertIn(str(compiler / "node_modules/typescript/bin/tsc"), calls[3][0])
+        self.assertEqual(calls[0][1]["env"], {"isolated": "environment"})
         self.assertTrue(
-            all(options["env"] == {"isolated": "environment"} for _, options in calls)
+            all(
+                options["env"]
+                == {
+                    "isolated": "environment",
+                    "PHANTOM_ECH_PEER": str(ech_peer),
+                    "PHANTOM_ECH_PEER_REQUIRED": "1",
+                }
+                for _, options in calls[1:]
+            )
         )
 
     def test_loopback_summary_requires_complete_unskipped_controls(self):
@@ -585,6 +609,9 @@ class NodeArtifactTests(unittest.TestCase):
             patch.object(artifact, "artifact_tools", return_value=tools),
             patch.object(
                 artifact, "runtime", return_value=(Path("node"), Path("npm-cli.js"), {})
+            ),
+            patch.object(
+                artifact, "build_ech_peer", return_value=Path("node-ech-peer")
             ),
             patch.object(
                 artifact,

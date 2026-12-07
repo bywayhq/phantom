@@ -276,8 +276,10 @@ export interface HostOverride {
 export interface NetworkOptions {
   /** Positive capacity opts into Alt-Svc discovery; omission keeps it disabled. */
   readonly maxAltSvcOrigins?: number | bigint;
-  /** Separate direct, verified encrypted address resolver. */
-  readonly dns?: EncryptedDns | DnsResolver;
+  /** Select a nameserver, verified encrypted, or caller-owned address resolver. */
+  readonly dns?: NameserverDns | EncryptedDns | DnsResolver;
+  /** Enable HTTPS record discovery for direct origins. Requires maxAltSvcOrigins and is unavailable with Unix sockets. */
+  readonly httpsRecordDiscovery?: HttpsRecordDiscoveryOptions;
   /** Omit to retain the profile cache, set false to disable it, or supply overrides.
    * The object form is unavailable with a Unix socket. */
   readonly dnsCache?: false | DnsCacheOptions;
@@ -300,6 +302,8 @@ export interface DnsCacheOptions {
   readonly maxEntries?: number | bigint;
   /** Lifetime in milliseconds for positive answers without a supplied TTL. */
   readonly ttlMs?: number;
+  /** Minimum lifetime in milliseconds for positive DNS record TTLs from the nameserver resolver. */
+  readonly minRecordTtlMs?: number;
   /** Time in milliseconds to serve stale positive answers during refresh. */
   readonly staleGraceMs?: number;
   /** Negative lifetime in milliseconds, or null to disable negative caching. */
@@ -334,6 +338,19 @@ export class DnsResolver {
   /** Stops admission and awaits callback exit under one deadline; timeout permits retrying close. */
   close(options?: {readonly timeoutMs?: number}): Promise<void>;
   [Symbol.asyncDispose](): Promise<void>;
+}
+/** Send DNS queries to configured IP nameservers. */
+export type NameserverDns = Readonly<{
+  kind: 'nameservers';
+  /** IP literals or IP:port with brackets for IPv6. The default port is 53.
+   * At most 1024 entries and 65536 UTF-8 bytes. Omission uses the system-configured nameservers. */
+  servers?: readonly string[];
+}>;
+/** Nameservers for HTTPS record lookups, independent of address resolution. */
+export interface HttpsRecordDiscoveryOptions {
+  /** IP literals or IP:port with brackets for IPv6. The default port is 53.
+   * At most 1024 entries and 65536 UTF-8 bytes. Omission uses the system-configured nameservers. */
+  readonly servers?: readonly string[];
 }
 /** DNS endpoint settings share 1024 bootstrap/root entries and 65536 UTF-8/DER bytes. */
 export interface DnsLookupOptions {

@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const dgram = require('node:dgram');
 const {once} = require('node:events');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -8,7 +9,7 @@ const http2 = require('node:http2');
 const path = require('node:path');
 const tls = require('node:tls');
 const {test} = require('node:test');
-const {AttemptBudget, Client, PhantomError} = require('..');
+const {AttemptBudget, Client, PhantomError, Profile} = require('..');
 
 const fixture = (name) => fs.readFileSync(path.join(__dirname, 'fixtures', name));
 const material = {key: fixture('key.pem'), cert: fixture('certificate.pem')};
@@ -17,7 +18,7 @@ const profile = 'chrome-154-windows';
 const request = {method: 'GET', protocol: 'http1', context: 'raw', timeoutMs: 5000};
 const code = (name) => (error) => error instanceof PhantomError && error.code === name;
 
-function answer(query, ttl) {
+function answer(query, ttl, ipv4Only = false) {
   assert.equal(query.readUInt16BE(2) & 0x8000, 0);
   assert.equal(query.readUInt16BE(4), 1);
   let position = 12;
@@ -38,7 +39,9 @@ function answer(query, ttl) {
   head.writeUInt16BE(query.readUInt16BE(0));
   head.writeUInt16BE(name === 'missing.invalid' ? 0x8183 : 0x8180, 2);
   head.writeUInt16BE(1, 4);
-  if (name === 'missing.invalid') return {name, type, body: Buffer.concat([head, question])};
+  if (name === 'missing.invalid' || (ipv4Only && type === 28)) {
+    return {name, type, body: Buffer.concat([head, question])};
+  }
 
   head.writeUInt16BE(1, 6);
   const data = type === 1 ? Buffer.from([127, 0, 0, 1]) : Buffer.from('00000000000000000000000000000001', 'hex');
@@ -70,6 +73,47 @@ async function origin(t) {
     await new Promise((resolve) => server.close(resolve));
   });
   return {port: server.address().port, requests, finish: () => finishLive()};
+}
+
+async function bindNameserver() {
+  for (let retries = 0; ; retries++) {
+    const socket = dgram.createSocket('udp4');
+    try {
+      const listening = once(socket, 'listening');
+      socket.bind(0, '127.0.0.1');
+      await listening;
+      return socket;
+    } catch (error) {
+      await new Promise((resolve) => socket.close(resolve));
+      if (process.platform !== 'win32' || error.code !== 'ENOBUFS' || retries >= 3) throw error;
+    }
+  }
+}
+
+async function nameserver(t) {
+  const socket = await bindNameserver();
+  const queries = [];
+  const failures = [];
+  socket.on('error', (error) => failures.push(error));
+  socket.on('message', (query, {address, port}) => {
+    try {
+      const {name, type, body} = answer(query, 0, true);
+      queries.push({name, type});
+      socket.send(body, port, address, (error) => {
+        if (error) failures.push(error);
+      });
+    } catch (error) {
+      failures.push(error);
+    }
+  });
+  t.after(async () => {
+    await new Promise((resolve) => socket.close(resolve));
+    assert.deepEqual(failures, []);
+  });
+  return {
+    dns: {kind: 'nameservers', servers: [`127.0.0.1:${socket.address().port}`]},
+    aQueries: (host) => queries.filter(({name, type}) => name === host && type === 1).length,
+  };
 }
 
 async function resolver(t, kind) {
@@ -251,20 +295,48 @@ test('DNS cache sharing, hard zero TTL, host overrides and proxy-owned target re
   }
 });
 
-test('DoH zero record TTL remains uncacheable with configured stale grace', {timeout: 30000}, async (t) => {
+test('nameserver record TTL floors override the profile and control zero-TTL reuse', {timeout: 30000}, async (t) => {
   const target = await origin(t);
-  const dns = await resolver(t, 'https');
-  dns.ttl = 0;
-  const owner = client(t, undefined, {
-    network: {dns: dns.options(), dnsCache: {staleGraceMs: 60000}},
+  const {dns, aQueries} = await nameserver(t);
+  const document = Profile.browser(profile).describe();
+  document.profile.dns_cache.min_record_ttl = {seconds: 0, nanoseconds: 0};
+  const zeroFloorProfile = Profile.fromDescription(document);
+  const retained = client(t, undefined, {
+    profile: zeroFloorProfile,
+    network: {dns, dnsCache: {minRecordTtlMs: 60000}},
   });
+  const withoutFloor = client(t, undefined, {network: {dns, dnsCache: {minRecordTtlMs: 0}}});
 
-  await send(owner, target);
-  await send(owner, target);
-  assert.deepEqual(dns.queries.map(({name, type}) => [name, type]), [
-    ['answer.invalid', 1], ['answer.invalid', 1],
-  ]);
-  assert.equal(target.requests.length, 2);
+  await send(retained, target, 'floor.example.test');
+  await send(retained, target, 'floor.example.test');
+  assert.equal(aQueries('floor.example.test'), 1);
+  retained.clearDnsCache();
+  await send(retained, target, 'floor.example.test');
+  assert.equal(aQueries('floor.example.test'), 2);
+
+  await send(withoutFloor, target, 'no-floor.example.test');
+  await send(withoutFloor, target, 'no-floor.example.test');
+  assert.equal(aQueries('no-floor.example.test'), 2);
+});
+
+test('encrypted DNS zero record TTL stays uncacheable with a floor and stale grace', {timeout: 30000}, async (t) => {
+  for (const [kind, name] of [['https', 'DoH'], ['tls', 'DoT']]) {
+    await t.test(name, async (t) => {
+      const target = await origin(t);
+      const dns = await resolver(t, kind);
+      dns.ttl = 0;
+      const owner = client(t, undefined, {
+        network: {dns: dns.options(), dnsCache: {minRecordTtlMs: 60000, staleGraceMs: 60000}},
+      });
+
+      await send(owner, target);
+      await send(owner, target);
+      assert.deepEqual(dns.queries.map(({name, type}) => [name, type]), [
+        ['answer.invalid', 1], ['answer.invalid', 1],
+      ]);
+      assert.equal(target.requests.length, 2);
+    });
+  }
 });
 
 test('uncached DNS cancellation releases admission without disrupting a live response or resolver reuse', {timeout: 30000}, async (t) => {

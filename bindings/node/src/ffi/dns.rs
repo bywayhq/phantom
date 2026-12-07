@@ -1,20 +1,23 @@
-//! Synchronous ownership and validation of encrypted resolver settings.
+//! Synchronous ownership and validation of native resolver settings.
 
 use std::{
     fmt,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     num::NonZeroU16,
     time::Duration,
 };
 
 use napi::{
     Env, Result,
-    bindgen_prelude::{BigInt, Buffer, Either3, Null},
+    bindgen_prelude::{BigInt, Buffer, Either, Either3, Null},
 };
 use napi_derive::napi;
 use phantom::{
     AddressResolver,
-    dns::{DohAddressFamilies, DohConfiguration, DohMethod, DotAddressFamilies, DotConfiguration},
+    dns::{
+        DohAddressFamilies, DohConfiguration, DohMethod, DotAddressFamilies, DotConfiguration,
+        HttpsRecordResolver,
+    },
     profile::ClientProfile,
 };
 
@@ -26,6 +29,7 @@ use crate::{dns::Dns, error::failure};
 
 const MAXIMUM_ENTRIES: usize = 1024;
 const MAXIMUM_BYTES: usize = 65536;
+const DNS_PORT: u16 = 53;
 
 /// Private normalized configuration; endpoint and certificate bytes stay out of Debug.
 #[napi(object)]
@@ -62,6 +66,49 @@ impl fmt::Debug for DnsOptions {
     }
 }
 
+/// System or explicit nameservers for native address lookups.
+#[napi(object)]
+pub struct NameserverDnsOptions {
+    /// Nameserver resolver kind.
+    pub kind: String,
+    /// Ordered server addresses. Omission selects the system nameservers.
+    pub servers: Option<Vec<String>>,
+}
+
+impl fmt::Debug for NameserverDnsOptions {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("NameserverDnsOptions")
+            .finish_non_exhaustive()
+    }
+}
+
+/// System or explicit nameservers for HTTPS-record discovery.
+#[napi(object)]
+pub struct HttpsRecordDiscoveryOptions {
+    /// Ordered server addresses. Omission selects the system nameservers.
+    pub servers: Option<Vec<String>>,
+}
+
+impl fmt::Debug for HttpsRecordDiscoveryOptions {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("HttpsRecordDiscoveryOptions")
+            .finish_non_exhaustive()
+    }
+}
+
+impl HttpsRecordDiscoveryOptions {
+    pub(crate) fn resolver(self) -> Result<HttpsRecordResolver> {
+        match self.servers {
+            None => HttpsRecordResolver::system()
+                .map_err(|_| invalid("system HTTPS-record nameservers could not be read")),
+            Some(servers) => HttpsRecordResolver::with_nameservers(nameserver_addresses(&servers)?)
+                .map_err(|_| invalid("invalid HTTPS-record nameserver configuration")),
+        }
+    }
+}
+
 enum Padding {
     Inherit,
     Disabled,
@@ -93,6 +140,77 @@ fn padding(value: Either3<String, Null, f64>) -> Result<Padding> {
 }
 
 pub(crate) fn resolver(
+    env: &Env,
+    profile: &ClientProfile,
+    options: Either<DnsOptions, NameserverDnsOptions>,
+) -> Result<AddressResolver> {
+    match options {
+        Either::A(options) => encrypted_resolver(env, profile, options),
+        Either::B(options) => nameserver_resolver(options),
+    }
+}
+
+fn nameserver_resolver(options: NameserverDnsOptions) -> Result<AddressResolver> {
+    if options.kind != "nameservers" {
+        return Err(invalid("DNS fields do not match their transport"));
+    }
+    match options.servers {
+        None => AddressResolver::system_nameservers()
+            .map_err(|_| invalid("system DNS nameservers could not be read")),
+        Some(servers) => AddressResolver::with_nameservers(nameserver_addresses(&servers)?)
+            .map_err(|_| invalid("invalid DNS nameserver configuration")),
+    }
+}
+
+fn nameserver_addresses(servers: &[String]) -> Result<Vec<SocketAddr>> {
+    if servers.is_empty() {
+        return Err(invalid("DNS nameserver list must not be empty"));
+    }
+    if servers.len() > MAXIMUM_ENTRIES {
+        return Err(failure(
+            "InputLimit",
+            "DNS nameservers exceed their entry limit",
+        ));
+    }
+    let mut remaining = MAXIMUM_BYTES;
+    for server in servers {
+        remaining = remaining
+            .checked_sub(server.len())
+            .ok_or_else(|| failure("InputLimit", "DNS nameservers exceed their byte limit"))?;
+    }
+    servers
+        .iter()
+        .map(|server| nameserver_address(server))
+        .collect()
+}
+
+fn nameserver_address(server: &str) -> Result<SocketAddr> {
+    let invalid_address =
+        || invalid("DNS nameserver must be an unscoped IP literal with an optional nonzero port");
+    if server.contains('%') {
+        return Err(invalid_address());
+    }
+
+    let address = match server
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+    {
+        Some(ip) => ip
+            .parse::<Ipv6Addr>()
+            .map(|ip| SocketAddr::from((ip, DNS_PORT))),
+        None => server
+            .parse::<IpAddr>()
+            .map(|ip| SocketAddr::new(ip, DNS_PORT))
+            .or_else(|_| server.parse()),
+    }
+    .map_err(|_| invalid_address())?;
+    if address.port() == 0 {
+        return Err(invalid_address());
+    }
+    Ok(address)
+}
+
+fn encrypted_resolver(
     env: &Env,
     profile: &ClientProfile,
     options: DnsOptions,
@@ -237,6 +355,139 @@ pub(crate) fn resolver(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_https_record_discovery_builds_a_resolver_and_redacts_servers() -> Result<()> {
+        let options = HttpsRecordDiscoveryOptions {
+            servers: Some(vec!["127.0.0.1:5353".into()]),
+        };
+        assert_eq!(format!("{options:?}"), "HttpsRecordDiscoveryOptions { .. }");
+        options.resolver()?;
+        Ok(())
+    }
+
+    #[test]
+    fn https_record_discovery_checks_network_requirements_before_configuring_nameservers() {
+        use crate::ffi::NetworkOptions;
+
+        let profile = phantom_profile::browser::chrome::v154_windows();
+        for (capacity, unix_socket, message) in [
+            (None, None, "httpsRecordDiscovery requires maxAltSvcOrigins"),
+            (
+                Some(BigInt::from(8_u64)),
+                Some("private-path".into()),
+                "httpsRecordDiscovery cannot be combined with unixSocket",
+            ),
+        ] {
+            let options = NetworkOptions {
+                max_alt_svc_origins: capacity,
+                https_record_discovery: Some(Either::A(HttpsRecordDiscoveryOptions {
+                    servers: Some(vec!["private-invalid-server".into()]),
+                })),
+                unix_socket,
+                ..NetworkOptions::default()
+            };
+            let error = crate::network::apply(
+                phantom::Client::builder(profile.clone()),
+                options,
+                profile.dns_cache().copied(),
+            )
+            .err();
+            assert!(error.is_some_and(|error| {
+                error.reason == format!("PHANTOM:InvalidConfiguration:{message}")
+            }));
+        }
+    }
+
+    #[test]
+    fn nameserver_addresses_preserve_order_and_explicit_ports()
+    -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let servers = [
+            "192.0.2.1",
+            "2001:db8::1",
+            "[2001:db8::2]",
+            "192.0.2.2:5353",
+            "[2001:db8::3]:5354",
+            "::1:5300",
+            "192.0.2.1",
+        ]
+        .map(str::to_owned);
+        let expected = [
+            "192.0.2.1:53",
+            "[2001:db8::1]:53",
+            "[2001:db8::2]:53",
+            "192.0.2.2:5353",
+            "[2001:db8::3]:5354",
+            "[::1:5300]:53",
+            "192.0.2.1:53",
+        ]
+        .into_iter()
+        .map(str::parse::<SocketAddr>)
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+        assert_eq!(nameserver_addresses(&servers)?, expected);
+        Ok(())
+    }
+
+    #[test]
+    fn nameserver_inputs_reject_hostnames_scopes_zero_ports_and_invalid_brackets() {
+        for address in [
+            "private.example:53",
+            "fe80::1%2",
+            "[fe80::1%0]:53",
+            "127.0.0.1:0",
+            "[::1]:0",
+            "[127.0.0.1]",
+            "[::1]:65536",
+            " [::1]",
+        ] {
+            assert!(nameserver_address(address).err().is_some_and(|error| {
+                error.reason.starts_with("PHANTOM:InvalidConfiguration:")
+                    && !error.reason.contains(address)
+            }));
+        }
+    }
+
+    #[test]
+    fn nameserver_entry_and_utf8_limits_apply_before_address_parsing() {
+        assert!(
+            nameserver_addresses(&[])
+                .err()
+                .is_some_and(|error| { error.reason.starts_with("PHANTOM:InvalidConfiguration:") })
+        );
+        let malformed = "é".repeat(MAXIMUM_BYTES / 2);
+        assert!(
+            nameserver_addresses(std::slice::from_ref(&malformed))
+                .err()
+                .is_some_and(|error| { error.reason.starts_with("PHANTOM:InvalidConfiguration:") })
+        );
+        for servers in [
+            vec![String::new(); MAXIMUM_ENTRIES + 1],
+            vec![malformed, "a".into()],
+        ] {
+            assert!(
+                nameserver_addresses(&servers)
+                    .err()
+                    .is_some_and(|error| { error.reason.starts_with("PHANTOM:InputLimit:") })
+            );
+        }
+    }
+
+    #[test]
+    fn only_nameservers_kind_can_construct_the_nameserver_resolver() {
+        let valid = nameserver_resolver(NameserverDnsOptions {
+            kind: "nameservers".into(),
+            servers: Some(vec!["127.0.0.1:5353".into()]),
+        });
+        assert!(valid.is_ok());
+        let invalid = NameserverDnsOptions {
+            kind: "private-kind".into(),
+            servers: Some(vec!["private-server".into()]),
+        };
+        assert_eq!(format!("{invalid:?}"), "NameserverDnsOptions { .. }");
+        assert!(nameserver_resolver(invalid).err().is_some_and(|error| {
+            error.reason == "PHANTOM:InvalidConfiguration:DNS fields do not match their transport"
+        }));
+    }
 
     #[test]
     fn numeric_dns_fields_reject_fractional_out_of_range_and_nonfinite_values() {

@@ -124,6 +124,11 @@ name = "quic-interop-client"
 path = "examples/quic_interop/main.rs"
 
 [[example]]
+name = "node-ech-peer"
+path = "tests/support/node_ech_peer.rs"
+required-features = ["https-records"]
+
+[[example]]
 name = "first-request"
 path = "examples/first_request.rs"
 

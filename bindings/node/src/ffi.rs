@@ -38,8 +38,8 @@ pub use diagnostics::{
     DiagnosticConnectionInfo, DiagnosticEventInfo, DiagnosticTimelineInfo, DiagnosticTlsInfo,
     DiagnosticTlsState, NativeRequestDiagnostics,
 };
-pub use dns::DnsOptions;
 pub(crate) use dns::resolver as dns_resolver;
+pub use dns::{DnsOptions, HttpsRecordDiscoveryOptions, NameserverDnsOptions};
 pub use environment::NativeEnvironment;
 pub use event_source::{
     EventSourceEvent, EventSourceHead, EventSourceHeader, EventSourceOptions, NativeEventSource,

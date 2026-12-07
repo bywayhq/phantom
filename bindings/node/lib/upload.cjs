@@ -1,6 +1,18 @@
 // @ts-check
 'use strict';
 
+const { AsyncLocalStorage } = require('node:async_hooks');
+const { Readable } = require('node:stream');
+const { finished } = require('node:stream/promises');
+const { inspect, types } = require('node:util');
+
+const { bytes, apply, lengthOf, backingOf, offsetOf } = require('./bytes.cjs');
+const { translated, PhantomError } = require('./errors.cjs');
+const { preparedBodyHandle, preparedOptions, preparedFailure, preparedArray } = require('./prepared-body.cjs');
+const { policyFields, integer } = require('./validation.cjs');
+
+/** @typedef {import('../index.js').RequestOptions} RequestOptions */
+/** @typedef {import('./client-native.cjs').NativeUpload} UploadHandle */
 /** @typedef {Error & {code: string, protocol?: string, timeoutPhase?: string,
  * kind?: string, field?: string}} UploadFailure */
 /** @typedef {AsyncIterator<unknown, unknown, unknown>} UploadIterator */
@@ -16,27 +28,87 @@
 /** @typedef {UploadStopped | {stopped?: false, index: number | null}} UploadPart */
 
 /** @typedef {{
- * multipart?: boolean, context?: object, finished?: Promise<void>,
  * error?: UploadFailure, cleanupError?: UploadFailure,
  * original?: unknown, originalPresent?: boolean, cleanupOriginal?: unknown
  * }} UploadProgress */
-/** @typedef {UploadProgress & (
- * {multipart: true, context: object | undefined, finished: Promise<void>} |
- * {multipart?: false})} UploadOutcome */
-
-const { AsyncLocalStorage } = require('node:async_hooks');
-const { Readable } = require('node:stream');
-const { finished } = require('node:stream/promises');
-const { inspect, types } = require('node:util');
-
-const { bytes, apply, lengthOf, backingOf, offsetOf } = require('./bytes.cjs');
-const { translated, PhantomError } = require('./errors.cjs');
-const { preparedOptions, preparedFailure, preparedArray } = require('./prepared-body.cjs');
-const { policyFields, integer } = require('./validation.cjs');
+/** @typedef {UploadProgress & {
+ * multipart: boolean, context: object | undefined, finished: Promise<void>
+ * }} UploadOutcome */
 
 const multipartClaims = new WeakSet();
 /** @type {AsyncLocalStorage<object>} */
 const uploadContext = new AsyncLocalStorage();
+
+/**
+ * @param {Pick<RequestOptions, 'body' | 'bodyLength' | 'file' | 'multipart'>} options
+ * @param {new (length?: bigint) => UploadHandle} NativeUpload
+ */
+function prepareRequestBody({ body, bodyLength, file, multipart: multipartInput }, NativeUpload) {
+  if (multipartInput !== undefined && (body !== undefined || file !== undefined || bodyLength !== undefined)) {
+    throw new PhantomError('InvalidArgument', 'multipart cannot be combined with body, file or bodyLength');
+  }
+  const multipart = multipartOptions(multipartInput);
+  const preparedBody = body === undefined ? undefined : preparedBodyHandle(body);
+  const streaming = body !== undefined && preparedBody === undefined && !types.isUint8Array(body);
+
+  if (file !== undefined && body !== undefined) throw new PhantomError('InvalidArgument', 'choose body or file');
+  if (bodyLength !== undefined && (body === undefined || file !== undefined)) {
+    throw new PhantomError('InvalidArgument', 'bodyLength requires a body');
+  }
+
+  const length = bodyLength === undefined ? undefined : uploadLength(bodyLength);
+  const byteBody = body === undefined || streaming || preparedBody !== undefined ? undefined : bytes(body);
+  if (length !== undefined && ((preparedBody !== undefined && preparedBody.byteLength !== length)
+    || (byteBody !== undefined && BigInt(apply(lengthOf, byteBody, [])) !== length))) {
+    throw new PhantomError('UploadLength', 'body does not match bodyLength');
+  }
+
+  let streamUpload;
+  if (streaming) {
+    const source = /** @type {AsyncIterable<Uint8Array>} */ (body);
+    if (typeof source?.[Symbol.asyncIterator] !== 'function') {
+      throw new PhantomError('InvalidArgument', 'body must be bytes or an AsyncIterable of bytes');
+    }
+    const iterator = source[Symbol.asyncIterator]();
+    if (iterator === null || typeof iterator?.next !== 'function') {
+      throw new PhantomError('InvalidArgument', 'body must provide an async iterator');
+    }
+    streamUpload = requestUpload(new NativeUpload(length), { iterator });
+  }
+
+  // Multipart sources are claimed only after the other request options pass.
+  const configureMultipart = multipart === undefined ? undefined : () => {
+    const handle = new NativeUpload();
+    handle.configureMultipart(multipart.boundary, multipart.fields, multipart.maximumBytes);
+    multipartClaims.add(multipart.descriptor);
+    return requestUpload(handle, { sources: multipart.sources });
+  };
+
+  return { fields: { body: byteBody, preparedBody, file }, streamUpload, configureMultipart };
+}
+
+/** @param {UploadHandle} handle
+ * @param {{iterator: UploadIterator} | {sources: (MultipartSource | undefined)[]}} source */
+function requestUpload(handle, source) {
+  /** @type {UploadOutcome | undefined} */
+  let outcome;
+  return {
+    handle,
+    stop: () => handle.stop(),
+    /** @param {object} owner @param {(outcome: UploadOutcome) => void} track */
+    start(owner, track) {
+      if (outcome) return outcome;
+      /** @type {UploadProgress & {context: object, multipart: boolean}} */
+      const progress = { error: undefined, context: owner, multipart: 'sources' in source };
+      const pumping = uploadContext.run(owner, () => 'sources' in source
+        ? pumpMultipart(source.sources, handle, progress)
+        : pumpUpload(source.iterator, handle, progress));
+      outcome = Object.assign(progress, { finished: pumping });
+      track(outcome);
+      return outcome;
+    },
+  };
+}
 
 /** @param {unknown} error @param {UploadProgress | undefined} outcome
  * @param {boolean} [preferSource] @returns {UploadFailure} */
@@ -340,13 +412,7 @@ function uploadOperation(operation) {
   }
 }
 
-/** @param {object} descriptor */
-function claimMultipart(descriptor) { multipartClaims.add(descriptor); }
-
-/** @param {object} owner @param {() => Promise<void>} operation */
-function runUpload(owner, operation) { return uploadContext.run(owner, operation); }
-
 /** @param {object} owner */
 function isUploadContext(owner) { return uploadContext.getStore() === owner; }
 
-module.exports = { isUploadContext, uploadError, runUpload, pumpMultipart, pumpUpload, multipartOptions, uploadLength, claimMultipart };
+module.exports = { prepareRequestBody, isUploadContext, uploadError };

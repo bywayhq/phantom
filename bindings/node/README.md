@@ -296,6 +296,22 @@ Use `network: {publicOnly: true}` to admit only public IPs for new direct
 connections. Proxies and custom streams are unsupported; live pools stay usable.
 Network settings allow 1024 combined records/addresses and 65,536 UTF-8 bytes.
 
+Set `network.dns` to `{kind: 'nameservers'}` to query the nameservers
+configured by the operating system. To choose servers explicitly, supply
+their IP addresses in order.
+
+```js
+const network = {
+  dns: {kind: 'nameservers', servers: ['127.0.0.1:5353']},
+  dnsCache: {minRecordTtlMs: 1000},
+};
+```
+
+IPv4 and IPv6 literals default to port 53. Use brackets around an IPv6
+address when adding a port, for example `'[::1]:5353'`. The resolver sends
+cleartext UDP queries and retries truncated answers over TCP. It honors the
+hosts file and can fall back to the OS resolver.
+
 For encrypted DNS, pass `network.dns` with explicit bootstrap addresses:
 
 ```js
@@ -308,8 +324,27 @@ const network = {dns: {
 Pass `network` to the client. HTTPS uses HTTP/2. TLS uses `kind: 'tls'`,
 `serverName` and IP:port bootstrap strings. Both verify identity and connect
 directly, independently of application proxy/source settings, without system or
-cleartext fallback. `roots` adds DNS-only DER anchors. HTTPS-record discovery
-has its own configuration.
+cleartext fallback. `roots` adds DNS-only DER anchors.
+
+Enable HTTPS-record discovery for direct HTTPS origins with
+`network.httpsRecordDiscovery`. Use `{}` to read the OS nameservers when the
+client is created, or specify an ordered list of servers using the same
+IP address and port syntax as `network.dns`.
+
+```js
+const network = {
+  maxAltSvcOrigins: 64,
+  httpsRecordDiscovery: {servers: ['127.0.0.1:5353']},
+};
+```
+
+Discovery uses the Alt-Svc capacity and requires a profile with HTTP/1.1,
+HTTP/2, and HTTP/3. Usable HTTPS records can advertise HTTP/3 for subsequent
+negotiated requests. A profile configured to use HTTPS records for
+Encrypted Client Hello (ECH) can also obtain its ECH configuration through
+discovery. Address lookups still use the resolver chosen by `network.dns`
+or the profile. Encrypted session export is unavailable on clients with
+HTTPS-record discovery.
 
 For caller DNS, use `network: {dns: resolver}` with an explicitly shared
 `new DnsResolver((host, {signal}) => lookup(host, signal))`. Return
@@ -337,15 +372,17 @@ const network = {
 Omit `dnsCache` to inherit the profile policy, or use `false` to disable the
 cache. An object inherits each omitted setting from the profile. If the
 profile has no cache policy, provide `maxEntries` and `ttlMs` to enable one.
-Other settings then start with zero stale grace, disabled negative caching,
-and disabled native TTL and failed-address tracking.
+Other settings then start with zero stale grace and no record TTL floor,
+negative caching, native TTL or failed-address tracking.
 
 All durations are finite nonnegative milliseconds, including fractional
 values. `ttlMs` is the fallback lifetime for system answers without a
-native TTL. `staleGraceMs` allows reuse of eligible positive answers while
-a refresh runs. Positive caller, DoH, and DoT answers keep their hard
-lifetimes. `negativeTtlMs` sets the lifetime for failed system lookups
-and caps typed negative answers. Use `null` to disable negative caching.
+native TTL. `minRecordTtlMs` sets the minimum lifetime for positive answers
+that carry a TTL from the nameserver resolver. Zero disables the floor.
+Native Windows system TTLs and positive caller, DoH, and DoT answers keep
+their own lifetimes. `staleGraceMs` allows reuse of eligible positive answers
+while a refresh runs. `negativeTtlMs` sets the lifetime for failed system
+lookups and caps typed negative answers. Use `null` to disable negative caching.
 The cache covers addresses Phantom resolves locally for a connection,
 including proxy hosts and local-DNS SOCKS targets. Host overrides bypass
 it. Call `client.clearDnsCache()` to forget cached answers.

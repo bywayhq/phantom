@@ -3,7 +3,8 @@ import { Readable } from 'node:stream';
 import {
   AttemptBudget, Client, ClientCertificate, DnsAnswer, DnsResolver, PhantomError, PreparedBody,
   Profile, RedirectDecision, RequestDiagnostics, Response, TransferControl, profiles,
-  type ClientOptions, type DnsCacheOptions, type EncryptedDns, type NetworkOptions, type PoolOptions, type ProfileValue,
+  type ClientOptions, type DnsCacheOptions, type EncryptedDns, type HttpsRecordDiscoveryOptions,
+  type NameserverDns, type NetworkOptions, type PoolOptions, type ProfileValue,
   type RequestTimeline, type ResponseTrailers, type StreamingMultipartOptions, type StreamingMultipartPart,
   type Route, type SessionRoute,
 } from '@byway/phantom';
@@ -106,6 +107,23 @@ function encryptedDns(): void {
   void missing; void cache;
 }
 void encryptedDns;
+
+function nameserverDns(): void {
+  const dns: NameserverDns = {kind: 'nameservers'};
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {dns, dnsCache: {minRecordTtlMs: 0}}});
+  // @ts-expect-error Plain nameserver DNS has no encrypted transport options.
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {dns: {kind: 'nameservers', timeoutMs: 1000}}});
+}
+void nameserverDns;
+
+function httpsDiscovery(): void {
+  const httpsRecordDiscovery: HttpsRecordDiscoveryOptions = {};
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {maxAltSvcOrigins: 8, httpsRecordDiscovery}});
+  // @ts-expect-error HTTPS record discovery has its own settings object.
+  new Client({profile: 'chrome-154-windows', route: 'direct', network: {maxAltSvcOrigins: 8, httpsRecordDiscovery: true}});
+}
+void httpsDiscovery;
+
 async function websocket(): Promise<void> {
   const client = new Client({profile: 'chrome-154-windows', route: 'direct'});
   const socket = await client.websocket(new URL('wss://example.com/events'), {

@@ -49,6 +49,27 @@ test('pump pulls only with credit, splits owned frames, and stops before another
   assert.equal(returned, 1); assert.equal(upload.done, true);
 });
 
+test('synchronous native rejection closes the acquired iterator without pulling it', async () => {
+  const {Client, uploads, owner} = facade();
+  const client = new Client({profile: 'exact', route: 'direct'});
+  let pulls = 0;
+  let returns = 0;
+  const source = {
+    [Symbol.asyncIterator]() { return this; },
+    async next() { pulls++; return {done: true}; },
+    async return() { returns++; return {done: true}; },
+  };
+  owner.request = () => { throw new Error('PHANTOM:Capacity:client has no free request slots'); };
+
+  await assert.rejects(client.request('http://example.test', {...options, body: source}), {code: 'Capacity'});
+  await client.close();
+
+  assert.equal(uploads.length, 1);
+  assert.equal(uploads[0].done, true);
+  assert.equal(pulls, 0);
+  assert.equal(returns, 1);
+});
+
 test('blocked iterator cleanup retains pending ownership after bounded close times out', async () => {
   const {Client, uploads, PhantomError} = facade(); const client = new Client({profile: 'exact', route: 'direct'});
   let finishNext, finishReturn, returning = false;

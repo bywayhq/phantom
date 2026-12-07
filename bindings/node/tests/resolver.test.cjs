@@ -284,6 +284,26 @@ test('typed answer lifetime is not restarted when a delayed callback returns it'
   assert.equal(calls, 2);
 });
 
+test('typed positive zero TTL remains uncacheable with a configured floor and stale grace', async (t) => {
+  const peer = await origin(t);
+  let calls = 0;
+  const resolver = new DnsResolver(() => {
+    calls++;
+    return DnsAnswer.positive(['127.0.0.1'], {ttlMs: 0});
+  });
+  t.after(() => resolver.close());
+  const client = new Client(options(resolver, {
+    network: {dns: resolver, dnsCache: {minRecordTtlMs: 60000, staleGraceMs: 60000}},
+  }));
+  t.after(() => client.close());
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.equal(await (await send(client, peer.url)).text(2), 'ok');
+    await client.refreshConnections();
+  }
+  assert.equal(calls, 2);
+});
+
 test('typed negative answers without a lifetime do not cache or invoke a system fallback', async (t) => {
   let calls = 0;
   const resolver = new DnsResolver(() => {calls++; return DnsAnswer.negative('no_data');});

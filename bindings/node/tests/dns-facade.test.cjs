@@ -38,12 +38,120 @@ test('encrypted DNS snapshots ordered data and preserves cache and padding absen
   }
 });
 
+test('nameserver DNS keeps system settings implicit and snapshots explicit server order', () => {
+  const {Client, calls} = facade();
+  for (const dns of [{kind: 'nameservers'}, {kind: 'nameservers', servers: undefined}]) {
+    new Client({profile: 'exact', route: 'direct', network: {dns}});
+    assert.deepEqual(calls.at(-1).network.dns, {kind: 'nameservers'});
+  }
+
+  const servers = ['127.0.0.1', '[::1]:5353', '127.0.0.1'];
+  new Client({profile: 'exact', route: 'direct', network: {dns: {kind: 'nameservers', servers}}});
+  servers[0] = '192.0.2.53';
+
+  const snapshot = calls[2].network.dns;
+  assert.deepEqual(snapshot, {kind: 'nameservers', servers: ['127.0.0.1', '[::1]:5353', '127.0.0.1']});
+  assert(Object.isFrozen(snapshot));
+  assert(Object.isFrozen(snapshot.servers));
+
+  new Client({profile: 'exact', route: 'direct', network: {
+    dns: {kind: 'nameservers', servers: Array(1024).fill('127.0.0.1')},
+  }});
+  assert.equal(calls[3].network.dns.servers.length, 1024);
+});
+
+test('nameserver DNS rejects mixed transport options and bounds server data before native calls', () => {
+  const {Client, calls} = facade();
+  let reads = 0;
+  const accessor = () => { reads++; throw new Error('private input'); };
+  const executableServers = Object.defineProperty(['127.0.0.1'], '0', {get: accessor});
+  const invalid = [
+    {kind: 'nameservers', timeoutMs: undefined}, {kind: 'nameservers', privateField: true},
+    https({servers: undefined}), tls({servers: ['127.0.0.1']}),
+    Object.defineProperty({}, 'kind', {get: accessor}),
+    Object.defineProperty({kind: 'nameservers'}, 'servers', {get: accessor}),
+    ...[null, [], Array(1), new Proxy([], {ownKeys: accessor}), executableServers, Array(1025).fill('127.0.0.1'),
+      [1], ['private\ud800']].map((servers) => ({kind: 'nameservers', servers})),
+  ];
+  for (const dns of invalid) {
+    assert.throws(() => new Client({profile: 'exact', route: 'direct', network: {dns}}), (error) => {
+      assert.equal(error.code, 'InvalidArgument');
+      assert(!String(error).includes('private'));
+      return true;
+    });
+  }
+
+  const dns = {kind: 'nameservers', servers: ['é'.repeat(16384), 'é'.repeat(16385)]};
+  assert.throws(() => new Client({profile: 'exact', route: 'direct', network: {dns}}), {code: 'InputLimit'});
+  assert.equal(reads, 0);
+  assert.equal(calls.length, 0);
+});
+
+test('HTTPS discovery snapshots nameservers independently of address DNS', () => {
+  const {Client, calls} = facade();
+  const settings = {profile: 'exact', route: 'direct'};
+  new Client({...settings, network: {maxAltSvcOrigins: 8, httpsRecordDiscovery: undefined}});
+  assert.equal(Object.hasOwn(calls[0].network, 'httpsRecordDiscovery'), false);
+
+  for (const httpsRecordDiscovery of [{}, {servers: undefined}]) {
+    new Client({...settings, network: {maxAltSvcOrigins: 8, httpsRecordDiscovery}});
+    assert.deepEqual(calls.at(-1).network.httpsRecordDiscovery, {});
+    assert.equal(Object.hasOwn(calls.at(-1).network, 'dns'), false);
+  }
+
+  const servers = ['127.0.0.1', '[::1]:5353', '127.0.0.1'];
+  const discovery = {servers};
+  new Client({...settings, network: {
+    maxAltSvcOrigins: 8,
+    dns: {kind: 'nameservers', servers: ['192.0.2.53']},
+    httpsRecordDiscovery: discovery,
+  }});
+  servers[0] = '192.0.2.55';
+  discovery.servers = [];
+
+  const network = calls.at(-1).network;
+  assert.deepEqual(network.dns, {kind: 'nameservers', servers: ['192.0.2.53']});
+  assert.deepEqual(network.httpsRecordDiscovery, {servers: ['127.0.0.1', '[::1]:5353', '127.0.0.1']});
+  assert(Object.isFrozen(network.httpsRecordDiscovery));
+  assert(Object.isFrozen(network.httpsRecordDiscovery.servers));
+});
+
+test('HTTPS discovery rejects invalid data and Unix sockets before native construction', () => {
+  const {Client, calls} = facade();
+  const settings = {profile: 'exact', route: 'direct'};
+  let reads = 0;
+  const accessor = () => { reads++; throw new Error('private input'); };
+  const executableServers = Object.defineProperty(['127.0.0.1'], '0', {get: accessor});
+  const invalid = [
+    null, false, true, [], new Proxy({}, {ownKeys: accessor}), {privateField: true},
+    Object.defineProperty({}, 'servers', {get: accessor}),
+    ...[null, [], Array(1), new Proxy([], {ownKeys: accessor}), executableServers,
+      Array(1025).fill('127.0.0.1'), [1], ['private\ud800']].map((servers) => ({servers})),
+  ];
+  for (const httpsRecordDiscovery of invalid) {
+    assert.throws(() => new Client({...settings, network: {maxAltSvcOrigins: 8, httpsRecordDiscovery}}), (error) => {
+      assert.equal(error.code, 'InvalidArgument');
+      assert(!String(error).includes('private'));
+      return true;
+    });
+  }
+  assert.throws(() => new Client({...settings, network: {maxAltSvcOrigins: 8, httpsRecordDiscovery: {
+    servers: ['é'.repeat(16384), 'é'.repeat(16385)],
+  }}}), {code: 'InputLimit'});
+  assert.throws(() => new Client({...settings, network: {maxAltSvcOrigins: 8, httpsRecordDiscovery: {},
+    unixSocket: 'private.sock',
+  }}), {code: 'InvalidConfiguration', message: 'httpsRecordDiscovery cannot be combined with unixSocket'});
+  assert.equal(reads, 0);
+  assert.equal(calls.length, 0);
+});
+
 test('DNS cache forwards sparse overrides and owns their normalized data', () => {
   const {Client, calls} = facade();
   const addressFailurePolicy = {maxUnusableAddresses: 12};
   const dnsCache = {
     maxEntries: 64n,
     ttlMs: 250.125,
+    minRecordTtlMs: 125.25,
     staleGraceMs: 0,
     negativeTtlMs: null,
     systemTtl: 'firefox-windows',
@@ -57,6 +165,7 @@ test('DNS cache forwards sparse overrides and owns their normalized data', () =>
   assert.deepEqual({...snapshot}, {
     maxEntries: 64n,
     ttlMs: 250.125,
+    minRecordTtlMs: 125.25,
     staleGraceMs: 0,
     negativeTtlMs: false,
     systemTtl: 'firefox-windows',
@@ -69,10 +178,10 @@ test('DNS cache forwards sparse overrides and owns their normalized data', () =>
   assert.deepEqual(Object.keys(calls[1].network.dnsCache), []);
 
   new Client({profile: 'exact', route: 'direct', network: {dnsCache: {
-    maxEntries: 32, ttlMs: undefined, negativeTtlMs: 0.5, systemTtl: 'ignore', addressFailurePolicy: 'ignore',
+    maxEntries: 32, ttlMs: undefined, minRecordTtlMs: 0, negativeTtlMs: 0.5, systemTtl: 'ignore', addressFailurePolicy: 'ignore',
   }}});
   assert.deepEqual({...calls[2].network.dnsCache}, {
-    maxEntries: 32n, negativeTtlMs: 0.5, systemTtl: 'ignore', addressFailurePolicy: 'ignore',
+    maxEntries: 32n, minRecordTtlMs: 0, negativeTtlMs: 0.5, systemTtl: 'ignore', addressFailurePolicy: 'ignore',
   });
 });
 
@@ -85,6 +194,7 @@ test('DNS cache rejects invalid or executable overrides before native constructi
     Object.defineProperty({}, 'ttlMs', {get: accessor}),
     {maxEntries: 0}, {maxEntries: 1.5}, {maxEntries: 1n << 64n},
     {ttlMs: -1}, {ttlMs: Infinity}, {ttlMs: Number.MAX_SAFE_INTEGER + 1},
+    {minRecordTtlMs: Infinity}, {minRecordTtlMs: -1},
     {staleGraceMs: NaN}, {staleGraceMs: null}, {negativeTtlMs: false},
     {systemTtl: 'private input'}, {addressFailurePolicy: 'private input'},
     {addressFailurePolicy: {}}, {addressFailurePolicy: {maxUnusableAddresses: 0}},

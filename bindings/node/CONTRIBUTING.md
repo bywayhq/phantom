@@ -58,7 +58,7 @@ iteration, `stream.pipeline`, and resource disposal.
 | Area | Work to qualify |
 | --- | --- |
 | Routing | HTTP, EventSource, and WebSocket support direct and proxy overrides. Review environment proxy configuration and caller-owned TCP as separate capabilities. |
-| Discovery | DNS cache settings override profile policy through `network.dnsCache`. The record TTL floor needs the Rust nameserver resolver. Assess HTTPS-record discovery, Alt-Svc policy, and HTTP/3 early data with protocol-specific tests. |
+| Discovery | Explicit or OS-configured nameservers support address caching and HTTPS-record discovery. Assess Alt-Svc policy, HTTPS-record checkpoint identity, and HTTP/3 early data with protocol-specific tests. |
 | Request shaping | Cover reusable prepared templates and constrained slots. Treat replayable streaming uploads and dynamic upload trailers as separate ownership contracts. |
 | State and WebSocket | Evaluate cookie-jar limits and shared jar ownership, then advanced WebSocket compression policy and negotiation metadata. |
 | Diagnostics | Compare the existing request timeline with advanced core diagnostics and decide which ones have a Node consumer workflow. |
@@ -73,6 +73,7 @@ Record when an existing Node primitive covers a Rust workflow.
 Run `npm --prefix bindings/node run check-types` and the affected Node tests.
 Add type checking to modules as they change. For native changes, run
 `scripts/dev/with-cargo-lock.sh bash scripts/dev/check-node-binding.sh`.
+That check builds the loopback TLS peer used to verify ECH acceptance.
 When moving a file, update the explicit source list in
 [`node_artifact.py`](../../scripts/release/node_artifact.py) and test clean
 installs on the supported hosts and Node versions. Use the
