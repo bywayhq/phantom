@@ -43,3 +43,26 @@ func TestPureRequestCallbackLateErrorsRetainPrimaryAndOriginalCause(t *testing.T
 		})
 	}
 }
+
+func TestPureRequestCallbackIgnoresLateRepliesAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	hooks := &requestHooks{ctx: ctx}
+	if active, err := hooks.callbackActive(1, 2); err != nil || !active {
+		t.Fatalf("ordinary callback inactive: %v", err)
+	}
+	failure := &Error{Kind: "native_abi"}
+	if hooks.replyError(failure) != failure {
+		t.Fatal("active callback lost its failure")
+	}
+	if err := hooks.replyError(&Error{Kind: "header_hook_closed"}); err != nil {
+		t.Fatal(err)
+	}
+
+	cancel()
+	if active, err := hooks.callbackActive(1, 2); err != nil || active {
+		t.Fatalf("cancelled callback active: %v", err)
+	}
+	if err := hooks.replyError(failure); err != nil {
+		t.Fatalf("late reply masked cancellation: %v", err)
+	}
+}

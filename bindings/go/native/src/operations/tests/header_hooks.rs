@@ -211,3 +211,22 @@ fn shutdown_waits_for_cancelled_host_callback_after_native_send_finishes() -> Re
         Ok(())
     })
 }
+
+#[test]
+fn invalid_operations_cannot_enqueue_a_header_callback() -> Result<(), Failure> {
+    let global = test_global()?;
+    let invocation = std::sync::Arc::new(header_hook::Invocation {
+        index: 0,
+        method: "GET".into(),
+        uri: "http://127.0.0.1/".into(),
+        headers: Vec::new(),
+    });
+    let mut callback = Box::pin(global.invoke_callback(0, CallbackInvocation::Header(invocation)));
+    let mut context = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(matches!(
+        callback.as_mut().poll(&mut context),
+        std::task::Poll::Ready(Err(_))
+    ));
+    assert!(global.lock().ready.is_empty());
+    Ok(())
+}

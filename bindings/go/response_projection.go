@@ -39,32 +39,17 @@ func eventCompletion(event native.Event, fields []native.OutputField, hops []nat
 		}
 		return result, nil
 	}
-	arena = arena[:event.ArenaLength]
-	slice := func(span native.Slice) ([]byte, error) {
-		if span.Offset > uint64(len(arena)) || span.Length > uint64(len(arena))-span.Offset {
-			return nil, &Error{Kind: "native_abi"}
-		}
-		return arena[span.Offset : span.Offset+span.Length], nil
-	}
-	text := func(span native.Slice) (string, error) { value, err := slice(span); return string(value), err }
+	payload := eventArena(arena[:event.ArenaLength])
 	var headers []Header
 	if event.FieldCount != 0 {
 		headers = make([]Header, event.FieldCount)
 	}
 	for i := range headers {
-		source := fields[i]
-		name, err := text(source.Name)
+		header, err := payload.header(fields[i])
 		if err != nil {
 			return completion{}, err
 		}
-		value, err := slice(source.Value)
-		if err != nil {
-			return completion{}, err
-		}
-		if source.Sensitive > 1 {
-			return invalid()
-		}
-		headers[i] = Header{Name: name, Value: append([]byte(nil), value...), Sensitive: source.Sensitive != 0}
+		headers[i] = header
 	}
 	switch event.Kind {
 	case 1:
@@ -96,13 +81,13 @@ func eventCompletion(event native.Event, fields []native.OutputField, hops []nat
 		default:
 			return invalid()
 		}
-		url, err := text(event.EffectiveURL)
+		url, err := payload.text(event.EffectiveURL)
 		if err != nil || url == "" {
 			return invalid()
 		}
 		head := &responseHead{Body: event.Body, Status: int(event.Status), Protocol: protocol, Headers: headers, EffectiveURL: url, RedirectsFollowed: event.Redirects, ConnectionSetupRetries: event.SetupRetries}
 		for _, field := range fields[event.FieldCount : event.FieldCount+event.CodingCount] {
-			name, err := text(field.Name)
+			name, err := payload.text(field.Name)
 			if err != nil {
 				return completion{}, err
 			}
@@ -111,19 +96,19 @@ func eventCompletion(event native.Event, fields []native.OutputField, hops []nat
 		if event.HistoryPresent != 0 {
 			history := &RedirectHistory{OmittedHops: event.HistoryOmitted}
 			for _, hop := range hops[:event.HopCount] {
-				from, err := text(hop.From)
+				from, err := payload.text(hop.From)
 				if err != nil {
 					return completion{}, err
 				}
-				to, err := text(hop.To)
+				to, err := payload.text(hop.To)
 				if err != nil {
 					return completion{}, err
 				}
-				method, err := text(hop.Method)
+				method, err := payload.text(hop.Method)
 				if err != nil {
 					return completion{}, err
 				}
-				next, err := text(hop.NextMethod)
+				next, err := payload.text(hop.NextMethod)
 				if err != nil {
 					return completion{}, err
 				}

@@ -48,11 +48,11 @@ func completionPump() {
 			if callbackDelivered {
 				// Projection failed before this invocation reached its calling goroutine.
 				if native.Kind == 6 {
-					_ = replyHeaderCall(native.Operation, native.Part, 2, nil)
+					_ = replyHeaderCall(native.Operation, native.Part, hookDiscard, nil)
 				} else if native.Kind == 7 {
-					_ = replyRedirectCall(native.Operation, native.Part, 2, 0)
+					_ = replyRedirectCall(native.Operation, native.Part, hookDiscard, 0)
 				} else {
-					_ = replyLogicalCall(native.Operation, native.Part, 2)
+					_ = replyLogicalCall(native.Operation, native.Part, hookDiscard)
 				}
 			}
 			pump.mu.Lock()
@@ -92,13 +92,13 @@ func completionPump() {
 		} else {
 			if event.header != nil {
 				// No caller can take custody of an unregistered invocation.
-				_ = replyHeaderCall(event.Operation, event.header.ticket, 2, nil)
+				_ = replyHeaderCall(event.Operation, event.header.ticket, hookDiscard, nil)
 			}
 			if event.logical != nil {
-				_ = replyLogicalCall(event.Operation, event.logical.ticket, 2)
+				_ = replyLogicalCall(event.Operation, event.logical.ticket, hookDiscard)
 			}
 			if event.redirect != nil {
-				_ = replyRedirectCall(event.Operation, event.redirect.ticket, 2, 0)
+				_ = replyRedirectCall(event.Operation, event.redirect.ticket, hookDiscard, 0)
 			}
 			_ = control("cancel", "operation", event.Operation)
 		}
