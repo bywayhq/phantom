@@ -38,12 +38,15 @@ QLOG_LICENSE_SHA256 = "2ef4b5abfce387a83933bda738e72467a79d15c1c17679143ec55011d
 QLOG_LICENSE_PATH = "scripts/release/notices/qlog-0.15.2.LICENSE"
 NAPI_RS_LICENSE_REVISIONS = {
     ("napi", "3.16.2"): "cda88ea649a2e182e0b6f7ec9cb8a6db7758b47d",
+    ("napi", "3.17.0"): "3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b",
     ("napi-build", "2.6.0"): "a94cef33f62e74682963dd085e283f52dcec2600",
     ("napi-build", "2.7.0"): "7c3a64925749715400e29d51c36395a9d4ed3783",
     ("napi-derive", "3.7.1"): "cda88ea649a2e182e0b6f7ec9cb8a6db7758b47d",
     ("napi-derive", "3.7.2"): "7c3a64925749715400e29d51c36395a9d4ed3783",
+    ("napi-derive", "3.8.0"): "3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b",
     ("napi-derive-backend", "7.0.1"): "cda88ea649a2e182e0b6f7ec9cb8a6db7758b47d",
     ("napi-derive-backend", "8.0.0"): "7c3a64925749715400e29d51c36395a9d4ed3783",
+    ("napi-derive-backend", "9.0.0"): "3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b",
     ("napi-sys", "3.4.1"): "d9cb526c15e63ba30e06b4d169068c9854180595",
 }
 NAPI_RS_LICENSE_SHA256 = (

@@ -18,26 +18,38 @@ mod ech;
     deprecated,
     reason = "the loopback peers deliberately use classical ring key exchanges"
 )]
+#[must_use]
 pub fn peer_provider() -> rustls::crypto::CryptoProvider {
     rustls::crypto::ring::default_provider()
 }
 
-/// A loopback server builder with the test provider and standard TLS versions.
+/// A loopback server builder offering X25519 and P-256 with standard TLS versions.
+///
+/// # Errors
+/// Returns an error if no cipher suite supports the selected TLS versions.
 #[cfg(feature = "rustls-peer")]
-pub fn server_config_builder() -> rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier>
-{
-    rustls::ServerConfig::builder_with_provider(peer_provider().into())
+pub fn server_config_builder()
+-> Result<rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier>, rustls::Error> {
+    // A P-384 preference forces a HelloRetryRequest for clients that send an
+    // X25519 share. RFC 8446 section 4.2.10 then forbids accepting early data.
+    let mut provider = peer_provider();
+    provider.kx_groups = vec![
+        rustls::crypto::ring::kx_group::X25519,
+        rustls::crypto::ring::kx_group::SECP256R1,
+    ];
+    rustls::ServerConfig::builder_with_provider(provider.into())
         .with_safe_default_protocol_versions()
-        .expect("ring supports the default TLS versions")
 }
 
 /// A loopback client builder with the test provider and standard TLS versions.
+///
+/// # Errors
+/// Returns an error if no cipher suite supports the selected TLS versions.
 #[cfg(feature = "rustls-peer")]
-pub fn client_config_builder() -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>
-{
+pub fn client_config_builder()
+-> Result<rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>, rustls::Error> {
     rustls::ClientConfig::builder_with_provider(peer_provider().into())
         .with_safe_default_protocol_versions()
-        .expect("ring supports the default TLS versions")
 }
 
 const RECORD_HEADER_LENGTH: usize = 5;

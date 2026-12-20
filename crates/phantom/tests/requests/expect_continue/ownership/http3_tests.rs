@@ -23,7 +23,7 @@ impl ExternalQuic {
     pub(super) async fn connect(address: SocketAddr, root: Vec<u8>) -> TestResult<Self> {
         let mut roots = rustls::RootCertStore::empty();
         roots.add(CertificateDer::from(root))?;
-        let mut tls = phantom_testkit::tls::client_config_builder()
+        let mut tls = phantom_testkit::tls::client_config_builder()?
             .with_root_certificates(roots)
             .with_no_client_auth();
         tls.alpn_protocols = vec![b"h3".to_vec()];

@@ -532,7 +532,7 @@ impl Fixture {
         let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
         let cert = rcgen::CertificateParams::new(vec![DONOR.into(), SECOND.into(), THIRD.into()])?
             .self_signed(&key)?;
-        let mut tls = phantom_testkit::tls::server_config_builder()
+        let mut tls = phantom_testkit::tls::server_config_builder()?
             .with_no_client_auth()
             .with_single_cert(
                 vec![cert.der().clone()],

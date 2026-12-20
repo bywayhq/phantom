@@ -182,7 +182,7 @@ async fn exchange(fields: &[(&str, &str)]) -> TestResult<Request<()>> {
 fn client_endpoint(identity: &TestIdentity) -> TestResult<quinn::Endpoint> {
     let mut roots = rustls::RootCertStore::empty();
     roots.add(CertificateDer::from(identity.root_der.clone()))?;
-    let mut tls = phantom_testkit::tls::client_config_builder()
+    let mut tls = phantom_testkit::tls::client_config_builder()?
         .with_root_certificates(roots)
         .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];

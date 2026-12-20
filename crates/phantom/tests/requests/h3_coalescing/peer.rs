@@ -39,7 +39,7 @@ pub(super) struct Peer {
 
 impl Peer {
     pub(super) async fn bind(tcp: &TestIdentity, quic: &TestIdentity) -> TestResult<Self> {
-        let mut tls = phantom_testkit::tls::server_config_builder()
+        let mut tls = phantom_testkit::tls::server_config_builder()?
             .with_no_client_auth()
             .with_single_cert(
                 vec![CertificateDer::from(quic.leaf_der().to_vec())],

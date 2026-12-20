@@ -401,7 +401,7 @@ fn server_config(
     let private_key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
         identity.private_key_der().to_vec(),
     ));
-    let mut tls = phantom_testkit::tls::server_config_builder()
+    let mut tls = phantom_testkit::tls::server_config_builder()?
         .with_no_client_auth()
         .with_single_cert(vec![certificate], private_key)?;
     tls.alpn_protocols = vec![b"h3".to_vec()];
