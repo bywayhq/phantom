@@ -79,7 +79,7 @@ phantom-testkit = { version = "=0.7.1", path = "../phantom-testkit" }
 quinn = { workspace = true, features = ["rustls-ring"] }
 quinn-proto.workspace = true
 rcgen = "=0.14.12"
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std"] }
 socket2 = { version = "0.6.5", features = ["all"] }
 tokio = { version = "1.53.1", features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 

@@ -597,7 +597,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1303,9 +1303,9 @@ checksum = "adb4c45ca811160461dba7eccc68b66702ddb5c9f30afb16007caac3c0eb6e2a"
 
 [[package]]
 name = "napi-derive"
-version = "3.7.2"
+version = "3.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3f284288c8a2a4a66519e24dcc0cbfa1b7e0abc37bdd073185c68276f08f3d3"
+checksum = "60484ef47346bd235846174aadcafbad82c419d269c77ad61e942bd2eb743897"
 dependencies = [
  "convert_case",
  "napi-derive-backend",
@@ -1317,9 +1317,9 @@ dependencies = [
 
 [[package]]
 name = "napi-derive-backend"
-version = "8.0.0"
+version = "9.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "32477ed34450779386e6aaa3b33bcf3916035b7de0fee68b73716f65a3894003"
+checksum = "d5cb00f40ad6d2064ce1c7ea998b17ca082012f2cd7b651f5f187da709516bfb"
 dependencies = [
  "convert_case",
  "proc-macro2",
@@ -1899,9 +1899,9 @@ dependencies = [
 
 [[package]]
 name = "psl"
-version = "2.1.279"
+version = "2.1.280"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88286b9288524f2cdb712ba7ad86955745bab536a600e93adde907f7a2abcc22"
+checksum = "81994f2abe983e828d924803ec8acc3b2067d080b48315f7a636315b127075c4"
 dependencies = [
  "psl-types",
 ]
@@ -2017,7 +2017,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2179,9 +2179,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.49"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
 dependencies = [
  "once_cell",
  "ring",
@@ -2848,7 +2848,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
