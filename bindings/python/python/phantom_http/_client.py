@@ -3,16 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import (
-    AsyncIterator,
-    Iterable,
-)
+from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
-from typing import (
-    TYPE_CHECKING,
-    TypedDict,
-    cast,
-)
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from typing_extensions import Unpack
 
@@ -33,9 +26,7 @@ from ._configuration import (
     _Inherit,
 )
 from ._cookie_limits import CookieLimits
-from ._diagnostics import (
-    RequestDiagnostics,
-)
+from ._diagnostics import RequestDiagnostics
 from ._environment_proxy import EnvironmentProxies
 from ._errors import (
     Error,
@@ -102,13 +93,6 @@ if TYPE_CHECKING:
     from ._native import _RequestFields, _RequestInput
 
 
-def _shutdown_timeout(timeout_ms: int) -> None:
-    if type(timeout_ms) is not int:
-        raise TypeError("timeout_ms must be an integer")
-    if not 0 <= timeout_ms <= 2**64 - 1:
-        raise ValueError("timeout_ms must fit an unsigned 64-bit integer")
-
-
 class _ClientFields(TypedDict, total=False):
     http1_write_strategy: _Http1WriteStrategy
     route: _native.NativeRoute
@@ -121,6 +105,13 @@ class _ClientFields(TypedDict, total=False):
     tcp_connector: _native.NativeTcpConnector
     server_spki_pins: tuple[bytes, ...]
     proxy_server_spki_pins: tuple[bytes, ...]
+
+
+def _shutdown_timeout(timeout_ms: int) -> None:
+    if type(timeout_ms) is not int:
+        raise TypeError("timeout_ms must be an integer")
+    if not 0 <= timeout_ms <= 2**64 - 1:
+        raise ValueError("timeout_ms must fit an unsigned 64-bit integer")
 
 
 class AsyncClient:
@@ -161,13 +152,15 @@ class AsyncClient:
         self._redirect_policy = redirect_policy
         self._header_pumps: set[_header_hooks.Hooks] = set()
         self._logical_cleanup_error: Error | None = None
-        if pool is not None and type(pool) is not PoolOptions:
-            raise TypeError("pool must be PoolOptions")
+        self._uploads: set[_upload.Upload] = set()
+
         if pool is not None:
+            if type(pool) is not PoolOptions:
+                raise TypeError("pool must be PoolOptions")
             pool._validate()
-        if network is not None and type(network) is not NetworkOptions:
-            raise TypeError("network must be NetworkOptions")
         if network is not None:
+            if type(network) is not NetworkOptions:
+                raise TypeError("network must be NetworkOptions")
             network._validate()
         if transport_diagnostics is not None:
             if type(transport_diagnostics) is not TransportDiagnostics:
@@ -201,6 +194,7 @@ class AsyncClient:
             raise TypeError("http1_write_strategy must be a string")
         if http1_write_strategy not in ("automatic", "queued"):
             raise ValueError("http1_write_strategy must be automatic or queued")
+
         proxy_fields, native_route = _proxy_fields(proxy, allow_inherit=True)
         proxy_uri, proxy_username, proxy_password = proxy_fields or (None, None, None)
         roots = Trust() if trust is None else trust
@@ -234,6 +228,7 @@ class AsyncClient:
             client_fields["redirect_credential_headers"] = (
                 redirect_policy.credential_headers
             )
+
         self._native = _call(
             _native.NativeClient,
             profile._native if isinstance(profile, Profile) else profile,
@@ -255,7 +250,6 @@ class AsyncClient:
         )
         self._session = _SessionTransfer(self._native)
         self.cookies = Cookies(self._native.cookies)
-        self._uploads: set[_upload.Upload] = set()
 
     @property
     def is_closed(self) -> bool:
@@ -266,6 +260,36 @@ class AsyncClient:
         """The client-owned TLS secrets queue, if enabled."""
         native = self._native.key_log
         return None if native is None else TlsKeyLog(native)
+
+    def _track_upload(self, pump: _upload.Upload) -> None:
+        self._uploads.add(pump)
+        pump.settled.add_done_callback(lambda _: self._uploads.discard(pump))
+
+    def _start_hooks(
+        self,
+        callbacks: tuple[_header_hooks.AsyncHeaderHook, ...],
+        redirects: RedirectPolicy | None,
+        observers: tuple[_request_hooks.Observers, ...],
+        *,
+        synchronous: bool,
+        source: bool = False,
+    ) -> _header_hooks.Hooks | None:
+        if synchronous and any(
+            isinstance(observer, _request_hooks.AsyncRequestHooks)
+            for observer in observers
+        ):
+            raise TypeError("Client request_hooks must be RequestHooks")
+
+        redirect = None if redirects is None else redirects._callback
+        if not callbacks and redirect is None and not observers:
+            return None
+
+        hooks = _header_hooks.Hooks(
+            callbacks, synchronous, redirect, source=source, observers=observers
+        )
+        self._header_pumps.add(hooks)
+        hooks.settled.add_done_callback(lambda _: self._settle_header_hooks(hooks))
+        return hooks
 
     def _settle_header_hooks(self, hooks: _header_hooks.Hooks) -> None:
         # A callback may fail after a cancelled send's bounded cleanup wait.
@@ -755,12 +779,9 @@ class AsyncClient:
         pump: _upload.Upload | None = None
         hooks: _header_hooks.Hooks | None = None
         if multipart is not None:
-            multipart_pump = multipart._claim(not _synchronous)
-            pump = multipart_pump
-            self._uploads.add(multipart_pump)
-            pump.settled.add_done_callback(
-                lambda _: self._uploads.discard(multipart_pump)
-            )
+            pump = multipart._claim(not _synchronous)
+            self._track_upload(pump)
+
         try:
             native_fields: _RequestFields = {}
             if _raw_http1 is not None:
@@ -801,6 +822,7 @@ class AsyncClient:
                 native_fields["alt_svc_alternative"] = (
                     alt_svc_alternative._native_fields()
                 )
+
             for active in self._uploads:
                 active.check_loop()
             prepared, producer = _request_body_sources(body, body_length, upload)
@@ -810,6 +832,7 @@ class AsyncClient:
             if ordered_slots:
                 native_fields["slot_headers"] = ordered_slots
             _validate_expect_continue(expect_continue_ms)
+
             if multipart is not None:
                 multipart._prepare(cast(_multipart.Upload, pump))
             elif isinstance(body, StreamingBody):
@@ -819,36 +842,20 @@ class AsyncClient:
             elif producer is not None:
                 pump = _upload.Upload(producer, body_length)
             if multipart is None and pump is not None:
-                owner = pump
-                self._uploads.add(owner)
-                owner.settled.add_done_callback(lambda _: self._uploads.discard(owner))
+                self._track_upload(pump)
+
             callbacks = _header_hooks._callbacks(
                 self._header_hooks, header_hooks, without_client_hooks
             )
-            redirect_callback = (
-                None if redirect_policy is None else redirect_policy._callback
+            hooks = self._start_hooks(
+                callbacks,
+                redirect_policy,
+                _request_hooks._observers(self._request_hooks, request_hooks),
+                synchronous=_synchronous,
             )
-            request_observers = _request_hooks._checked(request_hooks)
-            observers = tuple(
-                observer
-                for observer in (self._request_hooks, request_observers)
-                if observer is not None
-            )
-            if _synchronous and any(
-                isinstance(observer, _request_hooks.AsyncRequestHooks)
-                for observer in observers
-            ):
-                raise TypeError("Client request_hooks must be RequestHooks")
-            if callbacks or redirect_callback is not None or observers:
-                hook_pump = _header_hooks.Hooks(
-                    callbacks, _synchronous, redirect_callback, observers=observers
-                )
-                hooks = hook_pump
-                self._header_pumps.add(hook_pump)
-                hook_pump.settled.add_done_callback(
-                    lambda _: self._settle_header_hooks(hook_pump)
-                )
+            if hooks is not None:
                 native_fields["header_hooks"] = hooks.native
+
             if context is not None:
                 native_fields["context"] = context
             if diagnostics is not None:
@@ -964,6 +971,17 @@ class AsyncClient:
     def clear_alt_svc_racing_history(self) -> None:
         _call(self._native.clear_alt_svc_racing_history)
 
+    def _shutdown_owners(
+        self,
+    ) -> tuple[tuple[_header_hooks.Hooks, ...], tuple[_upload.Upload, ...]]:
+        hooks = tuple(self._header_pumps)
+        for hook in hooks:
+            hook.check_wait()
+        pumps = tuple(self._uploads)
+        for pump in pumps:
+            pump.check_wait()
+        return hooks, pumps
+
     async def close(self, *, timeout_ms: int = 5000) -> None:
         """Close admission and wait for active owners within this bound.
 
@@ -973,12 +991,7 @@ class AsyncClient:
         """
         _shutdown_timeout(timeout_ms)
         started = asyncio.get_running_loop().time()
-        hooks = tuple(self._header_pumps)
-        for hook in hooks:
-            hook.check_wait()
-        pumps = tuple(self._uploads)
-        for pump in pumps:
-            pump.check_wait()
+        hooks, pumps = self._shutdown_owners()
         try:
             await self._native.shutdown(timeout_ms)
         except _native.NativeError as error:
@@ -1019,12 +1032,7 @@ class AsyncClient:
         its finalizer can finish. Forked clients remain independent.
         """
         _shutdown_timeout(timeout_ms)
-        hooks = tuple(self._header_pumps)
-        for hook in hooks:
-            hook.check_wait()
-        pumps = tuple(self._uploads)
-        for pump in pumps:
-            pump.check_wait()
+        hooks, pumps = self._shutdown_owners()
         _call(self._native.abort)
         for hook in hooks:
             hook.close()
