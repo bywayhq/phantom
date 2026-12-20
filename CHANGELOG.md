@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Opt Go clients into environment proxies and open browser clients with custom settings.
+- Buffer Python responses up to a caller-selected limit with `request_buffered()`.
+
 - Accept passing Go examples in prebuilt release verification receipts.
 
 - Let Python AsyncClient open direct connections through a caller-provided TCP
