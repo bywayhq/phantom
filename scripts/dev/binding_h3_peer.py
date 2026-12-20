@@ -45,7 +45,7 @@ def peer_environment(root, directory, environment=None, *, connect_udp=False):
             timeout=180,
         )
         python = runtime / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-        requirements = ["aioquic==1.9.1"]
+        requirements = ["aioquic==1.9.2"]
         if connect_udp:
             requirements.extend(CONNECT_UDP_REQUIREMENTS)
         subprocess.run(
@@ -64,8 +64,8 @@ def peer_environment(root, directory, environment=None, *, connect_udp=False):
             timeout=30,
         )
     )
-    if tuple(identity["python"]) < (3, 12, 3) or identity["aioquic"] != "1.9.1":
-        raise ValueError("HTTP/3 peer requires Python >=3.12.3 and aioquic 1.9.1")
+    if tuple(identity["python"]) < (3, 12, 3) or identity["aioquic"] != "1.9.2":
+        raise ValueError("HTTP/3 peer requires Python >=3.12.3 and aioquic 1.9.2")
     if connect_udp:
         expected = dict(item.split("==") for item in CONNECT_UDP_REQUIREMENTS)
         observed = json.loads(

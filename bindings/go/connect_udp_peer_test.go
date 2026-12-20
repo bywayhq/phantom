@@ -205,7 +205,7 @@ func startConnectUDPProxy(t *testing.T, leg string, challenge bool) (template st
 		command.Args = append(command.Args, "--challenge")
 	}
 	ready := startConnectUDPPeer(t, command, directory)
-	if ready.Leg != leg || ready.Aioquic != "1.9.1" || ready.H2 != "4.4.1" || ready.Hpack != "4.2.0" {
+	if ready.Leg != leg || ready.Aioquic != "1.9.2" || ready.H2 != "4.4.1" || ready.Hpack != "4.2.0" {
 		t.Fatalf("wrong CONNECT-UDP peer: %+v", ready)
 	}
 	return fmt.Sprintf("https://127.0.0.1:%d/.well-known/masque/udp/{target_host}/{target_port}/", ready.Port), root, directory

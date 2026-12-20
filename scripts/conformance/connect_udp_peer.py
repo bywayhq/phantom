@@ -481,7 +481,7 @@ async def h2_connection(reader, writer, stats, challenge):
 
 
 async def run(args):
-    for package, version in (("aioquic", "1.9.1"), ("h2", "4.4.1"), ("hpack", "4.2.0")):
+    for package, version in (("aioquic", "1.9.2"), ("h2", "4.4.1"), ("hpack", "4.2.0")):
         if importlib.metadata.version(package) != version:
             raise ValueError(f"peer requires {package}=={version}")
     certificate = x509.load_der_x509_certificate(
@@ -545,7 +545,7 @@ async def run(args):
             {
                 "port": address[1],
                 "leg": args.leg,
-                "aioquic": "1.9.1",
+                "aioquic": "1.9.2",
                 "h2": "4.4.1",
                 "hpack": "4.2.0",
             }
