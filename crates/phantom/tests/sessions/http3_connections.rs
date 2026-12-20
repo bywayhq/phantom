@@ -401,13 +401,9 @@ fn server_config(
     let private_key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
         identity.private_key_der().to_vec(),
     ));
-    let mut tls = rustls::ServerConfig::builder_with_provider(
-        rustls::crypto::ring::default_provider().into(),
-    )
-    .with_safe_default_protocol_versions()
-    .expect("ring supports the default TLS versions")
-    .with_no_client_auth()
-    .with_single_cert(vec![certificate], private_key)?;
+    let mut tls = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_single_cert(vec![certificate], private_key)?;
     tls.alpn_protocols = vec![b"h3".to_vec()];
     tls.session_storage = tickets;
     let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(tls)?;

@@ -23,13 +23,9 @@ impl RawPeer {
         )?;
         let mut roots = rustls::RootCertStore::empty();
         roots.add(CertificateDer::from(identity.root_der.clone()))?;
-        let mut tls = rustls::ClientConfig::builder_with_provider(
-            rustls::crypto::ring::default_provider().into(),
-        )
-        .with_safe_default_protocol_versions()
-        .expect("ring supports the default TLS versions")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        let mut tls = rustls::ClientConfig::builder()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
         tls.alpn_protocols = vec![b"h3".to_vec()];
         let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls)?;
         let mut client_endpoint = quinn::Endpoint::new(

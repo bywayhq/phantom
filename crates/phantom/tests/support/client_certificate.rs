@@ -87,16 +87,12 @@ pub(crate) fn rustls_config_requesting(
     } else {
         verifier.allow_unauthenticated().build()?
     };
-    let mut tls = rustls::ServerConfig::builder_with_provider(
-        rustls::crypto::ring::default_provider().into(),
-    )
-    .with_safe_default_protocol_versions()
-    .expect("ring supports the default TLS versions")
-    .with_client_cert_verifier(verifier)
-    .with_single_cert(
-        vec![CertificateDer::from(server.leaf_der().to_vec())],
-        PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(server.private_key_der().to_vec())),
-    )?;
+    let mut tls = rustls::ServerConfig::builder()
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(
+            vec![CertificateDer::from(server.leaf_der().to_vec())],
+            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(server.private_key_der().to_vec())),
+        )?;
     tls.alpn_protocols = vec![b"h3".to_vec()];
     Ok(tls)
 }

@@ -300,13 +300,9 @@ async fn only_an_origin_handshake_failure_qualifies_for_inner_ticket_retry()
         }
     }
 
-    let mut tls = rustls::ServerConfig::builder_with_provider(
-        rustls::crypto::ring::default_provider().into(),
-    )
-    .with_safe_default_protocol_versions()
-    .expect("ring supports the default TLS versions")
-    .with_no_client_auth()
-    .with_cert_resolver(Arc::new(NoCertificate));
+    let mut tls = rustls::ServerConfig::builder()
+        .with_no_client_auth()
+        .with_cert_resolver(Arc::new(NoCertificate));
     tls.alpn_protocols = vec![b"not-h3".to_vec()];
     let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(tls)?;
     let endpoint = quinn::Endpoint::new(

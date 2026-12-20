@@ -12,6 +12,9 @@ allowed-duplicate-crates = [
     "thiserror",
     # Each thiserror major requires its matching thiserror-impl major.
     "thiserror-impl",
+    # windows-sys 0.61 and 0.101 require distinct windows-link releases.
+    "windows-link",
+    # phantom-net -> windows-sys 0.101.
     # ring 0.17 -> windows-sys 0.52; socket2/Tokio -> windows-sys 0.61.
     "windows-sys",
 ]

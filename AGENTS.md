@@ -185,10 +185,10 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps --lock
 cargo +1.88.0 check --workspace --all-targets --locked
 uvx ruff@0.17.6 check scripts/capture scripts/conformance scripts/dev scripts/docs
 uvx ruff@0.17.6 format --check scripts/capture scripts/conformance scripts/dev scripts/docs
-uv run --no-project --python 3.12 --with aioquic==1.9.1 \
+uv run --no-project --python 3.12 --with aioquic==1.9.2 \
   --with h2==4.4.1 --with hpack==4.2.0 \
   python -m unittest discover -s scripts/capture/tests -p 'test_*.py'
-uv run --no-project --python 3.12 --with aioquic==1.9.1 \
+uv run --no-project --python 3.12 --with aioquic==1.9.2 \
   python -m unittest discover -s scripts/conformance/tests -p 'test_*.py'
 uv run --no-project --python 3.10 \
   python -m unittest discover -s scripts/docs/tests -p 'test_*.py'
