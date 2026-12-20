@@ -12,24 +12,17 @@ func TestConnectUDPPeerReadinessRetriesWindowsSharingViolation(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"port":12345}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	name, err := syscall.UTF16PtrFromString(path)
-	if err != nil {
-		t.Fatal(err)
+	sharing := &os.PathError{Op: "open", Path: path, Err: syscall.Errno(32)}
+	if ready, err := decodeConnectUDPPeerReady(nil, sharing); ready != nil || err != nil {
+		t.Fatalf("sharing violation should leave readiness pending, got %+v, %v", ready, err)
 	}
-	handle, err := syscall.CreateFile(name, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_ATTRIBUTE_NORMAL, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ready, readErr := readConnectUDPPeerReady(path)
-	if err := syscall.CloseHandle(handle); err != nil {
-		t.Fatal(err)
-	}
-	if readErr != nil || ready != nil {
-		t.Fatalf("exclusive handle should leave readiness pending, got %+v, %v", ready, readErr)
+	denied := &os.PathError{Op: "open", Path: path, Err: syscall.ERROR_ACCESS_DENIED}
+	if ready, err := decodeConnectUDPPeerReady(nil, denied); ready != nil || err == nil {
+		t.Fatalf("access denied should fail immediately, got %+v, %v", ready, err)
 	}
 
-	ready, err = readConnectUDPPeerReady(path)
+	ready, err := readConnectUDPPeerReady(path)
 	if err != nil || ready == nil || ready.Port != 12345 {
-		t.Fatalf("after handle closes, readiness = %+v, %v", ready, err)
+		t.Fatalf("after a successful read, readiness = %+v, %v", ready, err)
 	}
 }

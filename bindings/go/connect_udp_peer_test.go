@@ -83,7 +83,10 @@ func startConnectUDPPeer(t *testing.T, command *exec.Cmd, directory string) conn
 }
 
 func readConnectUDPPeerReady(path string) (*connectUDPPeerReady, error) {
-	data, err := os.ReadFile(path)
+	return decodeConnectUDPPeerReady(os.ReadFile(path))
+}
+
+func decodeConnectUDPPeerReady(data []byte, err error) (*connectUDPPeerReady, error) {
 	// Windows can briefly deny reads while the peer renames the finished file.
 	const windowsSharingViolation = syscall.Errno(32)
 	if errors.Is(err, os.ErrNotExist) ||
