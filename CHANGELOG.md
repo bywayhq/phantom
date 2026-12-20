@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Run Node 24 checks on 24.24.0 to avoid a Windows loopback connection crash.
+- Update the Node native runtime and derive macros together.
+- Add optional Rustls peer builders to the test kit for deterministic TLS tests.
+
 - Fix downstream linking with HTTPS records and Hickory 0.26.4.
 
 - Opt Go clients into environment proxies and open browser clients with custom settings.

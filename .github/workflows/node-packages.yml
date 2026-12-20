@@ -102,7 +102,7 @@ jobs:
       - name: Install Node.js 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.15.0"
+          node-version: "24.24.0"
           architecture: ${{ matrix.architecture }}
 
       - name: Retain Node.js 24 executable
@@ -280,7 +280,7 @@ jobs:
       - name: Install Node.js 24
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "24.15.0"
+          node-version: "24.24.0"
           architecture: ${{ matrix.architecture }}
 
       - name: Retain Node.js 24 executable

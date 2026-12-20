@@ -3,6 +3,10 @@
 Make requests with reusable native connection pools and explicit browser
 profiles. CommonJS and ESM are supported on Node.js 22 and 24.
 
+On Windows, prefer Node.js 24.24.0 or a newer patched 24.x runtime. Node.js
+24.15.0 can terminate during loopback TCP connects, including those made by
+a local proxy. See [libuv's Windows fix](https://github.com/libuv/libuv/pull/5107).
+
 ```js
 import { Client } from '@byway/phantom';
 
