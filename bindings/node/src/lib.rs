@@ -17,6 +17,7 @@ mod request_hook;
 mod resolver;
 mod response;
 mod retry;
+mod route;
 mod session;
 mod state_transfer;
 mod tls;

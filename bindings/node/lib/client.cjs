@@ -39,6 +39,15 @@ const { openWebSocket } = require('./websocket.cjs');
 
 const clientToken = {};
 
+/** @template T @param {() => T} operation @returns {T} */
+function callNativeSync(operation) {
+  try {
+    return operation();
+  } catch (error) {
+    throw translated(error);
+  }
+}
+
 class Client {
   /** @param {string} selector */
   static browser(selector) {
@@ -130,31 +139,35 @@ class Client {
 
   /** @returns {readonly import('../index.js').CookieSnapshotEntry[] | null} */
   exportCookies() {
-    try {
+    return callNativeSync(() => {
       const entries = this.#native.exportCookies();
-      return entries == null ? null : Object.freeze(entries.map((entry) => Object.freeze({...entry,
-        sameSite: entry.sameSite ?? null, partitionKey: entry.partitionKey ?? null, expiresAtNanoseconds: entry.expiresAtNanoseconds ?? null})));
-    } catch (error) { throw translated(error); }
+      if (entries == null) return null;
+
+      return Object.freeze(entries.map((entry) => Object.freeze({
+        ...entry,
+        sameSite: entry.sameSite ?? null,
+        partitionKey: entry.partitionKey ?? null,
+        expiresAtNanoseconds: entry.expiresAtNanoseconds ?? null,
+      })));
+    });
   }
 
   /** @param {readonly import('../index.js').CookieSnapshotEntry[]} entries */
   importCookies(entries) {
-    try { this.#native.importCookies(cookieEntries(entries)); }
-    catch (error) { throw translated(error); }
+    callNativeSync(() => this.#native.importCookies(cookieEntries(entries)));
   }
 
   /** @returns {readonly import('../index.js').AltSvcSnapshotEntry[] | null} */
   exportAltSvc() {
-    try {
+    return callNativeSync(() => {
       const entries = this.#native.exportAltSvc();
       return entries == null ? null : Object.freeze(entries.map((entry) => Object.freeze(entry)));
-    } catch (error) { throw translated(error); }
+    });
   }
 
   /** @param {readonly import('../index.js').AltSvcSnapshotEntry[]} entries */
   importAltSvc(entries) {
-    try { this.#native.importAltSvc(altSvcEntries(entries)); }
-    catch (error) { throw translated(error); }
+    callNativeSync(() => this.#native.importAltSvc(altSvcEntries(entries)));
   }
 
   /** @param {Uint8Array} key */
@@ -357,68 +370,36 @@ class Client {
 
   /** @param {string} url @param {string} cookie */
   setCookie(url, cookie) {
-    try {
-      this.#native.setCookie(url, cookie);
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.setCookie(url, cookie));
   }
 
   /** @param {string} url */
   cookieValue(url) {
-    try {
-      return this.#native.cookieValue(url);
-    } catch (error) {
-      throw translated(error);
-    }
+    return callNativeSync(() => this.#native.cookieValue(url));
   }
 
   clearCookies() {
-    try {
-      this.#native.clearCookies();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearCookies());
   }
 
   clearDnsCache() {
-    try {
-      this.#native.clearDnsCache();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearDnsCache());
   }
 
   clearAltSvc() {
-    try {
-      this.#native.clearAltSvc();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearAltSvc());
   }
 
   clearAltSvcRacingHistory() {
-    try {
-      this.#native.clearAltSvcRacingHistory();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearAltSvcRacingHistory());
   }
 
   clearClientHints() {
-    try {
-      this.#native.clearClientHints();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearClientHints());
   }
 
   clearSessionTickets() {
-    try {
-      return this.#native.clearSessionTickets();
-    } catch (error) {
-      throw translated(error);
-    }
+    return callNativeSync(() => this.#native.clearSessionTickets());
   }
 
   async closeIdleConnections() {
@@ -455,11 +436,7 @@ class Client {
   /** @param {{timeoutMs?: number}} [options] */
   async destroy({ timeoutMs = 5000 } = {}) {
     this.#checkShutdown(timeoutMs);
-    try {
-      this.#native.destroy();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.destroy());
     await this.close({ timeoutMs });
   }
 

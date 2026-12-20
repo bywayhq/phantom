@@ -239,7 +239,7 @@ impl SessionRouteOptions {
                 .checked_sub(value.len())
                 .ok_or_else(|| failure("InputLimit", limit_message))?;
         }
-        crate::client::route(&self.route, proxy, username, password, user_id)
+        crate::route::parse(&self.route, proxy, username, password, user_id)
     }
 }
 

@@ -6,7 +6,7 @@ use std::sync::{
 };
 
 use napi::{Env, Result};
-use phantom::{Client, HttpProxy, Route, SessionSharing, Socks4Proxy, Socks5Proxy};
+use phantom::{Client, SessionSharing};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::{error::failure, ffi::ClientOptions, profile::ProfileState, response::Exchange};
@@ -195,14 +195,16 @@ impl ClientState {
             .as_ref()
             .map(|owner| owner.resolver())
             .or(resolver);
-        let profile_dns_cache = settings.dns_cache().copied();
-        let mut builder = Client::builder(settings).route(route(
+
+        let route = crate::route::parse(
             &options.route,
             options.proxy.as_deref(),
             options.proxy_username.as_deref(),
             options.proxy_password.as_deref(),
             options.proxy_user_id.as_deref(),
-        )?);
+        )?;
+        let profile_dns_cache = settings.dns_cache().copied();
+        let mut builder = Client::builder(settings).route(route);
 
         if let Some(resolver) = resolver {
             builder = builder.dns_resolver(resolver);
@@ -420,75 +422,6 @@ impl ClientState {
     }
 }
 
-pub(crate) fn route(
-    kind: &str,
-    proxy: Option<&str>,
-    username: Option<&str>,
-    password: Option<&str>,
-    user_id: Option<&str>,
-) -> Result<Route> {
-    let socks4 = kind == "proxy"
-        && proxy.is_some_and(|uri| uri.starts_with("socks4://") || uri.starts_with("socks4a://"));
-    if socks4 && (username.is_some() || password.is_some()) {
-        return Err(failure(
-            "InvalidProxy",
-            "SOCKS4 uses proxyUserId and does not support password credentials",
-        ));
-    }
-
-    if user_id.is_some() && !socks4 {
-        return Err(failure(
-            "InvalidProxy",
-            "proxyUserId requires a SOCKS4 or SOCKS4a proxy",
-        ));
-    }
-
-    if username.is_some() != password.is_some() || (kind == "direct" && username.is_some()) {
-        return Err(failure(
-            "InvalidProxy",
-            "proxy credentials require a proxy and both username and password",
-        ));
-    }
-
-    match (kind, proxy) {
-        ("direct", None) => Ok(Route::direct()),
-        ("proxy", Some(uri)) if uri.starts_with("http://") || uri.starts_with("https://") => {
-            let mut proxy = HttpProxy::new(uri)
-                .map_err(|_| failure("InvalidProxy", "invalid HTTP proxy configuration"))?;
-            if let (Some(username), Some(password)) = (username, password) {
-                proxy = proxy
-                    .with_basic_auth(username, password)
-                    .map_err(|_| failure("InvalidProxy", "invalid HTTP proxy credentials"))?;
-            }
-            Ok(Route::http_proxy(proxy))
-        }
-        ("proxy", Some(uri)) if uri.starts_with("socks5://") || uri.starts_with("socks5h://") => {
-            let mut proxy = Socks5Proxy::new(uri)
-                .map_err(|_| failure("InvalidProxy", "invalid SOCKS5 proxy configuration"))?;
-            if let (Some(username), Some(password)) = (username, password) {
-                proxy = proxy
-                    .with_username_password(username, password)
-                    .map_err(|_| failure("InvalidProxy", "invalid SOCKS5 proxy credentials"))?;
-            }
-            Ok(Route::socks5(proxy))
-        }
-        ("proxy", Some(uri)) if socks4 => {
-            let mut proxy = Socks4Proxy::new(uri)
-                .map_err(|_| failure("InvalidProxy", "invalid SOCKS4 proxy configuration"))?;
-            if let Some(user_id) = user_id {
-                proxy = proxy
-                    .with_user_id(user_id)
-                    .map_err(|_| failure("InvalidProxy", "invalid SOCKS4 user ID"))?;
-            }
-            Ok(Route::socks4(proxy))
-        }
-        _ => Err(failure(
-            "InvalidProxy",
-            "choose direct without a proxy, or an explicit HTTP/SOCKS proxy URI",
-        )),
-    }
-}
-
 impl Drop for ClientState {
     fn drop(&mut self) {
         self.close();
@@ -556,93 +489,12 @@ mod tests {
         };
         let profile = ProfileState::catalog(identifier, None)?;
         let core = Client::builder(profile.settings.clone())
-            .route(Route::direct())
+            .route(phantom::Route::direct())
             .build()
             .map_err(|_| failure("TestProfile", "client could not be built"))?;
         Ok((core, profile))
     }
 
-    #[test]
-    fn socks4_routes_preserve_dns_mode_and_bound_redacted_user_ids() -> Result<()> {
-        for (scheme, mode) in [
-            ("socks4", phantom::Socks4DnsMode::Local),
-            ("socks4a", phantom::Socks4DnsMode::Remote),
-        ] {
-            for user_id in [None, Some(""), Some("private-user")] {
-                let value = route(
-                    "proxy",
-                    Some(&format!("{scheme}://127.0.0.1:1080")),
-                    None,
-                    None,
-                    user_id,
-                )?;
-                assert!(!format!("{value:?}").contains("private-user"));
-                let Route::Socks4(proxy) = value else {
-                    return Err(failure("TestRoute", "SOCKS4 route was not retained"));
-                };
-                assert_eq!(proxy.dns_mode(), mode);
-            }
-        }
-        let maximum = format!("{}a", "é".repeat(127));
-        assert!(
-            route(
-                "proxy",
-                Some("socks4a://127.0.0.1:1080"),
-                None,
-                None,
-                Some(&maximum)
-            )
-            .is_ok()
-        );
-        for value in ["private\0user".to_owned(), "é".repeat(128)] {
-            let error = route(
-                "proxy",
-                Some("socks4a://127.0.0.1:1080"),
-                None,
-                None,
-                Some(&value),
-            )
-            .err()
-            .ok_or_else(|| failure("TestRoute", "invalid user ID accepted"))?;
-            assert!(error.reason.contains("PHANTOM:InvalidProxy:"));
-            assert!(!error.reason.contains(&value));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn socks4_passwords_and_user_ids_on_other_routes_are_rejected() {
-        for (username, password) in [
-            (Some("private-user"), None),
-            (None, Some("private-password")),
-            (Some("private-user"), Some("private-password")),
-        ] {
-            assert!(
-                route(
-                    "proxy",
-                    Some("socks4://127.0.0.1:1080"),
-                    username,
-                    password,
-                    None
-                )
-                .is_err()
-            );
-        }
-        for (kind, uri) in [
-            ("direct", None),
-            ("proxy", Some("http://127.0.0.1:8080")),
-            ("proxy", Some("socks5://127.0.0.1:1080")),
-        ] {
-            assert!(route(kind, uri, None, None, Some("private-user")).is_err());
-        }
-        for uri in [
-            "socks4://private-user@127.0.0.1:1080",
-            "socks4a://127.0.0.1:1080/private",
-            "socks4://127.0.0.1:1080/?private=1",
-        ] {
-            assert!(route("proxy", Some(uri), None, None, None).is_err());
-        }
-    }
     #[test]
     fn closed_clients_stay_registered_until_owned_setup_and_shutdown_settle() -> Result<()> {
         let (core, profile) = test_client_core()?;
