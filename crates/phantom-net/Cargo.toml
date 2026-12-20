@@ -14,7 +14,7 @@ version.workspace = true
 # `ServerAuthentication::DangerDisabled`, which accepts any server certificate.
 danger-disable-verification = ["phantom-quic-btls/danger-disable-verification"]
 # HTTPS DNS record (RFC 9460) lookups through hickory-resolver.
-https-records = ["dep:hickory-resolver", "dep:idna"]
+https-records = ["dep:hickory-resolver", "dep:idna", "dep:once_cell"]
 keylog = ["phantom-quic-btls/keylog"]
 qlog = ["quinn/qlog"]
 
@@ -27,6 +27,9 @@ h3-datagram.workspace = true
 h3-quinn.workspace = true
 hickory-resolver = { version = "0.26.3", optional = true, default-features = false, features = ["system-config", "tokio"] }
 idna = { version = "=1.1.0", optional = true }
+# Hickory enables once_cell's critical-section backend. Use std on host targets
+# so downstream programs do not need an embedded critical-section provider.
+once_cell = { version = "1.21.4", optional = true, features = ["std"] }
 http = "1.4.0"
 http2 = { workspace = true, features = ["unstable"] }
 http-body = "1.1.0"

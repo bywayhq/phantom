@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix downstream linking with HTTPS records and Hickory 0.26.4.
+
 - Opt Go clients into environment proxies and open browser clients with custom settings.
 - Buffer Python responses up to a caller-selected limit with `request_buffered()`.
 

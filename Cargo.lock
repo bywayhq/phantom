@@ -1661,6 +1661,7 @@ dependencies = [
  "httparse",
  "idna",
  "libc",
+ "once_cell",
  "phantom-btls",
  "phantom-h3",
  "phantom-h3-datagram",
