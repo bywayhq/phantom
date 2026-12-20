@@ -1790,6 +1790,7 @@ name = "phantom-testkit"
 version = "0.7.1"
 dependencies = [
  "phantom-profile",
+ "rustls",
  "tokio",
 ]
 

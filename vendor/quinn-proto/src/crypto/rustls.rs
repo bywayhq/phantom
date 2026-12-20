@@ -117,6 +117,8 @@ impl crypto::Session for TlsSession {
         self.inner.is_handshaking()
     }
 
+    // The Session interface has no packet space and rustls 0.23.5 lacks read_hs_in_space.
+    #[allow(deprecated)]
     fn read_handshake(&mut self, buf: &[u8]) -> Result<bool, TransportError> {
         self.inner.read_hs(buf).map_err(|e| {
             if let Some(alert) = self.inner.alert() {
@@ -610,6 +612,7 @@ pub(crate) fn configured_provider() -> Arc<rustls::crypto::CryptoProvider> {
     #[cfg(all(feature = "rustls-aws-lc-rs", not(feature = "rustls-ring")))]
     let provider = rustls::crypto::aws_lc_rs::default_provider();
     #[cfg(feature = "rustls-ring")]
+    #[allow(deprecated, reason = "rustls-ring explicitly selects the ring provider")]
     let provider = rustls::crypto::ring::default_provider();
     Arc::new(provider)
 }

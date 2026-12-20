@@ -12,6 +12,34 @@ pub use phantom_profile::client_hello::{ClientHelloDecodeError, ClientHelloSumma
 
 mod ech;
 
+/// The ring provider used by the loopback peers, independent of process defaults.
+#[cfg(feature = "rustls-peer")]
+#[allow(
+    deprecated,
+    reason = "the loopback peers deliberately use classical ring key exchanges"
+)]
+pub fn peer_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
+}
+
+/// A loopback server builder with the test provider and standard TLS versions.
+#[cfg(feature = "rustls-peer")]
+pub fn server_config_builder() -> rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier>
+{
+    rustls::ServerConfig::builder_with_provider(peer_provider().into())
+        .with_safe_default_protocol_versions()
+        .expect("ring supports the default TLS versions")
+}
+
+/// A loopback client builder with the test provider and standard TLS versions.
+#[cfg(feature = "rustls-peer")]
+pub fn client_config_builder() -> rustls::ConfigBuilder<rustls::ClientConfig, rustls::WantsVerifier>
+{
+    rustls::ClientConfig::builder_with_provider(peer_provider().into())
+        .with_safe_default_protocol_versions()
+        .expect("ring supports the default TLS versions")
+}
+
 const RECORD_HEADER_LENGTH: usize = 5;
 const HANDSHAKE_HEADER_LENGTH: usize = 4;
 const HANDSHAKE_CONTENT_TYPE: u8 = 22;

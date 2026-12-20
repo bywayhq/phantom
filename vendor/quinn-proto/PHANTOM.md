@@ -18,6 +18,14 @@ This directory is the complete crates.io source for `quinn-proto` version
 - Upstream repository: <https://github.com/quinn-rs/quinn>
 - Upstream crate licenses remain in `LICENSE-APACHE` and `LICENSE-MIT`.
 
+## Rustls 0.23 compatibility
+
+`rustls-023-compat.patch` keeps the two legacy calls required by the explicit
+ring feature and the space-agnostic Session API. Newer Rustls marks them
+deprecated. The fork still supports 0.23.5, which predates the space-aware
+handshake API. Revisit these two calls when refreshing Quinn or raising that
+minimum. The patch changes no handshake behavior.
+
 ## Supported Rust version
 
 `supported-rust-version.patch` sets this fork's minimum to Rust 1.88. The

@@ -417,7 +417,7 @@ fn fixed_length_ticket_server_config(
     identity: &TestIdentity,
     ticket_length: usize,
 ) -> TestResult<Arc<rustls::ServerConfig>> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(phantom_testkit::tls::peer_provider());
     let mut config = rustls::ServerConfig::builder_with_provider(provider)
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()

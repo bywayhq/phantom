@@ -1005,7 +1005,7 @@ fn lock<T>(mutex: &Mutex<T>) -> TestResult<MutexGuard<'_, T>> {
 }
 
 fn h3_endpoint(identity: &TestIdentity, bind: SocketAddr) -> TestResult<Endpoint> {
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = phantom_testkit::tls::peer_provider();
     let mut crypto = rustls::ServerConfig::builder_with_provider(provider.into())
         .with_protocol_versions(&[&rustls::version::TLS13])?
         .with_no_client_auth()

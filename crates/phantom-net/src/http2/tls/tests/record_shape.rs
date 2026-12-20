@@ -89,7 +89,7 @@ async fn fragmented_tls13_records_preserve_body_and_connection_reuse() -> TestRe
 }
 
 fn record_shape_server_config(identity: &TestIdentity) -> TestResult<Arc<ServerConfig>> {
-    let provider = rustls::crypto::ring::default_provider();
+    let provider = phantom_testkit::tls::peer_provider();
     let builder = ServerConfig::builder_with_provider(Arc::new(provider))
         .with_protocol_versions(&[&rustls::version::TLS13])?;
     let certificate = CertificateDer::from(identity.leaf_der().to_vec());

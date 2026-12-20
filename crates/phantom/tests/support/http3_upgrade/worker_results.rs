@@ -65,7 +65,7 @@ async fn assert_completed_h3_close(close: Option<h3::error::Code>) -> TestResult
     roots.add(rustls::pki_types::CertificateDer::from(
         identity.root_der.clone(),
     ))?;
-    let mut tls = rustls::ClientConfig::builder()
+    let mut tls = phantom_testkit::tls::client_config_builder()
         .with_root_certificates(roots)
         .with_no_client_auth();
     tls.alpn_protocols = vec![b"h3".to_vec()];

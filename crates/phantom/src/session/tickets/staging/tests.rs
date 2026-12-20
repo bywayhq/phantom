@@ -313,7 +313,7 @@ async fn seed_short_lived_ticket(fixture: &Fixture) -> TestResult {
         .ok_or("expiry peer has no private key")?
         .private_key_to_der_pkcs8()?;
     let mut config = rustls::ServerConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
+        phantom_testkit::tls::peer_provider(),
     ))
     .with_protocol_versions(&[&rustls::version::TLS13])?
     .with_no_client_auth()

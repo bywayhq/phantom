@@ -13,4 +13,5 @@ supported-rust-version.patch
 stream-limit-security.patch
 initial-token-space-security.patch
 retry-token-rejection-security.patch
+rustls-023-compat.patch
 publish-identity.patch

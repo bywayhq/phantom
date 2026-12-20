@@ -10,7 +10,11 @@ rust-version.workspace = true
 version.workspace = true
 readme = "README.md"
 
+[features]
+rustls-peer = ["dep:rustls"]
+
 [dependencies]
+rustls = { version = "0.23.49", optional = true, default-features = false, features = ["ring", "std"] }
 phantom-profile = { path = "../phantom-profile", version = "0.7.1" }
 tokio = { version = "1.53.1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 

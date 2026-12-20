@@ -32,7 +32,7 @@ async fn write_strategies_preserve_tls_uploads_and_expose_actual_record_grouping
         bounded_tls_test(async {
             let identity = TestIdentity::generate()?;
             let mut config = ServerConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
+                phantom_testkit::tls::peer_provider(),
             ))
             .with_protocol_versions(&[&rustls::version::TLS13])?
             .with_no_client_auth()

@@ -23,7 +23,7 @@ impl RawPeer {
         )?;
         let mut roots = rustls::RootCertStore::empty();
         roots.add(CertificateDer::from(identity.root_der.clone()))?;
-        let mut tls = rustls::ClientConfig::builder()
+        let mut tls = phantom_testkit::tls::client_config_builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
         tls.alpn_protocols = vec![b"h3".to_vec()];

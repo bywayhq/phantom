@@ -3,6 +3,13 @@
 You can capture protocol bytes in a local test and compare an HTTP/1 request
 with a retained browser request. Captures keep wire order and duplicate headers.
 
+## Configure a loopback TLS peer
+
+Enable `rustls-peer` to use `tls::client_config_builder()` and
+`tls::server_config_builder()`. Both select ring explicitly and leave the
+process default unchanged. Use `tls::peer_provider()` when a test needs to
+select a specific TLS version.
+
 ## Compare an HTTP/1 request
 
 Select a recorded run and request, then compare the received head. The limits

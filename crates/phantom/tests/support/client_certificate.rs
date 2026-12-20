@@ -87,7 +87,7 @@ pub(crate) fn rustls_config_requesting(
     } else {
         verifier.allow_unauthenticated().build()?
     };
-    let mut tls = rustls::ServerConfig::builder()
+    let mut tls = phantom_testkit::tls::server_config_builder()
         .with_client_cert_verifier(verifier)
         .with_single_cert(
             vec![CertificateDer::from(server.leaf_der().to_vec())],

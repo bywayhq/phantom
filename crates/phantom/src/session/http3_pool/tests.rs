@@ -300,7 +300,7 @@ async fn only_an_origin_handshake_failure_qualifies_for_inner_ticket_retry()
         }
     }
 
-    let mut tls = rustls::ServerConfig::builder()
+    let mut tls = phantom_testkit::tls::server_config_builder()
         .with_no_client_auth()
         .with_cert_resolver(Arc::new(NoCertificate));
     tls.alpn_protocols = vec![b"not-h3".to_vec()];
