@@ -65,16 +65,88 @@ pub struct WebSocket {
     activity: Option<crate::session::lifecycle::Activity>,
 }
 
-/// What one established connection compresses, and how.
-///
-/// `negotiated` is `None` until the server accepts the offer, which is also
-/// what makes the empty-message rule take effect.
 #[cfg(feature = "websocket-deflate")]
-#[derive(Clone, Copy, Debug)]
-pub(super) struct DeflateState {
-    pub(super) negotiated: Option<NegotiatedPerMessageDeflate>,
-    /// The profile's rule for an empty text or binary message.
-    pub(super) compress_empty_messages: bool,
+struct DeflateState {
+    negotiated: Option<NegotiatedPerMessageDeflate>,
+    compress_empty_messages: bool,
+}
+
+pub(super) struct EngineOffer {
+    limits: WebSocketLimits,
+    config: WebSocketConfig,
+    extension: Option<http::HeaderValue>,
+    #[cfg(feature = "websocket-deflate")]
+    compress_empty_messages: bool,
+}
+
+impl EngineOffer {
+    pub(super) fn new(
+        limits: WebSocketLimits,
+        #[cfg(feature = "websocket-deflate")] compression: Option<super::PerMessageDeflate>,
+    ) -> Result<Self, WebSocketError> {
+        let config = WebSocketConfig::default()
+            .write_buffer_size(WRITE_BUFFER_SIZE)
+            .max_write_buffer_size(limits.max_write_buffer_size())
+            .max_message_size(Some(limits.max_message_size().get()))
+            .max_frame_size(Some(limits.max_frame_size().get()))
+            .max_message_fragments(Some(limits.max_message_fragments().get()))
+            .accept_unmasked_frames(false);
+        #[cfg(feature = "websocket-deflate")]
+        let compress_empty_messages = compression
+            .as_ref()
+            .is_none_or(super::PerMessageDeflate::compresses_empty_messages);
+        #[cfg(feature = "websocket-deflate")]
+        let config = compression.map_or(Ok(config), |policy| policy.apply(config))?;
+
+        Ok(Self {
+            limits,
+            #[cfg(feature = "websocket-deflate")]
+            extension: config.deflate_offer(),
+            #[cfg(not(feature = "websocket-deflate"))]
+            extension: None,
+            config,
+            #[cfg(feature = "websocket-deflate")]
+            compress_empty_messages,
+        })
+    }
+
+    pub(super) fn extension(&self) -> Option<&[u8]> {
+        self.extension.as_ref().map(http::HeaderValue::as_bytes)
+    }
+
+    pub(super) fn accept(
+        self,
+        headers: &http::HeaderMap,
+    ) -> Result<NegotiatedEngine, WebSocketError> {
+        #[cfg(not(feature = "websocket-deflate"))]
+        let _ = headers;
+        #[cfg(feature = "websocket-deflate")]
+        let config = self
+            .config
+            .accept_deflate_response(headers)
+            .map_err(WebSocketError::invalid_handshake_source)?;
+        #[cfg(not(feature = "websocket-deflate"))]
+        let config = self.config;
+
+        Ok(NegotiatedEngine {
+            limits: self.limits,
+            #[cfg(feature = "websocket-deflate")]
+            deflate: DeflateState {
+                negotiated: config
+                    .permessage_deflate()
+                    .map(NegotiatedPerMessageDeflate::from_engine),
+                compress_empty_messages: self.compress_empty_messages,
+            },
+            config,
+        })
+    }
+}
+
+pub(super) struct NegotiatedEngine {
+    limits: WebSocketLimits,
+    config: WebSocketConfig,
+    #[cfg(feature = "websocket-deflate")]
+    deflate: DeflateState,
 }
 
 impl fmt::Debug for WebSocket {
@@ -99,18 +171,13 @@ impl WebSocket {
         stream: Http1Upgrade,
         handshake: Response<()>,
         selected_protocol: Option<Box<str>>,
-        limits: WebSocketLimits,
-        config: WebSocketConfig,
-        #[cfg(feature = "websocket-deflate")] deflate: DeflateState,
+        engine: NegotiatedEngine,
     ) -> Self {
         Self::new(
             WebSocketIo::Http1(stream),
             handshake,
             selected_protocol,
-            limits,
-            config,
-            #[cfg(feature = "websocket-deflate")]
-            deflate,
+            engine,
         )
         .await
     }
@@ -120,9 +187,7 @@ impl WebSocket {
         admission: Option<Box<dyn Send + Sync>>,
         handshake: Response<()>,
         selected_protocol: Option<Box<str>>,
-        limits: WebSocketLimits,
-        config: WebSocketConfig,
-        #[cfg(feature = "websocket-deflate")] deflate: DeflateState,
+        engine: NegotiatedEngine,
     ) -> Self {
         Self::new(
             WebSocketIo::Http2 {
@@ -131,10 +196,7 @@ impl WebSocket {
             },
             handshake,
             selected_protocol,
-            limits,
-            config,
-            #[cfg(feature = "websocket-deflate")]
-            deflate,
+            engine,
         )
         .await
     }
@@ -145,18 +207,13 @@ impl WebSocket {
         stream: Http3ExtendedConnectStream,
         handshake: Response<()>,
         selected_protocol: Option<Box<str>>,
-        limits: WebSocketLimits,
-        config: WebSocketConfig,
-        #[cfg(feature = "websocket-deflate")] deflate: DeflateState,
+        engine: NegotiatedEngine,
     ) -> Self {
         Self::new(
             WebSocketIo::Http3(stream),
             handshake,
             selected_protocol,
-            limits,
-            config,
-            #[cfg(feature = "websocket-deflate")]
-            deflate,
+            engine,
         )
         .await
     }
@@ -165,31 +222,20 @@ impl WebSocket {
         stream: WebSocketIo,
         handshake: Response<()>,
         selected_protocol: Option<Box<str>>,
-        limits: WebSocketLimits,
-        config: WebSocketConfig,
-        #[cfg(feature = "websocket-deflate")] deflate: DeflateState,
+        engine: NegotiatedEngine,
     ) -> Self {
-        let socket = WebSocketStream::from_raw_socket(stream, Role::Client, Some(config)).await;
+        let socket =
+            WebSocketStream::from_raw_socket(stream, Role::Client, Some(engine.config)).await;
         Self {
             activity: None,
             socket: Some(socket),
             handshake,
             selected_protocol,
-            limits,
+            limits: engine.limits,
             #[cfg(feature = "websocket-deflate")]
-            deflate,
+            deflate: engine.deflate,
             pending_incoming: None,
         }
-    }
-
-    pub(super) fn engine_config(limits: WebSocketLimits) -> WebSocketConfig {
-        WebSocketConfig::default()
-            .write_buffer_size(WRITE_BUFFER_SIZE)
-            .max_write_buffer_size(limits.max_write_buffer_size())
-            .max_message_size(Some(limits.max_message_size().get()))
-            .max_frame_size(Some(limits.max_frame_size().get()))
-            .max_message_fragments(Some(limits.max_message_fragments().get()))
-            .accept_unmasked_frames(false)
     }
 
     /// Returns the validated H1 `101`, or H2 or H3 2xx, opening response.
@@ -656,20 +702,15 @@ mod tests {
             let retained = Arc::new(AtomicBool::new(true));
             let admission = AdmissionGuard(Arc::clone(&retained));
             let limits = WebSocketLimits::default();
-            let mut socket = WebSocket::new_http2(
-                stream,
-                Some(Box::new(admission)),
-                response,
-                None,
+            let engine = EngineOffer::new(
                 limits,
-                WebSocket::engine_config(limits),
                 #[cfg(feature = "websocket-deflate")]
-                DeflateState {
-                    negotiated: None,
-                    compress_empty_messages: false,
-                },
-            )
-            .await;
+                None,
+            )?
+            .accept(response.headers())?;
+            let mut socket =
+                WebSocket::new_http2(stream, Some(Box::new(admission)), response, None, engine)
+                    .await;
             if matches!(action, CloseAction::SinkAfterClose) {
                 socket.close(None).await?;
             }

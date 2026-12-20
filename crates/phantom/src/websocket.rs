@@ -748,6 +748,20 @@ enum WebSocketTransport {
 }
 
 impl ResolvedWebSocket {
+    // Reading counts as use for eviction. Only read when a validated opening emits cookies.
+    #[cfg(feature = "cookies")]
+    fn opening_cookies(
+        &self,
+        jar: Option<&crate::CookieJar>,
+        retry: Option<&std::sync::OnceLock<Option<String>>>,
+    ) -> Option<String> {
+        let read = || jar.and_then(|jar| jar.request_value_for_url(&self.cookie_url));
+        match retry {
+            Some(snapshot) => snapshot.get_or_init(read).clone(),
+            None => read(),
+        }
+    }
+
     fn selected_route(&self, client: &Client, request_route: Option<&Route>) -> Route {
         let scheme = match self.transport {
             WebSocketTransport::Plaintext => "ws",
