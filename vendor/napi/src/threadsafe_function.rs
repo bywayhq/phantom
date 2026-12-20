@@ -922,11 +922,12 @@ unsafe extern "C" fn call_js_cb<
     }
   };
 
-  // Node passes queued data during teardown even when it cannot call JavaScript.
+  // Node returns queued payloads even when it cannot call JavaScript.
   if raw_env.is_null() || js_callback.is_null() {
     return;
   }
 
+  let _napi_native_borrow_barrier = crate::bindgen_runtime::NativeBorrowBarrier::new();
   let callback: &mut R = unsafe { Box::leak(Box::from_raw(context.cast())) };
   let mut recv = ptr::null_mut();
   unsafe { sys::napi_get_undefined(raw_env, &mut recv) };

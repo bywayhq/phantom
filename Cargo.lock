@@ -1632,7 +1632,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-napi"
-version = "3.16.2-phantom.1"
+version = "3.17.0-phantom.1"
 dependencies = [
  "bitflags",
  "ctor",

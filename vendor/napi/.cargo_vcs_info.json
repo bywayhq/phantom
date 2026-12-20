@@ -1,6 +1,6 @@
 {
   "git": {
-    "sha1": "cda88ea649a2e182e0b6f7ec9cb8a6db7758b47d"
+    "sha1": "3aec61ffbbb72d9da45dbd2a7b84dfb8aef3836b"
   },
   "path_in_vcs": "crates/napi"
 }

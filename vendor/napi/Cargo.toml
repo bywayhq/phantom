@@ -13,7 +13,7 @@
 edition = "2021"
 rust-version = "1.88"
 name = "phantom-napi"
-version = "3.16.2-phantom.1"
+version = "3.17.0-phantom.1"
 publish = false
 authors = [
     "Nathan Sobo <nathan@github.com>",
@@ -39,8 +39,8 @@ repository = "https://github.com/napi-rs/napi-rs"
 
 [package.metadata.phantom]
 upstream-package = "napi"
-upstream-version = "3.16.2"
-upstream-archive = "https://static.crates.io/crates/napi/napi-3.16.2.crate"
+upstream-version = "3.17.0"
+upstream-archive = "https://static.crates.io/crates/napi/napi-3.17.0.crate"
 
 [package.metadata.docs.rs]
 all-features = true
@@ -210,7 +210,7 @@ version = "0.1"
 optional = true
 
 [build-dependencies.napi-build]
-version = "2.6.0"
+version = "2.7.0"
 features = ["wasi-heap-sync"]
 
 [target.'cfg(all(target_family = "wasm", not(tokio_unstable)))'.dependencies.tokio]

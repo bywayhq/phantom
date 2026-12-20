@@ -184,13 +184,18 @@ impl Env {
 
   /// This API creates a new JavaScript string from a Rust type that can be converted to a `&str`
   pub fn create_string<S: AsRef<str>>(&self, s: S) -> Result<JsString<'_>> {
-    let s = s.as_ref();
-    unsafe { self.create_string_from_c_char(s.as_ptr().cast(), s.len() as isize) }
+    let mut raw_value = ptr::null_mut();
+    check_status!(unsafe {
+      crate::bindgen_runtime::create_js_string(self.0, s.as_ref(), &mut raw_value)
+    })?;
+    unsafe { JsString::from_napi_value(self.0, raw_value) }
   }
 
   /// This API creates a new JavaScript string from a Rust `String`
   pub fn create_string_from_std<'env>(&self, s: String) -> Result<JsString<'env>> {
-    unsafe { self.create_string_from_c_char(s.as_ptr().cast(), s.len() as isize) }
+    let mut raw_value = ptr::null_mut();
+    check_status!(unsafe { crate::bindgen_runtime::create_js_string(self.0, &s, &mut raw_value) })?;
+    unsafe { JsString::from_napi_value(self.0, raw_value) }
   }
 
   /// This API is used for C ffi scenario.
@@ -1692,7 +1697,6 @@ unsafe extern "C" fn drop_buffer(
   mem::drop(unsafe { Vec::from_raw_parts(finalize_data as *mut u8, length, cap) });
 }
 
-#[cfg_attr(target_family = "wasm", allow(unused_variables))]
 pub(crate) unsafe extern "C" fn raw_finalize<T>(
   env: sys::napi_env,
   finalize_data: *mut c_void,
@@ -1700,6 +1704,20 @@ pub(crate) unsafe extern "C" fn raw_finalize<T>(
 ) {
   let tagged_object = finalize_data as *mut T;
   drop(unsafe { Box::from_raw(tagged_object) });
+  unsafe { release_size_hint(env, finalize_hint) };
+}
+
+/// The `size_hint` half of [`raw_finalize`]: frees the boxed `i64` hint and gives
+/// the external memory it reported back to the engine. Split out so a finalizer
+/// that keeps the payload (see `finalize_external_payload`) still releases the
+/// accounting while `env` is alive.
+///
+/// # Safety
+///
+/// `finalize_hint` is null or the `Box<i64>` hint of a finalizer of `env`, called
+/// at most once, on `env`'s thread while `env` is alive.
+#[cfg_attr(target_family = "wasm", allow(unused_variables))]
+pub(crate) unsafe fn release_size_hint(env: sys::napi_env, finalize_hint: *mut c_void) {
   #[cfg(not(target_family = "wasm"))]
   if !finalize_hint.is_null() {
     let size_hint = unsafe { *Box::from_raw(finalize_hint as *mut i64) };
@@ -1817,6 +1835,7 @@ pub(crate) unsafe extern "C" fn trampoline<
   raw_env: sys::napi_env,
   cb_info: sys::napi_callback_info,
 ) -> sys::napi_value {
+  let _napi_native_borrow_barrier = crate::bindgen_runtime::NativeBorrowBarrier::new();
   // Fast path for 4 arguments or less.
   let mut argc = 4;
   let mut raw_args = Vec::with_capacity(4);
@@ -1888,6 +1907,7 @@ pub(crate) unsafe extern "C" fn trampoline_setter<
 ) -> sys::napi_value {
   use crate::bindgen_runtime::This;
 
+  let _napi_native_borrow_barrier = crate::bindgen_runtime::NativeBorrowBarrier::new();
   let (raw_args, raw_this, closure_data_ptr) = {
     let mut argc = 1;
     let mut raw_args = vec![ptr::null_mut(); 1];
@@ -1946,6 +1966,7 @@ pub(crate) unsafe extern "C" fn trampoline_getter<
   raw_env: sys::napi_env,
   cb_info: sys::napi_callback_info,
 ) -> sys::napi_value {
+  let _napi_native_borrow_barrier = crate::bindgen_runtime::NativeBorrowBarrier::new();
   let (raw_this, closure_data_ptr) = {
     let mut raw_this = ptr::null_mut();
     let mut data_ptr = ptr::null_mut();
