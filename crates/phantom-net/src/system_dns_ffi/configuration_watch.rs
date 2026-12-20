@@ -576,15 +576,9 @@ impl Notification {
         // callbacks ignore row pointers. No initial callback is requested.
         let code = unsafe {
             if slot == 0 {
-                NotifyIpInterfaceChange(
-                    AF_UNSPEC,
-                    Some(interface_changed),
-                    pointer,
-                    false,
-                    &mut handle,
-                )
+                NotifyIpInterfaceChange(AF_UNSPEC, Some(interface_changed), pointer, 0, &mut handle)
             } else {
-                NotifyRouteChange2(AF_UNSPEC, Some(route_changed), pointer, false, &mut handle)
+                NotifyRouteChange2(AF_UNSPEC, Some(route_changed), pointer, 0, &mut handle)
             }
         };
         if code != ERROR_SUCCESS {
