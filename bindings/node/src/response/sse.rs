@@ -49,7 +49,7 @@ impl Exchange {
         let events = SseStream::from_response_with_limits(body.response, limits)
             .map_err(error)?
             .into_body();
-        *retained = Some(RetainedBody::Events(events));
+        *retained = Some(RetainedBody::Events(Box::new(events)));
         Ok(())
     }
 

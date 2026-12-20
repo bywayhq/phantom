@@ -51,8 +51,8 @@ impl fmt::Debug for Body {
 
 #[derive(Debug)]
 enum RetainedBody {
-    Http(Body),
-    Events(phantom::SseStream),
+    Http(Box<Body>),
+    Events(Box<phantom::SseStream>),
 }
 
 #[derive(Debug)]
@@ -189,11 +189,11 @@ impl Exchange {
     pub(crate) fn attach(&self, response: http::Response<ResponseBody>) -> Result<()> {
         let mut body = self.body.lock().unwrap_or_else(PoisonError::into_inner);
         self.check()?;
-        *body = Some(RetainedBody::Http(Body {
+        *body = Some(RetainedBody::Http(Box::new(Body {
             response,
             pending: Bytes::new(),
             started: false,
-        }));
+        })));
         Ok(())
     }
 
@@ -381,7 +381,7 @@ impl Exchange {
         result
     }
 
-    fn acquire_body(&self) -> Result<Body> {
+    fn acquire_body(&self) -> Result<Box<Body>> {
         let mut body = self.body.lock().unwrap_or_else(PoisonError::into_inner);
         if matches!(*body, Some(RetainedBody::Events(_))) {
             return Err(failure(
