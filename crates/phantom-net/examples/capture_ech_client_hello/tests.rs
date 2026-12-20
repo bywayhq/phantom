@@ -164,7 +164,10 @@ pub(super) fn test_identity() -> CaptureResult<(Identity, Vec<u8>)> {
         KeyUsagePurpose::KeyCertSign,
         KeyUsagePurpose::CrlSign,
     ];
-    let root = CertifiedIssuer::self_signed(root_params, KeyPair::generate()?)?;
+    let root = CertifiedIssuer::self_signed(
+        root_params,
+        KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?,
+    )?;
 
     let mut leaf_params = CertificateParams::new(vec![
         HOSTNAME.to_owned(),
@@ -174,7 +177,7 @@ pub(super) fn test_identity() -> CaptureResult<(Identity, Vec<u8>)> {
     leaf_params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     leaf_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     leaf_params.use_authority_key_identifier_extension = true;
-    let leaf_key = KeyPair::generate()?;
+    let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let leaf = leaf_params.signed_by(&leaf_key, &root)?;
 
     Ok((
@@ -802,7 +805,7 @@ fn pem_identity(names: &[&str]) -> CaptureResult<(String, String)> {
             .map(|name| (*name).to_owned())
             .collect::<Vec<_>>(),
     )?;
-    let key = KeyPair::generate()?;
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let certificate = params.self_signed(&key)?;
     Ok((certificate.pem(), key.serialize_pem()))
 }
@@ -827,7 +830,7 @@ fn supplied_identity_preserves_the_actual_certificate_and_key() -> TestResult {
 #[test]
 fn supplied_identity_rejects_a_different_private_key() -> TestResult {
     let (certificate, _) = pem_identity(&[HOSTNAME, super::PUBLIC_NAME, "127.0.0.1"])?;
-    let key = KeyPair::generate()?.serialize_pem();
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?.serialize_pem();
     let failure = Identity::from_pem(certificate.as_bytes(), key.as_bytes(), "127.0.0.1".parse()?)
         .err()
         .ok_or("mismatched identity was accepted")?;

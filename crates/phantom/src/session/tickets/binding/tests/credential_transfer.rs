@@ -59,7 +59,7 @@ async fn source(
     policy: &[u8],
     version: SslVersion,
 ) -> Result<(ScopedSslSession, SessionPolicyBinding, X509), Box<dyn std::error::Error>> {
-    let identity = rcgen::generate_simple_self_signed(vec![NAME.to_owned()])?;
+    let identity = crate::session::tickets::tests::peer_identity(vec![NAME.to_owned()])?;
     let certificate = X509::from_der(identity.cert.der())?;
     let key = PKey::private_key_from_pkcs8(&identity.signing_key.serialize_der())?;
     let mut builder = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())?;

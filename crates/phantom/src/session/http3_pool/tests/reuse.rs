@@ -529,7 +529,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(active: usize, peer_limit: u32, dns_gate: Option<Arc<DnsGate>>) -> TestResult<Self> {
-        let key = rcgen::KeyPair::generate()?;
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
         let cert = rcgen::CertificateParams::new(vec![DONOR.into(), SECOND.into(), THIRD.into()])?
             .self_signed(&key)?;
         let mut tls = rustls::ServerConfig::builder()

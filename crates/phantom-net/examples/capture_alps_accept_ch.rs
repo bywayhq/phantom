@@ -140,7 +140,7 @@ fn acceptor() -> CaptureResult<SslAcceptor> {
     let mut params = CertificateParams::new(vec![HOSTNAME.to_owned()])?;
     params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    let key = KeyPair::generate()?;
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let certificate = params.self_signed(&key)?;
     let mut builder = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())?;
     let certificate = X509::from_der(certificate.der())?;

@@ -374,7 +374,10 @@ impl ProxyCertificate {
             KeyUsagePurpose::KeyCertSign,
             KeyUsagePurpose::CrlSign,
         ];
-        let issuer = CertifiedIssuer::self_signed(root, KeyPair::generate()?)?;
+        let issuer = CertifiedIssuer::self_signed(
+            root,
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?,
+        )?;
 
         let mut leaf = CertificateParams::new(Vec::<String>::new())?;
         leaf.subject_alt_names = vec![SanType::IpAddress(Ipv4Addr::LOCALHOST.into())];
@@ -383,7 +386,7 @@ impl ProxyCertificate {
         leaf.use_authority_key_identifier_extension = true;
         leaf.not_before = date_time_ymd(2000, 1, 1);
         leaf.not_after = date_time_ymd(2001, 1, 1);
-        let key = KeyPair::generate()?;
+        let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
         let certificate = leaf.signed_by(&key, &issuer)?;
 
         Ok(Self {

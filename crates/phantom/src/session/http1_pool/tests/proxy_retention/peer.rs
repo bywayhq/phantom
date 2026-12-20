@@ -23,13 +23,16 @@ pub(super) fn identity() -> TestResult<(Vec<u8>, SslAcceptor)> {
         KeyUsagePurpose::KeyCertSign,
         KeyUsagePurpose::DigitalSignature,
     ];
-    let root = CertifiedIssuer::self_signed(params, KeyPair::generate()?)?;
+    let root = CertifiedIssuer::self_signed(
+        params,
+        KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?,
+    )?;
     let mut leaf = CertificateParams::new(Vec::<String>::new())?;
     leaf.subject_alt_names = vec![SanType::IpAddress(Ipv4Addr::LOCALHOST.into())];
     leaf.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     leaf.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
     leaf.use_authority_key_identifier_extension = true;
-    let key = KeyPair::generate()?;
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let leaf = leaf.signed_by(&key, &root)?;
     let mut acceptor = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())?;
     let certificate = X509::from_der(leaf.der())?;

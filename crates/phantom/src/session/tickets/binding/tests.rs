@@ -272,7 +272,7 @@ fn descriptor_effective_tcp_early_data_requires_direct_origin() -> TestResult {
 fn descriptor_selects_actual_last_wins_certificate_without_binding_unrelated_map() -> TestResult {
     use super::descriptor::{TicketCacheLeg, TicketCacheProtocol};
     let certificate = || -> Result<phantom_net::ClientCertificate, Box<dyn Error>> {
-        let generated = rcgen::generate_simple_self_signed(Vec::<String>::new())?;
+        let generated = crate::session::tickets::tests::peer_identity(Vec::<String>::new())?;
         Ok(phantom_net::ClientCertificate::from_pem(
             generated.cert.pem().as_bytes(),
             generated.signing_key.serialize_pem().as_bytes(),

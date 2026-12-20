@@ -487,7 +487,7 @@ async fn genuine_tcp_tls12_and_tls13_import_resume_and_failed_mapping_keeps_tick
 {
     let decoding = decoding_context()?;
     for version in [TlsVersion::Tls12, TlsVersion::Tls13] {
-        let identity = rcgen::generate_simple_self_signed(vec![NAME.to_owned()])?;
+        let identity = crate::session::tickets::tests::peer_identity(vec![NAME.to_owned()])?;
         let certificate = btls::x509::X509::from_der(identity.cert.der())?;
         let key = btls::pkey::PKey::private_key_from_pkcs8(&identity.signing_key.serialize_der())?;
         let mut acceptor = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())?;

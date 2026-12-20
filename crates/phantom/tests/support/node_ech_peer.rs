@@ -41,8 +41,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         KeyUsagePurpose::KeyCertSign,
         KeyUsagePurpose::CrlSign,
     ];
-    let root = CertifiedIssuer::self_signed(ca, KeyPair::generate()?)?;
-    let leaf_key = KeyPair::generate()?;
+    let root =
+        CertifiedIssuer::self_signed(ca, KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?)?;
+    let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let mut leaf_params =
         CertificateParams::new(vec![ORIGIN_NAME.to_owned(), PUBLIC_NAME.to_owned()])?;
     leaf_params.key_usages = vec![KeyUsagePurpose::DigitalSignature];

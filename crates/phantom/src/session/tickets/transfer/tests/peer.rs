@@ -33,7 +33,8 @@ struct Fixture {
 
 impl Fixture {
     fn new(version: TlsVersion) -> TestResult<Self> {
-        let identity = rcgen::generate_simple_self_signed(vec![NAME.into(), OTHER.into()])?;
+        let identity =
+            crate::session::tickets::tests::peer_identity(vec![NAME.into(), OTHER.into()])?;
         let root: Box<[u8]> = identity.cert.der().to_vec().into_boxed_slice();
         let certificate = X509::from_der(&root)?;
         let key = PKey::private_key_from_pkcs8(&identity.signing_key.serialize_der())?;

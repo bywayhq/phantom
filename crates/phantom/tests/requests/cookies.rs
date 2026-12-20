@@ -924,13 +924,16 @@ impl NamedTestIdentity {
             KeyUsagePurpose::KeyCertSign,
             KeyUsagePurpose::CrlSign,
         ];
-        let root = CertifiedIssuer::self_signed(root_params, KeyPair::generate()?)?;
+        let root = CertifiedIssuer::self_signed(
+            root_params,
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?,
+        )?;
 
         let mut leaf_params = CertificateParams::new(vec!["example.com".to_owned()])?;
         leaf_params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
         leaf_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
         leaf_params.use_authority_key_identifier_extension = true;
-        let leaf_key = KeyPair::generate()?;
+        let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
         let leaf = leaf_params.signed_by(&leaf_key, &root)?;
         Ok(Self {
             root_der: root.der().to_vec(),

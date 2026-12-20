@@ -199,7 +199,7 @@ async fn destination_denial_keeps_its_typed_cause_and_uses_the_actual_peer() -> 
 async fn configured_client_identity_stays_ineligible_when_the_peer_does_not_request_it()
 -> TestResult<()> {
     let identity = TestIdentity::generate_for_names(&[TEST_SERVER_NAME, SECOND])?;
-    let key = rcgen::KeyPair::generate()?;
+    let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let certificate = rcgen::CertificateParams::new(Vec::<String>::new())?.self_signed(&key)?;
     let certificate = crate::tls::ClientCertificate::from_der(
         [certificate.der().as_ref()],

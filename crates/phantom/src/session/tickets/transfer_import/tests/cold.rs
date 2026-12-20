@@ -13,7 +13,7 @@ impl ImportFixture {
     }
 
     fn for_version(version: TlsVersion) -> TestResult<Self> {
-        let identity = rcgen::generate_simple_self_signed(vec![NAME.to_owned()])?;
+        let identity = crate::session::tickets::tests::peer_identity(vec![NAME.to_owned()])?;
         let certificate = btls::x509::X509::from_der(identity.cert.der())?;
         let key = btls::pkey::PKey::private_key_from_pkcs8(&identity.signing_key.serialize_der())?;
         let mut server = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())?;

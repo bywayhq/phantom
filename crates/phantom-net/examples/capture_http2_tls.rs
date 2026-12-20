@@ -185,7 +185,7 @@ fn tls_acceptor() -> CaptureResult<SslAcceptor> {
     let mut parameters = CertificateParams::new(vec![HOSTNAME.to_owned()])?;
     parameters.key_usages = vec![KeyUsagePurpose::DigitalSignature];
     parameters.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-    let key = KeyPair::generate()?;
+    let key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
     let certificate = parameters.self_signed(&key)?;
 
     let mut acceptor = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())?;

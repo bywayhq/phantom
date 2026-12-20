@@ -151,11 +151,14 @@ impl LoopbackPeer {
             KeyUsagePurpose::KeyCertSign,
             KeyUsagePurpose::DigitalSignature,
         ];
-        let root = CertifiedIssuer::self_signed(root_params, KeyPair::generate()?)?;
+        let root = CertifiedIssuer::self_signed(
+            root_params,
+            KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?,
+        )?;
         let mut leaf_params = CertificateParams::new(vec!["127.0.0.1".to_owned()])?;
         leaf_params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
         leaf_params.extended_key_usages = vec![ExtendedKeyUsagePurpose::ServerAuth];
-        let leaf_key = KeyPair::generate()?;
+        let leaf_key = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
         let leaf = leaf_params.signed_by(&leaf_key, &root)?;
 
         let provider = Arc::new(rustls::crypto::ring::default_provider());

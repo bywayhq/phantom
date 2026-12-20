@@ -7,6 +7,15 @@ use phantom_profile::browser::chrome;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+// The ticket peers advertise P-256 even if rcgen changes its default curve.
+pub(super) fn peer_identity(
+    names: Vec<String>,
+) -> Result<rcgen::CertifiedKey<rcgen::KeyPair>, rcgen::Error> {
+    let signing_key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)?;
+    let cert = rcgen::CertificateParams::new(names)?.self_signed(&signing_key)?;
+    Ok(rcgen::CertifiedKey { cert, signing_key })
+}
+
 fn origin() -> Result<Endpoint, Box<dyn std::error::Error>> {
     Ok(Endpoint::new("origin.example:443".parse()?, 443)?)
 }
