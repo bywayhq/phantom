@@ -81,7 +81,10 @@ pub(crate) fn rustls_config_requesting(
 ) -> TestResult<rustls::ServerConfig> {
     let mut roots = RootCertStore::empty();
     roots.add(CertificateDer::from(client_authority.to_vec()))?;
-    let verifier = WebPkiClientVerifier::builder(Arc::new(roots));
+    let verifier = WebPkiClientVerifier::builder_with_provider(
+        Arc::new(roots),
+        phantom_testkit::tls::peer_provider().into(),
+    );
     let verifier = if required {
         verifier.build()?
     } else {
