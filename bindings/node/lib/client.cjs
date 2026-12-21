@@ -18,7 +18,7 @@ const {
 const {
   phaseTimeouts, redirectPolicy, nativeRedirectPolicy, retryPolicy, expectContinue, contentDecoding,
 } = require('./request-options.cjs');
-const { prepareRequest, requestRouteValue } = require('./request-preparation.cjs');
+const { prepareRequest } = require('./request-preparation.cjs');
 const { Response } = require('./response.cjs');
 const {
   sessionSharing, checkpointKey, receivingRoutes, cookieEntries, altSvcEntries,
@@ -210,7 +210,12 @@ class Client {
   }
 
   /** @param {string | URL} url @param {RequestOptions} [inputOptions] */
-  async request(url, inputOptions) {
+  request(url, inputOptions) {
+    return this.#send(url, inputOptions);
+  }
+
+  /** @param {string | URL} url @param {RequestOptions} [inputOptions] @param {string} [method] */
+  async #send(url, inputOptions, method) {
     /** @type {import('./client-native.cjs').NativeCancellation} */
     const cancellation = new native.NativeCancellation();
     let signal;
@@ -232,7 +237,7 @@ class Client {
     };
 
     try {
-      const { url: preparedUrl, options } = prepareRequest(this.#defaults, url, inputOptions);
+      const { url: preparedUrl, options } = prepareRequest(this.#defaults, url, inputOptions, method);
       const { route } = options;
       if (route !== undefined && this.#native.supportsRequestRoute !== true) {
         throw new PhantomError('NativeRouteUnavailable', 'install the matching native payload for request routes');
@@ -329,20 +334,6 @@ class Client {
     }
   }
 
-  /** @param {string} method @param {string | URL} url @param {MethodOptions} [options] */
-  #requestMethod(method, url, options) {
-    if (options === undefined) return this.request(url, { method });
-    if (options === null || typeof options !== 'object') return this.request(url, options);
-
-    let route;
-    try {
-      route = requestRouteValue(options);
-    } catch (error) {
-      return Promise.reject(translated(error));
-    }
-    return this.request(url, { ...options, method, route });
-  }
-
   /** @param {string | URL} url @param {import('../index.js').WebSocketOptions} [options] */
   websocket(url, options) { return openWebSocket(this.#native, this, url, options, this.#defaults.headers); }
 
@@ -354,19 +345,19 @@ class Client {
     );
   }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  get(url, options) { return this.#requestMethod('GET', url, options); }
+  get(url, options) { return this.#send(url, options, 'GET'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  head(url, options) { return this.#requestMethod('HEAD', url, options); }
+  head(url, options) { return this.#send(url, options, 'HEAD'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  post(url, options) { return this.#requestMethod('POST', url, options); }
+  post(url, options) { return this.#send(url, options, 'POST'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  put(url, options) { return this.#requestMethod('PUT', url, options); }
+  put(url, options) { return this.#send(url, options, 'PUT'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  patch(url, options) { return this.#requestMethod('PATCH', url, options); }
+  patch(url, options) { return this.#send(url, options, 'PATCH'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  delete(url, options) { return this.#requestMethod('DELETE', url, options); }
+  delete(url, options) { return this.#send(url, options, 'DELETE'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  options(url, options) { return this.#requestMethod('OPTIONS', url, options); }
+  options(url, options) { return this.#send(url, options, 'OPTIONS'); }
 
   /** @param {string} url @param {string} cookie */
   setCookie(url, cookie) {

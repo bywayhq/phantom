@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Honor non-enumerable Node request options, including cancellation signals.
+  HTTP method helpers now reject their promises when reading options fails.
+
 - Run Node 24 checks on 24.24.0 to avoid a Windows loopback connection crash.
 - Update the Node native runtime and derive macros together.
 - Add optional Rustls peer builders to the test kit for deterministic TLS tests.

@@ -25,6 +25,15 @@ const { routeOverride } = require('./route.cjs');
 const maximumBodyBytes = 16 * 1024 * 1024;
 const maximumUrlBytes = 65536;
 
+/** @type {readonly (keyof RequestOptions)[]} */
+const requestOptionNames = [
+  'method', 'protocol', 'context', 'query', 'headers', 'trailers',
+  'body', 'bodyLength', 'file', 'form', 'json', 'multipart', 'expectContinueMs',
+  'timeoutMs', 'timeouts', 'signal', 'attemptBudget', 'transferControl',
+  'contentDecoding', 'redirectPolicy', 'redirectHistoryLimit', 'retryPolicy',
+  'requestHooks', 'headerHooks', 'skipClientHeaderHooks', 'diagnostics',
+];
+
 /** @param {import('../index.js').ClientOptions} options
  * @param {RequestContext | undefined} attachedContext
  * @returns {RequestDefaults} */
@@ -115,13 +124,26 @@ function requestRouteValue(options) {
   return descriptor.value;
 }
 
-/** @param {RequestDefaults} defaults @param {string | URL} url
- * @param {RequestOptions} [options]
- * @returns {{url: string, options: PreparedRequestOptions}} */
-function prepareRequest(defaults, url, options = {}) {
-  if (options === null || typeof options !== 'object') {
+/** @param {RequestOptions} input @returns {RequestOptions} */
+function requestOptions(input) {
+  if (input === null || typeof input !== 'object') {
     throw new PhantomError('InvalidArgument', 'request options must be an object');
   }
+  const route = requestRouteValue(input);
+  // A spread drops non-enumerable controls such as signal and attemptBudget.
+  const options = Object.create(null);
+  for (const key of requestOptionNames) {
+    if (Object.hasOwn(input, key)) options[key] = input[key];
+  }
+  options.route = route;
+  return options;
+}
+
+/** @param {RequestDefaults} defaults @param {string | URL} url
+ * @param {RequestOptions} [input] @param {string} [method]
+ * @returns {{url: string, options: PreparedRequestOptions}} */
+function prepareRequest(defaults, url, input = {}, method) {
+  const options = requestOptions(input);
   const protocol = options.protocol === undefined ? defaults.protocol : options.protocol;
   const context = options.context === undefined ? defaults.context : options.context;
   validateSelections(protocol, context);
@@ -129,7 +151,7 @@ function prepareRequest(defaults, url, options = {}) {
     throw new PhantomError('InvalidArgument', 'set a request context on the client or request');
   }
   const resolvedUrl = requestUrl(url, options.query);
-  const route = routeOverride(requestRouteValue(options));
+  const route = routeOverride(options.route);
 
   const payloads = [options.body, options.json, options.form, options.file, options.multipart].filter((value) => value !== undefined);
   if (payloads.length > 1) throw new PhantomError('InvalidArgument', 'choose one of body, json, form, file or multipart');
@@ -170,8 +192,9 @@ function prepareRequest(defaults, url, options = {}) {
   if (contentType !== undefined && types.isUint8Array(body)) {
     body = encodedBody(body, contentType, maximumBodyBytes);
   }
+  const { method: requestedMethod = 'GET' } = options;
   return {url: resolvedUrl, options: {
-    ...options, method: options.method === undefined ? 'GET' : options.method, protocol, context,
+    ...options, method: method ?? requestedMethod, protocol, context,
     ...combined, body, route,
   }};
 }
@@ -183,4 +206,4 @@ function mergeHeaders(defaults, headers) {
   return [...defaults.filter((header) => !replaced.has(header.name.toLowerCase())), ...(headers ?? [])];
 }
 
-module.exports = { requestDefaults, prepareRequest, mergeHeaders, requestUrl, requestRouteValue };
+module.exports = { requestDefaults, prepareRequest, mergeHeaders, requestUrl };

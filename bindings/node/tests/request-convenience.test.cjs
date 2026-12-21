@@ -59,6 +59,28 @@ test('request conveniences preserve real bytes, headers, query spelling and conn
   assert.equal(requests[1].port, requests[2].port);
 });
 
+test('non-enumerable request controls apply to explicit requests and method helpers', async (t) => {
+  const {url, requests} = await peer(t);
+  const client = new Client({profile, route: 'direct', protocol: 'http1', context: 'raw'});
+  t.after(() => client.close());
+
+  const cancelled = Object.defineProperty({}, 'signal', {value: AbortSignal.abort()});
+  for (const method of ['request', 'get']) {
+    await assert.rejects(client[method](url, cancelled), {code: 'Cancelled'});
+  }
+  assert.equal(requests.length, 0);
+
+  const options = Object.defineProperties({}, {
+    json: {value: {message: 'hello'}},
+    query: {value: [['tag', 'one']]},
+    attemptBudget: {value: new AttemptBudget(1)},
+  });
+  assert.equal(await (await client.post(url + '/', options)).text(2), 'ok');
+  assert.equal(requests[0].url, '/?tag=one');
+  assert.equal(requests[0].body.toString(), '{"message":"hello"}');
+  assert.equal(options.attemptBudget.remaining, 0);
+});
+
 test('encoded helpers retain redirect replay, exact shared budgets and content-type validation', {timeout: 30000}, async (t) => {
   const {url, requests} = await peer(t);
   const client = new Client({profile, route: 'direct', protocol: 'http1', context: 'raw',
