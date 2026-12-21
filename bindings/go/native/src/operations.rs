@@ -24,7 +24,7 @@ use tokio::sync::{Notify, oneshot};
 pub(crate) use callbacks::{
     header_invocation, redirect_invocation, reply_header_hook, reply_redirect_hook,
 };
-use response::{BodyOwner, Head, ReadLease, ReadResult, response_head};
+use response::{BodyOwner, BodyRead, Head, ReadResult, response_head};
 
 mod callbacks;
 pub(crate) mod caller_dns;
@@ -1862,68 +1862,8 @@ pub(super) fn execute_with_request_options(
                 });
                 Ok(Execution::Operation(id))
             }
-            Command::Read { body, maximum } => {
-                if maximum == 0 || maximum > MAX_CHUNK {
-                    return Err(Failure::new("chunk_size"));
-                }
-                let owner = state
-                    .bodies
-                    .get(&body)
-                    .cloned()
-                    .ok_or_else(|| Failure::new("body_closed"))?;
-                let (id, cancel) = state.reserve(Target::Read(body))?;
-                if owner
-                    .busy
-                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                    .is_err()
-                {
-                    state.operations.remove(&id);
-                    return Err(Failure::new("concurrent_body_read"));
-                }
-                let lease = ReadLease {
-                    owner,
-                    stream: None,
-                    restored: false,
-                };
-                drop(state);
-                global.spawn(id, cancel, async move {
-                    lease.read(maximum).await.map(Outcome::Read)
-                });
-                Ok(Execution::Operation(id))
-            }
-            Command::NextEvent { body } => {
-                let owner = state
-                    .bodies
-                    .get(&body)
-                    .cloned()
-                    .ok_or_else(|| Failure::new("sse_closed"))?;
-                if state
-                    .operations
-                    .values()
-                    .any(|operation| matches!(operation.target, Target::Read(id) if id == body))
-                {
-                    return Err(Failure::new("concurrent_body_read"));
-                }
-                let (id, cancel) = state.reserve(Target::Read(body))?;
-                if owner
-                    .busy
-                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                    .is_err()
-                {
-                    state.operations.remove(&id);
-                    return Err(Failure::new("concurrent_body_read"));
-                }
-                let lease = ReadLease {
-                    owner,
-                    stream: None,
-                    restored: false,
-                };
-                drop(state);
-                global.spawn(id, cancel, async move {
-                    lease.next_event().await.map(Outcome::Event)
-                });
-                Ok(Execution::Operation(id))
-            }
+            Command::Read { body, maximum } => BodyRead::Chunk(maximum).start(global, state, body),
+            Command::NextEvent { body } => BodyRead::Event.start(global, state, body),
             Command::Shutdown { client } => {
                 let entry = state
                     .clients
