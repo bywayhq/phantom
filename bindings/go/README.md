@@ -29,7 +29,6 @@ func example(ctx context.Context) error {
 func fetch(ctx context.Context, client *phantom.Client, url string) ([]byte, error) {
     response, err := client.Do(ctx, phantom.Request{Method: "GET", URL: url})
     if err != nil { return nil, err }
-    defer response.Body.Close()
     return response.Body.ReadAll(1024 * 1024)
 }
 ```

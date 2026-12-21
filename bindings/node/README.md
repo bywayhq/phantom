@@ -10,11 +10,7 @@ a local proxy. See [libuv's Windows fix](https://github.com/libuv/libuv/pull/510
 ```js
 import { Client } from '@byway/phantom';
 
-const client = new Client({
-  profile: 'chrome-154-windows',
-  route: 'direct',
-  context: 'navigation',
-});
+const client = Client.browser('chrome-154-windows');
 try {
   const response = await client.get('https://example.com/', {
     timeoutMs: 30_000,
@@ -49,6 +45,8 @@ Use `Profile.fromCatalog(name).contexts` to check available contexts, including 
 selected recipe's declared default.
 
 ```js
+import { Client, Profile } from '@byway/phantom';
+
 const profile = Profile.fromDeclaration({
   base: 'chrome-154-windows',
   context: 'navigation',
@@ -56,6 +54,13 @@ const profile = Profile.fromDeclaration({
 });
 console.log(profile.inspect());
 const client = new Client({profile, route: 'direct', context: 'profile'});
+try {
+  const response = await client.get('https://example.com/', {timeoutMs: 30_000});
+  console.log(response.status);
+  response.close();
+} finally {
+  await client.close();
+}
 ```
 
 `inspect()` groups required caller headers by context and protocol. A custom

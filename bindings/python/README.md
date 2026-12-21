@@ -4,19 +4,16 @@ Make sync or async requests with reusable native connection pools and browser
 profiles. Read bodies in chunks or collect them within an explicit byte limit.
 
 ```python
-from phantom_http import Client, ContentDecoding
+from phantom_http import Client
 
 PROFILE = "chrome-154-windows"
 
-with Client(profile=PROFILE, context="navigation", timeout_ms=30_000) as client:
-    with client.get(
-        "https://example.com/",
-        params={"page": 1},
-        headers=[("accept-encoding", "gzip, br")],
-        content_decoding=ContentDecoding.advertised(1_000_000),
-    ) as response:
-        response.raise_for_status()
-        print(response.text(max_bytes=1_000_000))
+with Client.browser(PROFILE) as client:
+    response = client.request_buffered(
+        "GET", "https://example.com/", max_bytes=1_000_000, timeout_ms=30_000
+    )
+    response.raise_for_status()
+    print(response.status, len(response.content))
 ```
 
 This example uses Chrome's Windows settings. Choose other profiles from the
@@ -59,6 +56,8 @@ and its default and available request contexts. For example,
 selected recipe's declared default.
 
 ```python
+from phantom_http import Client, Profile
+
 profile = Profile.from_declaration(
     {
         "base": "chrome-154-windows",
