@@ -13,12 +13,14 @@ use super::{
     ResolvedRequest,
     attempt::{
         AttemptLifecycle, AttemptOutcome, AttemptPath, AttemptRequest, DispatchOutcome,
-        begin_accept_ch_restart, begin_misdirected_retry, begin_status_retry,
-        begin_unprocessed_replay, client_hint_origin, may_replay_unanswered, observe_response,
-        prepare_attempt, retries_misdirected, send_once_origin, store_cookies,
+        client_hint_origin, observe_response, prepare_attempt, send_once_origin, store_cookies,
     },
     field_lists::{self, AttemptFields, RacedFields},
     replay::ReplayClass,
+    retry::{
+        begin_accept_ch_restart, begin_misdirected_retry, begin_status_retry,
+        begin_unprocessed_replay, may_replay_unanswered, retries_misdirected,
+    },
 };
 use crate::{
     AltSvcRace, Client, HttpProtocol, RequestError, Route, TimeoutPhase,
