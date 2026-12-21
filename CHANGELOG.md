@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Build a Rust client with `Client::browser` or edit a recipe through
+  `ClientProfile::browser` and `tls_mut`. `CustomProfile::from_browser_overrides`
+  keeps the recipe's default context when applying sparse JSON edits.
+- Derive browser profiles with typed overrides in Go, Python and Node.
+  Pass derived profiles and client options directly to browser constructors
+  in Python and Node, or use `Profile.NewClient` in Go.
+- Add Go request constructors, named request contexts and case-insensitive
+  response header accessors that preserve duplicate values in wire order.
+- Chain Python response checks with `check_status()`. Existing
+  `raise_for_status()` calls still return `None` on success.
+- Reject the unsupported Fetch `redirect` option before sending Node HTTP requests.
+  Migrate: replace `redirect` with `redirectPolicy`. The `none` policy returns
+  the redirect response without following it. Check the status separately
+  to treat that response as an error.
+
 - Honor non-enumerable Node request options, including cancellation signals.
   HTTP method helpers now reject their promises when reading options fails.
 

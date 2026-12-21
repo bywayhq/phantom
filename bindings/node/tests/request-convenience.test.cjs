@@ -134,3 +134,23 @@ for (const template of ['chrome-154-windows', 'chrome-154-macos', 'chrome-154-an
     assert.equal(requests[0].body.toString(), '{"x":1}');
   });
 }
+
+test('Fetch redirect options fail before following a client policy or sending a request', async (t) => {
+  const {url, requests} = await peer(t);
+  const options = {profile, route: 'direct', protocol: 'http1', context: 'raw',
+    redirectPolicy: {mode: 'limited', maximumHops: 1}};
+  const failure = {code: 'InvalidArgument', message: /redirectPolicy/};
+  assert.throws(() => new Client({...options, redirect: 'error'}), failure);
+  const client = new Client(options);
+  t.after(() => client.close());
+  const target = url + '/redirect';
+  await assert.rejects(client.get(target, {redirect: 'error'}), failure);
+  await assert.rejects(client.request(target, {redirect: 'manual', redirectPolicy: {mode: 'none'}}), failure);
+  assert.equal(requests.length, 0);
+
+  const stopped = await client.get(target, {redirectPolicy: {mode: 'none'}});
+  assert.equal(stopped.status, 307);
+  await stopped.bytes(0);
+  assert.equal(await (await client.get(target)).text(2), 'ok');
+  assert.deepEqual(requests.map(({url}) => url), ['/redirect', '/redirect', '/final']);
+});

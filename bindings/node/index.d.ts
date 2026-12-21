@@ -40,7 +40,23 @@ export interface ImportedProfile {
 }
 export interface ProfileImportOptions { readonly base: Profile; }
 export interface JA4ImportOptions extends ProfileImportOptions { readonly format: 'sorted' | 'original'; }
-/** Immutable native profile settings. */
+export type ProfileGroup = 'X25519MlKem768' | 'X25519' | 'Secp256r1' | 'Secp384r1'
+  | 'Secp521r1' | 'Ffdhe2048' | 'Ffdhe3072';
+/** Common browser edits. Arrays replace the entire list in the given order. */
+export interface BrowserOverrides {
+  readonly tls?: {
+    readonly close_notify?: boolean;
+    readonly session_ticket_order?: 'NewestFirst' | 'OldestConnectionFirst' | 'OldestFirst';
+    readonly groups?: readonly ProfileGroup[];
+    readonly key_shares?: readonly ProfileGroup[];
+    readonly grease?: boolean;
+    readonly alps?: {readonly use_new_codepoint?: boolean} | null;
+    readonly record_size_limit?: number | null;
+  };
+  readonly tcp?: {readonly nodelay?: boolean};
+  readonly http1?: {readonly max_connections_per_origin?: number};
+}
+
 export interface ProfileDeclaration {
   readonly base: string;
   readonly context?: CatalogContext | 'fetch-no-store' | 'fetch_no_store' | 'fetch-upload' | 'fetch_upload' | null;
@@ -53,7 +69,7 @@ export interface ProfileInspection {
 }
 
 export class Profile {
-  static browser(selector: string): Profile;
+  static browser(selector: string, overrides?: BrowserOverrides): Profile;
   static fromDeclaration(declaration: ProfileDeclaration): Profile;
   inspect(): ProfileInspection;
   private constructor();
@@ -703,8 +719,12 @@ export interface AltSvcSnapshotEntry {
   /** Signed Unix nanoseconds. Core export rounds down to whole seconds. */
   readonly expiresAtNanoseconds: bigint;
 }
+export type BrowserClientOptions = Omit<ClientOptions, 'profile' | 'route'> & {
+  readonly route?: ClientOptions['route'];
+  readonly profile?: never;
+};
 export class Client {
-  static browser(selector: string): Client;
+  static browser(selector: string | Profile, options?: BrowserClientOptions): Client;
   /** Opens a pull-driven reconnecting GET source using the client's profile, defaults and state. */
   eventSource(url: string | URL, options: EventSourceOptions): Promise<EventSource>;
   constructor(options: ClientOptions);

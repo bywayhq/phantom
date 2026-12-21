@@ -61,8 +61,8 @@ pub use prepared_body::{
     prepared_multipart,
 };
 pub use profile::{
-    NativeImportedProfile, NativeProfile, profile_browser, profile_catalog, profile_custom,
-    profile_ids, profile_import_json,
+    NativeImportedProfile, NativeProfile, profile_browser, profile_browser_with_overrides,
+    profile_catalog, profile_custom, profile_ids, profile_import_json,
 };
 pub use redirect::RedirectPolicyOptions;
 pub use resolver::{

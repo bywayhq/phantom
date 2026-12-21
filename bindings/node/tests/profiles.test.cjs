@@ -255,3 +255,54 @@ test('discovers and sends a sparse browser profile through the packaged facade',
   assert.equal(observed[1]['x-profile-proof'], 'sparse');
   assert.equal(observed[2]['sec-fetch-mode'], undefined);
 });
+
+test('browser overrides inherit the pinned default and distinguish false, omission and null', () => {
+  const selector = 'chrome-154-windows';
+  const original = Profile.browser(selector).describe().profile;
+  const profile = Profile.browser(selector, {tls: {close_notify: false}});
+  assert.equal(profile.inspect().resolved_id, 'chrome/154.0.8037.97/windows-11-26200/r1');
+  assert.equal(profile.catalogId, null);
+  assert.deepEqual(profile.describe().profile, {...original, tls: {...original.tls, close_notify: false}});
+  assert.deepEqual(original.request_template, original.request_contexts.Navigation);
+  assert.notEqual(original.tls.alps, null);
+
+  const groups = ['X25519MlKem768', 'X25519', 'Secp384r1', 'Secp256r1'];
+  const edited = Profile.browser(selector, {tls: {
+    groups, grease: false, alps: null, session_ticket_order: 'OldestFirst',
+  }}).describe().profile;
+  assert.equal(original.tls.grease, true);
+  assert.equal(edited.tls.grease, false);
+  assert.equal(edited.tls.alps, null);
+  assert.equal(edited.tls.session_ticket_order, 'OldestFirst');
+  assert.deepEqual(edited.tls.groups, groups);
+  assert.throws(() => Profile.browser(selector, {tls: {close_notfy: false}}),
+    {code: 'ProfileImport', field: 'tls.close_notfy'});
+  assert.throws(() => Client.browser(profile, {profile: selector}), {code: 'InvalidArgument'});
+  assert.throws(() => Client.browser(profile, Object.create({route: 'proxy'})), {code: 'InvalidArgument'});
+  assert.throws(() => Client.browser(profile, {route: 'proxy'}), {code: 'InvalidProxy'});
+});
+
+test('browser clients use profile defaults and honor explicit raw mode and base URLs', async (t) => {
+  const selector = 'chrome-154-windows';
+  const observed = [];
+  const peer = http.createServer((request, response) => {
+    observed.push([request.url, request.headers['sec-fetch-mode']]);
+    response.end('ok');
+  });
+  peer.listen(0, '127.0.0.1');
+  await once(peer, 'listening');
+  t.after(() => new Promise((resolve) => peer.close(resolve)));
+  const options = {baseUrl: `http://127.0.0.1:${peer.address().port}/`, protocol: 'http1'};
+  const derived = Client.browser(Profile.browser(selector, {tls: {close_notify: false}}), options);
+  const raw = Client.browser(selector, {...options, context: 'raw'});
+  const unset = Client.browser(Profile.fromDeclaration({base: selector, overrides: {}}), options);
+  try {
+    await assert.rejects(unset.get('/missing'), {code: 'InvalidArgument'});
+    assert.equal(await (await derived.get('/default')).text(2), 'ok');
+    assert.equal(await (await raw.get('/raw')).text(2), 'ok');
+    assert.equal(await (await unset.get('/explicit', {context: 'navigation'})).text(2), 'ok');
+  } finally {
+    await Promise.all([derived.close(), raw.close(), unset.close()]);
+  }
+  assert.deepEqual(observed, [['/default', 'navigate'], ['/raw', undefined], ['/explicit', 'navigate']]);
+});

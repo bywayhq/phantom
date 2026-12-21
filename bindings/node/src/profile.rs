@@ -120,9 +120,19 @@ impl ProfileState {
         )
     }
 
+    pub(crate) fn browser_with_overrides(selector: &str, input: &[u8]) -> Result<Arc<Self>> {
+        let custom = fingerprint::CustomProfile::from_browser_overrides(selector, input)
+            .map_err(|error| document_error("ProfileImport", error.kind(), error.field()))?;
+        Self::from_custom(custom)
+    }
+
     pub(crate) fn custom(input: &[u8]) -> Result<Arc<Self>> {
         let custom = fingerprint::CustomProfile::from_declaration(input)
             .map_err(|error| document_error("ProfileImport", error.kind(), error.field()))?;
+        Self::from_custom(custom)
+    }
+
+    fn from_custom(custom: fingerprint::CustomProfile) -> Result<Arc<Self>> {
         let base = custom.base();
         let mut state = Self::build(custom.into_profile(), None)?;
         state.base = Some(base);

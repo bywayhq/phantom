@@ -348,3 +348,20 @@ async function sourceRedirectPolicy(client: Client): Promise<void> {
   await client.eventSource('https://example.com/', {protocol: 'http1', redirectPolicy: {mode: 'custom', maximumHops: 1, callback: () => true}});
 }
 void sourceRedirectPolicy;
+
+async function browserOptions() {
+  const profile = Profile.browser('chrome-154-windows', {
+    tls: {close_notify: false, session_ticket_order: 'OldestFirst', alps: null, groups: ['X25519']},
+  });
+  await using client = Client.browser(profile, {baseUrl: 'https://example.com/', protocol: 'http1'});
+  await using raw = Client.browser('chrome-154-windows', {context: 'raw'});
+  // @ts-expect-error TLS edits use exact document keys.
+  Profile.browser('chrome-154-windows', {tls: {close_notfy: false}});
+  // @ts-expect-error A flag must be a boolean.
+  Profile.browser('chrome-154-windows', {tls: {close_notify: 0}});
+  // @ts-expect-error The profile is already specified.
+  Client.browser(profile, {profile: 'another'});
+  // @ts-expect-error Redirect controls use redirectPolicy.
+  await client.get('/', {redirect: 'error'});
+}
+void browserOptions;

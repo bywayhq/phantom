@@ -112,6 +112,17 @@ pub fn profile_browser(selector: String) -> Result<NativeProfile> {
     ProfileState::browser(&selector).map(|state| NativeProfile { state })
 }
 
+/// Applies sparse overrides with the selected browser's default request template.
+#[napi]
+pub fn profile_browser_with_overrides(
+    env: Env,
+    selector: String,
+    input: Buffer,
+) -> Result<NativeProfile> {
+    let input = copy_buffer(&env, input, MAXIMUM_PROFILE_BYTES)?;
+    ProfileState::browser_with_overrides(&selector, &input).map(|state| NativeProfile { state })
+}
+
 /// Resolves bounded sparse profile JSON against a pinned base.
 #[napi]
 pub fn profile_custom(env: Env, input: Buffer) -> Result<NativeProfile> {

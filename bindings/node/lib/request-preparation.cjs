@@ -25,14 +25,24 @@ const { routeOverride } = require('./route.cjs');
 const maximumBodyBytes = 16 * 1024 * 1024;
 const maximumUrlBytes = 65536;
 
-/** @type {readonly (keyof RequestOptions)[]} */
-const requestOptionNames = [
+/** @satisfies {readonly (keyof RequestOptions)[]} */
+const requestOptionNames = /** @type {const} */ ([
   'method', 'protocol', 'context', 'query', 'headers', 'trailers',
   'body', 'bodyLength', 'file', 'form', 'json', 'multipart', 'expectContinueMs',
   'timeoutMs', 'timeouts', 'signal', 'attemptBudget', 'transferControl',
   'contentDecoding', 'redirectPolicy', 'redirectHistoryLimit', 'retryPolicy',
   'requestHooks', 'headerHooks', 'skipClientHeaderHooks', 'diagnostics',
-];
+]);
+
+/** @template {never} T @typedef {T} AssertNever */
+/** @typedef {AssertNever<Exclude<keyof RequestOptions, typeof requestOptionNames[number] | 'route'>>} UnhandledRequestOptions */
+
+/** @param {object} options */
+function rejectFetchRedirect(options) {
+  if ('redirect' in options) {
+    throw new PhantomError('InvalidArgument', 'use redirectPolicy instead of Fetch redirect');
+  }
+}
 
 /** @param {import('../index.js').ClientOptions} options
  * @param {RequestContext | undefined} attachedContext
@@ -41,6 +51,7 @@ function requestDefaults(options, attachedContext) {
   if (options === null || typeof options !== 'object') {
     throw new PhantomError('InvalidArgument', 'client options are required');
   }
+  rejectFetchRedirect(options);
   for (const name of ['protocol', 'context', 'headers', 'headerHooks', 'requestHooks', 'redirectPolicy']) {
     const field = Object.getOwnPropertyDescriptor(options, name);
     if (field !== undefined && !Object.hasOwn(field, 'value')) {
@@ -129,6 +140,7 @@ function requestOptions(input) {
   if (input === null || typeof input !== 'object') {
     throw new PhantomError('InvalidArgument', 'request options must be an object');
   }
+  rejectFetchRedirect(input);
   const route = requestRouteValue(input);
   // A spread drops non-enumerable controls such as signal and attemptBudget.
   const options = Object.create(null);

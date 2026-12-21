@@ -2,6 +2,7 @@
 'use strict';
 
 const { addAbortListener } = require('node:events');
+const { types } = require('node:util');
 
 const { bytes, apply, lengthOf } = require('./bytes.cjs');
 const { headerHooks, isCallbackContext, pumpCallbacks } = require('./callback-pump.cjs');
@@ -49,9 +50,22 @@ function callNativeSync(operation) {
 }
 
 class Client {
-  /** @param {string} selector */
-  static browser(selector) {
-    return new Client({profile: Profile.browser(selector), route: 'direct', context: 'profile'});
+  /** @param {string | Profile} selector @param {import('../index.js').BrowserClientOptions} [options] */
+  static browser(selector, options = {}) {
+    if (options === null || typeof options !== 'object' || types.isProxy(options)
+      || ![Object.prototype, null].includes(Object.getPrototypeOf(options))) {
+      throw new PhantomError('InvalidArgument', 'browser options must be a plain object');
+    }
+    if ('profile' in options) {
+      throw new PhantomError('InvalidArgument', 'pass browser options without a second profile');
+    }
+    const profile = typeof selector === 'string' ? Profile.browser(selector) : selector;
+    const config = Object.create(null);
+    for (const [name, field] of Object.entries(Object.getOwnPropertyDescriptors(options))) {
+      if (!Object.hasOwn(field, 'value')) throw new PhantomError('InvalidArgument', 'browser options must be data fields');
+      config[name] = field.value;
+    }
+    return new Client({...config, profile, route: config.route === undefined ? 'direct' : config.route});
   }
 
   /** @type {import('../index.js').DnsResolver | undefined} */
