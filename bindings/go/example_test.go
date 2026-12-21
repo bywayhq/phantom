@@ -26,7 +26,7 @@ func ExampleClient_Do() {
 	}
 	defer client.Close()
 
-	response, err := client.Do(ctx, phantom.Request{Method: http.MethodGet, URL: origin.URL})
+	response, err := client.Do(ctx, phantom.NewGetRequest(origin.URL))
 	if err != nil {
 		fmt.Println(err)
 		return
@@ -55,10 +55,10 @@ func ExampleClient_Do_requestContext() {
 	defer client.Close()
 
 	// The fetch request shares the client's connections and cookies.
-	for _, request := range []phantom.Request{
-		{Method: "GET", URL: "https://example.com/"},
-		{Method: "GET", URL: "https://example.com/api", Context: "fetch"},
-	} {
+	fetch := phantom.NewRequest(http.MethodGet, "https://example.com/api")
+	fetch.Context = phantom.ContextFetch
+	fetch.Headers = []phantom.Header{{Name: "Referer", Value: []byte("https://example.com/")}}
+	for _, request := range []phantom.Request{phantom.NewGetRequest("https://example.com/"), fetch} {
 		response, err := client.Do(ctx, request)
 		if err != nil {
 			fmt.Println(err)
@@ -101,4 +101,36 @@ func ExampleClient_WebSocket() {
 		return
 	}
 	fmt.Println(kind, len(data))
+}
+
+func ExampleNewDerivedProfile() {
+	profile, err := phantom.NewDerivedProfile("chrome-154-windows", phantom.ProfileOverrides{
+		TLS: phantom.TLSOverrides{CloseNotify: new(false)},
+	})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer profile.Close()
+
+	client, err := profile.NewClient(phantom.Config{Timeout: 5 * time.Second})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer client.Close()
+
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Mode", r.Header.Get("Sec-Fetch-Mode"))
+	}))
+	defer origin.Close()
+
+	response, err := client.Do(context.Background(), phantom.NewGetRequest(origin.URL))
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer response.Body.Close()
+	fmt.Println(string(response.Header("x-mode")))
+	// Output: navigate
 }

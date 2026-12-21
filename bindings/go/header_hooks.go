@@ -65,25 +65,6 @@ func copyHookHeaders(headers []Header) []Header {
 	return result
 }
 
-func sameHookHeaderName(left, right string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for i := range len(left) {
-		a, b := left[i], right[i]
-		if a >= 'A' && a <= 'Z' {
-			a += 'a' - 'A'
-		}
-		if b >= 'A' && b <= 'Z' {
-			b += 'a' - 'A'
-		}
-		if a != b {
-			return false
-		}
-	}
-	return true
-}
-
 func (h *HeaderHookContext) edit(kind uint64, header Header) error {
 	if !h.active {
 		return &Error{Kind: "header_hook_closed"}
@@ -113,7 +94,7 @@ func (h *HeaderHookContext) edit(kind uint64, header Header) error {
 		found := false
 		output := h.headers[:0]
 		for _, old := range h.headers {
-			if sameHookHeaderName(old.Name, header.Name) {
+			if sameHeaderName(old.Name, header.Name) {
 				if !found && kind == 2 {
 					output = append(output, header)
 				}

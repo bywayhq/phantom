@@ -22,3 +22,26 @@ type Response struct {
 	// a non-nil history with no entries. No history is returned on request errors.
 	RedirectHistory *RedirectHistory
 }
+
+// Header returns a copy of the first matching value, ignoring ASCII case.
+// An absent field returns nil. An empty field returns a non-nil empty slice.
+func (r *Response) Header(name string) []byte {
+	for _, field := range r.Headers {
+		if sameHeaderName(field.Name, name) {
+			return append([]byte{}, field.Value...)
+		}
+	}
+	return nil
+}
+
+// HeaderValues returns copies of all matching values in wire order, ignoring
+// ASCII case. It returns nil when the field is absent.
+func (r *Response) HeaderValues(name string) [][]byte {
+	var values [][]byte
+	for _, field := range r.Headers {
+		if sameHeaderName(field.Name, name) {
+			values = append(values, append([]byte{}, field.Value...))
+		}
+	}
+	return values
+}

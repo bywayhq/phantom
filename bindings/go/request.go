@@ -7,6 +7,32 @@ import (
 	"time"
 )
 
+// Header templates for Config.Context and Request.Context. An empty request
+// context inherits the client default. ContextProfile selects the attached
+// template when constructing a client.
+const (
+	ContextProfile      = "profile"
+	ContextRaw          = "raw"
+	ContextNavigation   = "navigation"
+	ContextFetch        = "fetch"
+	ContextFetchNoStore = "fetchNoStore"
+	ContextFetchUpload  = "fetchUpload"
+	ContextScript       = "script"
+	ContextStylesheet   = "stylesheet"
+	ContextImage        = "image"
+	ContextFont         = "font"
+)
+
+// NewRequest inherits the client's settings. Do validates the method and URL.
+func NewRequest(method, url string) Request {
+	return Request{Method: method, URL: url}
+}
+
+// NewGetRequest builds a GET request for an absolute URL or a path under BaseURL.
+func NewGetRequest(url string) Request {
+	return NewRequest("GET", url)
+}
+
 // Request holds one logical request. Body is replayable and limited to 8 MiB.
 type Request struct {
 	// RequestHooks runs after client observers for this logical send.
@@ -20,9 +46,8 @@ type Request struct {
 	Method  string
 	URL     string
 	Headers []Header
-	// Context selects this request's named template: navigation, fetch,
-	// fetchNoStore, fetchUpload, script, stylesheet, image or font.
-	// Empty inherits the client default; raw sends without a template.
+	// Context selects a header template such as ContextFetch.
+	// Empty inherits the client default. ContextRaw omits the template.
 	Context string
 	// Protocol overrides the client protocol with "h1", "h2", "h3", or
 	// "negotiated". Empty inherits the client protocol.

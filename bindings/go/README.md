@@ -27,7 +27,7 @@ func example(ctx context.Context) error {
 }
 
 func fetch(ctx context.Context, client *phantom.Client, url string) ([]byte, error) {
-    response, err := client.Do(ctx, phantom.Request{Method: "GET", URL: url})
+    response, err := client.Do(ctx, phantom.NewGetRequest(url))
     if err != nil { return nil, err }
     return response.Body.ReadAll(1024 * 1024)
 }
@@ -38,14 +38,23 @@ This example uses Chrome's Windows settings. Choose other profiles from the
 open for later requests and call `Do` from any goroutine. The navigation context
 supplies page-load headers for each request.
 
-Set `Request.Context` when a request needs different headers:
+Use `NewRequest(method, url)` for other methods. `Do` validates the method and
+URL. Its `ctx` controls cancellation. Set `Request.Context` to select a different
+header template for one send.
 
 ```go
-response, err := client.Do(ctx, phantom.Request{
-    Method: "GET", URL: "https://example.com/api", Context: "fetch",
-    Headers: []phantom.Header{{Name: "Referer", Value: []byte("https://example.com/")}},
-})
+request := phantom.NewGetRequest("https://example.com/api")
+request.Context = phantom.ContextFetch
+request.Headers = []phantom.Header{{Name: "Referer", Value: []byte("https://example.com/")}}
+response, err := client.Do(ctx, request)
+if err != nil { return err }
+defer response.Body.Close()
 ```
+
+`response.Header("Content-Type")` returns a copy of the first matching value
+as bytes. An absent field returns nil and an empty field returns an empty slice.
+`response.HeaderValues("Set-Cookie")` copies every matching value in order.
+Both lookups ignore ASCII case.
 
 The same client keeps its connections and session. An empty request context
 inherits the client default; `"raw"` omits the template for that request.
@@ -63,32 +72,26 @@ timeouts, routing, trust, or any other client option. Leave `Profile` and
 named context. Set `Config.Context` to `"raw"` to omit the template.
 
 ```go
-profile, err := phantom.NewCustomProfile(phantom.ProfileDeclaration{
-    Base: "chrome-154-windows",
-    Context: "navigation",
-    Overrides: map[string]any{"tls": map[string]any{"close_notify": false}},
+profile, err := phantom.NewDerivedProfile("chrome-154-windows", phantom.ProfileOverrides{
+    TLS: phantom.TLSOverrides{CloseNotify: new(false)},
 })
-if err != nil {
-    return err
-}
+if err != nil { return err }
 defer profile.Close()
-inspection, err := profile.Inspect()
-if err != nil {
-    return err
-}
-fmt.Println(inspection.ResolvedID, inspection.Contexts)
-client, err := phantom.New(phantom.Config{
-    ProfileSettings: profile, Context: "profile", Protocol: "negotiated",
-})
-if err != nil {
-    return err
-}
+
+client, err := profile.NewClient(phantom.Config{Timeout: 30 * time.Second})
+if err != nil { return err }
 defer client.Close()
 ```
 
-`Inspect` groups required caller headers by context and protocol. Its resolved
-ID identifies the custom profile's base. Set `Context: "raw"` to omit the
-template.
+`NewDerivedProfile` keeps the recipe's default template. Omitted settings
+inherit, supplied lists replace the full list in order, and `DisableHTTP3: true`
+clears the HTTP/3 settings. `profile.NewClient` negotiates the protocol by default.
+Set `Context: phantom.ContextRaw` to omit the template.
+
+For other edits, use `NewCustomProfile(ProfileDeclaration{...})` with a base,
+an explicit context and nested override maps. Omitting the declaration context
+attaches no template. `profile.Inspect()` reports the resolved base ID and required
+caller headers by context and protocol.
 
 ## Edit headers before sending
 

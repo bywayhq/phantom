@@ -319,23 +319,23 @@ func requestContextFlags(context string) (uint64, error) {
 	var code uint64
 	switch context {
 	case "":
-	case "raw":
+	case ContextRaw:
 		code = 1
-	case "navigation":
+	case ContextNavigation:
 		code = 2
-	case "fetch":
+	case ContextFetch:
 		code = 3
-	case "fetchNoStore":
+	case ContextFetchNoStore:
 		code = 4
-	case "fetchUpload":
+	case ContextFetchUpload:
 		code = 5
-	case "script":
+	case ContextScript:
 		code = 6
-	case "stylesheet":
+	case ContextStylesheet:
 		code = 7
-	case "image":
+	case ContextImage:
 		code = 8
-	case "font":
+	case ContextFont:
 		code = 9
 	default:
 		return 0, &Error{Kind: "invalid_context"}
