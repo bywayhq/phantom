@@ -5,11 +5,11 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Iterable
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, TypedDict, cast
+from typing import TYPE_CHECKING, TypedDict
 
 from typing_extensions import Unpack
 
-from . import _header_hooks, _multipart, _native, _request_hooks, _storage, _upload
+from . import _header_hooks, _native, _request_hooks, _storage, _upload
 from ._bodies import StreamingMultipartBody
 from ._certificates import ClientCertificate, _certificate_fields
 from ._configuration import (
@@ -62,9 +62,10 @@ from ._request_options import (
     _Params,
     _prepare_request,
     _request_body_sources,
+    _request_target_fields,
+    _set_body_fields,
     _validate_expect_continue,
     _validate_request_controls,
-    _validate_request_template,
 )
 from ._request_template import RequestTemplate
 from ._response import AsyncResponse, BufferedResponse, _read_limit
@@ -90,7 +91,7 @@ from ._websocket import (
 from ._websocket_compression import PerMessageDeflate
 
 if TYPE_CHECKING:
-    from ._native import _RequestFields, _RequestInput
+    from ._native import _RequestInput
 
 
 class _ClientFields(TypedDict, total=False):
@@ -775,35 +776,28 @@ class AsyncClient:
         """
         if type(without_client_hooks) is not bool:
             raise TypeError("without_client_hooks must be bool")
-        multipart = body if isinstance(body, StreamingMultipartBody) else None
+        multipart = None
         pump: _upload.Upload | None = None
         hooks: _header_hooks.Hooks | None = None
-        if multipart is not None:
-            pump = multipart._claim(not _synchronous)
+        if isinstance(body, StreamingMultipartBody):
+            multipart = body._claim(not _synchronous)
+            pump = multipart
             self._track_upload(pump)
 
         try:
-            native_fields: _RequestFields = {}
-            if _raw_http1 is not None:
-                native_fields["raw_http1"] = _raw_http1
-            if protocol is not None:
-                native_fields["protocol"] = protocol
-            if not isinstance(proxy, _Inherit):
-                proxy_fields, native_route = _proxy_fields(proxy, allow_inherit=True)
-                if proxy_fields is not None:
-                    native_fields["proxy"] = proxy_fields
-                if native_route is not None:
-                    native_fields["route"] = native_route
-
             if (
                 redirect_policy is None
                 and self._redirect_policy is not None
                 and self._redirect_policy._callback is not None
             ):
                 redirect_policy = self._redirect_policy
-            if template is not None:
-                _validate_request_template(template, context)
-                native_fields["template"] = template._native
+            native_fields = _request_target_fields(
+                protocol=protocol,
+                proxy=proxy,
+                context=context,
+                template=template,
+                raw_http1=_raw_http1,
+            )
             url, headers, body = _prepare_request(
                 url, headers, body, upload, params, json, form, maximum_body_bytes
             )
@@ -833,8 +827,8 @@ class AsyncClient:
                 native_fields["slot_headers"] = ordered_slots
             _validate_expect_continue(expect_continue_ms)
 
-            if multipart is not None:
-                multipart._prepare(cast(_multipart.Upload, pump))
+            if isinstance(body, StreamingMultipartBody) and multipart is not None:
+                body._prepare(multipart)
             elif isinstance(body, StreamingBody):
                 if body.trailer_names and ordered_trailers:
                     raise ValueError("use either static or streaming body trailers")
@@ -856,8 +850,6 @@ class AsyncClient:
             if hooks is not None:
                 native_fields["header_hooks"] = hooks.native
 
-            if context is not None:
-                native_fields["context"] = context
             if diagnostics is not None:
                 native_fields["diagnostics"] = diagnostics._native
             if redirect_policy is not None and redirect_policy.credential_headers:
@@ -865,15 +857,7 @@ class AsyncClient:
                     redirect_policy.credential_headers
                 )
 
-            if multipart is not None:
-                native_fields["multipart"] = cast(_multipart.Upload, pump).native
-            elif prepared is not None:
-                native_fields["prepared_body"] = prepared._native
-                if body_length is not None:
-                    native_fields["body_length"] = body_length
-            elif pump is not None:
-                native_fields["producer"] = cast("_native.NativeUpload", pump.native)
-
+            _set_body_fields(native_fields, body, body_length, prepared, pump)
             if transfer_control is not None:
                 native_fields["transfer_control"] = transfer_control._native
             if ordered_trailers:
@@ -885,11 +869,6 @@ class AsyncClient:
                 "method": method,
                 "url": url,
                 "headers": ordered,
-                "body": (
-                    None
-                    if pump is not None or prepared is not None
-                    else cast(bytes | None, body)
-                ),
                 "upload": upload,
                 "budget": None if budget is None else budget._native,
                 "timeout_ms": timeout_ms,
