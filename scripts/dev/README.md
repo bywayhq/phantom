@@ -69,9 +69,10 @@ concurrent chains:
 | Features | `target/gate/features` | The Features job's rows, `cargo check` or `cargo clippy` as the job writes them |
 | Python | none | ruff, the four unittest suites, the docs checker, the tool-pin check, and the unsafe-boundary check |
 
-On Windows, the capture suite runs after the concurrent chains finish. Its
-loopback deadlines include process and event-loop scheduling. Other platforms
-keep capture tests in the Python chain. Coverage and timeouts are unchanged.
+On Windows, the developer tests and capture tests run one at a time after
+the concurrent chains finish. Cargo lock probes and loopback captures count
+process startup against their deadlines. Other platforms run both suites
+in the Python chain.
 
 The feature rows are read from `.github/workflows/ci.yml`, so the gate checks
 the rows CI checks. The gate fails if either job has a `cargo check` or
