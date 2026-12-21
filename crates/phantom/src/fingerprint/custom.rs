@@ -87,6 +87,25 @@ impl CustomProfile {
         Self::resolve(base, template, &json::parse_overrides(overrides)?)
     }
 
+    /// Applies sparse JSON overrides using the browser recipe's default context.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for unknown recipes, missing defaults or invalid overrides.
+    pub fn from_browser_overrides(base: &str, overrides: &[u8]) -> Result<Self> {
+        let definition = catalog::profile(base)
+            .map_err(|error| FingerprintImportError::native("base", error))?;
+        let original = definition
+            .instantiate_browser()
+            .map_err(|error| FingerprintImportError::native("base.request_template", error))?;
+        Self::apply(
+            definition.id(),
+            definition.default_context(),
+            original,
+            &json::parse_overrides(overrides)?,
+        )
+    }
+
     fn resolve(
         base: &str,
         template: Option<RequestTemplateKind>,
@@ -100,6 +119,15 @@ impl CustomProfile {
         }
         .map_err(|error| FingerprintImportError::native("base.request_template", error))?;
 
+        Self::apply(definition.id(), template, original, overrides)
+    }
+
+    fn apply(
+        base: ProfileId,
+        template: Option<RequestTemplateKind>,
+        original: ClientProfile,
+        overrides: &json::Value,
+    ) -> Result<Self> {
         let json::Value::Object(overrides) = overrides else {
             return Err(FingerprintImportError::new(Kind::InvalidValue, "profile"));
         };
@@ -116,7 +144,7 @@ impl CustomProfile {
         let profile = super::import_profile_json(&document).map_err(precise_error)?;
 
         Ok(Self {
-            base: definition.id(),
+            base,
             base_template: template,
             overrides,
             profile,
@@ -228,6 +256,38 @@ mod tests {
 
     const BASE: &str = "chrome-156-windows";
     const NAVIGATION: Option<RequestTemplateKind> = Some(RequestTemplateKind::Navigation);
+
+    #[test]
+    fn browser_overrides_match_typed_edits_and_preserve_the_default()
+    -> std::result::Result<(), Box<dyn Error>> {
+        let selector = "chrome-154-windows";
+        let mut expected = ClientProfile::browser(selector)?;
+        expected.tls_mut().close_notify = false;
+        expected.tls_mut().session_ticket_order = phantom_profile::SessionTicketOrder::OldestFirst;
+        let custom = CustomProfile::from_browser_overrides(
+            selector,
+            br#"{"tls":{"close_notify":false,"session_ticket_order":"OldestFirst"}}"#,
+        )?;
+        assert_eq!(
+            custom.base().as_str(),
+            "chrome/154.0.8037.97/windows-11-26200/r1"
+        );
+        assert_eq!(custom.base_template(), NAVIGATION);
+        assert_eq!(custom.overrides()["tls"]["close_notify"], false);
+        assert_eq!(custom.profile(), &expected);
+        assert_eq!(
+            custom.export_json(),
+            crate::fingerprint::export_profile_json(&expected)?
+        );
+        let raw = CustomProfile::from_browser_overrides(selector, br#"{"request_template":null}"#)?;
+        assert!(raw.profile().request_template().is_none());
+        let error =
+            CustomProfile::from_browser_overrides(selector, br#"{"tls":{"close_notfy":true}}"#)
+                .err()
+                .ok_or("misspelled override accepted")?;
+        assert_eq!(error.field(), "tls.close_notfy");
+        Ok(())
+    }
 
     #[test]
     fn declaration_reuses_native_validation_and_accepts_context_spellings()

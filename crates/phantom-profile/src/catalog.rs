@@ -588,3 +588,22 @@ struct RequestTemplateBinding {
     kind: RequestTemplateKind,
     definition: &'static request_template_values::RequestTemplateDefinition,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_default_does_not_prevent_explicit_selection() -> Result<(), CatalogError> {
+        let mut recipe = profile("chrome-154-windows")?.clone();
+        recipe.default_context = None;
+        assert_eq!(
+            recipe.instantiate_browser(),
+            Err(CatalogError::UnavailableDefaultContext {
+                profile: recipe.id()
+            })
+        );
+        recipe.request_template(RequestTemplateKind::Navigation)?;
+        Ok(())
+    }
+}

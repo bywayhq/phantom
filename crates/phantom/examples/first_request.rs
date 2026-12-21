@@ -10,27 +10,19 @@
 
 use std::env;
 
-use phantom::{
-    Client,
-    profile::catalog::{RequestTemplateKind, profile_for},
-};
+use phantom::{Client, response_bytes};
 
 const DEFAULT_URL: &str = "https://example.com/";
 
-/// Largest body this example reads into memory.
 const BODY_LIMIT: usize = 1 << 20;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let url = env::args().nth(1).unwrap_or_else(|| DEFAULT_URL.to_owned());
 
-    let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
-    let client = Client::builder(profile).build()?;
-
-    let response = client.get(&url)?.send().await?;
+    let client = Client::browser("chrome-156-windows")?.build()?;
+    let response = response_bytes(client.get(&url)?.send().await?, BODY_LIMIT).await?;
     println!("status: {}", response.status());
-
-    let body = response.into_body().collect_with_limit(BODY_LIMIT).await?;
-    println!("body: {} bytes", body.len());
+    println!("body: {} bytes", response.body().len());
     Ok(())
 }
