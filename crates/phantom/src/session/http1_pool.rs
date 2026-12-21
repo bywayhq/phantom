@@ -1871,57 +1871,44 @@ impl ProxyClaim {
         mut self,
         transport: ProxyTransport<'_>,
     ) -> Result<ConnectionLease, Http1TlsError> {
-        let Some(opening) = self.opening.take() else {
-            return Err(Http1TlsError::Connect(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "proxy opening was already consumed",
-            )));
-        };
+        let opening = self.take_opening()?;
         let connection = opening.finish_forward(transport).await?;
-        self.reservation.released = true;
-        Ok(Reservation {
-            connections: Arc::clone(&self.reservation.connections),
-            released: false,
-        }
-        .into_lease(connection))
+        Ok(self.into_lease(connection))
     }
 
     async fn finish(
         mut self,
         route: HttpConnectRoute<'_>,
     ) -> Result<ConnectionLease, Http1TlsError> {
-        let Some(opening) = self.opening.take() else {
-            return Err(Http1TlsError::Connect(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "proxy opening was already consumed",
-            )));
-        };
-        // Taking the opening commits this claim: cancellation closes the socket.
+        let opening = self.take_opening()?;
         let connection = opening.finish(route).await?;
-        self.reservation.released = true;
-        Ok(Reservation {
-            connections: Arc::clone(&self.reservation.connections),
-            released: false,
-        }
-        .into_lease(connection))
+        Ok(self.into_lease(connection))
     }
 
     #[cfg(feature = "websocket")]
     async fn finish_socks(mut self) -> Result<ConnectionLease, Http1TlsError> {
-        let Some(opening) = self.opening.take() else {
-            return Err(Http1TlsError::Connect(std::io::Error::new(
+        let opening = self.take_opening()?;
+        let connection = opening.finish_socks().await?;
+        Ok(self.into_lease(connection))
+    }
+
+    // Once claimed, cancellation closes the socket instead of returning it to the pool.
+    fn take_opening(&mut self) -> Result<QuietOpening, Http1TlsError> {
+        self.opening.take().ok_or_else(|| {
+            Http1TlsError::Connect(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 "proxy opening was already consumed",
-            )));
-        };
-        // Taking the opening commits this claim: cancellation closes the socket.
-        let connection = opening.finish_socks().await?;
+            ))
+        })
+    }
+
+    fn into_lease(mut self, connection: Http1Connection) -> ConnectionLease {
         self.reservation.released = true;
-        Ok(Reservation {
+        Reservation {
             connections: Arc::clone(&self.reservation.connections),
             released: false,
         }
-        .into_lease(connection))
+        .into_lease(connection)
     }
 }
 
