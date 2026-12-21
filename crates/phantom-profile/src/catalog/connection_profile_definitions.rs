@@ -216,6 +216,7 @@ pub(super) enum ClientHintsComponent {
     ChromeMacos154,
     ChromeMacos156,
     ChromeMacos157,
+    ChromeMacos44c84717b420Hints,
     ChromeMacos6028889013faHints,
     ChromeMacosC770620cf0efHints,
     ChromeMacosFd0fec7dbff8Hints,
@@ -248,6 +249,7 @@ impl ClientHintsComponent {
             Self::ChromeMacos154 => super::client_hints_components::chrome_macos_154_client_hints(),
             Self::ChromeMacos156 => super::client_hints_components::chrome_macos_156_client_hints(),
             Self::ChromeMacos157 => super::client_hints_components::chrome_macos_157_client_hints(),
+            Self::ChromeMacos44c84717b420Hints => super::client_hints_components::chrome_macos_44c84717b420_hints(),
             Self::ChromeMacos6028889013faHints => super::client_hints_components::chrome_macos_6028889013fa_hints(),
             Self::ChromeMacosC770620cf0efHints => super::client_hints_components::chrome_macos_c770620cf0ef_hints(),
             Self::ChromeMacosFd0fec7dbff8Hints => super::client_hints_components::chrome_macos_fd0fec7dbff8_hints(),
@@ -710,6 +712,26 @@ pub(super) static CHROMEWINDOWS158: ConnectionProfileDefinition = ConnectionProf
         request: Http3RequestComponent::Chromium154,
     }),
     client_hints: Some(ClientHintsComponent::ChromeWindows158),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMEMACOS159: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeMacos44c84717b420Hints),
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,
