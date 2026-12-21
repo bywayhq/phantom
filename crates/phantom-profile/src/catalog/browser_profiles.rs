@@ -134,6 +134,18 @@ pub(crate) mod chrome {
             ))
     }
 
+    /// Returns Chrome 159 settings for macOS, without a request template.
+    ///
+    /// Catalog: [`chrome-159-macos`](crate::catalog::profile).
+    #[must_use]
+    pub fn v159_macos() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::CHROMEMACOS159
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "chrome/159.0.8154.59/macos-26.7.3-arm64/r1",
+            ))
+    }
+
     /// Returns Chrome 154 settings for Windows, without a request template.
     ///
     /// Catalog: [`chrome-154-windows`](crate::catalog::profile).
