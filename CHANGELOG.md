@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.0 - 2026-12-21
+
 - Build a Rust client with `Client::browser` or edit a recipe through
   `ClientProfile::browser` and `tls_mut`. `CustomProfile::from_browser_overrides`
   keeps the recipe's default context when applying sparse JSON edits.

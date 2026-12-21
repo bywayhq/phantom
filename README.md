@@ -16,17 +16,16 @@ for setup details.
 
 ```toml
 [dependencies]
-phantom = { package = "phantom-http", version = "0.7" }
+phantom = { package = "phantom-http", version = "0.8" }
 tokio = { version = "1", features = ["macros", "rt", "net", "time"] }
 ```
 
 ```rust,no_run
-use phantom::{profile::catalog::{profile_for, RequestTemplateKind}, Client};
+use phantom::Client;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
-    let client = Client::builder(profile).build()?;
+    let client = Client::browser("chrome-156-windows")?.build()?;
     let response = client.get("https://example.com/")?.send().await?;
     let response = phantom::response_bytes(response, 1 << 20).await?;
     println!("{} ({} bytes)", response.status(), response.body().len());
@@ -40,12 +39,10 @@ settings and page-load headers once for the client. Choose another
 for fetches or uploads. Reuse the client across requests to reuse connections
 and session state.
 
-### Browser defaults in this checkout
+### Customize a browser profile
 
-With a Git or path dependency on this revision, use
-`Client::browser("chrome-156-windows")?.build()?` for the recipe's default
-request template. To edit TCP TLS settings while keeping the other layers
-and named contexts, start with an owned profile.
+Start with an owned profile to edit TCP TLS settings while keeping the
+browser's other layers and named request contexts.
 
 ```rust,no_run
 use phantom::{Client, profile::{ClientProfile, SessionTicketOrder}};
