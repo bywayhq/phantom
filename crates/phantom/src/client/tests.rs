@@ -12,6 +12,23 @@ use crate::BuildError;
 use crate::{BuildErrorKind, HttpProxy, Route};
 
 #[test]
+fn browser_builder_resolves_selectors_and_keeps_catalog_errors()
+-> Result<(), Box<dyn std::error::Error>> {
+    use phantom_profile::catalog::{CatalogError, RequestTemplateKind, profile_for};
+
+    let builder = Client::browser("chrome-154-windows")?;
+    assert_eq!(
+        builder.profile,
+        profile_for("chrome-154-windows", RequestTemplateKind::Navigation)?
+    );
+    assert!(matches!(
+        Client::browser("unknown"),
+        Err(CatalogError::UnknownProfile)
+    ));
+    Ok(())
+}
+
+#[test]
 fn invalid_default_request_template_is_an_invalid_profile() {
     use std::error::Error as _;
 

@@ -113,6 +113,20 @@ fn context_index(kind: RequestTemplateKind) -> usize {
 }
 
 impl ClientProfile {
+    /// Loads a catalog selector or exact ID with its default request template.
+    ///
+    /// # Errors
+    ///
+    /// Returns a catalog error for an unknown browser or missing default.
+    pub fn browser(selector: &str) -> Result<Self, crate::catalog::CatalogError> {
+        crate::catalog::profile(selector)?.instantiate_browser()
+    }
+
+    /// Edits TCP TLS settings without changing QUIC or the request templates.
+    pub fn tls_mut(&mut self) -> &mut TlsSettings {
+        &mut self.tls
+    }
+
     /// Creates a profile with the required TLS settings.
     #[must_use]
     pub fn new(tls: TlsSettings) -> Self {

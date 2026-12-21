@@ -355,11 +355,8 @@ class _EventSourceConnect:
         self._callbacks = _header_hooks._callbacks(
             client._header_hooks, header_hooks, without_client_hooks
         )
-        selected = _request_hooks._checked(request_hooks)
-        self._observers = tuple(
-            observer
-            for observer in (client._request_hooks, selected)
-            if observer is not None
+        self._observers = _request_hooks._observers(
+            client._request_hooks, request_hooks
         )
         self._client = client
         if redirect_policy is not None and not isinstance(
@@ -446,31 +443,14 @@ class _EventSourceConnect:
         if self._used:
             raise RuntimeError("an EventSource opening can only be awaited once")
         self._used = True
-        if synchronous and any(
-            isinstance(observer, _request_hooks.AsyncRequestHooks)
-            for observer in self._observers
-        ):
-            raise TypeError("Client request_hooks must be RequestHooks")
-        hooks = (
-            _header_hooks.Hooks(
-                self._callbacks,
-                synchronous,
-                self._redirects._callback if self._redirects is not None else None,
-                source=True,
-                observers=self._observers,
-            )
-            if self._callbacks
-            or self._observers
-            or (self._redirects is not None and self._redirects._callback is not None)
-            else None
+        hooks = self._client._start_hooks(
+            self._callbacks,
+            self._redirects,
+            self._observers,
+            synchronous=synchronous,
+            source=True,
         )
-        if hooks is not None:
-            self._client._header_pumps.add(hooks)
-            hooks.settled.add_done_callback(
-                lambda _: self._client._settle_header_hooks(hooks)
-            )
         try:
-            # Keep the no-hook path free of callback tasks and extra native state.
             if hooks is None:
                 native = await self._native.event_source(
                     self._url, self._protocol, **self._options

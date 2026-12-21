@@ -7,10 +7,7 @@ use phantom::{
     ResponseHookContext,
 };
 
-use super::{
-    CallbackCall, CallbackInvocation, CallbackReply, CallbackWait, Completed, Completion, Global,
-    MAX_METADATA, Queued, global,
-};
+use super::{CallbackInvocation, CallbackReply, Global, MAX_METADATA, global};
 use crate::{client::Header, error::Failure};
 
 pub(crate) struct Invocation {
@@ -190,59 +187,10 @@ impl Global {
         operation: u64,
         invocation: Invocation,
     ) -> Result<(), RequestHookError> {
-        let (sender, receiver) = tokio::sync::oneshot::channel();
-        let ticket = loop {
-            let settled = self.settled.notified();
-            tokio::pin!(settled);
-            settled.as_mut().enable();
-            {
-                let mut state = self.lock();
-                let op = state.operations.get(&operation).ok_or_else(failure)?;
-                if state.failed || op.abandoned || op.finished {
-                    return Err(failure());
-                }
-                if !op
-                    .callback_call
-                    .as_ref()
-                    .is_some_and(|call| call.host_owned)
-                {
-                    let ticket = state.id().map_err(|_| failure())?;
-                    state
-                        .operations
-                        .get_mut(&operation)
-                        .ok_or_else(failure)?
-                        .callback_call = Some(CallbackCall {
-                        ticket,
-                        invocation: CallbackInvocation::Logical(Arc::new(invocation)),
-                        reply: Some(sender),
-                        host_owned: false,
-                    });
-                    state.ready.push_back(Queued {
-                        operation,
-                        completion: Completion {
-                            operation,
-                            result: Ok(Completed::LogicalHook(ticket)),
-                            data: phantom::Bytes::new(),
-                        },
-                    });
-                    break ticket;
-                }
-            }
-            // A native timeout can start its error phase before host handback.
-            // Keep that phase pending within the core's existing deadline.
-            settled.await;
-        };
-        self.ready.notify_one();
-        let wait = CallbackWait {
-            global: self,
-            operation,
-            ticket,
-        };
-        let result = receiver
+        let result = self
+            .invoke_callback(operation, CallbackInvocation::Logical(Arc::new(invocation)))
             .await
-            .map_err(|_| failure())?
             .map_err(|_| failure())?;
-        drop(wait);
         match result {
             CallbackReply::Logical => Ok(()),
             _ => Err(failure()),
@@ -251,17 +199,10 @@ impl Global {
 }
 
 pub(crate) fn invocation(operation: u64, ticket: u64) -> Result<Arc<Invocation>, Failure> {
-    global()?
-        .lock()
-        .operations
-        .get(&operation)
-        .and_then(|op| op.callback_call.as_ref())
-        .filter(|call| call.ticket == ticket)
-        .and_then(|call| match &call.invocation {
-            CallbackInvocation::Logical(value) => Some(Arc::clone(value)),
-            _ => None,
-        })
-        .ok_or_else(|| Failure::new("header_hook_closed"))
+    match global()?.lock().callback_invocation(operation, ticket)? {
+        CallbackInvocation::Logical(invocation) => Ok(Arc::clone(invocation)),
+        _ => Err(Failure::new("header_hook_closed")),
+    }
 }
 
 pub(crate) fn reply(operation: u64, ticket: u64, outcome: u64) -> Result<(), Failure> {

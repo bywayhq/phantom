@@ -114,6 +114,12 @@ def _checked(hooks: Observers | None) -> Observers | None:
     return hooks
 
 
+def _observers(
+    inherited: Observers | None, explicit: Observers | None
+) -> tuple[Observers, ...]:
+    return tuple(hook for hook in (inherited, _checked(explicit)) if hook is not None)
+
+
 def _phases(hooks: tuple[Observers, ...]) -> int:
     return (
         (1 if any(observer.on_request is not None for observer in hooks) else 0)

@@ -10,11 +10,7 @@ a local proxy. See [libuv's Windows fix](https://github.com/libuv/libuv/pull/510
 ```js
 import { Client } from '@byway/phantom';
 
-const client = new Client({
-  profile: 'chrome-154-windows',
-  route: 'direct',
-  context: 'navigation',
-});
+const client = Client.browser('chrome-154-windows');
 try {
   const response = await client.get('https://example.com/', {
     timeoutMs: 30_000,
@@ -49,17 +45,29 @@ Use `Profile.fromCatalog(name).contexts` to check available contexts, including 
 selected recipe's declared default.
 
 ```js
-const profile = Profile.fromDeclaration({
-  base: 'chrome-154-windows',
-  context: 'navigation',
-  overrides: {tls: {close_notify: false}},
-});
+import { Client, Profile } from '@byway/phantom';
+
+const profile = Profile.browser('chrome-154-windows', {tls: {close_notify: false}});
 console.log(profile.inspect());
-const client = new Client({profile, route: 'direct', context: 'profile'});
+const client = Client.browser(profile, {baseUrl: 'https://example.com/'});
+try {
+  const response = await client.get('/', {timeoutMs: 30_000});
+  console.log(response.status);
+  response.close();
+} finally {
+  await client.close();
+}
 ```
 
-`inspect()` groups required caller headers by context and protocol. A custom
-profile reports its pinned base ID. Set `context: 'raw'` to omit the template.
+`Profile.browser` inherits the recipe's default template and unchanged settings.
+Arrays replace complete lists in order. Use `null` to clear optional settings
+such as `tls.alps`. For other document fields, use
+`Profile.fromDeclaration({base, context, overrides})`. Omitting its context
+leaves the template unset. `inspect()` reports the pinned base ID and required
+caller headers.
+
+`Client.browser` accepts a selector or a Profile plus client options. The route
+defaults to direct. Set `context: 'raw'` to omit the template.
 
 ## Install
 
@@ -99,6 +107,8 @@ or a catalog context such as `navigation`. Unsupported combinations fail.
 
 Use `get`, `head`, `post`, `put`, `patch`, `delete` or `options`, or
 `request(url, {method})` for another method. `request(url)` defaults to GET.
+Fetch's `redirect` option is rejected before sending. Use
+`redirectPolicy: {mode: 'none'}` to receive the redirect response itself.
 
 ```js
 const response = await client.post('https://example.com/messages', {

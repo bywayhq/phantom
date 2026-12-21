@@ -142,7 +142,20 @@ impl NativeProfile {
     }
 
     #[staticmethod]
-    fn browser(selector: &str) -> PyResult<Self> {
+    #[pyo3(signature = (selector, overrides=None))]
+    fn browser(
+        py: Python<'_>,
+        selector: &str,
+        overrides: Option<&Bound<'_, PyBytes>>,
+    ) -> PyResult<Self> {
+        if let Some(overrides) = overrides {
+            let input = overrides.as_bytes();
+            let custom = py
+                .detach(|| fingerprint::CustomProfile::from_browser_overrides(selector, input))
+                .map_err(|error| document_error(error.kind(), error.field()))?;
+            return Ok(Self::from_custom(custom));
+        }
+
         let definition = catalog::profile(selector).map_err(|_| error::input("unknown_profile"))?;
         let inner = definition
             .instantiate_browser()
@@ -181,10 +194,7 @@ impl NativeProfile {
         let custom = py
             .detach(|| fingerprint::CustomProfile::from_declaration(input))
             .map_err(|error| document_error(error.kind(), error.field()))?;
-        Ok(Self {
-            source: ProfileSource::Declaration(custom.base()),
-            inner: custom.into_profile(),
-        })
+        Ok(Self::from_custom(custom))
     }
 
     fn inspect_json(&self, py: Python<'_>) -> PyResult<Vec<u8>> {
@@ -310,6 +320,13 @@ fn import_result(imported: fingerprint::ImportedProfile) -> ImportResult {
 }
 
 impl NativeProfile {
+    fn from_custom(custom: fingerprint::CustomProfile) -> Self {
+        Self {
+            source: ProfileSource::Declaration(custom.base()),
+            inner: custom.into_profile(),
+        }
+    }
+
     fn for_client(&self, context: Option<&str>) -> PyResult<ClientProfile> {
         match context {
             None | Some("raw") => Ok(self.inner.clone().without_request_template()),

@@ -22,6 +22,8 @@ from typing import (
     overload,
 )
 
+from typing_extensions import Self
+
 from . import _native, _upload
 from ._errors import (
     BodyLimitExceeded,
@@ -159,6 +161,11 @@ class BufferedResponse:
         if 400 <= self.status < 600:
             raise HTTPStatusError(self)
 
+    def check_status(self) -> Self:
+        """Raise for HTTP 4xx/5xx or return this response unchanged."""
+        self.raise_for_status()
+        return self
+
     def text(self, *, encoding: str = "utf-8", errors: str = "strict") -> str:
         """Decode the stored bytes with a Python codec and error policy."""
         _validate_text_codec(encoding, errors, self.protocol)
@@ -261,6 +268,11 @@ class AsyncResponse:
 
         if 400 <= self.status < 600:
             raise HTTPStatusError(self)
+
+    def check_status(self) -> Self:
+        """Raise for HTTP 4xx/5xx or return this response unchanged."""
+        self.raise_for_status()
+        return self
 
     def close(self) -> None:
         if self._upload is not None:

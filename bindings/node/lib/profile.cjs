@@ -88,10 +88,16 @@ class Profile {
     try { return new Profile(profileToken, native.profileCatalog(identifier, context)); }
     catch (error) { throw translated(error); }
   }
-  static browser(selector) {
+  static browser(selector, overrides) {
     if (typeof selector !== 'string') throw new PhantomError('InvalidArgument', 'browser selector must be a string');
-    try { return new Profile(profileToken, native.profileBrowser(selector)); }
-    catch (error) { throw translated(error); }
+    try {
+      const handle = overrides === undefined
+        ? native.profileBrowser(selector)
+        : native.profileBrowserWithOverrides(selector, encodeDescription(overrides));
+      return new Profile(profileToken, handle);
+    } catch (error) {
+      throw translated(error);
+    }
   }
   static fromDeclaration(declaration) {
     try { return new Profile(profileToken, native.profileCustom(encodeDescription(declaration))); }

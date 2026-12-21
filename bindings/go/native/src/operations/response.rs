@@ -1,6 +1,6 @@
 //! Response projection and exclusive body-read ownership.
 
-use super::{MAX_METADATA, UploadPermit};
+use super::{Execution, Global, MAX_CHUNK, MAX_METADATA, Outcome, State, Target, UploadPermit};
 use crate::{
     client::Header,
     error::Failure,
@@ -11,7 +11,7 @@ use http_body::Body;
 use http_body_util::BodyExt;
 use phantom::{Bytes, ResponseBody};
 use std::sync::{
-    Mutex,
+    Mutex, MutexGuard,
     atomic::{AtomicBool, Ordering},
 };
 use tokio::sync::Notify;
@@ -39,6 +39,68 @@ impl BodyOwner {
     }
 }
 
+pub(super) enum BodyRead {
+    Chunk(usize),
+    Event,
+}
+
+impl BodyRead {
+    pub(super) fn start(
+        self,
+        global: &'static Global,
+        mut state: MutexGuard<'_, State>,
+        body: u64,
+    ) -> Result<Execution, Failure> {
+        let closed = match self {
+            Self::Chunk(maximum) if maximum == 0 || maximum > MAX_CHUNK => {
+                return Err(Failure::new("chunk_size"));
+            }
+            Self::Chunk(_) => "body_closed",
+            Self::Event => "sse_closed",
+        };
+        let owner = state
+            .bodies
+            .get(&body)
+            .cloned()
+            .ok_or_else(|| Failure::new(closed))?;
+
+        // An event stays outstanding until Go acknowledges its completion, even
+        // after the asynchronous read has released the stream.
+        if matches!(self, Self::Event)
+            && state
+                .operations
+                .values()
+                .any(|operation| matches!(operation.target, Target::Read(id) if id == body))
+        {
+            return Err(Failure::new("concurrent_body_read"));
+        }
+
+        let (id, cancel) = state.reserve(Target::Read(body))?;
+        if owner
+            .busy
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            state.operations.remove(&id);
+            return Err(Failure::new("concurrent_body_read"));
+        }
+        let lease = ReadLease {
+            owner,
+            stream: None,
+            restored: false,
+        };
+        drop(state);
+
+        global.spawn(id, cancel, async move {
+            match self {
+                Self::Chunk(maximum) => lease.read(maximum).await.map(Outcome::Read),
+                Self::Event => lease.next_event().await.map(Outcome::Event),
+            }
+        });
+        Ok(Execution::Operation(id))
+    }
+}
+
 pub(super) struct ReadLease {
     pub(super) owner: std::sync::Arc<BodyOwner>,
     pub(super) stream: Option<Stream>,
@@ -53,7 +115,7 @@ impl Drop for ReadLease {
     }
 }
 impl ReadLease {
-    pub(super) async fn read(mut self, maximum: usize) -> Result<ReadResult, Failure> {
+    async fn read(mut self, maximum: usize) -> Result<ReadResult, Failure> {
         self.stream = self
             .owner
             .stream

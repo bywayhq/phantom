@@ -31,6 +31,10 @@ from phantom_http import (
 
 
 def synchronous(profile: str, url: str) -> None:
+    Client.browser(profile, profile=profile)  # E: call-arg
+    AsyncClient.browser(profile, timeout_ms="slow")  # E: arg-type
+    Profile.browser(profile, tls={"close_notify": "off"})  # E: typeddict-item
+    Profile.browser(profile, tls={"close_notfy": False})  # E: typeddict-unknown-key
     SseLimits(max_line_bytes="unbounded")  # E: arg-type
     Client(profile=profile).events("GET", url, context="profile")  # E: arg-type
     Client(profile=profile).events("GET", url, limits=None)  # E: arg-type

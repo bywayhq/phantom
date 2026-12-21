@@ -9,3 +9,22 @@ type Header struct {
 	// HTTP/1 field bytes are unchanged.
 	Sensitive bool `json:"sensitive,omitempty"`
 }
+
+func sameHeaderName(left, right string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range len(left) {
+		a, b := left[i], right[i]
+		if a >= 'A' && a <= 'Z' {
+			a += 'a' - 'A'
+		}
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if a != b {
+			return false
+		}
+	}
+	return true
+}

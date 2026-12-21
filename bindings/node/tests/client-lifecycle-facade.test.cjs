@@ -42,3 +42,14 @@ test('a timed out graceful close can be retried and destroy validates before abo
   await assert.rejects(value.destroy({timeoutMs: -1}), {code: 'InvalidArgument'});
   assert.equal(destroyed, false);
 });
+
+test('synchronous maintenance preserves native results and translates failures', () => {
+  const value = client({
+    clearSessionTickets() { return 7; },
+    clearCookies() { throw Error('PHANTOM:InvalidOperation:cannot clear cookies'); },
+  });
+  assert.equal(value.clearSessionTickets(), 7);
+  assert.throws(() => value.clearCookies(), {
+    name: 'PhantomError', code: 'InvalidOperation', message: 'cannot clear cookies',
+  });
+});

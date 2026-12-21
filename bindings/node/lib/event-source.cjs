@@ -111,7 +111,9 @@ class EventSource {
 
     const fields = policyFields(options ?? {}, ['signal']);
     const signal = fields.signal;
-    if (signal !== undefined && !(signal instanceof AbortSignal)) throw new PhantomError('InvalidArgument', 'signal must be an AbortSignal');
+    if (signal !== undefined && !(signal instanceof AbortSignal)) {
+      throw new PhantomError('InvalidArgument', 'signal must be an AbortSignal');
+    }
     if (signal?.aborted) throw new PhantomError('Cancelled', 'event read was cancelled');
     const cancellation = signal ? new native.NativeCancellation() : undefined;
     const listener = signal && cancellation ? addAbortListener(signal, () => cancellation.cancel()) : undefined;
@@ -143,7 +145,9 @@ class EventSource {
   async closeAsync(options = {}) {
     const fields = policyFields(options, ['timeoutMs']);
     const timeoutMs = integer(fields.timeoutMs === undefined ? 5000 : fields.timeoutMs, 'timeoutMs');
-    if (this.#owner && isCallbackContext(this.#owner, this.#hooks?.native)) throw new PhantomError('InvalidOperation', 'a source callback cannot await its own cleanup');
+    if (this.#owner && isCallbackContext(this.#owner, this.#hooks?.native)) {
+      throw new PhantomError('InvalidOperation', 'a source callback cannot await its own cleanup');
+    }
     const started = performance.now();
     this.close();
     try {
@@ -151,10 +155,16 @@ class EventSource {
       if (this.#hooks) {
         let timer;
         try {
-          await Promise.race([this.#hooks.pumping, new Promise((_, reject) => {
-            timer = setTimeout(() => reject(new PhantomError('Timeout', 'event source callback cleanup deadline expired')), Math.max(0, timeoutMs - (performance.now() - started)));
-          })]);
-        } finally { clearTimeout(timer); }
+          const remaining = Math.max(0, timeoutMs - (performance.now() - started));
+          const deadline = new Promise((_, reject) => {
+            timer = setTimeout(() => {
+              reject(new PhantomError('Timeout', 'event source callback cleanup deadline expired'));
+            }, remaining);
+          });
+          await Promise.race([this.#hooks.pumping, deadline]);
+        } finally {
+          clearTimeout(timer);
+        }
       }
     } catch (error) { throw translated(error); }
     this.#owner = undefined;
@@ -203,12 +213,18 @@ function sourceHeaders(input, defaults, protocol) {
   const fields = input === undefined ? [] : orderedDataArray(input, 256, 'event source headers').map((entry) => {
     const slot = policyFields(entry, ['lastEventId', 'name', 'value', 'sensitive']);
     if (Object.hasOwn(slot, 'lastEventId')) {
-      if (Object.keys(slot).length !== 1) throw new PhantomError('InvalidArgument', 'a managed Last-Event-ID slot cannot include literal fields');
-      if (typeof slot.lastEventId !== 'string') throw new PhantomError('InvalidArgument', 'lastEventId must be a header name');
+      if (Object.keys(slot).length !== 1) {
+        throw new PhantomError('InvalidArgument', 'a managed Last-Event-ID slot cannot include literal fields');
+      }
+      if (typeof slot.lastEventId !== 'string') {
+        throw new PhantomError('InvalidArgument', 'lastEventId must be a header name');
+      }
       return {kind: 'lastEventId', name: slot.lastEventId, value: Buffer.alloc(0)};
     }
     const parsed = requestFields([slot], undefined).headers;
-    if (parsed === undefined || parsed.length !== 1) throw new PhantomError('NativeFailure', 'event source header preparation failed');
+    if (parsed === undefined || parsed.length !== 1) {
+      throw new PhantomError('NativeFailure', 'event source header preparation failed');
+    }
     const [header] = parsed;
     return {kind: 'field', ...header};
   });
@@ -226,6 +242,21 @@ function sourceHeaders(input, defaults, protocol) {
     : {kind: 'field', name: field.name, value: field.value, sensitive: field.sensitive});
 }
 
+/** @param {SourceHooks['native']} hooks @param {NativeSource} source
+ * @param {boolean} logical @param {boolean} redirects */
+function validateSourceHooks(hooks, source, logical, redirects) {
+  if (typeof hooks.nextCancelled !== 'function' || typeof hooks.isActive !== 'function'
+      || typeof source.waitClosed !== 'function') {
+    throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for EventSource hooks');
+  }
+  if (logical && typeof hooks.completeLogical !== 'function') {
+    throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for logical hooks');
+  }
+  if (redirects && (typeof hooks.completeRedirect !== 'function' || typeof hooks.failRedirect !== 'function')) {
+    throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for redirect callbacks');
+  }
+}
+
 /** @param {NativeSourceClient} nativeClient @param {object} client
  * @param {string | URL} input @param {EventSourceOptions} options @param {SourceDefaults} defaults
  * @param {(pumping: Promise<void>, outcome: HookOutcome) => void} trackHeaderPump */
@@ -234,16 +265,22 @@ async function openEventSource(nativeClient, client, input, options, defaults, t
     'protocol', 'headers', 'limits', 'idleTimeoutMs', 'initialRetryMs', 'minimumRetryMs',
     'maximumReconnects', 'timeouts', 'route', 'signal', 'headerHooks', 'skipClientHeaderHooks', 'requestHooks', 'redirectPolicy',
   ]));
-  if (fields.skipClientHeaderHooks !== undefined && typeof fields.skipClientHeaderHooks !== 'boolean') throw new PhantomError('InvalidArgument', 'skipClientHeaderHooks must be boolean');
+  if (fields.skipClientHeaderHooks !== undefined && typeof fields.skipClientHeaderHooks !== 'boolean') {
+    throw new PhantomError('InvalidArgument', 'skipClientHeaderHooks must be boolean');
+  }
   const callbacks = [...(fields.skipClientHeaderHooks ? [] : defaults.headerHooks), ...headerHooks(fields.headerHooks)];
   const logicalBundles = requestHookBundles(defaults.requestHooks, fields.requestHooks);
   const phases = logicalMask(logicalBundles);
   const redirects = fields.redirectPolicy === undefined ? defaults.redirectPolicy : redirectPolicy(fields.redirectPolicy);
   if (callbacks.length > 256) throw new PhantomError('InputLimit', 'headerHooks exceed 256 callbacks');
   const protocol = fields.protocol;
-  if (!['http1', 'http2', 'http3'].includes(protocol)) throw new PhantomError('InvalidProtocol', 'event source requires http1, http2 or http3');
+  if (!['http1', 'http2', 'http3'].includes(protocol)) {
+    throw new PhantomError('InvalidProtocol', 'event source requires http1, http2 or http3');
+  }
   const url = requestUrl(input, undefined);
-  if (fields.signal !== undefined && !(fields.signal instanceof AbortSignal)) throw new PhantomError('InvalidArgument', 'signal must be an AbortSignal');
+  if (fields.signal !== undefined && !(fields.signal instanceof AbortSignal)) {
+    throw new PhantomError('InvalidArgument', 'signal must be an AbortSignal');
+  }
   const [maximumLineBytes, maximumEventBytes] = eventLimits(fields.limits);
   const headers = sourceHeaders(fields.headers, defaults.headers, protocol);
   const timeoutFields = fields.timeouts === undefined ? undefined : policyFields(fields.timeouts,
@@ -281,12 +318,16 @@ async function openEventSource(nativeClient, client, input, options, defaults, t
     if (fields.signal?.aborted) throw new PhantomError('Cancelled', 'event source was aborted');
     let pending;
     if (callbacks.length || phases || redirects?.callback) {
-      if (typeof native.NativeHeaderHooks !== 'function') throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for header hooks');
-      const created = /** @type {import('./client-native.cjs').NativeHeaderHooks} */ (phases ? new native.NativeHeaderHooks(callbacks.length, true, phases) : new native.NativeHeaderHooks(callbacks.length, true));
+      if (typeof native.NativeHeaderHooks !== 'function') {
+        throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for header hooks');
+      }
+      /** @type {SourceHooks['native']} */
+      const created = phases
+        ? new native.NativeHeaderHooks(callbacks.length, true, phases)
+        : new native.NativeHeaderHooks(callbacks.length, true);
       mailbox = created;
-      if (typeof created.nextCancelled !== 'function' || typeof created.isActive !== 'function' || typeof source.waitClosed !== 'function') throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for EventSource hooks');
-      if (phases && typeof created.completeLogical !== 'function') throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for logical hooks');
-      if (redirects?.callback && (typeof created.completeRedirect !== 'function' || typeof created.failRedirect !== 'function')) throw new PhantomError('NativeHeaderHooksUnavailable', 'install the matching native payload for redirect callbacks');
+      validateSourceHooks(created, source, Boolean(phases), Boolean(redirects?.callback));
+
       /** @type {HookOutcome} */
       const outcome = phases ? {failed: false, logical: {}} : {failed: false};
       pending = nativeClient.eventSource(settings, source, created);

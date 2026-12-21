@@ -16,25 +16,19 @@ for setup details.
 
 ```toml
 [dependencies]
-phantom = { package = "phantom-http", version = "0.7" }
+phantom = { package = "phantom-http", version = "0.8" }
 tokio = { version = "1", features = ["macros", "rt", "net", "time"] }
 ```
 
 ```rust,no_run
-use phantom::{profile::catalog::{profile_for, RequestTemplateKind}, Client};
+use phantom::Client;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
-    let client = Client::builder(profile).build()?;
-    let response = client
-        .get("https://example.com/")?
-        .send()
-        .await?;
-
-    println!("{}", response.status());
-    let body = response.into_body().collect_with_limit(1 << 20).await?;
-    println!("{} bytes", body.len());
+    let client = Client::browser("chrome-156-windows")?.build()?;
+    let response = client.get("https://example.com/")?.send().await?;
+    let response = phantom::response_bytes(response, 1 << 20).await?;
+    println!("{} ({} bytes)", response.status(), response.body().len());
     Ok(())
 }
 ```
@@ -44,6 +38,21 @@ settings and page-load headers once for the client. Choose another
 [request template](https://docs.rs/phantom-http/latest/phantom/guide/browser_profiles/index.html)
 for fetches or uploads. Reuse the client across requests to reuse connections
 and session state.
+
+### Customize a browser profile
+
+Start with an owned profile to edit TCP TLS settings while keeping the
+browser's other layers and named request contexts.
+
+```rust,no_run
+use phantom::{Client, profile::{ClientProfile, SessionTicketOrder}};
+
+fn custom_client() -> Result<Client, Box<dyn std::error::Error>> {
+    let mut profile = ClientProfile::browser("chrome-154-windows")?;
+    profile.tls_mut().session_ticket_order = SessionTicketOrder::OldestFirst;
+    Ok(Client::builder(profile).build()?)
+}
+```
 
 ## Learn more
 

@@ -29,8 +29,10 @@ type RequestHookContext struct{ method, url string }
 func (c RequestHookContext) Method() string { return c.method }
 
 // URL returns the resolved initial URL.
-func (c RequestHookContext) URL() string      { return c.url }
-func (RequestHookContext) String() string     { return "phantom.RequestHookContext{[redacted]}" }
+func (c RequestHookContext) URL() string { return c.url }
+
+func (RequestHookContext) String() string { return "phantom.RequestHookContext{[redacted]}" }
+
 func (c RequestHookContext) GoString() string { return c.String() }
 
 // ResponseHookContext describes the final response head, including 4xx/5xx.
@@ -70,9 +72,11 @@ func (c ResponseHookContext) ConnectionSetupRetries() uint64 { return c.retries 
 func (c ResponseHookContext) DecodedContentCodings() []string {
 	return append([]string(nil), c.codings...)
 }
+
 func (c ResponseHookContext) String() string {
 	return "phantom.ResponseHookContext{status:" + strconv.Itoa(c.status) + "}"
 }
+
 func (c ResponseHookContext) GoString() string { return c.String() }
 
 // RequestErrorHookContext exposes the terminal error and its original Go cause.
@@ -86,23 +90,32 @@ type RequestErrorHookContext struct {
 func (c RequestErrorHookContext) Request() RequestHookContext { return c.request }
 
 // Error returns the typed request error with any original callback cause.
-func (c RequestErrorHookContext) Error() error     { return c.err }
-func (RequestErrorHookContext) String() string     { return "phantom.RequestErrorHookContext{[redacted]}" }
+func (c RequestErrorHookContext) Error() error { return c.err }
+
+func (RequestErrorHookContext) String() string { return "phantom.RequestErrorHookContext{[redacted]}" }
+
 func (c RequestErrorHookContext) GoString() string { return c.String() }
+
+const (
+	requestPhase  uint64 = 1
+	responsePhase uint64 = 2
+	errorPhase    uint64 = 4
+)
 
 func (h RequestHooks) phases() uint64 {
 	var result uint64
 	if h.OnRequest != nil {
-		result |= 1
+		result |= requestPhase
 	}
 	if h.OnResponse != nil {
-		result |= 2
+		result |= responsePhase
 	}
 	if h.OnError != nil {
-		result |= 4
+		result |= errorPhase
 	}
 	return result
 }
+
 func snapshotRequestHooks(bundles ...RequestHooks) ([]RequestHooks, uint64) {
 	var hooks []RequestHooks
 	var phases uint64
@@ -135,24 +148,18 @@ func readLogicalCall(event native.Event, fields []native.OutputField, arena []by
 	}
 	return decodeLogicalCall(event.Operation, event.Part, value, fields, arena)
 }
+
 func decodeLogicalCall(operation, ticket uint64, value native.LogicalInvocation, fields []native.OutputField, arena []byte) (completion, error) {
 	invalid := func() (completion, error) { return completion{}, &Error{Kind: "native_abi"} }
 	if value.ArenaLength > uint64(len(arena)) || value.FieldCount > uint64(len(fields)) || value.CodingCount > uint64(len(fields))-value.FieldCount {
 		return invalid()
 	}
-	arena = arena[:value.ArenaLength]
-	bytes := func(span native.Slice) ([]byte, error) {
-		if span.Offset > uint64(len(arena)) || span.Length > uint64(len(arena))-span.Offset {
-			return nil, &Error{Kind: "native_abi"}
-		}
-		return arena[span.Offset : span.Offset+span.Length], nil
-	}
-	text := func(span native.Slice) (string, error) { data, err := bytes(span); return string(data), err }
-	method, err := text(value.Method)
+	payload := eventArena(arena[:value.ArenaLength])
+	method, err := payload.text(value.Method)
 	if err != nil {
 		return completion{}, err
 	}
-	url, err := text(value.URI)
+	url, err := payload.text(value.URI)
 	if err != nil {
 		return completion{}, err
 	}
@@ -161,11 +168,11 @@ func decodeLogicalCall(operation, ticket uint64, value native.LogicalInvocation,
 	}
 	call := &logicalCall{ticket: ticket, phase: value.Phase, causeOperation: value.CauseOperation, request: RequestHookContext{method, url}}
 	switch value.Phase {
-	case 1:
+	case requestPhase:
 		if value.FieldCount != 0 || value.CodingCount != 0 || nativeRecordError(value.Failure) != nil {
 			return invalid()
 		}
-	case 2:
+	case responsePhase:
 		if value.Status < 100 || value.Status > 999 || nativeRecordError(value.Failure) != nil {
 			return invalid()
 		}
@@ -180,37 +187,37 @@ func decodeLogicalCall(operation, ticket uint64, value native.LogicalInvocation,
 		default:
 			return invalid()
 		}
-		effective, err := text(value.EffectiveURI)
+		effective, err := payload.text(value.EffectiveURI)
 		if err != nil {
 			return completion{}, err
 		}
 		if effective == "" {
 			return invalid()
 		}
-		call.response = ResponseHookContext{request: call.request, status: int(value.Status), protocol: protocol, effectiveURL: effective, redirects: value.Redirects, retries: value.Retries, headers: make([]Header, value.FieldCount)}
+		call.response = ResponseHookContext{
+			request:      call.request,
+			status:       int(value.Status),
+			protocol:     protocol,
+			effectiveURL: effective,
+			redirects:    value.Redirects,
+			retries:      value.Retries,
+			headers:      make([]Header, value.FieldCount),
+		}
 		for i := range call.response.headers {
-			field := fields[i]
-			name, err := text(field.Name)
+			header, err := payload.header(fields[i])
 			if err != nil {
 				return completion{}, err
 			}
-			value, err := bytes(field.Value)
-			if err != nil {
-				return completion{}, err
-			}
-			if field.Sensitive > 1 {
-				return invalid()
-			}
-			call.response.headers[i] = Header{Name: name, Value: append([]byte(nil), value...), Sensitive: field.Sensitive != 0}
+			call.response.headers[i] = header
 		}
 		for _, field := range fields[value.FieldCount : value.FieldCount+value.CodingCount] {
-			name, err := text(field.Name)
+			name, err := payload.text(field.Name)
 			if err != nil {
 				return completion{}, err
 			}
 			call.response.codings = append(call.response.codings, name)
 		}
-	case 4:
+	case errorPhase:
 		if value.FieldCount != 0 || value.CodingCount != 0 {
 			return invalid()
 		}
@@ -223,6 +230,7 @@ func decodeLogicalCall(operation, ticket uint64, value native.LogicalInvocation,
 	}
 	return completion{Operation: operation, kind: 8, logical: call}, nil
 }
+
 func replyLogicalCall(operation, ticket, outcome uint64) error {
 	var reply native.Reply
 	if err := native.LogicalHookReply(operation, ticket, outcome, &reply); err != nil {
@@ -230,6 +238,7 @@ func replyLogicalCall(operation, ticket, outcome uint64) error {
 	}
 	return nativeRecordError(reply.Error)
 }
+
 func (h *requestHooks) invokeLogical(operation uint64, call *logicalCall) error {
 	if call != nil && call.err != nil {
 		call.err = networkError(h.ctx, operation, call.err, false)
@@ -238,26 +247,12 @@ func (h *requestHooks) invokeLogical(operation uint64, call *logicalCall) error 
 		return &Error{Kind: "native_abi"}
 	}
 	// Return custody after a race, a rejected reply or a caller panic.
-	defer func() { _ = replyLogicalCall(operation, call.ticket, 2) }()
-	if h.ctx.Err() != nil {
-		return nil
+	defer func() { _ = replyLogicalCall(operation, call.ticket, hookDiscard) }()
+	if active, err := h.callbackActive(operation, call.ticket); err != nil || !active {
+		return err
 	}
-	if h.source {
-		var reply native.Reply
-		if err := native.EventSourceHooksActive(operation, call.ticket, &reply); err != nil {
-			return nativeBoundaryError(err)
-		}
-		if err := nativeRecordError(reply.Error); err != nil {
-			return err
-		}
-		if reply.Operation == 0 {
-			return nil
-		}
-		if reply.Operation != 1 {
-			return &Error{Kind: "native_abi"}
-		}
-	}
-	if h.sourceOwner != nil && call.phase == 4 && call.causeOperation != 0 {
+
+	if h.sourceOwner != nil && call.phase == errorPhase && call.causeOperation != 0 {
 		if prior := h.sourceOwner.failureFor(call.causeOperation); prior != nil {
 			h.failure, h.failureKind = prior.cause, "request_hook"
 			h.priorOperation = call.causeOperation
@@ -271,32 +266,27 @@ func (h *requestHooks) invokeLogical(operation uint64, call *logicalCall) error 
 	if h.ctx.Err() != nil {
 		return nil
 	}
-	outcome := uint64(0)
+
+	outcome := hookSuccess
 	if err != nil {
-		outcome = 1
+		outcome = hookFailure
 	}
-	err = replyLogicalCall(operation, call.ticket, outcome)
-	if failure, ok := err.(*Error); ok && failure.Kind == "header_hook_closed" {
-		return nil
-	}
-	if err != nil && h.ctx.Err() == nil {
-		return err
-	}
-	return nil
+	return h.replyError(replyLogicalCall(operation, call.ticket, outcome))
 }
+
 func (h *requestHooks) observeLogical(call *logicalCall) error {
 	for _, hooks := range h.logical {
 		var err error
 		switch call.phase {
-		case 1:
+		case requestPhase:
 			if hooks.OnRequest != nil {
 				err = hooks.OnRequest(h.ctx, call.request)
 			}
-		case 2:
+		case responsePhase:
 			if hooks.OnResponse != nil {
 				err = hooks.OnResponse(h.ctx, call.response)
 			}
-		case 4:
+		case errorPhase:
 			if hooks.OnError != nil {
 				err = hooks.OnError(h.ctx, RequestErrorHookContext{call.request, h.wrap(call.err)})
 			}
@@ -311,16 +301,4 @@ func (h *requestHooks) observeLogical(call *logicalCall) error {
 		}
 	}
 	return nil
-}
-func (h *requestHooks) rememberFailure(err error, kind string) {
-	if h.failure == nil {
-		h.failure, h.failureKind = err, kind
-	} else if h.secondary == nil {
-		h.secondary = err
-	}
-	// Publish the actual Go failure before replying: the core can deliver its
-	// terminal source result as soon as the reply is accepted.
-	if h.sourceOwner != nil && err != h.ctx.Err() {
-		h.sourceOwner.rememberInvocation(h.sourceOwner.operation.Load(), h)
-	}
 }

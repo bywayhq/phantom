@@ -59,6 +59,28 @@ test('request conveniences preserve real bytes, headers, query spelling and conn
   assert.equal(requests[1].port, requests[2].port);
 });
 
+test('non-enumerable request controls apply to explicit requests and method helpers', async (t) => {
+  const {url, requests} = await peer(t);
+  const client = new Client({profile, route: 'direct', protocol: 'http1', context: 'raw'});
+  t.after(() => client.close());
+
+  const cancelled = Object.defineProperty({}, 'signal', {value: AbortSignal.abort()});
+  for (const method of ['request', 'get']) {
+    await assert.rejects(client[method](url, cancelled), {code: 'Cancelled'});
+  }
+  assert.equal(requests.length, 0);
+
+  const options = Object.defineProperties({}, {
+    json: {value: {message: 'hello'}},
+    query: {value: [['tag', 'one']]},
+    attemptBudget: {value: new AttemptBudget(1)},
+  });
+  assert.equal(await (await client.post(url + '/', options)).text(2), 'ok');
+  assert.equal(requests[0].url, '/?tag=one');
+  assert.equal(requests[0].body.toString(), '{"message":"hello"}');
+  assert.equal(options.attemptBudget.remaining, 0);
+});
+
 test('encoded helpers retain redirect replay, exact shared budgets and content-type validation', {timeout: 30000}, async (t) => {
   const {url, requests} = await peer(t);
   const client = new Client({profile, route: 'direct', protocol: 'http1', context: 'raw',
@@ -112,3 +134,23 @@ for (const template of ['chrome-154-windows', 'chrome-154-macos', 'chrome-154-an
     assert.equal(requests[0].body.toString(), '{"x":1}');
   });
 }
+
+test('Fetch redirect options fail before following a client policy or sending a request', async (t) => {
+  const {url, requests} = await peer(t);
+  const options = {profile, route: 'direct', protocol: 'http1', context: 'raw',
+    redirectPolicy: {mode: 'limited', maximumHops: 1}};
+  const failure = {code: 'InvalidArgument', message: /redirectPolicy/};
+  assert.throws(() => new Client({...options, redirect: 'error'}), failure);
+  const client = new Client(options);
+  t.after(() => client.close());
+  const target = url + '/redirect';
+  await assert.rejects(client.get(target, {redirect: 'error'}), failure);
+  await assert.rejects(client.request(target, {redirect: 'manual', redirectPolicy: {mode: 'none'}}), failure);
+  assert.equal(requests.length, 0);
+
+  const stopped = await client.get(target, {redirectPolicy: {mode: 'none'}});
+  assert.equal(stopped.status, 307);
+  await stopped.bytes(0);
+  assert.equal(await (await client.get(target)).text(2), 'ok');
+  assert.deepEqual(requests.map(({url}) => url), ['/redirect', '/redirect', '/final']);
+});

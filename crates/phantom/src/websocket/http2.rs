@@ -11,13 +11,11 @@ use phantom_net::{
     request::{OriginForm, RequestHeader},
 };
 use phantom_profile::WebSocketRefusedStreamRetry;
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tracing::Span;
 
-#[cfg(feature = "websocket-deflate")]
-use super::NegotiatedPerMessageDeflate;
+use super::connection::EngineOffer;
 use super::{
-    AdmissionGuard, Http2Target, ResolvedWebSocket, WebSocket, WebSocketError, WebSocketLimits,
+    AdmissionGuard, Http2Target, ResolvedWebSocket, WebSocket, WebSocketError,
     WebSocketRequestBuilder, WebSocketSelection, WebSocketTransport,
     error::refused_extended_connect_stream,
     handshake::{prepare_extended_connect, validate_extended_connect_response},
@@ -337,45 +335,22 @@ impl WebSocketRequestBuilder {
 
         #[cfg(feature = "cookies")]
         let cookie_jar = client.state.cookies.as_ref().map(Arc::clone);
-        // Read lazily: `prepare` calls this only after validation and only
-        // when the opening carries the jar's cookies, because a send-path
-        // read counts as a use for eviction.
         #[cfg(feature = "cookies")]
-        let cookie_value = || {
-            let read = || {
-                cookie_jar
-                    .as_deref()
-                    .and_then(|jar| jar.request_value_for_url(&request.cookie_url))
-            };
-            match retry_cookies.as_ref() {
-                Some(snapshot) => snapshot.get_or_init(read).clone(),
-                None => read(),
-            }
-        };
+        let cookie_value =
+            || request.opening_cookies(cookie_jar.as_deref(), retry_cookies.as_deref());
         #[cfg(not(feature = "cookies"))]
         let cookie_value = || None;
 
-        let engine_config = WebSocket::engine_config(limits);
-        #[cfg(feature = "websocket-deflate")]
-        let compress_empty_messages = permessage_deflate
-            .as_ref()
-            .is_none_or(super::PerMessageDeflate::compresses_empty_messages);
-        #[cfg(feature = "websocket-deflate")]
-        let engine_config =
-            permessage_deflate.map_or(Ok(engine_config), |policy| policy.apply(engine_config))?;
-        #[cfg(feature = "websocket-deflate")]
-        let extension_offer = engine_config.deflate_offer();
-        #[cfg(not(feature = "websocket-deflate"))]
-        let extension_offer: Option<http::HeaderValue> = None;
+        let offer = EngineOffer::new(
+            limits,
+            #[cfg(feature = "websocket-deflate")]
+            permessage_deflate,
+        )?;
         let connectors = client.inner.transport.connectors_for(&request.endpoint);
         let base = connectors
             .http2
             .ok_or_else(|| WebSocketError::protocol_unavailable(HttpProtocol::Http2))?;
-        let prepared = prepare_extended_connect(
-            headers,
-            cookie_value,
-            extension_offer.as_ref().map(http::HeaderValue::as_bytes),
-        )?;
+        let prepared = prepare_extended_connect(headers, cookie_value, offer.extension())?;
         let direct_opening = if matches!(
             (&target, route),
             (Http2Target::NewConnection, Route::Direct)
@@ -492,11 +467,7 @@ impl WebSocketRequestBuilder {
                 outcome,
                 &request,
                 &prepared.offered_protocols,
-                extension_offer.as_ref(),
-                limits,
-                engine_config,
-                #[cfg(feature = "websocket-deflate")]
-                compress_empty_messages,
+                offer,
                 #[cfg(feature = "cookies")]
                 cookie_jar.as_deref(),
                 Some(admission),
@@ -825,11 +796,7 @@ impl WebSocketRequestBuilder {
             outcome,
             &request,
             &prepared.offered_protocols,
-            extension_offer.as_ref(),
-            limits,
-            engine_config,
-            #[cfg(feature = "websocket-deflate")]
-            compress_empty_messages,
+            offer,
             #[cfg(feature = "cookies")]
             cookie_jar.as_deref(),
             None,
@@ -850,16 +817,11 @@ fn retain_opening_owner(outcome: &mut Http2ExtendedConnectOutcome, owner: Box<dy
     }
 }
 
-/// Validates the CONNECT response and installs the frame engine.
-#[allow(clippy::too_many_arguments)]
 async fn finish_http2(
     outcome: Http2ExtendedConnectOutcome,
     request: &ResolvedWebSocket,
     offered_protocols: &[Box<str>],
-    extension_offer: Option<&http::HeaderValue>,
-    limits: WebSocketLimits,
-    engine_config: WebSocketConfig,
-    #[cfg(feature = "websocket-deflate")] compress_empty_messages: bool,
+    offer: EngineOffer,
     #[cfg(feature = "cookies")] cookie_jar: Option<&CookieJar>,
     admission: Option<AdmissionGuard>,
 ) -> Result<WebSocket, WebSocketError> {
@@ -881,34 +843,14 @@ async fn finish_http2(
                 response.version(),
                 response.headers(),
                 offered_protocols,
-                extension_offer.is_some(),
+                offer.extension().is_some(),
             )?;
-            #[cfg(feature = "websocket-deflate")]
-            let engine_config = engine_config
-                .accept_deflate_response(response.headers())
-                .map_err(WebSocketError::invalid_handshake_source)?;
-            #[cfg(feature = "websocket-deflate")]
-            let negotiated = engine_config
-                .permessage_deflate()
-                .map(NegotiatedPerMessageDeflate::from_engine);
+            let engine = offer.accept(response.headers())?;
             #[cfg(feature = "cookies")]
             if let Some(jar) = cookie_jar {
                 jar.store_response_headers(&request.cookie_url, response.headers());
             }
-            Ok(WebSocket::new_http2(
-                stream,
-                admission,
-                response,
-                selected_protocol,
-                limits,
-                engine_config,
-                #[cfg(feature = "websocket-deflate")]
-                super::connection::DeflateState {
-                    negotiated,
-                    compress_empty_messages,
-                },
-            )
-            .await)
+            Ok(WebSocket::new_http2(stream, admission, response, selected_protocol, engine).await)
         }
         _ => Err(WebSocketError::request(
             RequestError::unsupported_transport_outcome(),

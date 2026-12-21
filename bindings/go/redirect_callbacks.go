@@ -33,6 +33,7 @@ type RedirectAttempt struct {
 func (a RedirectAttempt) String() string {
 	return "RedirectAttempt{status:" + strconv.Itoa(a.Status) + ", hop:" + strconv.FormatUint(a.Hop, 10) + "}"
 }
+
 func (a RedirectAttempt) GoString() string { return a.String() }
 
 // RedirectCallback runs once per proposed hop, after header hooks. A failure
@@ -59,7 +60,7 @@ func readRedirectCall(event native.Event, arena []byte) (completion, error) {
 	if err := nativeRecordError(invocation.Error); err != nil {
 		return completion{}, err
 	}
-	if invocation.ArenaLength > uint64(len(arena)) || invocation.Status < 300 || invocation.Status > 399 || invocation.Hop == 0 {
+	if invocation.ArenaLength > uint64(len(arena)) || invocation.Hop == 0 {
 		return completion{}, &Error{Kind: "native_abi"}
 	}
 	switch invocation.Status {
@@ -67,33 +68,39 @@ func readRedirectCall(event native.Event, arena []byte) (completion, error) {
 	default:
 		return completion{}, &Error{Kind: "native_abi"}
 	}
-	arena = arena[:invocation.ArenaLength]
-	text := func(span native.Slice) (string, error) {
-		if span.Offset > uint64(len(arena)) || span.Length > uint64(len(arena))-span.Offset {
-			return "", &Error{Kind: "native_abi"}
-		}
-		return string(arena[span.Offset : span.Offset+span.Length]), nil
-	}
-	from, err := text(invocation.From)
+	payload := eventArena(arena[:invocation.ArenaLength])
+	from, err := payload.text(invocation.From)
 	if err != nil {
 		return completion{}, err
 	}
-	to, err := text(invocation.To)
+	to, err := payload.text(invocation.To)
 	if err != nil {
 		return completion{}, err
 	}
-	method, err := text(invocation.Method)
+	method, err := payload.text(invocation.Method)
 	if err != nil {
 		return completion{}, err
 	}
-	next, err := text(invocation.NextMethod)
+	next, err := payload.text(invocation.NextMethod)
 	if err != nil {
 		return completion{}, err
 	}
 	if from == "" || to == "" || method == "" || next == "" {
 		return completion{}, &Error{Kind: "native_abi"}
 	}
-	return completion{Operation: event.Operation, kind: event.Kind, redirect: &redirectCall{event.Part, RedirectAttempt{from, to, method, next, int(invocation.Status), invocation.Hop}}}, nil
+	attempt := RedirectAttempt{
+		FromURL:    from,
+		ToURL:      to,
+		Method:     method,
+		NextMethod: next,
+		Status:     int(invocation.Status),
+		Hop:        invocation.Hop,
+	}
+	return completion{
+		Operation: event.Operation,
+		kind:      event.Kind,
+		redirect:  &redirectCall{ticket: event.Part, attempt: attempt},
+	}, nil
 }
 
 func replyRedirectCall(operation, ticket, outcome uint64, decision RedirectDecision) error {
@@ -109,25 +116,11 @@ func (h *requestHooks) invokeRedirect(operation uint64, call *redirectCall) erro
 		return &Error{Kind: "native_abi"}
 	}
 	// A closed invocation still needs handback after a race, bad reply or panic.
-	defer func() { _ = replyRedirectCall(operation, call.ticket, 2, 0) }()
-	if h.ctx.Err() != nil {
-		return nil
+	defer func() { _ = replyRedirectCall(operation, call.ticket, hookDiscard, 0) }()
+	if active, err := h.callbackActive(operation, call.ticket); err != nil || !active {
+		return err
 	}
-	if h.source {
-		var reply native.Reply
-		if err := native.EventSourceHooksActive(operation, call.ticket, &reply); err != nil {
-			return nativeBoundaryError(err)
-		}
-		if err := nativeRecordError(reply.Error); err != nil {
-			return err
-		}
-		if reply.Operation == 0 {
-			return nil
-		}
-		if reply.Operation != 1 {
-			return &Error{Kind: "native_abi"}
-		}
-	}
+
 	if h.redirect == nil || !h.acceptRedirectHop(call.attempt.Hop) {
 		return &Error{Kind: "native_abi"}
 	}
@@ -135,18 +128,12 @@ func (h *requestHooks) invokeRedirect(operation uint64, call *redirectCall) erro
 	if h.ctx.Err() != nil {
 		return nil
 	}
-	outcome := uint64(0)
+
+	outcome := hookSuccess
 	if err != nil {
-		outcome, decision = 1, 0
+		outcome, decision = hookFailure, 0
 	}
-	err = replyRedirectCall(operation, call.ticket, outcome, decision)
-	if failure, ok := err.(*Error); ok && failure.Kind == "header_hook_closed" {
-		return nil
-	}
-	if err != nil && h.ctx.Err() == nil {
-		return err
-	}
-	return nil
+	return h.replyError(replyRedirectCall(operation, call.ticket, outcome, decision))
 }
 
 func (h *requestHooks) acceptRedirectHop(hop uint64) bool {

@@ -7,7 +7,7 @@ from collections.abc import AsyncIterable, Iterable, Mapping
 from typing import TypeAlias, TypedDict, cast
 from urllib.parse import urlencode
 
-from . import _header_hooks, _native, _request_hooks, _upload
+from . import _header_hooks, _multipart, _native, _request_hooks, _upload
 from ._bodies import PreparedBody, StreamingMultipartBody, _encoded_maximum
 from ._configuration import (
     ContentDecoding,
@@ -21,7 +21,7 @@ from ._configuration import (
 from ._diagnostics import RequestDiagnostics
 from ._errors import _call
 from ._http3 import AltSvcAlternative
-from ._proxy import _ProxyInput
+from ._proxy import _proxy_fields, _ProxyInput
 from ._request import _Headers, _Protocol, _request_fields, _RequestContext, _UploadPath
 from ._request_template import RequestTemplate
 from ._session import AttemptBudget
@@ -236,6 +236,33 @@ def _validate_request_template(
             raise TypeError("template must be a RequestTemplate")
 
 
+def _request_target_fields(
+    *,
+    protocol: _Protocol | None,
+    proxy: _ProxyInput | _Inherit,
+    context: _RequestContext | None,
+    template: RequestTemplate | None,
+    raw_http1: tuple[bytes, int] | None,
+) -> _native._RequestFields:
+    fields: _native._RequestFields = {}
+    if raw_http1 is not None:
+        fields["raw_http1"] = raw_http1
+    if protocol is not None:
+        fields["protocol"] = protocol
+    proxy_fields, route = _proxy_fields(proxy, allow_inherit=True)
+    if proxy_fields is not None:
+        fields["proxy"] = proxy_fields
+    if route is not None:
+        fields["route"] = route
+
+    _validate_request_template(template, context)
+    if template is not None:
+        fields["template"] = template._native
+    if context is not None:
+        fields["context"] = context
+    return fields
+
+
 def _validate_request_controls(
     *,
     timeout_ms: int | None,
@@ -297,3 +324,23 @@ def _request_body_sources(
     else:
         _upload.length(body_length, producer or isinstance(body, StreamingBody))
     return prepared, cast(AsyncIterable[bytes], body) if producer else None
+
+
+def _set_body_fields(
+    fields: _native._RequestFields,
+    body: _AsyncBody,
+    body_length: int | None,
+    prepared: PreparedBody | None,
+    pump: _upload.Upload | None,
+) -> None:
+    fields["body"] = None
+    if isinstance(pump, _multipart.Upload):
+        fields["multipart"] = pump.native
+    elif prepared is not None:
+        fields["prepared_body"] = prepared._native
+        if body_length is not None:
+            fields["body_length"] = body_length
+    elif pump is not None:
+        fields["producer"] = cast("_native.NativeUpload", pump.native)
+    else:
+        fields["body"] = cast(bytes | None, body)

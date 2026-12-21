@@ -18,8 +18,7 @@ use phantom_net::{
     tcp::{AddressFamilyMemory, SlowerConnection},
 };
 
-#[cfg(feature = "websocket-deflate")]
-use super::NegotiatedPerMessageDeflate;
+use super::connection::EngineOffer;
 use super::{
     Http1UpgradeConnector, WebSocket, WebSocketError, WebSocketRequestBuilder, WebSocketTransport,
     handshake::{prepare, validate_response},
@@ -562,36 +561,17 @@ impl WebSocketRequestBuilder {
 
         #[cfg(feature = "cookies")]
         let cookie_jar = client.state.cookies.as_ref().map(Arc::clone);
-        // Read lazily: `prepare` calls this only after validation and only
-        // when the opening carries the jar's cookies, because a send-path
-        // read counts as a use for eviction.
         #[cfg(feature = "cookies")]
-        let cookie_value = || {
-            let read = || {
-                cookie_jar
-                    .as_deref()
-                    .and_then(|jar| jar.request_value_for_url(&request.cookie_url))
-            };
-            match retry_cookies.as_ref() {
-                Some(snapshot) => snapshot.get_or_init(read).clone(),
-                None => read(),
-            }
-        };
+        let cookie_value =
+            || request.opening_cookies(cookie_jar.as_deref(), retry_cookies.as_deref());
         #[cfg(not(feature = "cookies"))]
         let cookie_value = || None;
 
-        let engine_config = WebSocket::engine_config(limits);
-        #[cfg(feature = "websocket-deflate")]
-        let compress_empty_messages = permessage_deflate
-            .as_ref()
-            .is_none_or(super::PerMessageDeflate::compresses_empty_messages);
-        #[cfg(feature = "websocket-deflate")]
-        let engine_config =
-            permessage_deflate.map_or(Ok(engine_config), |policy| policy.apply(engine_config))?;
-        #[cfg(feature = "websocket-deflate")]
-        let extension_offer = engine_config.deflate_offer();
-        #[cfg(not(feature = "websocket-deflate"))]
-        let extension_offer: Option<http::HeaderValue> = None;
+        let offer = EngineOffer::new(
+            limits,
+            #[cfg(feature = "websocket-deflate")]
+            permessage_deflate,
+        )?;
 
         let connectors = client.inner.transport.connectors_for(&request.endpoint);
         let base = match upgrade_connector {
@@ -603,7 +583,7 @@ impl WebSocketRequestBuilder {
             headers,
             request.endpoint.authority().as_str(),
             cookie_value,
-            extension_offer.as_ref().map(http::HeaderValue::as_bytes),
+            offer.extension(),
         )?;
         // Looked up only for a valid opening, since creating a pool key can
         // evict another. CONNECT-UDP is rejected below before any I/O, and
@@ -818,35 +798,16 @@ impl WebSocketRequestBuilder {
                     response.headers(),
                     &prepared.expected_accept,
                     &prepared.offered_protocols,
-                    extension_offer.is_some(),
+                    offer.extension().is_some(),
                 )?;
-                #[cfg(feature = "websocket-deflate")]
-                let engine_config = engine_config
-                    .accept_deflate_response(response.headers())
-                    .map_err(WebSocketError::invalid_handshake_source)?;
-                #[cfg(feature = "websocket-deflate")]
-                let negotiated = engine_config
-                    .permessage_deflate()
-                    .map(NegotiatedPerMessageDeflate::from_engine);
+                let engine = offer.accept(response.headers())?;
                 #[cfg(feature = "cookies")]
                 if let Some(jar) = cookie_jar.as_deref() {
                     jar.store_response_headers(&request.cookie_url, response.headers());
                 }
                 let (parts, stream) = response.into_parts();
                 let handshake = Response::from_parts(parts, ());
-                Ok(WebSocket::new_http1(
-                    stream,
-                    handshake,
-                    selected_protocol,
-                    limits,
-                    engine_config,
-                    #[cfg(feature = "websocket-deflate")]
-                    super::connection::DeflateState {
-                        negotiated,
-                        compress_empty_messages,
-                    },
-                )
-                .await)
+                Ok(WebSocket::new_http1(stream, handshake, selected_protocol, engine).await)
             }
             _ => Err(WebSocketError::request(
                 RequestError::unsupported_transport_outcome(),

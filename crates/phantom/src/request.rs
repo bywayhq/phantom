@@ -29,6 +29,7 @@ mod coalesced_attempt;
 mod field_lists;
 mod replay;
 mod replay_buffer;
+mod retry;
 pub(crate) mod secure_context;
 pub(crate) mod template;
 

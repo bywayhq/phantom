@@ -2698,24 +2698,7 @@ impl ProxyClaim {
             return Ok(Acquired::AwaitSetup);
         };
         let operation = super::box_send(opening.finish(route));
-        tokio::pin!(operation);
-        let connection = loop {
-            let notified = self.connections.setup_done.notified();
-            tokio::pin!(notified);
-            notified.as_mut().enable();
-            if !self.connections.proxy_claim_current(self.id) {
-                return Ok(Acquired::AwaitSetup);
-            }
-            tokio::select! {
-                biased;
-                () = &mut notified => {}
-                result = &mut operation => break result.map_err(RequestError::http1_or_2_connection_setup)?,
-            }
-        };
-        let Some(reservation) = self.reservation.take() else {
-            return Ok(Acquired::AwaitSetup);
-        };
-        Ok(reservation.finish_proxy(self.id, PooledConnection::try_from(connection)?))
+        self.finish_if_current(operation).await
     }
 
     #[cfg(feature = "websocket")]
@@ -2724,7 +2707,13 @@ impl ProxyClaim {
             return Ok(Acquired::AwaitSetup);
         };
         let operation = super::box_send(opening.finish_socks());
-        tokio::pin!(operation);
+        self.finish_if_current(operation).await
+    }
+
+    async fn finish_if_current(
+        mut self,
+        mut operation: super::SendBox<'_, Result<Http1Or2Connection, Http1Or2TlsError>>,
+    ) -> Result<Acquired, RequestError> {
         let connection = loop {
             let notified = self.connections.setup_done.notified();
             tokio::pin!(notified);

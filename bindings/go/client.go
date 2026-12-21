@@ -41,12 +41,26 @@ func NewBrowserWithConfig(selector string, config Config) (*Client, error) {
 	}
 	defer profile.Close()
 
-	config.ProfileSettings = profile
+	return profile.NewClient(config)
+}
+
+// NewClient uses the profile's attached template and negotiated protocol by default.
+// Set ContextRaw for a profile without a template or to skip the attached one.
+// Leave Profile and ProfileSettings unset. Closing p does not affect the client.
+func (p *Profile) NewClient(config Config) (*Client, error) {
+	if config.Profile != "" || config.ProfileSettings != nil {
+		return nil, &Error{Kind: "invalid_profile_selection"}
+	}
+	if p == nil || p.id.Load() == 0 {
+		return nil, &Error{Kind: "profile_closed"}
+	}
+
+	config.ProfileSettings = p
 	if config.Protocol == "" {
 		config.Protocol = "negotiated"
 	}
 	if config.Context == "" {
-		config.Context = "profile"
+		config.Context = ContextProfile
 	}
 	return New(config)
 }

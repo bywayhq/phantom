@@ -162,6 +162,35 @@ test('method helpers share JSON, UTF-8, form and ordered query preparation', asy
   await client.close();
 });
 
+test('method helpers read own controls once and ignore unrelated metadata', async (t) => {
+  const {Client, requests} = facade();
+  const client = new Client({profile: 'exact', route: 'direct', context: 'raw'});
+  t.after(() => client.close());
+
+  let reads = 0;
+  const options = Object.defineProperties({method: 'PATCH', extra: true}, {
+    timeoutMs: {get() { reads++; return 42; }},
+    metadata: {get() { throw new Error('unrelated field'); }},
+  });
+  (await client.get('/', options)).close();
+  assert.equal(reads, 1);
+  assert.equal(requests[0].method, 'GET');
+  assert.equal(requests[0].timeoutMs, 42);
+});
+
+test('request option getter errors reject before admission for every method', async (t) => {
+  const {Client, requests} = facade();
+  const client = new Client({profile: 'exact', route: 'direct', context: 'raw'});
+  t.after(() => client.close());
+
+  const cause = new Error('option read failed');
+  const options = {get headers() { throw cause; }};
+  for (const method of ['request', 'get', 'head', 'post', 'put', 'patch', 'delete', 'options']) {
+    await assert.rejects(client[method]('/', options), (error) => error.cause === cause);
+  }
+  assert.equal(requests.length, 0);
+});
+
 test('invalid convenience input fails before native admission without leaking values', async () => {
   const {Client, requests} = facade();
   const client = new Client({profile: 'exact', route: 'direct', context: 'raw'});

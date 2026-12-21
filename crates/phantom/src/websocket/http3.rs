@@ -4,14 +4,11 @@
 use std::sync::Arc;
 
 use phantom_net::http3::{Http3ConnectorErrorKind, Http3ExtendedProtocol};
-use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tracing::Span;
 
-#[cfg(feature = "websocket-deflate")]
-use super::NegotiatedPerMessageDeflate;
+use super::connection::EngineOffer;
 use super::{
-    ResolvedWebSocket, WebSocket, WebSocketError, WebSocketLimits, WebSocketRequestBuilder,
-    WebSocketTransport,
+    ResolvedWebSocket, WebSocket, WebSocketError, WebSocketRequestBuilder, WebSocketTransport,
     handshake::{prepare_extended_connect, validate_extended_connect_response},
 };
 #[cfg(feature = "cookies")]
@@ -86,34 +83,17 @@ impl WebSocketRequestBuilder {
 
         #[cfg(feature = "cookies")]
         let cookie_jar = client.state.cookies.as_ref().map(Arc::clone);
-        // Read lazily, as on HTTP/2: only a valid opening that emits the
-        // jar's cookies reads it, because a read counts as a use for eviction.
         #[cfg(feature = "cookies")]
-        let cookie_value = || {
-            cookie_jar
-                .as_deref()
-                .and_then(|jar| jar.request_value_for_url(&request.cookie_url))
-        };
+        let cookie_value = || request.opening_cookies(cookie_jar.as_deref(), None);
         #[cfg(not(feature = "cookies"))]
         let cookie_value = || None;
 
-        let engine_config = WebSocket::engine_config(limits);
-        #[cfg(feature = "websocket-deflate")]
-        let compress_empty_messages = permessage_deflate
-            .as_ref()
-            .is_none_or(super::PerMessageDeflate::compresses_empty_messages);
-        #[cfg(feature = "websocket-deflate")]
-        let engine_config =
-            permessage_deflate.map_or(Ok(engine_config), |policy| policy.apply(engine_config))?;
-        #[cfg(feature = "websocket-deflate")]
-        let extension_offer = engine_config.deflate_offer();
-        #[cfg(not(feature = "websocket-deflate"))]
-        let extension_offer: Option<http::HeaderValue> = None;
-        let prepared = prepare_extended_connect(
-            headers,
-            cookie_value,
-            extension_offer.as_ref().map(http::HeaderValue::as_bytes),
+        let offer = EngineOffer::new(
+            limits,
+            #[cfg(feature = "websocket-deflate")]
+            permessage_deflate,
         )?;
+        let prepared = prepare_extended_connect(headers, cookie_value, offer.extension())?;
         connector
             .validate_extended_connect(
                 Http3ExtendedProtocol::WebSocket,
@@ -171,11 +151,7 @@ impl WebSocketRequestBuilder {
             outcome,
             &request,
             &prepared.offered_protocols,
-            extension_offer.as_ref(),
-            limits,
-            engine_config,
-            #[cfg(feature = "websocket-deflate")]
-            compress_empty_messages,
+            offer,
             #[cfg(feature = "cookies")]
             cookie_jar.as_deref(),
         )
@@ -183,16 +159,11 @@ impl WebSocketRequestBuilder {
     }
 }
 
-/// Validates the CONNECT response and installs the frame engine.
-#[allow(clippy::too_many_arguments)]
 async fn finish_http3(
     outcome: Http3ExtendedConnect,
     request: &ResolvedWebSocket,
     offered_protocols: &[Box<str>],
-    extension_offer: Option<&http::HeaderValue>,
-    limits: WebSocketLimits,
-    engine_config: WebSocketConfig,
-    #[cfg(feature = "websocket-deflate")] compress_empty_messages: bool,
+    offer: EngineOffer,
     #[cfg(feature = "cookies")] cookie_jar: Option<&CookieJar>,
 ) -> Result<WebSocket, WebSocketError> {
     #[cfg(not(feature = "cookies"))]
@@ -211,33 +182,14 @@ async fn finish_http3(
                 response.version(),
                 response.headers(),
                 offered_protocols,
-                extension_offer.is_some(),
+                offer.extension().is_some(),
             )?;
-            #[cfg(feature = "websocket-deflate")]
-            let engine_config = engine_config
-                .accept_deflate_response(response.headers())
-                .map_err(WebSocketError::invalid_handshake_source)?;
-            #[cfg(feature = "websocket-deflate")]
-            let negotiated = engine_config
-                .permessage_deflate()
-                .map(NegotiatedPerMessageDeflate::from_engine);
+            let engine = offer.accept(response.headers())?;
             #[cfg(feature = "cookies")]
             if let Some(jar) = cookie_jar {
                 jar.store_response_headers(&request.cookie_url, response.headers());
             }
-            Ok(WebSocket::new_http3(
-                stream,
-                *response,
-                selected_protocol,
-                limits,
-                engine_config,
-                #[cfg(feature = "websocket-deflate")]
-                super::connection::DeflateState {
-                    negotiated,
-                    compress_empty_messages,
-                },
-            )
-            .await)
+            Ok(WebSocket::new_http3(stream, *response, selected_protocol, engine).await)
         }
     }
 }

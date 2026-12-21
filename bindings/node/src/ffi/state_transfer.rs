@@ -73,7 +73,7 @@ pub(super) fn receiving_routes(
         let username = text("proxyUsername")?;
         let password = text("proxyPassword")?;
         let user_id = text("proxyUserId")?;
-        routes.push(crate::client::route(
+        routes.push(crate::route::parse(
             kind,
             proxy.as_deref(),
             username.as_deref(),

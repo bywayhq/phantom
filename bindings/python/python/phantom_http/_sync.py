@@ -14,11 +14,12 @@ from collections.abc import (
     Iterator,
 )
 
-from typing_extensions import Unpack
+from typing_extensions import Self, Unpack
 
 from . import _header_hooks, _request_hooks, _storage, _upload
 from ._bodies import PreparedBody, StreamingMultipartBody
 from ._certificates import ClientCertificate
+from ._client import _BrowserOptions
 from ._configuration import (
     INHERIT,
     ContentDecoding,
@@ -145,6 +146,11 @@ class Response:
         if 400 <= self.status < 600:
             raise HTTPStatusError(self)
 
+    def check_status(self) -> Self:
+        """Raise for HTTP 4xx/5xx or return this response unchanged."""
+        self.raise_for_status()
+        return self
+
     def read(self, *, max_bytes: int) -> bytes:
         return self._client._run(lambda: self._response.read(max_bytes=max_bytes))
 
@@ -233,6 +239,11 @@ class Response:
             raise
 
 
+class _SyncBrowserOptions(_BrowserOptions, total=False):
+    header_hooks: Iterable[_header_hooks.HeaderHook]
+    request_hooks: _request_hooks.RequestHooks | None
+
+
 class Client:
     """Synchronous client with ordinary HTTP header hooks.
 
@@ -240,9 +251,18 @@ class Client:
     """
 
     @classmethod
-    def browser(cls, selector: str) -> Client:
-        """Use a built-in browser recipe and its declared default context."""
-        return cls(profile=Profile.browser(selector), context="profile")
+    def browser(
+        cls,
+        selector: str | Profile,
+        *,
+        context: _Context = "profile",
+        **options: Unpack[_SyncBrowserOptions],
+    ) -> Client:
+        """Use the selected or derived profile's template unless overridden."""
+        profile = (
+            selector if isinstance(selector, Profile) else Profile.browser(selector)
+        )
+        return cls(profile=profile, context=context, **options)
 
     def __init__(
         self,

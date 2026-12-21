@@ -170,6 +170,17 @@ impl ClientInner {
 }
 
 impl Client {
+    /// Starts a configurable client with the browser recipe's default context.
+    ///
+    /// # Errors
+    ///
+    /// Returns a catalog error for an unknown selector or missing default.
+    pub fn browser(
+        selector: &str,
+    ) -> Result<ClientBuilder, phantom_profile::catalog::CatalogError> {
+        ClientProfile::browser(selector).map(Self::builder)
+    }
+
     /// Starts a client builder for one owned wire profile.
     ///
     /// Until a builder method changes it, the client uses a direct route,

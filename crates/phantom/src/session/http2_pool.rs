@@ -1885,31 +1885,31 @@ impl ProxyClaim<'_> {
         mut self,
         route: phantom_net::route::HttpConnectRoute<'_>,
     ) -> Result<ConnectionLease, RequestError> {
-        let opening = self
-            .opening
-            .take()
-            .ok_or_else(|| RequestError::unsupported_route(HttpProtocol::Http2))?;
+        let opening = self.take_opening()?;
         let connection = opening
             .finish(route)
             .await
             .map_err(RequestError::http2_connection_setup)?;
-        let reservation = self
-            .reservation
-            .take()
-            .ok_or_else(|| RequestError::unsupported_route(HttpProtocol::Http2))?;
-        Ok(reservation.finish(connection, None))
+        self.into_lease(connection)
     }
 
     #[cfg(feature = "websocket")]
     async fn finish_socks(mut self) -> Result<ConnectionLease, RequestError> {
-        let opening = self
-            .opening
-            .take()
-            .ok_or_else(|| RequestError::unsupported_route(HttpProtocol::Http2))?;
+        let opening = self.take_opening()?;
         let connection = opening
             .finish_socks()
             .await
             .map_err(RequestError::http2_connection_setup)?;
+        self.into_lease(connection)
+    }
+
+    fn take_opening(&mut self) -> Result<QuietOpening, RequestError> {
+        self.opening
+            .take()
+            .ok_or_else(|| RequestError::unsupported_route(HttpProtocol::Http2))
+    }
+
+    fn into_lease(mut self, connection: Http2Connection) -> Result<ConnectionLease, RequestError> {
         let reservation = self
             .reservation
             .take()

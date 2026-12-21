@@ -149,6 +149,9 @@ enum Command {
         profile: u64,
     },
     Custom {},
+    Derived {
+        selector: String,
+    },
     Import {},
     ImportJa3 {
         base: u64,
@@ -204,6 +207,32 @@ fn document_error(operation: &str, kind: FingerprintImportErrorKind, field: &str
         &json!({"error": {"kind": format!("profile_{operation}_{kind}"), "field": field}}),
     )
     .unwrap_or_else(|_| operations::failure(Failure::new("internal")))
+}
+
+fn store_custom(
+    result: Result<fingerprint::CustomProfile, fingerprint::FingerprintImportError>,
+) -> Result<(Vec<u8>, Vec<u8>), Failure> {
+    let custom = match result {
+        Ok(custom) => custom,
+        Err(error) => {
+            return Ok((
+                document_error("import", error.kind(), error.field()),
+                Vec::new(),
+            ));
+        }
+    };
+    let owner = ProfileState {
+        base: Some(custom.base()),
+        settings: custom.into_profile(),
+        definition: None,
+    };
+    Ok((
+        registry()
+            .lock()
+            .map_err(|_| Failure::new("internal"))?
+            .insert(owner, None)?,
+        Vec::new(),
+    ))
 }
 
 enum Observation {
@@ -373,29 +402,10 @@ pub(super) fn dispatch(command: &[u8], input: &[u8], capacity: usize) -> (Vec<u8
                     )),
                 }
             }
-            Command::Custom {} => {
-                let custom = match fingerprint::CustomProfile::from_declaration(input) {
-                    Ok(custom) => custom,
-                    Err(error) => {
-                        return Ok((
-                            document_error("import", error.kind(), error.field()),
-                            Vec::new(),
-                        ));
-                    }
-                };
-                let owner = ProfileState {
-                    base: Some(custom.base()),
-                    settings: custom.into_profile(),
-                    definition: None,
-                };
-                Ok((
-                    registry()
-                        .lock()
-                        .map_err(|_| Failure::new("internal"))?
-                        .insert(owner, None)?,
-                    Vec::new(),
-                ))
-            }
+            Command::Custom {} => store_custom(fingerprint::CustomProfile::from_declaration(input)),
+            Command::Derived { selector } => store_custom(
+                fingerprint::CustomProfile::from_browser_overrides(&selector, input),
+            ),
             Command::Import {} => {
                 let settings = match fingerprint::import_profile_json(input) {
                     Ok(settings) => settings,

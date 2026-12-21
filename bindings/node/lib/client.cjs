@@ -2,6 +2,7 @@
 'use strict';
 
 const { addAbortListener } = require('node:events');
+const { types } = require('node:util');
 
 const { bytes, apply, lengthOf } = require('./bytes.cjs');
 const { headerHooks, isCallbackContext, pumpCallbacks } = require('./callback-pump.cjs');
@@ -18,7 +19,7 @@ const {
 const {
   phaseTimeouts, redirectPolicy, nativeRedirectPolicy, retryPolicy, expectContinue, contentDecoding,
 } = require('./request-options.cjs');
-const { prepareRequest, requestRouteValue } = require('./request-preparation.cjs');
+const { prepareRequest } = require('./request-preparation.cjs');
 const { Response } = require('./response.cjs');
 const {
   sessionSharing, checkpointKey, receivingRoutes, cookieEntries, altSvcEntries,
@@ -39,10 +40,32 @@ const { openWebSocket } = require('./websocket.cjs');
 
 const clientToken = {};
 
+/** @template T @param {() => T} operation @returns {T} */
+function callNativeSync(operation) {
+  try {
+    return operation();
+  } catch (error) {
+    throw translated(error);
+  }
+}
+
 class Client {
-  /** @param {string} selector */
-  static browser(selector) {
-    return new Client({profile: Profile.browser(selector), route: 'direct', context: 'profile'});
+  /** @param {string | Profile} selector @param {import('../index.js').BrowserClientOptions} [options] */
+  static browser(selector, options = {}) {
+    if (options === null || typeof options !== 'object' || types.isProxy(options)
+      || ![Object.prototype, null].includes(Object.getPrototypeOf(options))) {
+      throw new PhantomError('InvalidArgument', 'browser options must be a plain object');
+    }
+    if ('profile' in options) {
+      throw new PhantomError('InvalidArgument', 'pass browser options without a second profile');
+    }
+    const profile = typeof selector === 'string' ? Profile.browser(selector) : selector;
+    const config = Object.create(null);
+    for (const [name, field] of Object.entries(Object.getOwnPropertyDescriptors(options))) {
+      if (!Object.hasOwn(field, 'value')) throw new PhantomError('InvalidArgument', 'browser options must be data fields');
+      config[name] = field.value;
+    }
+    return new Client({...config, profile, route: config.route === undefined ? 'direct' : config.route});
   }
 
   /** @type {import('../index.js').DnsResolver | undefined} */
@@ -130,31 +153,35 @@ class Client {
 
   /** @returns {readonly import('../index.js').CookieSnapshotEntry[] | null} */
   exportCookies() {
-    try {
+    return callNativeSync(() => {
       const entries = this.#native.exportCookies();
-      return entries == null ? null : Object.freeze(entries.map((entry) => Object.freeze({...entry,
-        sameSite: entry.sameSite ?? null, partitionKey: entry.partitionKey ?? null, expiresAtNanoseconds: entry.expiresAtNanoseconds ?? null})));
-    } catch (error) { throw translated(error); }
+      if (entries == null) return null;
+
+      return Object.freeze(entries.map((entry) => Object.freeze({
+        ...entry,
+        sameSite: entry.sameSite ?? null,
+        partitionKey: entry.partitionKey ?? null,
+        expiresAtNanoseconds: entry.expiresAtNanoseconds ?? null,
+      })));
+    });
   }
 
   /** @param {readonly import('../index.js').CookieSnapshotEntry[]} entries */
   importCookies(entries) {
-    try { this.#native.importCookies(cookieEntries(entries)); }
-    catch (error) { throw translated(error); }
+    callNativeSync(() => this.#native.importCookies(cookieEntries(entries)));
   }
 
   /** @returns {readonly import('../index.js').AltSvcSnapshotEntry[] | null} */
   exportAltSvc() {
-    try {
+    return callNativeSync(() => {
       const entries = this.#native.exportAltSvc();
       return entries == null ? null : Object.freeze(entries.map((entry) => Object.freeze(entry)));
-    } catch (error) { throw translated(error); }
+    });
   }
 
   /** @param {readonly import('../index.js').AltSvcSnapshotEntry[]} entries */
   importAltSvc(entries) {
-    try { this.#native.importAltSvc(altSvcEntries(entries)); }
-    catch (error) { throw translated(error); }
+    callNativeSync(() => this.#native.importAltSvc(altSvcEntries(entries)));
   }
 
   /** @param {Uint8Array} key */
@@ -197,7 +224,12 @@ class Client {
   }
 
   /** @param {string | URL} url @param {RequestOptions} [inputOptions] */
-  async request(url, inputOptions) {
+  request(url, inputOptions) {
+    return this.#send(url, inputOptions);
+  }
+
+  /** @param {string | URL} url @param {RequestOptions} [inputOptions] @param {string} [method] */
+  async #send(url, inputOptions, method) {
     /** @type {import('./client-native.cjs').NativeCancellation} */
     const cancellation = new native.NativeCancellation();
     let signal;
@@ -219,7 +251,7 @@ class Client {
     };
 
     try {
-      const { url: preparedUrl, options } = prepareRequest(this.#defaults, url, inputOptions);
+      const { url: preparedUrl, options } = prepareRequest(this.#defaults, url, inputOptions, method);
       const { route } = options;
       if (route !== undefined && this.#native.supportsRequestRoute !== true) {
         throw new PhantomError('NativeRouteUnavailable', 'install the matching native payload for request routes');
@@ -316,20 +348,6 @@ class Client {
     }
   }
 
-  /** @param {string} method @param {string | URL} url @param {MethodOptions} [options] */
-  #requestMethod(method, url, options) {
-    if (options === undefined) return this.request(url, { method });
-    if (options === null || typeof options !== 'object') return this.request(url, options);
-
-    let route;
-    try {
-      route = requestRouteValue(options);
-    } catch (error) {
-      return Promise.reject(translated(error));
-    }
-    return this.request(url, { ...options, method, route });
-  }
-
   /** @param {string | URL} url @param {import('../index.js').WebSocketOptions} [options] */
   websocket(url, options) { return openWebSocket(this.#native, this, url, options, this.#defaults.headers); }
 
@@ -341,84 +359,52 @@ class Client {
     );
   }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  get(url, options) { return this.#requestMethod('GET', url, options); }
+  get(url, options) { return this.#send(url, options, 'GET'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  head(url, options) { return this.#requestMethod('HEAD', url, options); }
+  head(url, options) { return this.#send(url, options, 'HEAD'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  post(url, options) { return this.#requestMethod('POST', url, options); }
+  post(url, options) { return this.#send(url, options, 'POST'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  put(url, options) { return this.#requestMethod('PUT', url, options); }
+  put(url, options) { return this.#send(url, options, 'PUT'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  patch(url, options) { return this.#requestMethod('PATCH', url, options); }
+  patch(url, options) { return this.#send(url, options, 'PATCH'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  delete(url, options) { return this.#requestMethod('DELETE', url, options); }
+  delete(url, options) { return this.#send(url, options, 'DELETE'); }
   /** @param {string | URL} url @param {MethodOptions} [options] */
-  options(url, options) { return this.#requestMethod('OPTIONS', url, options); }
+  options(url, options) { return this.#send(url, options, 'OPTIONS'); }
 
   /** @param {string} url @param {string} cookie */
   setCookie(url, cookie) {
-    try {
-      this.#native.setCookie(url, cookie);
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.setCookie(url, cookie));
   }
 
   /** @param {string} url */
   cookieValue(url) {
-    try {
-      return this.#native.cookieValue(url);
-    } catch (error) {
-      throw translated(error);
-    }
+    return callNativeSync(() => this.#native.cookieValue(url));
   }
 
   clearCookies() {
-    try {
-      this.#native.clearCookies();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearCookies());
   }
 
   clearDnsCache() {
-    try {
-      this.#native.clearDnsCache();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearDnsCache());
   }
 
   clearAltSvc() {
-    try {
-      this.#native.clearAltSvc();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearAltSvc());
   }
 
   clearAltSvcRacingHistory() {
-    try {
-      this.#native.clearAltSvcRacingHistory();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearAltSvcRacingHistory());
   }
 
   clearClientHints() {
-    try {
-      this.#native.clearClientHints();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.clearClientHints());
   }
 
   clearSessionTickets() {
-    try {
-      return this.#native.clearSessionTickets();
-    } catch (error) {
-      throw translated(error);
-    }
+    return callNativeSync(() => this.#native.clearSessionTickets());
   }
 
   async closeIdleConnections() {
@@ -455,11 +441,7 @@ class Client {
   /** @param {{timeoutMs?: number}} [options] */
   async destroy({ timeoutMs = 5000 } = {}) {
     this.#checkShutdown(timeoutMs);
-    try {
-      this.#native.destroy();
-    } catch (error) {
-      throw translated(error);
-    }
+    callNativeSync(() => this.#native.destroy());
     await this.close({ timeoutMs });
   }
 

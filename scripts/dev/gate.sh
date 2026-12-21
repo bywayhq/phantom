@@ -377,12 +377,12 @@ if ! PYO3_PYTHON=$("${python[@]}" python -c 'import sys; sys.stdout.write(sys.ex
 fi
 export PYO3_PYTHON
 capture_python=(uv run --no-project --python 3.12)
-defer_capture=false
+defer_timing_tests=false
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*)
     capture_version=$(tr -d '\r\n' <scripts/capture/windows-python-version.txt)
     capture_python=(uv run --no-project --python "$capture_version")
-    defer_capture=true
+    defer_timing_tests=true
     ;;
 esac
 
@@ -436,6 +436,10 @@ chain_linux() {
   [[ $quick == true ]] && return
   run_step linux-msrv - "$lock" "$wsl_cargo" --target-name msrv     "+$msrv" check -j "$jobs" --workspace --all-targets --locked
 }
+dev_tests() {
+  run_step dev-tests - "${python[@]}" \
+    python -m unittest discover -s scripts/dev/tests -p 'test_*.py'
+}
 capture_tests() {
   run_step capture-tests - "${capture_python[@]}" --with aioquic==1.9.2 --with h2==4.4.1 \
     --with hpack==4.2.0 python -m unittest discover -s scripts/capture/tests -p 'test_*.py'
@@ -444,13 +448,12 @@ chain_python() {
   local ruff=(uvx ruff@0.17.6) paths=(scripts/capture scripts/conformance scripts/dev scripts/docs scripts/release bindings/python)
   run_step ruff-check - "${ruff[@]}" check "${paths[@]}"
   run_step ruff-format - "${ruff[@]}" format --check "${paths[@]}"
-  [[ $defer_capture == true ]] || capture_tests
+  [[ $defer_timing_tests == true ]] || capture_tests
   run_step conformance-tests - "${capture_python[@]}" --with aioquic==1.9.2 \
     python -m unittest discover -s scripts/conformance/tests -p 'test_*.py'
   run_step docs-tests - "${python[@]}" \
     python -m unittest discover -s scripts/docs/tests -p 'test_*.py'
-  run_step dev-tests - "${python[@]}" \
-    python -m unittest discover -s scripts/dev/tests -p 'test_*.py'
+  [[ $defer_timing_tests == true ]] || dev_tests
   run_step docs-check - "${python[@]}" python scripts/docs/check_docs.py
   run_step tool-pins - bash scripts/ci/check-tool-pins.sh
   run_step unsafe-boundaries - bash scripts/ci/check-unsafe-boundaries.sh
@@ -485,9 +488,10 @@ else
   fi
 fi
 wait "${pids[@]}"
-if [[ $quick == false && $defer_capture == true ]]; then
-  # Windows loopback capture deadlines also include subprocess and event-loop
-  # scheduling. Keep these checks out of the build and native-test overlap.
+if [[ $quick == false && $defer_timing_tests == true ]]; then
+  # Lock probes and loopback captures include Windows process startup in their deadlines.
+  launch dev_tests
+  wait "$!"
   launch capture_tests
   wait "$!"
 fi
