@@ -3,21 +3,45 @@
 from __future__ import annotations
 
 import json as _json
-from collections.abc import (
-    Callable,
-)
+from collections.abc import Callable
 from dataclasses import dataclass
 from dataclasses import field as _field
-from typing import (
-    Literal,
-    cast,
-)
+from typing import Literal, TypedDict, cast
+
+from typing_extensions import Unpack
 
 from . import _native
 from ._errors import _P, _T, ProfileError, _call
 from ._native import NativeProfile as _NativeProfile
 from ._profile_catalog import ProfileCatalogEntry, _catalog_entry
 from ._request import _CatalogContext
+
+
+class _TlsOverrides(TypedDict, total=False):
+    close_notify: bool
+    session_ticket_order: Literal["NewestFirst", "OldestConnectionFirst", "OldestFirst"]
+    record_size_limit: int | None
+
+
+class _Http1Overrides(TypedDict, total=False):
+    max_connections_per_origin: int
+
+
+class _HeadersPriority(TypedDict, total=False):
+    dependency_stream_id: int
+    weight: int
+    exclusive: bool
+
+
+class _Http2Overrides(TypedDict, total=False):
+    headers_priority: _HeadersPriority | None
+    pseudo_header_order: list[Literal["Method", "Authority", "Scheme", "Path"]]
+
+
+class _BrowserOverrides(TypedDict, total=False):
+    tls: _TlsOverrides
+    http1: _Http1Overrides
+    http2: _Http2Overrides
 
 
 def _profile_call(
@@ -72,8 +96,13 @@ class Profile:
         return _catalog_entry(_profile_call(_native.NativeProfile.catalog_entry, name))
 
     @classmethod
-    def browser(cls, selector: str) -> Profile:
-        """Load a built-in browser recipe with its declared default context."""
+    def browser(cls, selector: str, **overrides: Unpack[_BrowserOverrides]) -> Profile:
+        """Keep the browser's default context and replace only supplied settings."""
+        if overrides:
+            document = _json.dumps(overrides, allow_nan=False).encode()
+            return cls._wrap(
+                _profile_call(_native.NativeProfile.browser, selector, document)
+            )
         return cls._wrap(_profile_call(_native.NativeProfile.browser, selector))
 
     @classmethod

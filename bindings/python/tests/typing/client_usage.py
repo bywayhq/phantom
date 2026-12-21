@@ -912,3 +912,26 @@ async def logical_hook_consumer(url: str) -> None:
             url, protocol="h2", request_hooks=AsyncRequestHooks(on_response=response)
         ) as async_source:
             print((await anext(async_source)).data)
+
+
+def browser_clients(url: str) -> None:
+    profile = Profile.browser(
+        "chrome-154-windows",
+        tls={"close_notify": False, "session_ticket_order": "OldestConnectionFirst"},
+        http2={"headers_priority": None},
+    )
+    with Client.browser(profile, timeout_ms=5000, base_url=url) as client:
+        snapshot: BufferedResponse = client.request_buffered(
+            "GET", "/", max_bytes=10
+        ).check_status()
+        snapshot.text()
+        with client.get("/") as response:
+            response.check_status().read(max_bytes=10)
+
+
+async def async_browser_client(url: str) -> None:
+    async with (
+        AsyncClient.browser("chrome-154-windows", timeout_ms=5000) as client,
+        client.stream("GET", url) as response,
+    ):
+        await response.check_status().read(max_bytes=10)

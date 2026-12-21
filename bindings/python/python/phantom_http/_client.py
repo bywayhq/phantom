@@ -108,6 +108,31 @@ class _ClientFields(TypedDict, total=False):
     proxy_server_spki_pins: tuple[bytes, ...]
 
 
+class _BrowserOptions(TypedDict, total=False):
+    protocol: _Protocol
+    http1_write_strategy: _Http1WriteStrategy
+    proxy: _ProxyInput | _Inherit
+    environment_proxies: EnvironmentProxies | None
+    cookies: bool | CookieLimits
+    timeout_ms: int | None
+    base_url: str | None
+    trust: Trust | None
+    timeouts: Timeouts | None
+    redirect_policy: RedirectPolicy | None
+    retry_policy: RetryPolicy | None
+    client_certificate: ClientCertificate | None
+    client_certificates_for: tuple[tuple[str, ClientCertificate], ...]
+    network: NetworkOptions | None
+    pool: PoolOptions | None
+    transport_diagnostics: TransportDiagnostics | None
+
+
+class _AsyncBrowserOptions(_BrowserOptions, total=False):
+    tcp_connector: AsyncTcpConnector | None
+    header_hooks: Iterable[_header_hooks.AsyncHeaderHook]
+    request_hooks: _request_hooks.Observers | None
+
+
 def _shutdown_timeout(timeout_ms: int) -> None:
     if type(timeout_ms) is not int:
         raise TypeError("timeout_ms must be an integer")
@@ -119,9 +144,18 @@ class AsyncClient:
     """Reuse connections and cookies; header_hooks apply to ordinary HTTP sends."""
 
     @classmethod
-    def browser(cls, selector: str) -> AsyncClient:
-        """Use a built-in browser recipe and its declared default context."""
-        return cls(profile=Profile.browser(selector), context="profile")
+    def browser(
+        cls,
+        selector: str | Profile,
+        *,
+        context: _Context = "profile",
+        **options: Unpack[_AsyncBrowserOptions],
+    ) -> AsyncClient:
+        """Use the selected or derived profile's template unless overridden."""
+        profile = (
+            selector if isinstance(selector, Profile) else Profile.browser(selector)
+        )
+        return cls(profile=profile, context=context, **options)
 
     def __init__(
         self,

@@ -8,9 +8,9 @@ from phantom_http import Client
 
 PROFILE = "chrome-154-windows"
 
-with Client.browser(PROFILE) as client:
+with Client.browser(PROFILE, timeout_ms=30_000) as client:
     response = client.request_buffered(
-        "GET", "https://example.com/", max_bytes=1_000_000, timeout_ms=30_000
+        "GET", "https://example.com/", max_bytes=1_000_000
     )
     response.raise_for_status()
     print(response.status, len(response.content))
@@ -52,24 +52,27 @@ and its default and available request contexts. For example,
 `entry.evidence("http3")` returns its HTTP/3 record if one is present.
 `profile.catalog_metadata` links a catalog-created profile to its record.
 
-`Client.browser(selector)` and `AsyncClient.browser(selector)` attach the
-selected recipe's declared default.
+`Client.browser()` and `AsyncClient.browser()` accept a selector or a
+`Profile` plus the usual client options, including `base_url` and `timeout_ms`.
+They use the profile's attached template by default. Pass `context="raw"`
+to omit it or name a different context on the client or a single request.
 
 ```python
 from phantom_http import Client, Profile
 
-profile = Profile.from_declaration(
-    {
-        "base": "chrome-154-windows",
-        "context": "navigation",
-        "overrides": {"tls": {"close_notify": False}},
-    }
-)
-print(profile.inspect())
-with Client(profile=profile, context="profile") as client:
-    with client.get("https://example.com/") as response:
-        print(response.status)
+profile = Profile.browser("chrome-154-windows", tls={"close_notify": False})
+with Client.browser(profile, base_url="https://example.com/") as client:
+    with client.get("/") as response:
+        print(response.check_status().status)
 ```
+
+`Profile.browser()` keeps the default template and accepts sparse `tls`,
+`http1` and `http2` settings. Omitted fields inherit. For example,
+`http2={"headers_priority": None}` clears the optional priority, while
+`pseudo_header_order` replaces the entire list in the supplied order.
+For other layers or a recipe without a default template, use
+`Profile.from_declaration({"base": PROFILE, "context": "navigation", "overrides": {}})`.
+Omitting `context` from a declaration leaves the profile without a default template.
 
 `inspect()` groups required caller headers by context and protocol. A custom
 profile reports its pinned base ID. Use `context="raw"` to omit the template.
@@ -420,7 +423,9 @@ Choose either `template=` or `context=` for a request.
 Responses expose ordered byte-valued headers, `status`, `url`,
 `redirects_followed` and `connection_setup_retries`. The last count covers
 caller-enabled setup retries only. HTTP error statuses remain responses until
-you call `raise_for_status()` for a 4xx or 5xx status.
+you call `raise_for_status()` or `check_status()` for a 4xx or 5xx status.
+On success, `raise_for_status()` returns `None` and `check_status()` returns the
+same response for chaining. Neither consumes a streaming body.
 
 ### Prepare a reusable request
 
