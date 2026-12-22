@@ -95,14 +95,16 @@ func completionPump() {
 			cancel = pump.headerCancels[event.Operation]
 			delete(pump.headerCancels, event.Operation)
 		}
+		idle := len(pump.pending) == 0
 		pump.mu.Unlock()
 		if cancel != nil {
 			cancel()
 		}
 		if channel != nil {
 			channel <- event
-			if event.kind == 1 || event.kind == 4 {
-				// Upload producers need acknowledgements and part demand to continue.
+			if event.kind == 1 || event.kind == 4 || idle {
+				// Give an upload producer or the last waiter a turn before
+				// entering another blocking native wait.
 				runtime.Gosched()
 			}
 		} else {
