@@ -154,8 +154,14 @@ function requestOptions(input) {
 /** @param {RequestDefaults} defaults @param {string | URL} url
  * @param {RequestOptions} [input] @param {string} [method]
  * @returns {{url: string, options: PreparedRequestOptions}} */
-function prepareRequest(defaults, url, input = {}, method) {
-  const options = requestOptions(input);
+function prepareRequest(defaults, url, input, method) {
+  if (input === undefined && defaults.context !== undefined && defaults.headers.length === 0) {
+    return {url: requestUrl(url, undefined), options: {
+      method: method ?? 'GET', protocol: defaults.protocol, context: defaults.context,
+      body: undefined, route: undefined, headers: undefined, trailers: undefined,
+    }};
+  }
+  const options = requestOptions(input === undefined ? {} : input);
   const protocol = options.protocol === undefined ? defaults.protocol : options.protocol;
   const context = options.context === undefined ? defaults.context : options.context;
   validateSelections(protocol, context);

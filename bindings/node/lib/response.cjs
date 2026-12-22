@@ -38,14 +38,14 @@ class Response {
   #bodyStarted = false;
   #events = false;
 
-  /** @param {NativeResponse} response @param {() => void} cleanup
+  /** @param {NativeResponse} response @param {(() => void) | undefined} cleanup
    * @param {unknown} owner @param {UploadOutcome | undefined} [upload] */
   constructor(response, cleanup, owner, upload) {
     this.#native = response;
     this.#cleanup = cleanup;
     this.#owner = owner;
     this.#upload = upload;
-    abandonedResponses.register(this, cleanup, this);
+    if (cleanup) abandonedResponses.register(this, cleanup, this);
 
     this.status = response.status;
     this.protocol = response.protocol;
@@ -108,10 +108,12 @@ class Response {
   }
 
   #finished() {
-    this.#cleanup?.();
-    this.#cleanup = undefined;
+    if (this.#cleanup) {
+      this.#cleanup();
+      this.#cleanup = undefined;
+      abandonedResponses.unregister(this);
+    }
     this.#owner = undefined;
-    abandonedResponses.unregister(this);
   }
 
   #checkMultipartWait() {

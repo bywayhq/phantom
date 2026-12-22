@@ -329,7 +329,7 @@ class Client {
         throw new PhantomError('Cancelled', 'request was cancelled');
       }
 
-      return new Response(response, cleanup, this, producer);
+      return new Response(response, upload || abortListener ? cleanup : undefined, this, producer);
     } catch (error) {
       cancellation.cancel();
       cleanup();
