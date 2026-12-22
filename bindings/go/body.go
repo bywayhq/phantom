@@ -162,11 +162,13 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 			result = next
 		}
 		output := result[len(result):min(maximum, cap(result))]
+		batch := bufferedCapacity
 		if probing {
-			// Check for EOF without growing a full buffer.
+			// A single excess byte settles the limit. Do not await more frames or trailers.
 			output = probe[:]
+			batch = 0
 		}
-		n, err := body.readInto(output, bufferedCapacity)
+		n, err := body.readInto(output, batch)
 		if n > remaining {
 			return nil, &Error{Kind: "response_body_limit"}
 		}

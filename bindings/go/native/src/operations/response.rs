@@ -147,32 +147,31 @@ impl ReadLease {
             return Err(Failure::new("body_type"));
         };
         let next = async {
-            // Streaming reads return immediately. Only ReadAll may wait across frames.
-            let mut batch = Vec::new();
+            if !fill_pending(body, pending).await? {
+                return Ok::<_, Failure>((Bytes::new(), true));
+            }
+            let first = pending.split_to(maximum.min(pending.len()));
+            // Streaming reads must return even when the next frame stalls.
+            if !buffered {
+                return Ok((first, false));
+            }
+            // ReadAll needs EOF even for an exact fit. Keep any next frame for
+            // the following read without consuming bytes beyond this batch.
+            if !fill_pending(body, pending).await? {
+                return Ok((first, true));
+            }
+            if first.len() == maximum {
+                return Ok((first, false));
+            }
+            let mut batch = Vec::with_capacity(maximum);
+            batch.extend_from_slice(&first);
+            drop(first);
             loop {
-                while pending.is_empty() {
-                    let Some(frame) = body.frame().await else {
-                        return Ok::<_, Failure>((Bytes::from(batch), true));
-                    };
-                    if let Ok(data) = frame
-                        .map_err(|error| {
-                            crate::multipart::request_failure(&error)
-                                .unwrap_or_else(|| Failure::from(error))
-                        })?
-                        .into_data()
-                    {
-                        *pending = data;
-                    }
-                }
                 let remaining = maximum - batch.len();
-                let chunk = pending.split_to(remaining.min(pending.len()));
-                if !buffered || (batch.is_empty() && chunk.len() == maximum) {
-                    return Ok((chunk, false));
+                batch.extend_from_slice(&pending.split_to(remaining.min(pending.len())));
+                if !fill_pending(body, pending).await? {
+                    return Ok((Bytes::from(batch), true));
                 }
-                if batch.is_empty() {
-                    batch.reserve_exact(maximum);
-                }
-                batch.extend_from_slice(&chunk);
                 if batch.len() == maximum {
                     return Ok((Bytes::from(batch), false));
                 }
@@ -206,6 +205,23 @@ impl ReadLease {
             Ok(ReadResult::Data(bytes))
         }
     }
+}
+
+async fn fill_pending(body: &mut ResponseBody, pending: &mut Bytes) -> Result<bool, Failure> {
+    while pending.is_empty() {
+        let Some(frame) = body.frame().await else {
+            return Ok(false);
+        };
+        if let Ok(data) = frame
+            .map_err(|error| {
+                crate::multipart::request_failure(&error).unwrap_or_else(|| Failure::from(error))
+            })?
+            .into_data()
+        {
+            *pending = data;
+        }
+    }
+    Ok(true)
 }
 
 pub(super) struct Head {

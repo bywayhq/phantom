@@ -169,7 +169,7 @@ func TestBufferedReadReturnsMultipleFramesAndTrailersInOneCompletion(t *testing.
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	output := make([]byte, capacity)
+	output := make([]byte, len(payload))
 	n, err := response.Body.readInto(output, capacity)
 	if err != io.EOF || !bytes.Equal(output[:n], payload) {
 		t.Fatalf("one completion returned %d of %d bytes, %v", n, len(payload), err)
@@ -204,4 +204,34 @@ func TestReadAllCancellationDropsBufferedPrefix(t *testing.T) {
 		t.Fatalf("canceled read returned %d bytes, %v", len(data), err)
 	}
 	responseTrailers(t, response, TrailersUnavailable)
+}
+
+func TestReadAllRejectsExcessByteWithoutWaitingForTrailers(t *testing.T) {
+	client := newClient(t)
+	for _, limit := range []int{0, 1, 4096, maxChunk, 256 << 10} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Trailer", "X-Finished")
+			if limit > 0 {
+				_, _ = w.Write(make([]byte, limit))
+				w.(http.Flusher).Flush()
+			}
+			_, _ = w.Write([]byte("x"))
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+		}))
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		response, err := client.Do(ctx, NewGetRequest(server.URL))
+		if err != nil {
+			cancel()
+			server.Close()
+			t.Fatal(err)
+		}
+		data, err := response.Body.ReadAll(limit)
+		cancel()
+		server.Close()
+		if kind(err) != "response_body_limit" || data != nil {
+			t.Fatalf("limit %d: got %d bytes, %v", limit, len(data), err)
+		}
+		responseTrailers(t, response, TrailersUnavailable)
+	}
 }
