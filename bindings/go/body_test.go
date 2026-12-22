@@ -76,3 +76,21 @@ func TestReadAllPreservesBytesAcrossChunksAndChecksExactLimit(t *testing.T) {
 		t.Fatalf("empty: %q, %v", data, err)
 	}
 }
+
+func TestReadAllDoesNotRetainAnExtraChunkAtEOF(t *testing.T) {
+	client := newClient(t)
+	for _, size := range []int{4096, 4097, maxChunk, maxChunk + 1} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write(make([]byte, size))
+		}))
+		defer server.Close()
+		response, err := client.Do(context.Background(), NewGetRequest(server.URL))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := response.Body.ReadAll(math.MaxInt)
+		if err != nil || len(data) != size || cap(data) >= 2*size {
+			t.Fatalf("size %d: len=%d cap=%d err=%v", size, len(data), cap(data), err)
+		}
+	}
+}

@@ -135,6 +135,12 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 			if len(result) == 0 {
 				return nil, nil
 			}
+			// Avoid retaining a full read slab after a short final frame.
+			if len(result) <= cap(result)/2 {
+				compact := make([]byte, len(result))
+				copy(compact, result)
+				return compact, nil
+			}
 			return result, nil
 		}
 		if err != nil {
