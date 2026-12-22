@@ -176,6 +176,7 @@ def main():
         environment, clients = prepare(directory, args.release.resolve())
         if args.competitors:
             clients.update(competitors(directory))
+            clients["node-reuse"] = [*clients["node"], "--reuse"]
         builds = [(revision(ROOT), environment, clients, sys.stdout)]
         if args.baseline:
             root = args.baseline.resolve()

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reuse a fixed Buffer or Uint8Array with Node.js `response.bytesInto(destination)`.
+- Batch Go buffered body reads and reduce Windows loopback stalls on large responses.
+
 - Reduce copying when reading response bodies in Go, Node.js and Python.
 - Fix a Python interpreter shutdown crash when a native completion worker
   was still returning a request result.

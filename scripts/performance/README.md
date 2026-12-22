@@ -68,7 +68,9 @@ scripts/dev/with-cargo-lock.sh cargo build --release --locked --manifest-path sc
 python scripts/performance/run.py --competitors --client-cpu 0 --peer-cpu 1 --count 400 --rounds 5 > target/competitors.jsonl
 ```
 
-This separate run adds reqwest, fasthttp, Undici and aiohttp. All clients
+This separate run adds reqwest, fasthttp, Undici and aiohttp. The additional
+`node-reuse` row measures Phantom with a single preallocated destination for
+`bytesInto()`. Compare the default `node` row for fresh buffers. All clients
 reuse a connection-capable client, buffer each response and check its status
 and length. Library defaults differ in headers and features. Treat this as
 an HTTP/1 comparison only. Record the host load, OS and runtime versions.
