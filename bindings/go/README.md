@@ -273,7 +273,8 @@ A false marker can mean the protocol decoder did not retain it. HTTP error
 statuses remain responses; inspect `Status` before consuming the body.
 
 `Body.ReadAll(maximum)` collects within your limit and closes the body on
-success or failure. To stream to a writer, use the standard `io.Copy`:
+success or failure. It batches up to 256 KiB per native read when the library
+supports it. To stream to a writer, use the standard `io.Copy`:
 
 ```go
 func download(ctx context.Context, client *phantom.Client, url string, out io.Writer) error {
@@ -285,8 +286,8 @@ func download(ctx context.Context, client *phantom.Client, url string, out io.Wr
 }
 ```
 
-Add `io` to your imports. Copying imposes no total download limit. Reads pull
-up to 64 KiB at a time. Content stays encoded unless you set
+Add `io` to your imports. Copying imposes no total download limit.
+`Body.Read` pulls up to 64 KiB at a time. Content stays encoded unless you set
 `Request.ContentDecoding = phantom.AdvertisedDecoding(limit)` and supply
 `Accept-Encoding`. The decoded-stream limit and collection limit are separate.
 `DecodedContentCodings` records the selected chain; headers remain unchanged.
