@@ -24,7 +24,7 @@ var benchmarkPayloads = [...]struct {
 func BenchmarkClient(b *testing.B) {
 	for _, payload := range benchmarkPayloads {
 		b.Run(payload.name, func(b *testing.B) {
-			read := benchmarkClientRead(b, payload.size)
+			read := benchmarkClientRead(b, payload.size, false)
 			for b.Loop() {
 				if err := read(); err != nil {
 					b.Fatal(err)
@@ -39,7 +39,7 @@ func BenchmarkClient(b *testing.B) {
 func BenchmarkClientParallel(b *testing.B) {
 	for _, payload := range benchmarkPayloads {
 		b.Run(payload.name, func(b *testing.B) {
-			read := benchmarkClientRead(b, payload.size)
+			read := benchmarkClientRead(b, payload.size, false)
 			workers := make(chan struct{}, 32)
 			b.RunParallel(func(pb *testing.PB) {
 				workers <- struct{}{}
@@ -56,7 +56,20 @@ func BenchmarkClientParallel(b *testing.B) {
 	}
 }
 
-func benchmarkClientRead(b *testing.B, size int) func() error {
+func BenchmarkClientReadAll(b *testing.B) {
+	for _, payload := range benchmarkPayloads {
+		b.Run(payload.name, func(b *testing.B) {
+			read := benchmarkClientRead(b, payload.size, true)
+			for b.Loop() {
+				if err := read(); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func benchmarkClientRead(b *testing.B, size int, buffered bool) func() error {
 	b.Helper()
 	payload := make([]byte, size)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -77,6 +90,13 @@ func benchmarkClientRead(b *testing.B, size int) func() error {
 		response, err := client.Do(context.Background(), request)
 		if err != nil {
 			return err
+		}
+		if buffered {
+			data, err := response.Body.ReadAll(size)
+			if err != nil || len(data) != size {
+				return fmt.Errorf("collected body: bytes=%d read=%v", len(data), err)
+			}
+			return nil
 		}
 		n, err := io.Copy(io.Discard, response.Body)
 		closeErr := response.Body.Close()

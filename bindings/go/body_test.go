@@ -1,7 +1,9 @@
 package phantom
 
 import (
+	"bytes"
 	"context"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -37,5 +39,40 @@ func TestInvalidCollectionLimitClosesBodyAndAllowsRepeatedClose(t *testing.T) {
 	case <-disconnected:
 	case <-time.After(3 * time.Second):
 		t.Fatal("invalid collection did not close the native response")
+	}
+}
+
+func TestReadAllPreservesBytesAcrossChunksAndChecksExactLimit(t *testing.T) {
+	payload := make([]byte, 2*maxChunk+17)
+	for i := range payload {
+		payload[i] = byte(i)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/empty" {
+			_, _ = w.Write(payload)
+		}
+	}))
+	defer server.Close()
+	client := newClient(t)
+	for _, limit := range []int{0, len(payload) - 1, len(payload), math.MaxInt} {
+		response, err := client.Do(context.Background(), NewGetRequest(server.URL))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := response.Body.ReadAll(limit)
+		if limit < len(payload) {
+			if kind(err) != "response_body_limit" || data != nil {
+				t.Fatalf("limit %d: len=%d err=%v", limit, len(data), err)
+			}
+		} else if err != nil || !bytes.Equal(data, payload) {
+			t.Fatalf("limit %d: len=%d err=%v", limit, len(data), err)
+		}
+	}
+	empty, err := client.Do(context.Background(), NewGetRequest(server.URL+"/empty"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, err := empty.Body.ReadAll(0); err != nil || data != nil {
+		t.Fatalf("empty: %q, %v", data, err)
 	}
 }

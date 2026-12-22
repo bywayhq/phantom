@@ -13,7 +13,7 @@ type completion struct {
 	Operation uint64
 	Error     *Error
 	kind      uint64
-	data      []byte
+	readBytes int
 	head      *responseHead
 	eof       bool
 	trailers  ResponseTrailers
@@ -23,10 +23,15 @@ type completion struct {
 	logical   *logicalCall
 }
 
+type pendingOperation struct {
+	channel chan completion
+	output  []byte
+}
+
 var pump struct {
 	once          sync.Once
 	mu            sync.Mutex
-	pending       map[uint64]chan completion
+	pending       map[uint64]pendingOperation
 	headerCancels map[uint64]context.CancelFunc
 	failure       error
 }
@@ -58,21 +63,31 @@ func completionPump() {
 			pump.mu.Lock()
 			pump.failure = err
 			pending := pump.pending
-			pump.pending = make(map[uint64]chan completion)
+			pump.pending = make(map[uint64]pendingOperation)
 			cancels := pump.headerCancels
 			pump.headerCancels = nil
 			pump.mu.Unlock()
-			for id, channel := range pending {
+			for id, waiter := range pending {
 				if cancel := cancels[id]; cancel != nil {
 					cancel()
 				}
 				_ = control("cancel", "operation", id)
-				channel <- completion{Error: &Error{Kind: "native_abi", cause: err}}
+				waiter.channel <- completion{Error: &Error{Kind: "native_abi", cause: err}}
 			}
 			return
 		}
 		pump.mu.Lock()
-		channel := pump.pending[event.Operation]
+		waiter := pump.pending[event.Operation]
+		channel := waiter.channel
+		// Cancellation unregisters the destination under this same lock. No
+		// caller buffer may be touched after Read returns, even on cancellation.
+		if channel != nil && event.readBytes != 0 {
+			if event.readBytes > len(waiter.output) {
+				event.Error = &Error{Kind: "native_abi"}
+			} else {
+				copy(waiter.output, data[:event.readBytes])
+			}
+		}
 		var cancel context.CancelFunc
 		if event.kind != 6 && event.kind != 7 && event.kind != 8 && event.kind != 9 && event.kind != 10 {
 			delete(pump.pending, event.Operation)
@@ -110,12 +125,19 @@ func performSubmitted(ctx context.Context, submit func() (uint64, error), starte
 }
 
 func performSubmittedWithHooks(ctx context.Context, submit func() (uint64, error), started func(), accept func(completion) error, hooks *requestHooks) error {
-	return performSubmittedWithCustody(ctx, submit, started, accept, hooks, nil)
+	return performOperation(ctx, submit, started, accept, operationOptions{hooks: hooks})
 }
 
-// With terminal custody, the caller resolves cancellation and native error
-// causes before acknowledging the operation, including on early return or panic.
-func performSubmittedWithCustody(ctx context.Context, submit func() (uint64, error), started func(), accept func(completion) error, hooks *requestHooks, terminal *uint64) error {
+type operationOptions struct {
+	hooks  *requestHooks
+	output []byte
+	// The caller takes custody of terminal acknowledgement to resolve
+	// cancellation and native errors before releasing the operation.
+	terminal *uint64
+}
+
+func performOperation(ctx context.Context, submit func() (uint64, error), started func(), accept func(completion) error, options operationOptions) error {
+	hooks, terminal := options.hooks, options.terminal
 	if ctx == nil {
 		return &Error{Kind: "invalid_context"}
 	}
@@ -125,7 +147,7 @@ func performSubmittedWithCustody(ctx context.Context, submit func() (uint64, err
 	if err := ensureNativeIdentity(); err != nil {
 		return err
 	}
-	pump.once.Do(func() { pump.pending = make(map[uint64]chan completion); go completionPump() })
+	pump.once.Do(func() { pump.pending = make(map[uint64]pendingOperation); go completionPump() })
 	// Register before the pump can dispatch a very fast completion.
 	pump.mu.Lock()
 	if err := ctx.Err(); err != nil {
@@ -151,7 +173,7 @@ func performSubmittedWithCustody(ctx context.Context, submit func() (uint64, err
 		capacity = 2
 	}
 	channel := make(chan completion, capacity)
-	pump.pending[operation] = channel
+	pump.pending[operation] = pendingOperation{channel: channel, output: options.output}
 	if hooks != nil {
 		if pump.headerCancels == nil {
 			pump.headerCancels = make(map[uint64]context.CancelFunc)
@@ -170,8 +192,12 @@ func performSubmittedWithCustody(ctx context.Context, submit func() (uint64, err
 		pump.mu.Unlock()
 		_ = control("cancel", "operation", operation)
 	}
-	stop := context.AfterFunc(ctx, cancel)
-	defer stop()
+	done := ctx.Done()
+	var stop func() bool
+	if done != nil {
+		stop = context.AfterFunc(ctx, cancel)
+		defer stop()
+	}
 	if hooks != nil {
 		defer func() {
 			pump.mu.Lock()
@@ -185,7 +211,6 @@ func performSubmittedWithCustody(ctx context.Context, submit func() (uint64, err
 	if started != nil {
 		started()
 	}
-	done := ctx.Done()
 	var hookFailure error
 	for {
 		select {
@@ -215,7 +240,9 @@ func performSubmittedWithCustody(ctx context.Context, submit func() (uint64, err
 				}
 				continue
 			}
-			stop()
+			if stop != nil {
+				stop()
+			}
 			if err := ctx.Err(); err != nil {
 				if hooks != nil {
 					_ = control("ack", "operation", operation)

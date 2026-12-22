@@ -63,18 +63,21 @@ func (body *Body) Read(output []byte) (int, error) {
 		return 0, body.owner.upload.wrap(&Error{Kind: "body_closed"})
 	}
 	maximum := min(len(output), maxChunk)
-	var bytes []byte
+	var count int
 	eof := false
 	var trailers ResponseTrailers
-	err := performSubmitted(body.ctx, func() (uint64, error) { return submitOperation(1, body.owner.id, uint64(maximum), nil) }, nil, func(event completion) error {
+	submit := func() (uint64, error) {
+		return submitOperation(1, body.owner.id, uint64(maximum), nil)
+	}
+	err := performOperation(body.ctx, submit, nil, func(event completion) error {
 		if event.kind != 2 && event.kind != 3 {
 			return &Error{Kind: "native_abi"}
 		}
 		eof = event.eof
 		trailers = event.trailers
-		bytes = event.data
+		count = event.readBytes
 		return nil
-	})
+	}, operationOptions{output: output[:maximum]})
 	runtime.KeepAlive(body)
 	if err != nil {
 		if kind := trailerProjectionError(err); kind != nil {
@@ -92,7 +95,7 @@ func (body *Body) Read(output []byte) (int, error) {
 		}
 		return 0, io.EOF
 	}
-	return copy(output, bytes), nil
+	return count, nil
 }
 
 // ReadAll collects at most maximum bytes and closes the body in all cases.
@@ -108,18 +111,30 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 	if maximum < 0 {
 		return nil, &Error{Kind: "invalid_body_limit"}
 	}
-	buffer := make([]byte, maxChunk)
+	result = make([]byte, 0, min(maximum, 4096))
+	var probe [1]byte
 	for {
-		size := min(len(buffer), maximum-len(result))
-		if size == 0 {
-			size = 1
+		remaining := maximum - len(result)
+		if remaining > 0 && len(result) == cap(result) {
+			growth := min(remaining, max(len(result), maxChunk-len(result)))
+			next := make([]byte, len(result), len(result)+growth)
+			copy(next, result)
+			result = next
 		}
-		length, err := body.Read(buffer[:size])
-		if length > maximum-len(result) {
+		output := result[len(result):cap(result)]
+		if remaining == 0 {
+			// Distinguish an exact fit from a body that exceeds the limit.
+			output = probe[:]
+		}
+		n, err := body.Read(output)
+		if n > remaining {
 			return nil, &Error{Kind: "response_body_limit"}
 		}
-		result = append(result, buffer[:length]...)
+		result = result[:len(result)+n]
 		if err == io.EOF {
+			if len(result) == 0 {
+				return nil, nil
+			}
 			return result, nil
 		}
 		if err != nil {

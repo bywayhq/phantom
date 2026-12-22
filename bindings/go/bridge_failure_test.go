@@ -33,7 +33,7 @@ func TestCompletionPumpFailurePreservesCauseForEveryWaiter(t *testing.T) {
 	}
 
 	waiters := []chan completion{make(chan completion, 1), make(chan completion, 1)}
-	pump.pending = map[uint64]chan completion{1: waiters[0], 2: waiters[1]}
+	pump.pending = map[uint64]pendingOperation{1: {channel: waiters[0]}, 2: {channel: waiters[1]}}
 	hookContext, stopHook := context.WithCancel(context.Background())
 	defer stopHook()
 	pump.headerCancels = map[uint64]context.CancelFunc{1: stopHook}

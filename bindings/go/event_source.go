@@ -238,7 +238,7 @@ func (source *EventSource) Next(ctx context.Context) (result SSEEvent, resultErr
 	if ctx.Done() != nil {
 		waitContext = context.WithoutCancel(ctx)
 	}
-	err := performSubmittedWithCustody(waitContext, func() (uint64, error) {
+	err := performOperation(waitContext, func() (uint64, error) {
 		var err error
 		operation, err = eventSourceOperation(1, source.id.Load())
 		admitted = err == nil
@@ -270,7 +270,7 @@ func (source *EventSource) Next(ctx context.Context) (result SSEEvent, resultErr
 		}
 		snapshot = value
 		return err
-	}, nil, terminalCustody)
+	}, operationOptions{terminal: terminalCustody})
 	runtime.KeepAlive(source)
 	if err := ctx.Err(); err != nil {
 		return SSEEvent{}, err
