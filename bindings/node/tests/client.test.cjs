@@ -352,6 +352,15 @@ test('text uses a byte bound, strict UTF-8 and the remaining body cursor', async
   assert.equal(await response.text(payload.length), 'h\u00e9\ud83d\ude80');
 });
 
+test('text preserves embedded NUL and removes exactly one UTF-8 BOM', async (t) => {
+  const payload = Buffer.from('\ufeff\ufeffa\0b');
+  const { url } = await peer(t, (req, res) => res.end(payload));
+  const client = makeClient();
+  t.after(() => client.close());
+  const response = await client.request(url, request);
+  assert.equal(await response.text(payload.length), '\ufeffa\0b');
+});
+
 test('JSON returns parsed values without content-type or status coercion', async (t) => {
   const cases = [
     ['null', null], ['true', true], ['42', 42], ['"text"', 'text'],

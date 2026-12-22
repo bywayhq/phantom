@@ -2,7 +2,7 @@
 'use strict';
 
 const { validateHeaderName } = require('node:http');
-const { inspect, TextDecoder } = require('node:util');
+const { inspect } = require('node:util');
 
 const { PhantomError, translated } = require('./errors.cjs');
 const { EventStream, eventLimits } = require('./events.cjs');
@@ -21,6 +21,7 @@ const { integer } = require('./validation.cjs');
  * headers: ResponseHeader[], trailers: ResponseTrailers,
  * read(maximumBytes: number): Promise<Buffer | null>,
  * collect(maximumBytes: number): Promise<Buffer>,
+ * collectText(maximumBytes: number): Promise<string | null>,
  * events(maximumLineBytes: number, maximumEventBytes: number): NativeEvents,
  * close(): void
  * }} NativeResponse */
@@ -153,7 +154,15 @@ class Response {
   }
 
   /** @param {number} maximumBytes @returns {Promise<Buffer>} */
-  async bytes(maximumBytes) {
+  bytes(maximumBytes) {
+    return this.#collect(maximumBytes, this.#native.collect);
+  }
+
+  /** @template T
+   * @param {number} maximumBytes
+   * @param {(this: NativeResponse, maximum: number) => Promise<T>} collect
+   * @returns {Promise<T>} */
+  async #collect(maximumBytes, collect) {
     this.#checkMultipartWait();
     integer(maximumBytes, 'maximumBytes');
     if (this.#events) throw new PhantomError('BodyUsed', 'response body belongs to its event stream');
@@ -165,7 +174,7 @@ class Response {
     this.#bodyStarted = true;
 
     try {
-      const body = await this.#native.collect(maximumBytes);
+      const body = await collect.call(this.#native, maximumBytes);
       this.#finished();
       if (this.#upload?.multipart) await this.#settleMultipart();
       return body;
@@ -179,14 +188,10 @@ class Response {
 
   /** @param {number} maximumBytes @returns {Promise<string>} */
   async text(maximumBytes) {
-    const body = await this.bytes(maximumBytes);
-    try {
-      return new TextDecoder('utf-8', { fatal: true }).decode(body);
-    } catch {
-      throw new PhantomError('TextDecode', 'response UTF-8 decoding failed');
-    } finally {
-      this.close();
-    }
+    const text = await this.#collect(maximumBytes, this.#native.collectText);
+    this.close();
+    if (text == null) throw new PhantomError('TextDecode', 'response UTF-8 decoding failed');
+    return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   }
 
   /** @param {number} maximumBytes @returns {Promise<unknown>} */
