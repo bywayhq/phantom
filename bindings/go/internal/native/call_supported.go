@@ -136,7 +136,7 @@ var BufferedReadCapacity = sync.OnceValue(func() int {
 		return 0
 	}
 	capacity, _, _ := purego.SyscallN(entry)
-	if capacity != 1<<20 {
+	if capacity != 256<<10 {
 		return 0
 	}
 	return int(capacity)

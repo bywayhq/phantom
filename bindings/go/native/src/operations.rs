@@ -43,7 +43,7 @@ pub(crate) mod websocket;
 pub(super) const MAX_METADATA: usize = 256 * 1024;
 pub(super) const MAX_COMMAND: usize = 64 * 1024;
 pub(super) const MAX_CHUNK: usize = 64 * 1024;
-pub(super) const MAX_BUFFERED_READ: usize = 1024 * 1024;
+pub(super) const MAX_BUFFERED_READ: usize = 256 * 1024;
 pub(super) const MAX_UPLOAD: usize = 8 * 1024 * 1024;
 const MAX_UPLOADS: usize = 16 * 1024 * 1024;
 const MAX_HANDLES: usize = 64;
