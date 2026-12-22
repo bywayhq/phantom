@@ -636,6 +636,9 @@ export class Response implements AsyncIterable<Buffer> {
   read(maximumBytes?: number): Promise<Buffer | null>;
   /** Collects the remaining body; exceeding the limit closes it and fails. */
   bytes(maximumBytes: number): Promise<Buffer>;
+  /** Collects the remaining body into a fixed, attached, non-shared view. Returns bytes written.
+   * If the body exceeds the destination, closes the body and leaves the view unchanged. */
+  bytesInto(destination: Uint8Array): Promise<number>;
   /** Decodes the remaining body as strict UTF-8 within the byte limit. */
   text(maximumBytes: number): Promise<string>;
   /** Parses the remaining body within the byte limit; validate the returned value. */

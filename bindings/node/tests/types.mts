@@ -104,6 +104,10 @@ async function use(): Promise<void> {
     file: {path: 'input.bin', maximumBytes: 1024},
   });
   const bytes: Buffer = await response.bytes(1024);
+  const count: number = await response.bytesInto(bytes);
+  await response.bytesInto(new Uint8Array(count));
+  // @ts-expect-error The destination must be a byte view.
+  await response.bytesInto(new ArrayBuffer(8));
   const ok: boolean = response.ok;
   const headerValues: Buffer[] = response.headerValues('content-type');
   const text: string = await response.text(1024);

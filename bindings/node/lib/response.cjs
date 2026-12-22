@@ -2,8 +2,9 @@
 'use strict';
 
 const { validateHeaderName } = require('node:http');
-const { inspect } = require('node:util');
+const { inspect, types } = require('node:util');
 
+const { apply, backingOf, lengthOf, offsetOf } = require('./bytes.cjs');
 const { PhantomError, translated } = require('./errors.cjs');
 const { EventStream, eventLimits } = require('./events.cjs');
 const { isUploadContext, uploadError } = require('./upload.cjs');
@@ -25,6 +26,22 @@ const { integer } = require('./validation.cjs');
  * events(maximumLineBytes: number, maximumEventBytes: number): NativeEvents,
  * close(): void
  * }} NativeResponse */
+
+const nativeCollect = require('./native.cjs').NativeResponse?.prototype.collect;
+const transfer = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'transfer')?.value;
+const detached = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached')?.get;
+const resizable = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'resizable')?.get;
+const setBytes = Uint8Array.prototype.set;
+
+/** @param {Uint8Array} view */
+function destinationLength(view) {
+  if (types.isUint8Array(view)) {
+    const backing = apply(backingOf, view, []);
+    if (!types.isSharedArrayBuffer(backing) && detached && !apply(detached, backing, [])
+        && resizable && !apply(resizable, backing, [])) return apply(lengthOf, view, []);
+  }
+  throw new PhantomError('InvalidArgument', 'destination must be a fixed, attached, non-shared Uint8Array or Buffer');
+}
 
 /** @type {FinalizationRegistry<() => void>} */
 const abandonedResponses = new FinalizationRegistry((cleanup) => cleanup());
@@ -156,6 +173,28 @@ class Response {
   /** @param {number} maximumBytes @returns {Promise<Buffer>} */
   bytes(maximumBytes) {
     return this.#collect(maximumBytes, this.#native.collect);
+  }
+
+  /** @param {Uint8Array} destination @returns {Promise<number>} */
+  async bytesInto(destination) {
+    const limit = destinationLength(destination);
+    const collect = this.#native.collect;
+    const body = await this.#collect(limit, collect);
+    const count = apply(lengthOf, body, []);
+    try {
+      // The caller may have transferred the destination during the read.
+      destinationLength(destination);
+      apply(setBytes, destination, [body]);
+      return count;
+    } finally {
+      // Release only a dedicated, private native allocation, never a pooled slice.
+      if (collect === nativeCollect && transfer && count >= 65536 && apply(offsetOf, body, []) === 0) {
+        const backing = apply(backingOf, body, []);
+        if (backing.byteLength === count && backing !== apply(backingOf, destination, [])) {
+          apply(transfer, backing, [0]);
+        }
+      }
+    }
   }
 
   /** @template T

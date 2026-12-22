@@ -170,6 +170,11 @@ after failure or abandonment, or `complete` after validated EOF. Complete
 `headers` retain ordered names and owned byte values, including duplicates;
 an empty list means no trailers. Completion survives later close or parse errors.
 
+To reuse storage across requests, call `const n = await response.bytesInto(buffer)`
+and use `buffer.subarray(0, n)`. Supply a fixed, attached, non-shared `Buffer` or
+`Uint8Array`. The remaining body is buffered up to the view's size and copied
+only after success. Overflow leaves the destination untouched and closes the body.
+
 Text is strict UTF-8 with one leading BOM removed. JSON returns `unknown` in
 TypeScript; validate its shape. Parsing is synchronous and cannot be interrupted
 by native deadlines. The byte limit bounds input, not parsed-object memory.
