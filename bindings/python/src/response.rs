@@ -195,8 +195,8 @@ fn check_chunk_size(maximum: usize) -> PyResult<()> {
     Ok(())
 }
 
-fn append_body(output: &mut Vec<u8>, bytes: &[u8], maximum: usize) -> PyResult<()> {
-    if bytes.len() > maximum.saturating_sub(output.len()) {
+fn check_body_limit(length: usize, remaining: usize) -> PyResult<()> {
+    if length > remaining {
         return Err(error::NativeError::new_err((
             "request",
             "response_body_limit",
@@ -204,6 +204,11 @@ fn append_body(output: &mut Vec<u8>, bytes: &[u8], maximum: usize) -> PyResult<(
             None::<String>,
         )));
     }
+    Ok(())
+}
+
+fn append_body(output: &mut Vec<u8>, bytes: &[u8], maximum: usize) -> PyResult<()> {
+    check_body_limit(bytes.len(), maximum.saturating_sub(output.len()))?;
     let length = output.len() + bytes.len();
     if length > output.capacity() {
         // Grow with observed data, without reserving the caller's entire bound.
@@ -282,6 +287,10 @@ pub(super) struct NativeResponse {
 }
 
 impl NativeResponse {
+    pub(super) async fn collect(&self, maximum: usize) -> PyResult<Bytes> {
+        collect_body(Arc::clone(&self.owner), maximum).await
+    }
+
     pub(super) fn new(response: phantom::Response<ResponseBody>) -> PyResult<Self> {
         Self::new_inner(response, None)
     }
@@ -509,45 +518,59 @@ impl NativeResponse {
 
     fn read<'py>(&self, py: Python<'py>, maximum: usize) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
-            let mut lease = ReadLease::acquire(&owner)?;
-            if matches!(lease.stream, Some(Stream::Events(_) | Stream::Text(_))) {
-                lease.restore()?;
-                return Err(error::input("body_consumed"));
-            }
-            let Some(Stream::Body(stream)) = lease.stream.as_mut() else {
-                if matches!(owner.state.load(Ordering::SeqCst), EXPIRED | ABORTED) {
-                    return Err(owner.closed_error());
-                }
-                return Ok(Vec::<u8>::new());
-            };
-            stream.head = None;
-            let changed = owner.changed.notified();
-            tokio::pin!(changed);
-            changed.as_mut().enable();
-            if owner.state.load(Ordering::SeqCst) != OPEN {
-                return Err(owner.closed_error());
-            }
-            let collect = async {
-                let mut output = Vec::new();
-                append_body(&mut output, &stream.pending, maximum)?;
-                stream.pending = Bytes::new();
-                while let Some(frame) = stream.body.frame().await {
-                    if let Ok(data) = frame.map_err(error::request)?.into_data() {
-                        append_body(&mut output, &data, maximum)?;
-                    }
-                }
-                Ok(output)
-            };
-            let output = tokio::select! {
-                biased;
-                () = &mut changed => Err(owner.closed_error()),
-                result = collect => result,
-            }?;
-            lease.complete()?;
-            Ok(output)
-        })
+        pyo3_async_runtimes::tokio::future_into_py(py, collect_body(owner, maximum))
     }
+}
+
+async fn collect_body(owner: Arc<BodyOwner>, maximum: usize) -> PyResult<Bytes> {
+    let mut lease = ReadLease::acquire(&owner)?;
+    if matches!(lease.stream, Some(Stream::Events(_) | Stream::Text(_))) {
+        lease.restore()?;
+        return Err(error::input("body_consumed"));
+    }
+    let Some(Stream::Body(stream)) = lease.stream.as_mut() else {
+        if matches!(owner.state.load(Ordering::SeqCst), EXPIRED | ABORTED) {
+            return Err(owner.closed_error());
+        }
+        return Ok(Bytes::new());
+    };
+    stream.head = None;
+    let changed = owner.changed.notified();
+    tokio::pin!(changed);
+    changed.as_mut().enable();
+    if owner.state.load(Ordering::SeqCst) != OPEN {
+        return Err(owner.closed_error());
+    }
+    let collect = async {
+        let Some(first) = stream.next_bytes(usize::MAX).await? else {
+            return Ok(Bytes::new());
+        };
+        check_body_limit(first.len(), maximum)?;
+        let Some(second) = stream.next_bytes(usize::MAX).await? else {
+            return Ok(first);
+        };
+        check_body_limit(second.len(), maximum - first.len())?;
+        let mut output = Vec::new();
+        output
+            .try_reserve_exact(first.len() + second.len())
+            .map_err(|_| PyMemoryError::new_err("response body allocation failed"))?;
+        output.extend_from_slice(&first);
+        output.extend_from_slice(&second);
+        drop((first, second));
+        while let Some(frame) = stream.body.frame().await {
+            if let Ok(data) = frame.map_err(error::request)?.into_data() {
+                append_body(&mut output, &data, maximum)?;
+            }
+        }
+        Ok(Bytes::from(output))
+    };
+    let output = tokio::select! {
+        biased;
+        () = &mut changed => Err(owner.closed_error()),
+        result = collect => result,
+    }?;
+    lease.complete()?;
+    Ok(output)
 }
 
 #[cfg(test)]
