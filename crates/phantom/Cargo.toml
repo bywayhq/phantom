@@ -124,6 +124,10 @@ name = "quic-interop-client"
 path = "examples/quic_interop/main.rs"
 
 [[example]]
+name = "benchmark-transport"
+path = "tests/support/benchmark_transport.rs"
+
+[[example]]
 name = "benchmark-client"
 path = "tests/support/benchmark_client.rs"
 

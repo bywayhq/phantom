@@ -1,6 +1,6 @@
 import unittest
 
-from compare import METRICS, compare
+from compare import CLIENTS, CONTROLS, METRICS, check_workload, compare
 
 
 class ComparisonTests(unittest.TestCase):
@@ -21,3 +21,18 @@ class ComparisonTests(unittest.TestCase):
     def test_missing_round_is_rejected(self):
         with self.assertRaises(ValueError):
             list(compare({"client": {0: {}}}, {"client": {}}))
+
+    def test_budget_requires_pinned_complete_linux_matrix(self):
+        rows = {
+            (client, size, "Linux", 410, (0, 1)): dict.fromkeys(range(5))
+            for client in CLIENTS | CONTROLS
+            for size in (256, 65536, 1048576)
+        }
+        check_workload(rows)
+        key = next(iter(rows))
+        del rows[key][0]
+        with self.assertRaises(ValueError):
+            check_workload(rows)
+        del rows[key]
+        with self.assertRaises(ValueError):
+            check_workload(rows)

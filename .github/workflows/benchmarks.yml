@@ -2,6 +2,11 @@ name: Benchmark report
 
 on:
   workflow_dispatch:
+    inputs:
+      baseline:
+        description: Same-repository ref for a paired Linux budget check
+        required: false
+        type: string
   schedule:
     - cron: "17 9 * * 1"
 
@@ -54,7 +59,9 @@ jobs:
   clients:
     name: Buffered client latency and memory
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 75
+    env:
+      PYO3_BUILD_EXTENSION_MODULE: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,19 +76,43 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      - name: Check out comparison build
+        if: inputs.baseline != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.baseline }}
+          path: target/reference
+          persist-credentials: false
+      - name: Build comparison clients
+        if: inputs.baseline != ''
+        working-directory: target/reference
+        run: cargo build --locked --release -p phantom-http -p phantom-go -p phantom-node -p phantom-python --lib --example benchmark-client
       - name: Build client binaries
         run: |
           python -m pip install psutil==7.2.2 typing-extensions==4.16.0
-          cargo build --locked --release -p phantom-http -p phantom-go -p phantom-node -p phantom-python --lib --example benchmark-client
+          cargo build --locked --release -p phantom-http -p phantom-go -p phantom-node -p phantom-python --lib --example benchmark-client --example benchmark-transport
       - name: Measure completed requests and Go allocations
         run: |
           python -m unittest discover -s scripts/performance
           mkdir -p target/client-report
-          python scripts/performance/run.py > target/client-report/clients.jsonl
+          args=()
+          if [[ -d target/reference/.git ]]; then
+            args+=(--baseline target/reference --baseline-report target/client-report/baseline.jsonl)
+          fi
+          python scripts/performance/run.py --client-cpu 0 --peer-cpu 1 --rounds 7 --count 400 "${args[@]}" > target/client-report/clients.jsonl
+          for i in {1..7}; do
+            taskset -c 0 target/release/examples/benchmark-transport >> target/client-report/transport.jsonl
+          done
           export PHANTOM_GO_LIBRARY="$PWD/target/release/libphantom_go.so"
           cd bindings/go
           go test -run '^$' -bench '^BenchmarkClient' -benchmem -count=3 . > ../../target/client-report/go.txt
+      - name: Enforce paired budgets
+        if: inputs.baseline != ''
+        run: |
+          set -o pipefail
+          python scripts/performance/compare.py target/client-report/{baseline,clients}.jsonl --budget | tee target/client-report/budgets.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: client-benchmarks-${{ github.sha }}
           path: target/client-report

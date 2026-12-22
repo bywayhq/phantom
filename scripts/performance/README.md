@@ -1,11 +1,11 @@
-# Compare HTTP/1 client builds
+# Compare HTTP client builds
 
 Run from a clean checkout with Go 1.26, Node 24.24 and Python 3.12. Use the
 same machine, runtime versions and Cargo features for both builds. Install
 `psutil==7.2.2` and `typing-extensions==4.16.0` in the test environment.
 
 ```sh
-scripts/dev/with-cargo-lock.sh cargo build --release --locked -p phantom-http -p phantom-go -p phantom-node -p phantom-python --lib --example benchmark-client
+PYO3_BUILD_EXTENSION_MODULE=1 scripts/dev/with-cargo-lock.sh cargo build --release --locked -p phantom-http -p phantom-go -p phantom-node -p phantom-python --lib --example benchmark-client --example benchmark-transport
 python scripts/performance/run.py > target/clients.jsonl
 ```
 
@@ -28,5 +28,30 @@ ends at the last sample. RSS does not measure allocation rate or establish a
 leak. The scheduled report also records Go heap allocation and parallel
 throughput with the Go test server in the measured process.
 
-These results cover sequential plain HTTP/1.1. Run separate workloads before
-drawing conclusions about TLS, multiplexing, streaming or browser fidelity.
+## Linux qualification
+
+Build both checkouts with the command above. On a quiet Linux machine, pick
+two available CPUs. The following example alternates builds within each round
+and pins the client and peer to different CPUs.
+
+```sh
+python scripts/performance/run.py --baseline ../reference --baseline-report target/before.jsonl \
+  --client-cpu 0 --peer-cpu 1 --rounds 7 --count 400 > target/after.jsonl
+python scripts/performance/compare.py target/{before,after}.jsonl --budget
+```
+
+The check requires all eight clients, all three sizes, at least five rounds
+and 400 warm samples per case. It fails above 10% growth in median latency
+or sampled peak RSS, 15% in p95 or 35% in p99. A control failure signals
+host drift. Investigate before attributing a change to Phantom. Supply the
+optional `baseline` ref to the benchmark workflow for the same check in CI.
+The reference must include the benchmark client and compatible bindings.
+
+## TLS and multiplexing
+
+Run `target/release/examples/benchmark-transport` to measure the first
+verified HTTPS request and 256 subsequent 16 KiB reads with 1, 8 and 32
+workers. The HTTP/2 and HTTP/3 peers each accept one connection per case.
+A second connection cannot satisfy a request. Both endpoints share a Tokio
+thread, so throughput includes peer work. These timings are reported
+separately from the HTTP/1 budgets.

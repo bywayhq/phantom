@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import psutil
@@ -21,7 +22,7 @@ ROOT = HERE.parents[1]
 EXE = ".exe" if os.name == "nt" else ""
 
 
-def prepare(directory, release):
+def prepare(directory, release, source_root=ROOT):
     prefix, suffix = {
         "win32": ("", ".dll"),
         "linux": ("lib", ".so"),
@@ -40,16 +41,16 @@ def prepare(directory, release):
             sources.append(shutil.copy(HERE / "client" / clock, directory))
         subprocess.run(
             ["go", "build", "-o", directory / (source + EXE), *sources],
-            cwd=ROOT / "bindings/go",
+            cwd=source_root / "bindings/go",
             check=True,
         )
     node = directory / "node"
-    shutil.copytree(ROOT / "bindings/node/lib", node / "lib")
-    shutil.copy(ROOT / "bindings/node/index.cjs", node)
+    shutil.copytree(source_root / "bindings/node/lib", node / "lib")
+    shutil.copy(source_root / "bindings/node/index.cjs", node)
     shutil.copy(library("phantom_node"), node / "phantom.node")
     module = directory / "phantom_http"
     shutil.copytree(
-        ROOT / "bindings/python/python/phantom_http",
+        source_root / "bindings/python/python/phantom_http",
         module,
         ignore=shutil.ignore_patterns("__pycache__", "*.pyd", "*.so"),
     )
@@ -118,18 +119,48 @@ def main():
     parser.add_argument("--release", type=Path, default=ROOT / "target/release")
     parser.add_argument("--count", type=int, default=200)
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument(
+        "--baseline", type=Path, help="second checkout with a target/release build"
+    )
+    parser.add_argument("--baseline-report", type=Path)
+    parser.add_argument("--client-cpu", type=int)
+    parser.add_argument("--peer-cpu", type=int)
     args = parser.parse_args()
+    pinned = args.client_cpu is not None or args.peer_cpu is not None
+    if pinned and (
+        sys.platform != "linux"
+        or args.client_cpu == args.peer_cpu
+        or not {args.client_cpu, args.peer_cpu} <= os.sched_getaffinity(0)
+    ):
+        parser.error("select two distinct available Linux CPUs")
     if args.count < 1 or args.rounds < 1:
         parser.error("count and rounds must be positive")
-    revision = subprocess.check_output(
-        ["git", "rev-parse", "HEAD"], cwd=ROOT, text=True
-    ).strip()
-    with tempfile.TemporaryDirectory() as temp:
+    if bool(args.baseline) != bool(args.baseline_report):
+        parser.error("supply both --baseline and --baseline-report")
+
+    def revision(root):
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=root, text=True
+        ).strip()
+
+    with ExitStack() as stack:
+        temp = stack.enter_context(tempfile.TemporaryDirectory())
         directory = Path(temp)
         environment, clients = prepare(directory, args.release.resolve())
-        with subprocess.Popen(
-            [directory / ("peer" + EXE)], stdout=subprocess.PIPE, text=True
-        ) as peer:
+        builds = [(revision(ROOT), environment, clients, sys.stdout)]
+        if args.baseline:
+            root = args.baseline.resolve()
+            reference = directory / "reference"
+            reference.mkdir()
+            env, commands = prepare(reference, root / "target/release", root)
+            output = stack.enter_context(
+                args.baseline_report.open("w", encoding="utf-8")
+            )
+            builds.append((revision(root), env, commands, output))
+        peer_command = [directory / ("peer" + EXE)]
+        if pinned:
+            peer_command = ["taskset", "-c", str(args.peer_cpu), *peer_command]
+        with subprocess.Popen(peer_command, stdout=subprocess.PIPE, text=True) as peer:
             try:
                 host = peer.stdout.readline().strip()
                 if not host.startswith("127.0.0.1:"):
@@ -140,21 +171,32 @@ def main():
                     ]
                     random.Random(run).shuffle(jobs)
                     for name, size in jobs:
-                        command = [
-                            *clients[name],
-                            f"http://{host}/{size}",
-                            str(size),
-                            str(args.count + 10),
-                        ]
-                        row = measure(command, environment, args.count)
-                        row.update(
-                            revision=revision,
-                            platform=platform.platform(),
-                            client=name,
-                            size=size,
-                            run=run,
-                        )
-                        print(json.dumps(row), flush=True)
+                        for commit, env, commands, output in (
+                            builds if run % 2 == 0 else reversed(builds)
+                        ):
+                            command = [
+                                *commands[name],
+                                f"http://{host}/{size}",
+                                str(size),
+                                str(args.count + 10),
+                            ]
+                            if pinned:
+                                command = [
+                                    "taskset",
+                                    "-c",
+                                    str(args.client_cpu),
+                                    *command,
+                                ]
+                            row = measure(command, env, args.count)
+                            row.update(
+                                revision=commit,
+                                affinity=[args.client_cpu, args.peer_cpu],
+                                platform=platform.platform(),
+                                client=name,
+                                size=size,
+                                run=run,
+                            )
+                            print(json.dumps(row), file=output, flush=True)
             finally:
                 if peer.poll() is None:
                     peer.terminate()
