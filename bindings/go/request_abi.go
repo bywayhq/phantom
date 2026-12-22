@@ -2,6 +2,7 @@ package phantom
 
 import (
 	"runtime"
+	"sync"
 	"unsafe"
 
 	"github.com/bywayhq/phantom/bindings/go/internal/native"
@@ -155,6 +156,8 @@ func requestOptionsWire(request *Request, redirects *RedirectPolicy, proxyCertif
 	return &options, nil
 }
 
+var requestDescriptors = sync.Pool{New: func() any { return new(native.Request) }}
+
 func (s *requestSubmission) prepare(c *Client, request *Request, wire requestWireOptions) error {
 	if len(request.Trailers) > 256 || len(request.Headers) > 256-len(request.Trailers) {
 		return &Error{Kind: "input_limit"}
@@ -206,7 +209,8 @@ func (s *requestSubmission) prepare(c *Client, request *Request, wire requestWir
 		transfer = &value
 	}
 	s.headers, s.trailers = headers, trailers
-	descriptor := &native.Request{
+	descriptor := requestDescriptors.Get().(*native.Request)
+	*descriptor = native.Request{
 		Client: c.id.Load(), Method: native.BorrowedString(request.Method), URL: native.BorrowedString(request.URL),
 		Headers: unsafe.Pointer(unsafe.SliceData(headers)), HeaderCount: uint64(len(headers)),
 		Trailers: unsafe.Pointer(unsafe.SliceData(trailers)), TrailerCount: uint64(len(trailers)),
@@ -258,7 +262,15 @@ func (s *requestSubmission) prepare(c *Client, request *Request, wire requestWir
 
 func (s *requestSubmission) submit(body []byte, uploadID uint64, hookOwner *requestHooks, events *SSELimits) (uint64, error) {
 	s.descriptor.Upload = uploadID
-	var result native.Reply
+	result := operationReplies.Get().(*native.Reply)
+	*result = native.Reply{}
+	defer operationReplies.Put(result)
+	defer func() {
+		// The descriptor borrows request data only for the synchronous ABI call.
+		*s.descriptor = native.Request{}
+		requestDescriptors.Put(s.descriptor)
+		s.descriptor = nil
+	}()
 	var err error
 	if options := s.options; options != nil {
 		if hookOwner != nil {
@@ -273,7 +285,7 @@ func (s *requestSubmission) submit(body []byte, uploadID uint64, hookOwner *requ
 			options.SSELine = uint64(events.MaxLineBytes)
 			options.SSEEvent = uint64(events.MaxEventBytes)
 		}
-		err = nativeBoundaryError(native.SubmitWithOptions(s.descriptor, body, options, &result))
+		err = nativeBoundaryError(native.SubmitWithOptions(s.descriptor, body, options, result))
 	} else if hookOwner != nil {
 		hasRedirect := hookOwner.redirect != nil
 		var limits *native.CallbackSSELimits
@@ -284,19 +296,19 @@ func (s *requestSubmission) submit(body []byte, uploadID uint64, hookOwner *requ
 		switch {
 		case hookOwner.phases != 0:
 			options := native.LogicalHookOptions{Headers: headers, Redirect: boolean(hasRedirect), Phases: hookOwner.phases, Limits: limits}
-			err = native.LogicalHookRequest(s.descriptor, body, &options, &result)
+			err = native.LogicalHookRequest(s.descriptor, body, &options, result)
 		case hasRedirect:
-			err = native.RedirectHookRequest(s.descriptor, body, headers, limits, &result)
+			err = native.RedirectHookRequest(s.descriptor, body, headers, limits, result)
 		case events == nil:
-			err = native.HeaderHookRequest(s.descriptor, body, headers, &result)
+			err = native.HeaderHookRequest(s.descriptor, body, headers, result)
 		default:
-			err = native.SSEHeaderHookRequest(s.descriptor, body, uint64(events.MaxLineBytes), uint64(events.MaxEventBytes), headers, &result)
+			err = native.SSEHeaderHookRequest(s.descriptor, body, uint64(events.MaxLineBytes), uint64(events.MaxEventBytes), headers, result)
 		}
 		err = nativeBoundaryError(err)
 	} else if events == nil {
-		err = nativeSubmit(s.descriptor, body, &result)
+		err = nativeSubmit(s.descriptor, body, result)
 	} else {
-		err = nativeSSESubmit(s.descriptor, body, *events, &result)
+		err = nativeSSESubmit(s.descriptor, body, *events, result)
 	}
 	runtime.KeepAlive(s.headers)
 	runtime.KeepAlive(s.trailers)

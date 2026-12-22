@@ -129,7 +129,7 @@ func performSubmittedWithHooks(ctx context.Context, submit func() (uint64, error
 	return performOperation(ctx, submit, started, accept, operationOptions{hooks: hooks})
 }
 
-var readChannels = sync.Pool{New: func() any { return make(chan completion, 1) }}
+var terminalChannels = sync.Pool{New: func() any { return make(chan completion, 1) }}
 
 type operationOptions struct {
 	hooks  *requestHooks
@@ -172,13 +172,10 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 		return &Error{Kind: "native_abi"}
 	}
 	var channel chan completion
-	switch {
-	case hooks != nil:
+	if hooks != nil {
 		channel = make(chan completion, 2)
-	case options.output != nil:
-		channel = readChannels.Get().(chan completion)
-	default:
-		channel = make(chan completion, 1)
+	} else {
+		channel = terminalChannels.Get().(chan completion)
 	}
 	pump.pending[operation] = pendingOperation{channel: channel, output: options.output}
 	if hooks != nil {
@@ -288,10 +285,10 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 			if terminal != nil {
 				return nil
 			}
-			// A successful read has consumed the only send after the pump
-			// removed its registration. Cancellation may leave a send in flight.
-			if options.output != nil && hooks == nil && (event.kind == 2 || event.kind == 3) {
-				readChannels.Put(channel)
+			// Terminal delivery consumed the only send after unregistration.
+			// Cancellation may still have a send in flight.
+			if hooks == nil && event.kind >= 1 && event.kind <= 5 {
+				terminalChannels.Put(channel)
 			}
 			return control("ack", "operation", operation)
 		}
