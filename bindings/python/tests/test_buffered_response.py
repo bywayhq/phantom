@@ -37,6 +37,15 @@ class SyncBufferedResponseTests(unittest.TestCase):
             with self.assertRaises(ClientClosed):
                 client.request_buffered("GET", url, max_bytes=5)
 
+    def test_default_buffering_preserves_large_bodies_and_enforces_the_last_byte(self):
+        with server() as (_, url), Client(**OPTIONS) as client:
+            large = url + "/large"
+            with self.assertRaises(BodyLimitExceeded):
+                client.request_buffered("GET", large, max_bytes=199999)
+            response = client.request_buffered("GET", large, max_bytes=200000)
+        self.assertIs(type(response.content), bytes)
+        self.assertEqual(response.content, b"x" * 200000)
+
     def test_snapshot_stays_readable_after_shutdown_and_preserves_status(self):
         with server() as (_, url), Client(**OPTIONS) as client:
             response = client.request_buffered("GET", url + "/status", max_bytes=11)
