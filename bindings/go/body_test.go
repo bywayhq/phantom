@@ -3,12 +3,17 @@ package phantom
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/bywayhq/phantom/bindings/go/internal/native"
 )
 
 func TestInvalidCollectionLimitClosesBodyAndAllowsRepeatedClose(t *testing.T) {
@@ -141,4 +146,62 @@ func TestBodySizeHintIgnoresLargeAndDecodedWireLengths(t *testing.T) {
 	if head.bodySizeHint() != 0 {
 		t.Fatal("encoded wire length used for decoded bytes")
 	}
+}
+
+func TestBufferedReadReturnsMultipleFramesAndTrailersInOneCompletion(t *testing.T) {
+	client := newClient(t)
+	capacity := native.BufferedReadCapacity()
+	if capacity == 0 {
+		t.Skip("native library only supports individual frames")
+	}
+	payload := bytes.Repeat([]byte("abcd"), maxChunk/2+13)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Trailer", "X-Finished")
+		for part := 0; part < len(payload); part += maxChunk {
+			_, _ = w.Write(payload[part:min(part+maxChunk, len(payload))])
+			w.(http.Flusher).Flush()
+		}
+		w.Header().Set("X-Finished", "yes")
+	}))
+	defer server.Close()
+	response, err := client.Do(context.Background(), NewGetRequest(server.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	output := make([]byte, capacity)
+	n, err := response.Body.readInto(output, capacity)
+	if err != io.EOF || !bytes.Equal(output[:n], payload) {
+		t.Fatalf("one completion returned %d of %d bytes, %v", n, len(payload), err)
+	}
+	trailers := responseTrailers(t, response, TrailersComplete)
+	if len(trailers) != 1 || !strings.EqualFold(trailers[0].Name, "X-Finished") || string(trailers[0].Value) != "yes" {
+		t.Fatalf("lost trailers: %v", trailers)
+	}
+}
+
+func TestReadAllCancellationDropsBufferedPrefix(t *testing.T) {
+	client := newClient(t)
+	sent := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1048576")
+		_, _ = w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		close(sent)
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	response, err := client.Do(ctx, NewGetRequest(server.URL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	go func() { <-sent; cancel() }()
+	data, err := response.Body.ReadAll(1048576)
+	if !errors.Is(err, context.Canceled) || data != nil {
+		t.Fatalf("canceled read returned %d bytes, %v", len(data), err)
+	}
+	responseTrailers(t, response, TrailersUnavailable)
 }
