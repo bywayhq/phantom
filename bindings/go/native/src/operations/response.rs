@@ -40,7 +40,7 @@ impl BodyOwner {
 }
 
 pub(super) enum BodyRead {
-    Chunk(usize),
+    Chunk { maximum: usize, buffered: bool },
     Event,
 }
 
@@ -52,10 +52,17 @@ impl BodyRead {
         body: u64,
     ) -> Result<Execution, Failure> {
         let closed = match self {
-            Self::Chunk(maximum) if maximum == 0 || maximum > MAX_CHUNK => {
-                return Err(Failure::new("chunk_size"));
+            Self::Chunk { maximum, buffered } => {
+                let limit = if buffered {
+                    super::MAX_BUFFERED_READ
+                } else {
+                    MAX_CHUNK
+                };
+                if maximum == 0 || maximum > limit {
+                    return Err(Failure::new("chunk_size"));
+                }
+                "body_closed"
             }
-            Self::Chunk(_) => "body_closed",
             Self::Event => "sse_closed",
         };
         let owner = state
@@ -93,7 +100,9 @@ impl BodyRead {
 
         global.spawn(id, cancel, async move {
             match self {
-                Self::Chunk(maximum) => lease.read(maximum).await.map(Outcome::Read),
+                Self::Chunk { maximum, buffered } => {
+                    lease.read(maximum, buffered).await.map(Outcome::Read)
+                }
                 Self::Event => lease.next_event().await.map(Outcome::Event),
             }
         });
@@ -115,7 +124,7 @@ impl Drop for ReadLease {
     }
 }
 impl ReadLease {
-    async fn read(mut self, maximum: usize) -> Result<ReadResult, Failure> {
+    async fn read(mut self, maximum: usize, buffered: bool) -> Result<ReadResult, Failure> {
         self.stream = self
             .owner
             .stream
@@ -123,7 +132,10 @@ impl ReadLease {
             .map_err(|_| Failure::new("internal"))?
             .take();
         let Some(stream) = self.stream.as_mut() else {
-            return Ok(ReadResult::End(phantom::ResponseTrailers::Unavailable));
+            return Ok(ReadResult::End(
+                Bytes::new(),
+                phantom::ResponseTrailers::Unavailable,
+            ));
         };
         let changed = self.owner.changed.notified();
         tokio::pin!(changed);
@@ -135,23 +147,38 @@ impl ReadLease {
             return Err(Failure::new("body_type"));
         };
         let next = async {
-            while pending.is_empty() {
-                let Some(frame) = body.frame().await else {
-                    return Ok::<Option<Bytes>, Failure>(None);
-                };
-                if let Ok(data) = frame
-                    .map_err(|error| {
-                        crate::multipart::request_failure(&error)
-                            .unwrap_or_else(|| Failure::from(error))
-                    })?
-                    .into_data()
-                {
-                    *pending = data;
+            // Streaming reads return immediately. Only ReadAll may wait across frames.
+            let mut batch = Vec::new();
+            loop {
+                while pending.is_empty() {
+                    let Some(frame) = body.frame().await else {
+                        return Ok::<_, Failure>((Bytes::from(batch), true));
+                    };
+                    if let Ok(data) = frame
+                        .map_err(|error| {
+                            crate::multipart::request_failure(&error)
+                                .unwrap_or_else(|| Failure::from(error))
+                        })?
+                        .into_data()
+                    {
+                        *pending = data;
+                    }
+                }
+                let remaining = maximum - batch.len();
+                let chunk = pending.split_to(remaining.min(pending.len()));
+                if !buffered || (batch.is_empty() && chunk.len() == maximum) {
+                    return Ok((chunk, false));
+                }
+                if batch.is_empty() {
+                    batch.reserve_exact(maximum);
+                }
+                batch.extend_from_slice(&chunk);
+                if batch.len() == maximum {
+                    return Ok((Bytes::from(batch), false));
                 }
             }
-            Ok(Some(pending.split_to(maximum.min(pending.len()))))
         };
-        let bytes = tokio::select! {
+        let (bytes, eof) = tokio::select! {
             biased;
             () = &mut changed => return Err(Failure::new("body_closed")),
             result = next => result.map_err(|error| match &self.owner.stream_upload {
@@ -159,7 +186,7 @@ impl ReadLease {
                 None => error,
             })?,
         };
-        if bytes.is_some() {
+        if !eof {
             let mut slot = self
                 .owner
                 .stream
@@ -170,14 +197,13 @@ impl ReadLease {
                 self.restored = true;
             }
         }
-        match bytes {
-            Some(bytes) => Ok(ReadResult::Data(bytes)),
-            None => {
-                let Some(Stream::Body { body, .. }) = self.stream.take() else {
-                    return Err(Failure::new("internal"));
-                };
-                Ok(ReadResult::End((*body).into_trailers()))
-            }
+        if eof {
+            let Some(Stream::Body { body, .. }) = self.stream.take() else {
+                return Err(Failure::new("internal"));
+            };
+            Ok(ReadResult::End(bytes, (*body).into_trailers()))
+        } else {
+            Ok(ReadResult::Data(bytes))
         }
     }
 }
@@ -309,5 +335,5 @@ pub(super) fn response_head(
 }
 pub(super) enum ReadResult {
     Data(Bytes),
-    End(phantom::ResponseTrailers),
+    End(Bytes, phantom::ResponseTrailers),
 }

@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+
+	"github.com/bywayhq/phantom/bindings/go/internal/native"
 )
 
 type bodyLifetime struct {
@@ -68,6 +70,10 @@ func (head *responseHead) bodySizeHint() int {
 
 // Read pulls at most 64 KiB; there is no background collector.
 func (body *Body) Read(output []byte) (int, error) {
+	return body.readInto(output, 0)
+}
+
+func (body *Body) readInto(output []byte, bufferedCapacity int) (int, error) {
 	if len(output) == 0 {
 		return 0, nil
 	}
@@ -83,15 +89,18 @@ func (body *Body) Read(output []byte) (int, error) {
 	if body.owner.closed.Load() {
 		return 0, body.owner.upload.wrap(&Error{Kind: "body_closed"})
 	}
-	maximum := min(len(output), maxChunk)
+	verb, maximum := uint64(1), min(len(output), maxChunk)
+	if bufferedCapacity > 0 {
+		verb, maximum = 9, min(len(output), bufferedCapacity)
+	}
 	var count int
 	eof := false
 	var trailers ResponseTrailers
 	submit := func() (uint64, error) {
-		return submitOperation(1, body.owner.id, uint64(maximum), nil)
+		return submitOperation(verb, body.owner.id, uint64(maximum), nil)
 	}
 	err := performOperation(body.ctx, submit, nil, func(event completion) error {
-		if event.kind != 2 && event.kind != 3 {
+		if (event.kind != 2 && event.kind != 3) || (event.eof && event.readBytes != 0 && bufferedCapacity == 0) {
 			return &Error{Kind: "native_abi"}
 		}
 		eof = event.eof
@@ -114,7 +123,7 @@ func (body *Body) Read(output []byte) (int, error) {
 		if err := body.Close(); err != nil {
 			return 0, err
 		}
-		return 0, io.EOF
+		return count, io.EOF
 	}
 	return count, nil
 }
@@ -132,9 +141,10 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 	if maximum < 0 {
 		return nil, &Error{Kind: "invalid_body_limit"}
 	}
+	bufferedCapacity := native.BufferedReadCapacity()
 	initial := min(maximum, 4096)
 	if body.sizeHint > 0 {
-		initial = min(initial, body.sizeHint)
+		initial = min(maximum, body.sizeHint, maxChunk)
 	}
 	result = make([]byte, 0, initial)
 	var probe [1]byte
@@ -156,7 +166,7 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 			// Check for EOF without growing a full buffer.
 			output = probe[:]
 		}
-		n, err := body.Read(output)
+		n, err := body.readInto(output, bufferedCapacity)
 		if n > remaining {
 			return nil, &Error{Kind: "response_body_limit"}
 		}

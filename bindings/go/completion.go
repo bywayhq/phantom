@@ -38,7 +38,7 @@ var pump struct {
 
 func completionPump() {
 	arena := make([]byte, maxMetadata)
-	data := make([]byte, maxChunk)
+	data := make([]byte, max(maxChunk, native.BufferedReadCapacity()))
 	fields := make([]native.OutputField, maxMetadata/int(unsafe.Sizeof(native.OutputField{})))
 	hops := make([]native.Hop, maxMetadata/int(unsafe.Sizeof(native.Hop{})))
 	var record native.Event
