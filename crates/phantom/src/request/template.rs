@@ -1,6 +1,9 @@
 //! Expansion and checks for browser request templates.
 
-use std::{fmt, sync::Arc};
+use std::{
+    fmt,
+    sync::{Arc, OnceLock},
+};
 
 use phantom_net::request::RequestHeader;
 use phantom_profile::{
@@ -23,6 +26,7 @@ pub struct PreparedRequestTemplate(Arc<Prepared>);
 
 struct Prepared {
     template: RequestTemplate,
+    direct_defaults: [[OnceLock<Vec<RequestHeader>>; 2]; 3],
     /// Client-hint placement, the same on every protocol list.
     client_hint_slots: Vec<ClientHintSlot>,
     /// The fields that follow the restart client-hints slot, the same on
@@ -123,6 +127,7 @@ impl PreparedRequestTemplate {
         }
         Self(Arc::new(Prepared {
             template,
+            direct_defaults: Default::default(),
             client_hint_slots,
             restart_client_hint_slot,
             accept_encoding,
@@ -138,6 +143,34 @@ impl PreparedRequestTemplate {
             HttpProtocol::Http2 => Some(&template.http2_fields),
             HttpProtocol::Http3 => template.http3_fields.as_deref(),
         }
+    }
+
+    // With no caller fields, hint slots are empty. Cookies, generated hints
+    // and other request state are applied to the returned copy.
+    pub(crate) fn direct_defaults(
+        &self,
+        protocol: HttpProtocol,
+        trustworthy: bool,
+    ) -> Option<Vec<RequestHeader>> {
+        let fields = self.fields_for(protocol)?;
+        let index = match protocol {
+            HttpProtocol::Http1 => 0,
+            HttpProtocol::Http2 => 1,
+            HttpProtocol::Http3 => 2,
+        };
+        let headers = self.0.direct_defaults[index][usize::from(trustworthy)].get_or_init(|| {
+            expand_on_route_with_alt_used(
+                fields,
+                &[],
+                None,
+                trustworthy,
+                Forwarding::default(),
+                &[],
+                None,
+            )
+            .0
+        });
+        Some(headers.clone())
     }
 
     /// Returns each client-hint slot with the fields that follow it.

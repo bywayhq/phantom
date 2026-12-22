@@ -24,6 +24,30 @@ fn debug_canary_template() -> Result<(RequestTemplate, String), Box<dyn std::err
 }
 
 #[test]
+fn direct_defaults_keep_protocol_and_trust_separate() -> Result<(), Box<dyn std::error::Error>> {
+    let template = PreparedRequestTemplate::new(chrome::v154_windows_navigation_template())?;
+    let hints = chrome::v154_windows_client_hints();
+    for protocol in [
+        HttpProtocol::Http1,
+        HttpProtocol::Http2,
+        HttpProtocol::Http3,
+    ] {
+        for trustworthy in [false, true] {
+            let expected = template
+                .fields_for(protocol)
+                .map(|fields| expand(fields, &[], Some(&hints), trustworthy));
+            let mut headers = template.direct_defaults(protocol, trustworthy);
+            assert_eq!(headers, expected);
+            if let Some(fields) = &mut headers {
+                fields.push(RequestHeader::new("cookie", "private"));
+            }
+            assert_eq!(template.direct_defaults(protocol, trustworthy), expected);
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn prepared_template_debug_redacts_values_and_keeps_structure()
 -> Result<(), Box<dyn std::error::Error>> {
     let (template, canary) = debug_canary_template()?;
