@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const {isUtf8} = require('node:buffer');
 const path = require('node:path');
 const { loadFacade } = require('./load-facade.cjs');
 const {test} = require('node:test');
@@ -25,6 +26,7 @@ function body(Response, bytes = Buffer.from('!')) {
     },
     async read() { reads++; state = 'complete'; return null; },
     async collect() { reads++; state = 'complete'; return bytes; },
+    async collectText() { await this.collect(); return isUtf8(bytes) ? bytes.toString() : null; },
     close() { if (state === 'pending') state = 'unavailable'; },
   };
   return {response: new Response(native, () => {}, {}), native,
