@@ -53,6 +53,30 @@ test('trailer access never polls and returns detached frozen ordered snapshots',
   assert.equal(counts().reads, 1);
 });
 
+test('body-only reads skip header copies and the first lookup after close caches the fields', async () => {
+  const {Response} = facade();
+  const {native} = body(Response);
+  let copies = 0;
+  Object.defineProperty(native, 'headers', {
+    get() {
+      copies++;
+      return [{name: 'X-Test', value: Buffer.from('value'), sensitive: true}];
+    },
+  });
+  const response = new Response(native, undefined, {});
+  assert.ok(Object.keys(response).includes('headers'));
+  assert.equal((await response.bytes(1)).toString(), '!');
+  response.close();
+  assert.equal(copies, 0);
+  const [value] = response.headerValues('x-test');
+  value.fill(0);
+  const fields = response.headers;
+  assert.equal(fields[0].value.toString(), 'value');
+  assert.equal(fields[0].sensitive, true);
+  assert.strictEqual(response.headers, fields);
+  assert.equal(copies, 1);
+});
+
 test('head fields preserve actual markers, raw values and order without polling', () => {
   const {Response} = facade(); const original = body(Response);
   original.native.headers = [

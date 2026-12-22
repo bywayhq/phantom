@@ -55,6 +55,8 @@ class Response {
   #reading = false;
   #bodyStarted = false;
   #events = false;
+  /** @type {readonly ResponseHeader[] | undefined} */
+  #headers;
 
   /** @param {NativeResponse} response @param {(() => void) | undefined} cleanup
    * @param {unknown} owner @param {UploadOutcome | undefined} [upload] */
@@ -84,7 +86,12 @@ class Response {
       }, inspect.custom, { value: () => 'RedirectHistory { URLs redacted }' })), enumerable: true,
     });
 
-    this.headers = Object.freeze(response.headers.map(({ name, value, sensitive }) =>
+    Object.defineProperty(this, 'headers', enumerableHeaders);
+  }
+
+  // The immutable native head survives close. Copy its byte fields only on first access.
+  get headers() {
+    return this.#headers ??= Object.freeze(this.#native.headers.map(({ name, value, sensitive }) =>
       Object.freeze({ name, value, sensitive })));
   }
 
@@ -296,5 +303,7 @@ class Response {
     if (this.#upload?.multipart) await this.#settleMultipart();
   }
 }
+
+const enumerableHeaders = { ...Object.getOwnPropertyDescriptor(Response.prototype, 'headers'), enumerable: true };
 
 module.exports = { Response };
