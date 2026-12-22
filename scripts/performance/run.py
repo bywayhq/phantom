@@ -22,6 +22,33 @@ ROOT = HERE.parents[1]
 EXE = ".exe" if os.name == "nt" else ""
 
 
+def revision(root):
+    if not (root / ".git").exists() and (root / "REVISION").is_file():
+        archived = (root / "REVISION").read_text(encoding="ascii").strip()
+        if len(archived) != 40 or any(c not in "0123456789abcdef" for c in archived):
+            raise ValueError("invalid archive revision")
+        return archived
+    return subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=root, text=True
+    ).strip()
+
+
+def competitors(directory):
+    base = HERE / "competitors"
+    fast = directory / "fasthttp"
+    subprocess.run(
+        ["go", "build", "-mod=readonly", "-buildvcs=false", "-o", fast, "."],
+        cwd=base / "fasthttp",
+        check=True,
+    )
+    return {
+        "fasthttp": [fast],
+        "reqwest": [base / "reqwest/target/release/reqwest-client"],
+        "undici": ["node", base / "undici.cjs"],
+        "aiohttp": [sys.executable, base / "aiohttp_client.py"],
+    }
+
+
 def prepare(directory, release, source_root=ROOT):
     prefix, suffix = {
         "win32": ("", ".dll"),
@@ -125,7 +152,12 @@ def main():
     parser.add_argument("--baseline-report", type=Path)
     parser.add_argument("--client-cpu", type=int)
     parser.add_argument("--peer-cpu", type=int)
+    parser.add_argument(
+        "--competitors", action="store_true", help="include four external Linux clients"
+    )
     args = parser.parse_args()
+    if args.competitors and (sys.platform != "linux" or args.baseline):
+        parser.error("use --competitors on Linux in a separate run without --baseline")
     pinned = args.client_cpu is not None or args.peer_cpu is not None
     if pinned and (
         sys.platform != "linux"
@@ -138,15 +170,12 @@ def main():
     if bool(args.baseline) != bool(args.baseline_report):
         parser.error("supply both --baseline and --baseline-report")
 
-    def revision(root):
-        return subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], cwd=root, text=True
-        ).strip()
-
     with ExitStack() as stack:
         temp = stack.enter_context(tempfile.TemporaryDirectory())
         directory = Path(temp)
         environment, clients = prepare(directory, args.release.resolve())
+        if args.competitors:
+            clients.update(competitors(directory))
         builds = [(revision(ROOT), environment, clients, sys.stdout)]
         if args.baseline:
             root = args.baseline.resolve()

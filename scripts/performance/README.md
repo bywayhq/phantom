@@ -55,3 +55,22 @@ workers. The HTTP/2 and HTTP/3 peers each accept one connection per case.
 A second connection cannot satisfy a request. Both endpoints share a Tokio
 thread, so throughput includes peer work. These timings are reported
 separately from the HTTP/1 budgets.
+
+## External clients
+
+For Linux comparisons, install the additional clients in the benchmark
+environment. Use the same build and CPU choices as the paired check.
+
+```sh
+python -m pip install aiohttp==3.14.5
+npm ci --ignore-scripts --prefix scripts/performance/competitors
+scripts/dev/with-cargo-lock.sh cargo build --release --locked --manifest-path scripts/performance/competitors/reqwest/Cargo.toml
+python scripts/performance/run.py --competitors --client-cpu 0 --peer-cpu 1 --count 400 --rounds 5 > target/competitors.jsonl
+```
+
+This separate run adds reqwest, fasthttp, Undici and aiohttp. All clients
+reuse a connection-capable client, buffer each response and check its status
+and length. Library defaults differ in headers and features. Treat this as
+an HTTP/1 comparison only. Record the host load, OS and runtime versions.
+When running a Git archive without a checkout, write the output of
+`git get-tar-commit-id` for that archive to `REVISION` in its root.

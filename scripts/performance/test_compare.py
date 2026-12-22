@@ -1,6 +1,9 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from compare import CLIENTS, CONTROLS, METRICS, check_workload, compare
+from run import revision
 
 
 class ComparisonTests(unittest.TestCase):
@@ -36,3 +39,13 @@ class ComparisonTests(unittest.TestCase):
         del rows[key]
         with self.assertRaises(ValueError):
             check_workload(rows)
+
+    def test_archive_requires_a_complete_commit_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / "REVISION"
+            marker.write_text("abcd", encoding="ascii")
+            with self.assertRaises(ValueError):
+                revision(root)
+            marker.write_text("ab" * 20 + "\n", encoding="ascii")
+            self.assertEqual(revision(root), "ab" * 20)
