@@ -26,6 +26,22 @@ use crate::{
 
 mod trailers;
 
+#[test]
+fn collection_caps_exact_hints_at_the_caller_limit_and_one_mib() {
+    use super::bounded_body_capacity;
+    assert_eq!(bounded_body_capacity(65536, Some(1), 65537), Some(65537));
+    assert_eq!(bounded_body_capacity(65536, Some(1), 65536), None);
+    assert_eq!(
+        bounded_body_capacity(65536, Some(1 << 20), usize::MAX),
+        None
+    );
+    assert_eq!(
+        bounded_body_capacity(65536, Some(u64::MAX), usize::MAX),
+        None
+    );
+    assert_eq!(bounded_body_capacity(65536, None, usize::MAX), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn stacked_header_work_yields_then_observes_the_total_deadline()
 -> Result<(), Box<dyn std::error::Error>> {

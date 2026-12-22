@@ -182,6 +182,14 @@ impl ResponseBody {
             if collected.is_empty() && !data.is_empty() {
                 collected = first_body_chunk(data);
             } else {
+                if collected.len() >= 64 * 1024
+                    && data.len() > collected.capacity() - collected.len()
+                    && let Some(total) =
+                        bounded_body_capacity(length, self.body_size_hint().exact(), maximum_bytes)
+                {
+                    // Only trust a bounded exact hint after the peer has delivered a full block.
+                    collected.reserve(total - collected.len());
+                }
                 collected.extend_from_slice(&data);
             }
         }
@@ -596,6 +604,11 @@ impl ResponseBody {
         }
         Ok(())
     }
+}
+
+fn bounded_body_capacity(received: usize, remaining: Option<u64>, limit: usize) -> Option<usize> {
+    let total = received.checked_add(usize::try_from(remaining?).ok()?)?;
+    (total <= limit.min(1024 * 1024)).then_some(total)
 }
 
 fn first_body_chunk(data: Bytes) -> BytesMut {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reduce copying when reading response bodies in Go, Node.js and Python.
+- Fix a Python interpreter shutdown crash when a native completion worker
+  was still returning a request result.
+
 ## 0.8.0 - 2026-12-21
 
 - Build a Rust client with `Client::browser` or edit a recipe through

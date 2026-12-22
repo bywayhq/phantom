@@ -702,7 +702,7 @@ impl StdError for InvalidOriginForm {}
 #[derive(Clone, Eq, PartialEq)]
 pub struct RequestHeader {
     name: Box<str>,
-    value: Box<[u8]>,
+    value: Bytes,
     sensitive: bool,
 }
 
@@ -730,7 +730,7 @@ impl RequestHeader {
         .map_err(InvalidAuthorization::basic)?;
         Ok(Self {
             name: "authorization".into(),
-            value,
+            value: value.into(),
             sensitive: true,
         })
     }
@@ -750,7 +750,7 @@ impl RequestHeader {
         let value = authorization::bearer_value(token.as_ref())?;
         Ok(Self {
             name: "authorization".into(),
-            value,
+            value: value.into(),
             sensitive: true,
         })
     }
@@ -763,7 +763,7 @@ impl RequestHeader {
     pub fn new(name: impl Into<Box<str>>, value: impl AsRef<[u8]>) -> Self {
         Self {
             name: name.into(),
-            value: value.as_ref().into(),
+            value: Bytes::copy_from_slice(value.as_ref()),
             sensitive: false,
         }
     }
@@ -801,7 +801,11 @@ impl RequestHeader {
         &self.value
     }
 
-    pub(crate) fn take_value(&mut self) -> Box<[u8]> {
+    pub(crate) fn shared_value(&self) -> Bytes {
+        self.value.clone()
+    }
+
+    pub(crate) fn take_value(&mut self) -> Bytes {
         std::mem::take(&mut self.value)
     }
 
@@ -826,7 +830,7 @@ impl fmt::Debug for RequestHeader {
         if self.sensitive {
             debug.field("value", &"<redacted>");
         } else {
-            debug.field("value", &self.value);
+            debug.field("value", &self.value());
         }
         debug.field("sensitive", &self.sensitive).finish()
     }
@@ -882,6 +886,15 @@ mod tests {
         fn size_hint(&self) -> SizeHint {
             self.hint
         }
+    }
+
+    #[test]
+    fn replay_shares_header_bytes_and_preserves_sensitivity() {
+        let header = super::RequestHeader::new("x-key", "value").sensitive();
+        let mut replay = header.clone();
+        assert_eq!(header.value().as_ptr(), replay.take_value().as_ptr());
+        assert_eq!(header.value(), b"value");
+        assert!(replay.is_sensitive());
     }
 
     #[test]

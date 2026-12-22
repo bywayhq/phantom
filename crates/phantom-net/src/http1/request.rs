@@ -501,10 +501,8 @@ impl ValidatedHeaders {
                 return Err(Http1Error::InvalidHeaderName { index });
             }
             let mut value = match &mut header {
-                Cow::Owned(field) => {
-                    HeaderValue::from_maybe_shared(Bytes::from(field.take_value()))
-                }
-                Cow::Borrowed(field) => HeaderValue::from_bytes(field.value()),
+                Cow::Owned(field) => HeaderValue::from_maybe_shared(field.take_value()),
+                Cow::Borrowed(field) => HeaderValue::from_maybe_shared(field.shared_value()),
             }
             .map_err(|_| Http1Error::InvalidHeaderValue {
                 index,

@@ -1,5 +1,6 @@
 //! HTTP/3 request construction and field validation.
 
+#[cfg(test)]
 use bytes::Bytes;
 use h3::ext::{OrderedHeaders, Protocol, RequestPseudoHeader, RequestPseudoHeaderOrder};
 use http::{
@@ -652,7 +653,7 @@ impl ValidatedHeaders {
             }
             let name = HeaderName::from_bytes(header.name().as_bytes())
                 .map_err(|_| invalid("HTTP/3 request header name is invalid"))?;
-            let mut value = HeaderValue::from_maybe_shared(Bytes::from(header.take_value()))
+            let mut value = HeaderValue::from_maybe_shared(header.take_value())
                 .map_err(|_| invalid("HTTP/3 request header value is invalid"))?;
             value.set_sensitive(header.is_sensitive());
             validate_field(&name, &value)?;
@@ -684,6 +685,9 @@ impl ValidatedHeaders {
     }
 
     fn populate(&self, target: &mut HeaderMap) -> Result<(), Http3Error> {
+        target
+            .try_reserve(self.ordered.len())
+            .map_err(|_| invalid("HTTP/3 request headers exceed HeaderMap capacity"))?;
         for (name, value) in &self.ordered {
             target
                 .try_append(name, value.clone())
@@ -738,7 +742,7 @@ impl PreparedTrailers {
             }
             let name = HeaderName::from_bytes(trailer.name().as_bytes())
                 .map_err(|_| invalid("HTTP/3 request trailer name is invalid"))?;
-            let mut value = HeaderValue::from_maybe_shared(Bytes::from(trailer.take_value()))
+            let mut value = HeaderValue::from_maybe_shared(trailer.take_value())
                 .map_err(|_| invalid("HTTP/3 request trailer value is invalid"))?;
             value.set_sensitive(trailer.is_sensitive());
             if is_forbidden_trailer(&name) {
