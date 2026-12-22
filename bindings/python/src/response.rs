@@ -3,6 +3,7 @@ use crate::{
     lifecycle::{Lifecycle, Registration},
     upload::UploadOwner,
 };
+use http_body::Body;
 use http_body_util::BodyExt;
 use phantom::{Bytes, ResponseBody, ResponseTrailers};
 use pyo3::{exceptions::PyMemoryError, prelude::*, types::PyBytes};
@@ -207,12 +208,24 @@ fn check_body_limit(length: usize, remaining: usize) -> PyResult<()> {
     Ok(())
 }
 
-fn append_body(output: &mut Vec<u8>, bytes: &[u8], maximum: usize) -> PyResult<()> {
+fn append_body(
+    output: &mut Vec<u8>,
+    bytes: &[u8],
+    maximum: usize,
+    expected: Option<usize>,
+) -> PyResult<()> {
     check_body_limit(bytes.len(), maximum.saturating_sub(output.len()))?;
     let length = output.len() + bytes.len();
     if length > output.capacity() {
-        // Grow with observed data, without reserving the caller's entire bound.
-        let capacity = length.max(output.capacity().saturating_mul(2)).min(maximum);
+        // Peer lengths only guide allocation. Wait for a full chunk before
+        // reserving a larger body, and grow very large responses incrementally.
+        let doubled = output.capacity().saturating_mul(2);
+        let target = match expected.filter(|size| *size >= length) {
+            Some(size) if length >= 64 * 1024 && size <= 1024 * 1024 => size,
+            Some(size) => doubled.min(size),
+            None => doubled,
+        };
+        let capacity = length.max(target).min(maximum);
         output
             .try_reserve_exact(capacity - output.len())
             .map_err(|_| PyMemoryError::new_err("response body allocation failed"))?;
@@ -550,16 +563,23 @@ async fn collect_body(owner: Arc<BodyOwner>, maximum: usize) -> PyResult<Bytes> 
             return Ok(first);
         };
         check_body_limit(second.len(), maximum - first.len())?;
+        let received = first.len() + second.len();
+        let expected = stream
+            .body
+            .size_hint()
+            .exact()
+            .and_then(|remaining| usize::try_from(remaining).ok())
+            .and_then(|remaining| remaining.checked_add(received));
         let mut output = Vec::new();
         output
-            .try_reserve_exact(first.len() + second.len())
+            .try_reserve_exact(received)
             .map_err(|_| PyMemoryError::new_err("response body allocation failed"))?;
         output.extend_from_slice(&first);
         output.extend_from_slice(&second);
         drop((first, second));
         while let Some(frame) = stream.body.frame().await {
             if let Ok(data) = frame.map_err(error::request)?.into_data() {
-                append_body(&mut output, &data, maximum)?;
+                append_body(&mut output, &data, maximum, expected)?;
             }
         }
         Ok(Bytes::from(output))
@@ -691,21 +711,40 @@ mod tests {
     #[test]
     fn collection_allocates_from_received_bytes_and_accepts_exact_bound() -> pyo3::PyResult<()> {
         let mut output = Vec::new();
-        append_body(&mut output, b"", usize::MAX)?;
+        append_body(&mut output, b"", usize::MAX, None)?;
         assert_eq!(output.capacity(), 0);
-        append_body(&mut output, b"hello", 5)?;
-        append_body(&mut output, b"", 5)?;
+        append_body(&mut output, b"hello", 5, None)?;
+        append_body(&mut output, b"", 5, None)?;
         assert_eq!(output, b"hello");
+        Ok(())
+    }
+
+    #[test]
+    fn known_length_guides_growth_without_overriding_the_limit() -> pyo3::PyResult<()> {
+        let mut output = Vec::new();
+        let expected = Some(1024 * 1024);
+        append_body(&mut output, b"head", usize::MAX, expected)?;
+        assert_eq!(output.capacity(), 4);
+        let chunk = vec![0; 64 * 1024];
+        append_body(&mut output, &chunk, 128 * 1024, expected)?;
+        assert_eq!(output.capacity(), 128 * 1024);
+        assert!(append_body(&mut output, &chunk, 128 * 1024, expected).is_err());
+
+        let mut large = Vec::new();
+        append_body(&mut large, &chunk, usize::MAX, Some(usize::MAX))?;
+        assert_eq!(large.capacity(), chunk.len());
+        append_body(&mut large, b"tail", usize::MAX, Some(1))?;
+        assert!(large.ends_with(b"tail"));
         Ok(())
     }
 
     #[test]
     fn overflow_preserves_collected_prefix_without_appending() -> pyo3::PyResult<()> {
         let mut output = Vec::new();
-        append_body(&mut output, b"he", 4)?;
-        assert!(append_body(&mut output, b"llo", 4).is_err());
+        append_body(&mut output, b"he", 4, None)?;
+        assert!(append_body(&mut output, b"llo", 4, None).is_err());
         assert_eq!(output, b"he");
-        assert!(append_body(&mut Vec::new(), b"a", 0).is_err());
+        assert!(append_body(&mut Vec::new(), b"a", 0, None).is_err());
         Ok(())
     }
 }
