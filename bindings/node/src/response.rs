@@ -451,6 +451,7 @@ fn append_body(
         // The peer's declared length guides growth, never acceptance or the byte limit.
         let doubled = output.capacity().saturating_mul(2);
         let target = match expected {
+            Some(size) if length >= MAXIMUM_READ_BYTES && size <= 1024 * 1024 => size,
             Some(size) => {
                 // A short first frame often shares its read with response headers.
                 let initial = length
@@ -665,6 +666,29 @@ mod tests {
         let tail = read_chunk(Bytes::from(chunk).slice(4095..));
         assert_eq!(tail, [42]);
         assert_eq!(tail.capacity(), 1);
+    }
+
+    #[test]
+    fn full_chunk_allows_a_limited_known_length_reservation() -> Result<()> {
+        let mut output = Vec::new();
+        append_body(&mut output, &[1; 8192], usize::MAX, Some(1 << 20))?;
+        assert_eq!(output.capacity(), MAXIMUM_READ_BYTES);
+        append_body(
+            &mut output,
+            &vec![2; MAXIMUM_READ_BYTES],
+            usize::MAX,
+            Some(1 << 20),
+        )?;
+        assert_eq!(output.capacity(), 1 << 20);
+        let mut large = Vec::new();
+        append_body(
+            &mut large,
+            &vec![3; MAXIMUM_READ_BYTES],
+            usize::MAX,
+            Some(usize::MAX),
+        )?;
+        assert_eq!(large.capacity(), MAXIMUM_READ_BYTES);
+        Ok(())
     }
 
     #[test]
