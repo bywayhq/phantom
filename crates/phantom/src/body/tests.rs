@@ -323,3 +323,16 @@ fn collection_limit_rejects_excess_and_arithmetic_overflow() {
     };
     assert_eq!(overflow.kind(), RequestErrorKind::ResponseBodyLimit);
 }
+
+#[test]
+fn collection_reuses_owned_chunks_without_retaining_oversized_buffers() {
+    let data = Bytes::from(vec![1; 4096]);
+    let address = data.as_ptr();
+    assert_eq!(super::first_body_chunk(data).as_ptr(), address);
+
+    let mut large = bytes::BytesMut::with_capacity(65536);
+    large.extend_from_slice(b"abc");
+    let compact = super::first_body_chunk(large.freeze());
+    assert_eq!(compact.as_ref(), b"abc");
+    assert!(compact.capacity() < 65536);
+}

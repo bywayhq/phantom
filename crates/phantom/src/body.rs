@@ -179,7 +179,11 @@ impl ResponseBody {
                     return Err(self.error_with_origin(error));
                 }
             };
-            collected.extend_from_slice(&data);
+            if collected.is_empty() && !data.is_empty() {
+                collected = first_body_chunk(data);
+            } else {
+                collected.extend_from_slice(&data);
+            }
         }
 
         Ok(collected.freeze())
@@ -591,6 +595,15 @@ impl ResponseBody {
                 .map_err(|error| self.error_with_origin(error))?;
         }
         Ok(())
+    }
+}
+
+fn first_body_chunk(data: Bytes) -> BytesMut {
+    // Avoid pinning a large transport buffer for a short response.
+    match data.try_into_mut() {
+        Ok(chunk) if chunk.capacity() <= chunk.len().saturating_mul(2) => chunk,
+        Ok(chunk) => BytesMut::from(chunk.as_ref()),
+        Err(shared) => BytesMut::from(shared.as_ref()),
     }
 }
 

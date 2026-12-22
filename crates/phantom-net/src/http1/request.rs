@@ -317,8 +317,8 @@ impl PreparedRequest {
                 *request.uri_mut() = target;
                 *request.version_mut() = Version::HTTP_11;
 
-                headers.populate(request.headers_mut());
                 let allows_reuse = headers.allows_reuse();
+                *request.headers_mut() = headers.semantic;
                 on_preserve_header(&mut request, headers.order);
                 if let Some(trailers) = trailers {
                     on_preserve_trailer(&mut request, trailers);
@@ -407,7 +407,7 @@ impl PreparedGet {
         *request.uri_mut() = target;
         *request.version_mut() = Version::HTTP_11;
 
-        headers.populate(request.headers_mut());
+        *request.headers_mut() = headers.semantic;
         on_preserve_header(&mut request, headers.order);
         Ok(Self { request })
     }
@@ -472,7 +472,7 @@ fn header_has_token(value: &HeaderValue, token: &str) -> bool {
 }
 
 struct ValidatedHeaders {
-    semantic: Vec<(HeaderName, HeaderValue)>,
+    semantic: HeaderMap,
     order: OrderedHeaders,
 }
 
@@ -505,7 +505,7 @@ impl ValidatedHeaders {
         let unknown_body = body.is_some_and(|metadata| metadata.exact_length().is_none());
         let expects_continue = body.and_then(RequestBodyMetadata::continue_wait).is_some();
         let mut expect_index = None;
-        let mut semantic = Vec::with_capacity(headers.len());
+        let mut semantic = HeaderMap::with_capacity(headers.len());
         let mut ordered = Vec::with_capacity(headers.len());
 
         for (index, mut header) in headers.into_iter().enumerate() {
@@ -598,7 +598,7 @@ impl ValidatedHeaders {
             }
 
             ordered.push((header.into_name_bytes(), value.clone()));
-            semantic.push((name, value));
+            semantic.append(name, value);
         }
 
         if host_count == 0 {
@@ -676,18 +676,12 @@ impl ValidatedHeaders {
         })
     }
 
-    fn populate(&self, target: &mut HeaderMap) {
-        for (name, value) in &self.semantic {
-            target.append(name, value.clone());
-        }
-    }
-
     fn allows_reuse(&self) -> bool {
         !self
             .semantic
+            .get_all(CONNECTION)
             .iter()
-            .filter(|(name, _)| name == CONNECTION)
-            .any(|(_, value)| header_has_token(value, "close"))
+            .any(|value| header_has_token(value, "close"))
     }
 }
 
@@ -898,7 +892,7 @@ impl OnPreserveTrailerCallback for ValidatedTrailers {
 }
 
 fn append_generated_header(
-    semantic: &mut Vec<(HeaderName, HeaderValue)>,
+    semantic: &mut HeaderMap,
     ordered: &mut Vec<(Box<[u8]>, HeaderValue)>,
     total_bytes: &mut usize,
     name: HeaderName,
@@ -924,7 +918,7 @@ fn append_generated_header(
         });
     }
     ordered.push((Box::from(wire_name), value.clone()));
-    semantic.push((name, value));
+    semantic.append(name, value);
     Ok(())
 }
 
