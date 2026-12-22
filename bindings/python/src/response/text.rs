@@ -81,7 +81,7 @@ impl NativeTextStream {
 impl NativeTextStream {
     fn next_text<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             let mut lease = ReadLease::acquire(&owner)?;
             let Some(Stream::Text(stream)) = lease.stream.as_mut() else {
                 if owner.state.load(Ordering::SeqCst) == COMPLETE {

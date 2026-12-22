@@ -90,7 +90,7 @@ impl NativeEventStream {
     fn next_event<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
         let state = Arc::clone(&self.state);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             let mut lease = ReadLease::acquire(&owner)?;
             let Some(Stream::Events(stream)) = lease.stream.as_mut() else {
                 if matches!(

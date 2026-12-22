@@ -417,7 +417,7 @@ impl NativeDnsResolver {
             .checked_add(Duration::from_millis(timeout_ms))
             .ok_or_else(|| error::input("invalid_dns_close_timeout"))?;
         py.detach(|| {
-            pyo3_async_runtimes::tokio::get_runtime().block_on(async move {
+            runtime::initialize()?.block_on(async move {
                 tokio::time::timeout_at(deadline, state.drained())
                     .await
                     .map_err(|_| {
@@ -441,7 +441,7 @@ impl NativeDnsResolver {
         let deadline = tokio::time::Instant::now()
             .checked_add(Duration::from_millis(timeout_ms))
             .ok_or_else(|| error::input("invalid_dns_close_timeout"))?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             tokio::time::timeout_at(deadline, state.drained())
                 .await
                 .map_err(|_| {

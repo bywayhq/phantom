@@ -249,7 +249,7 @@ impl NativeWebSocket {
     ) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
         let mut lease = Lease::take(&owner, &owner.writer, "concurrent_send")?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             let stream = lease.stream.as_mut().ok_or_else(|| failure("closed"))?;
             tokio::select! {
                 biased;
@@ -364,7 +364,7 @@ impl NativeWebSocket {
     fn receive<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
         let mut lease = Lease::take(&owner, &owner.reader, "concurrent_receive")?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             let stream = lease.stream.as_mut().ok_or_else(|| failure("closed"))?;
             let message = tokio::select! {
                 biased;
@@ -511,7 +511,7 @@ pub(super) fn connect<'py>(
     }
     let url = url.to_owned();
     runtime::initialize()?;
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    crate::runtime::future_into_py(py, async move {
         let opening = async {
             let socket = request
                 .connect()

@@ -483,7 +483,7 @@ impl NativeResponse {
     fn read_chunk<'py>(&self, py: Python<'py>, maximum: usize) -> PyResult<Bound<'py, PyAny>> {
         check_chunk_size(maximum)?;
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             let mut lease = ReadLease::acquire(&owner)?;
             if matches!(lease.stream, Some(Stream::Events(_) | Stream::Text(_))) {
                 lease.restore()?;
@@ -518,7 +518,7 @@ impl NativeResponse {
 
     fn read<'py>(&self, py: Python<'py>, maximum: usize) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, collect_body(owner, maximum))
+        crate::runtime::future_into_py(py, collect_body(owner, maximum))
     }
 }
 

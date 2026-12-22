@@ -177,14 +177,11 @@ impl NativeUpload {
     }
     fn credit<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.inner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move { owner.wait(false).await })
+        crate::runtime::future_into_py(py, async move { owner.wait(false).await })
     }
     fn terminal<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.inner);
-        pyo3_async_runtimes::tokio::future_into_py(
-            py,
-            async move { owner.wait(true).await.map(|_| ()) },
-        )
+        crate::runtime::future_into_py(py, async move { owner.wait(true).await.map(|_| ()) })
     }
     pub(crate) fn write(
         &self,

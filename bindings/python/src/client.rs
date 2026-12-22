@@ -341,7 +341,7 @@ impl NativeClient {
         input: request::Input<'py>,
     ) -> PyResult<Bound<'py, PyAny>> {
         self.bind_tcp_connector(py)?;
-        pyo3_async_runtimes::tokio::future_into_py(py, input.prepare(self)?.send())
+        crate::runtime::future_into_py(py, input.prepare(self)?.send())
     }
 
     fn request_buffered<'py>(
@@ -352,7 +352,7 @@ impl NativeClient {
     ) -> PyResult<Bound<'py, PyAny>> {
         self.bind_tcp_connector(py)?;
         let dispatch = input.prepare(self)?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             let response = dispatch.send().await?;
             let content = response.collect(maximum).await?;
             Ok((response, content))
@@ -462,7 +462,7 @@ impl NativeClient {
     fn close_idle_connections<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.check_tcp_connector_loop(py)?;
         let client = self.client.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             client.close_idle_connections().await;
             Ok(())
         })
@@ -471,7 +471,7 @@ impl NativeClient {
     fn refresh_connections<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.check_tcp_connector_loop(py)?;
         let client = self.client.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             client.refresh_connections().await;
             Ok(())
         })
@@ -508,7 +508,7 @@ impl NativeClient {
         let client = self.client.clone();
         let lifecycle = Arc::clone(&self.lifecycle);
         let connector = self.tcp_connector.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             tokio::time::timeout_at(deadline, async {
                 lifecycle.drained().await;
                 client.shutdown().await;

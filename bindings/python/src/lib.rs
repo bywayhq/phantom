@@ -36,6 +36,7 @@ mod websocket;
 
 #[pymodule]
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
+    runtime::register_shutdown(module.py())?;
     module.add_class::<client::NativeClient>()?;
     module.add_class::<tcp_connector::NativeTcpConnector>()?;
     module.add_class::<tcp_connector::NativeTcpOperation>()?;

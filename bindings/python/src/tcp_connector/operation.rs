@@ -109,7 +109,7 @@ impl Operation {
             }),
         });
         let scheduled = Arc::clone(&operation);
-        pyo3_async_runtimes::tokio::get_runtime().spawn_blocking(move || {
+        crate::runtime::spawn_blocking(move || {
             let result = Python::try_attach(|py| {
                 let event_loop = scheduled.owner.event_loop(py)?;
                 if !event_loop.call_method0("is_running")?.extract::<bool>()? {
@@ -152,7 +152,7 @@ impl Operation {
         };
         if let Some(cancel) = cancel {
             let operation = Arc::clone(self);
-            pyo3_async_runtimes::tokio::get_runtime().spawn_blocking(move || {
+            crate::runtime::spawn_blocking(move || {
                 let result = Python::try_attach(|py| {
                     operation
                         .owner

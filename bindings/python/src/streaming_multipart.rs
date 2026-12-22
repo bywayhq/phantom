@@ -373,17 +373,15 @@ impl NativeStreamingMultipart {
     }
     fn next_part<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let sources = Arc::clone(&self.inner.sources);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move { sources.wait(false).await })
+        crate::runtime::future_into_py(py, async move { sources.wait(false).await })
     }
     fn terminal<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let sources = Arc::clone(&self.inner.sources);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
-            sources.wait(true).await.map(|_| ())
-        })
+        crate::runtime::future_into_py(py, async move { sources.wait(true).await.map(|_| ()) })
     }
     fn credit<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = self.inner.sources.active()?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move { owner.wait(false).await })
+        crate::runtime::future_into_py(py, async move { owner.wait(false).await })
     }
     fn write(&self, bytes: &Bound<'_, PyBytes>, offset: usize, length: usize) -> PyResult<()> {
         NativeUpload {
