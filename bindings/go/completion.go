@@ -41,23 +41,24 @@ func completionPump() {
 	data := make([]byte, maxChunk)
 	fields := make([]native.OutputField, maxMetadata/int(unsafe.Sizeof(native.OutputField{})))
 	hops := make([]native.Hop, maxMetadata/int(unsafe.Sizeof(native.Hop{})))
+	var record native.Event
 	for {
-		var native native.Event
-		err := nativeWaitEvent(&native, fields, hops, arena, data)
-		callbackDelivered := err == nil && (native.Kind == 6 || native.Kind == 7 || native.Kind == 8)
+		record = native.Event{}
+		err := nativeWaitEvent(&record, fields, hops, arena, data)
+		callbackDelivered := err == nil && (record.Kind == 6 || record.Kind == 7 || record.Kind == 8)
 		var event completion
 		if err == nil {
-			event, err = eventCompletion(native, fields, hops, arena, data)
+			event, err = eventCompletion(record, fields, hops, arena, data)
 		}
 		if err != nil {
 			if callbackDelivered {
 				// Projection failed before this invocation reached its calling goroutine.
-				if native.Kind == 6 {
-					_ = replyHeaderCall(native.Operation, native.Part, hookDiscard, nil)
-				} else if native.Kind == 7 {
-					_ = replyRedirectCall(native.Operation, native.Part, hookDiscard, 0)
+				if record.Kind == 6 {
+					_ = replyHeaderCall(record.Operation, record.Part, hookDiscard, nil)
+				} else if record.Kind == 7 {
+					_ = replyRedirectCall(record.Operation, record.Part, hookDiscard, 0)
 				} else {
-					_ = replyLogicalCall(native.Operation, native.Part, hookDiscard)
+					_ = replyLogicalCall(record.Operation, record.Part, hookDiscard)
 				}
 			}
 			pump.mu.Lock()
@@ -128,6 +129,8 @@ func performSubmittedWithHooks(ctx context.Context, submit func() (uint64, error
 	return performOperation(ctx, submit, started, accept, operationOptions{hooks: hooks})
 }
 
+var readChannels = sync.Pool{New: func() any { return make(chan completion, 1) }}
+
 type operationOptions struct {
 	hooks  *requestHooks
 	output []byte
@@ -168,11 +171,15 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 		pump.mu.Unlock()
 		return &Error{Kind: "native_abi"}
 	}
-	capacity := 1
-	if hooks != nil {
-		capacity = 2
+	var channel chan completion
+	switch {
+	case hooks != nil:
+		channel = make(chan completion, 2)
+	case options.output != nil:
+		channel = readChannels.Get().(chan completion)
+	default:
+		channel = make(chan completion, 1)
 	}
-	channel := make(chan completion, capacity)
 	pump.pending[operation] = pendingOperation{channel: channel, output: options.output}
 	if hooks != nil {
 		if pump.headerCancels == nil {
@@ -280,6 +287,11 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 			}
 			if terminal != nil {
 				return nil
+			}
+			// A successful read has consumed the only send after the pump
+			// removed its registration. Cancellation may leave a send in flight.
+			if options.output != nil && hooks == nil && (event.kind == 2 || event.kind == 3) {
+				readChannels.Put(channel)
 			}
 			return control("ack", "operation", operation)
 		}

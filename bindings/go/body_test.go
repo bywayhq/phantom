@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -92,5 +93,52 @@ func TestReadAllDoesNotRetainAnExtraChunkAtEOF(t *testing.T) {
 		if err != nil || len(data) != size || cap(data) >= 2*size {
 			t.Fatalf("size %d: len=%d cap=%d err=%v", size, len(data), cap(data), err)
 		}
+	}
+}
+
+func TestReadAllTreatsLengthAsAHintAndStillEnforcesTheLimit(t *testing.T) {
+	payload := bytes.Repeat([]byte("x"), 3*maxChunk+9)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+	client := newClient(t)
+	for _, tc := range []struct {
+		hint, maximum int
+	}{
+		{len(payload), math.MaxInt},
+		{17, math.MaxInt},
+		{17, 18},
+		{len(payload) + 100, len(payload) - 1},
+	} {
+		response, err := client.Do(context.Background(), NewGetRequest(server.URL))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if response.Body.sizeHint != len(payload) {
+			t.Fatalf("lost length hint: %d", response.Body.sizeHint)
+		}
+		response.Body.sizeHint = tc.hint
+		data, err := response.Body.ReadAll(tc.maximum)
+		if tc.maximum < len(payload) {
+			if kind(err) != "response_body_limit" || data != nil {
+				t.Fatalf("limit %d: got %d bytes, %v", tc.maximum, len(data), err)
+			}
+		} else if err != nil || !bytes.Equal(data, payload) {
+			t.Fatalf("hint %d: got %d bytes, %v", tc.hint, len(data), err)
+		}
+	}
+}
+
+func TestBodySizeHintIgnoresLargeAndDecodedWireLengths(t *testing.T) {
+	head := responseHead{Headers: []Header{{Name: "Content-Length", Value: []byte("1048577")}}}
+	if head.bodySizeHint() != 0 {
+		t.Fatal("large wire length used for speculative buffering")
+	}
+	head.Headers[0].Value = []byte("2048")
+	head.DecodedContentCodings = []string{"gzip"}
+	if head.bodySizeHint() != 0 {
+		t.Fatal("encoded wire length used for decoded bytes")
 	}
 }

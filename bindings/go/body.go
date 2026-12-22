@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
 )
@@ -27,12 +28,13 @@ func (owner *bodyLifetime) close() error {
 
 // Body implements io.ReadCloser. Reads are serialized; Close can interrupt a read.
 type Body struct {
-	owner  *bodyLifetime
-	client *Client
-	ctx    context.Context
-	stop   func() bool
-	read   sync.Mutex
-	eof    atomic.Bool
+	owner    *bodyLifetime
+	client   *Client
+	ctx      context.Context
+	stop     func() bool
+	read     sync.Mutex
+	eof      atomic.Bool
+	sizeHint int
 }
 
 func newBody(ctx context.Context, client *Client, id uint64, upload *uploadLifetime) *Body {
@@ -40,9 +42,28 @@ func newBody(ctx context.Context, client *Client, id uint64, upload *uploadLifet
 	body := &Body{owner: owner, client: client, ctx: ctx}
 	// The callback retains only the native lifetime, not Body, so collection can
 	// release an abandoned body even while a cancellable request context survives.
-	body.stop = context.AfterFunc(ctx, func() { _ = owner.close() })
+	if ctx.Done() != nil {
+		body.stop = context.AfterFunc(ctx, func() { _ = owner.close() })
+	}
 	runtime.SetFinalizer(body, func(value *Body) { _ = value.Close() })
 	return body
+}
+
+// A wire length is only a capacity hint. Keep speculative growth bounded
+// and ignore it entirely if the body is decoded.
+func (head *responseHead) bodySizeHint() int {
+	if len(head.DecodedContentCodings) == 0 {
+		for _, header := range head.Headers {
+			if sameHeaderName(header.Name, "content-length") {
+				length, err := strconv.ParseUint(string(header.Value), 10, 32)
+				if err == nil && length <= 1<<20 {
+					return int(length)
+				}
+				break
+			}
+		}
+	}
+	return 0
 }
 
 // Read pulls at most 64 KiB; there is no background collector.
@@ -111,26 +132,39 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 	if maximum < 0 {
 		return nil, &Error{Kind: "invalid_body_limit"}
 	}
-	result = make([]byte, 0, min(maximum, 4096))
+	initial := min(maximum, 4096)
+	if body.sizeHint > 0 {
+		initial = min(initial, body.sizeHint)
+	}
+	result = make([]byte, 0, initial)
 	var probe [1]byte
 	for {
 		remaining := maximum - len(result)
-		if remaining > 0 && len(result) == cap(result) {
-			growth := min(remaining, max(len(result), maxChunk-len(result)))
-			next := make([]byte, len(result), len(result)+growth)
+		probing := remaining == 0 || (body.sizeHint > 0 && len(result) == body.sizeHint)
+		if !probing && len(result) == cap(result) {
+			capacity := len(result) + min(remaining, max(len(result), maxChunk-len(result)))
+			// Require a full chunk before reserving more from a peer hint.
+			if body.sizeHint > len(result) && (body.sizeHint <= maxChunk || len(result) >= maxChunk) {
+				capacity = body.sizeHint
+			}
+			next := make([]byte, len(result), min(maximum, capacity))
 			copy(next, result)
 			result = next
 		}
-		output := result[len(result):cap(result)]
-		if remaining == 0 {
-			// Distinguish an exact fit from a body that exceeds the limit.
+		output := result[len(result):min(maximum, cap(result))]
+		if probing {
+			// Check for EOF without growing a full buffer.
 			output = probe[:]
 		}
 		n, err := body.Read(output)
 		if n > remaining {
 			return nil, &Error{Kind: "response_body_limit"}
 		}
-		result = result[:len(result)+n]
+		if probing {
+			result = append(result, probe[:n]...)
+		} else {
+			result = result[:len(result)+n]
+		}
 		if err == io.EOF {
 			if len(result) == 0 {
 				return nil, nil
@@ -151,7 +185,9 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 
 // Close permanently cancels an incomplete body without closing other streams.
 func (body *Body) Close() error {
-	body.stop()
+	if body.stop != nil {
+		body.stop()
+	}
 	runtime.SetFinalizer(body, nil)
 	err := body.owner.close()
 	runtime.KeepAlive(body.client)
