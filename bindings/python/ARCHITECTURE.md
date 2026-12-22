@@ -21,7 +21,8 @@ a feature.
 - `src/` owns the private native extension. Keep PyO3 signatures at the entry
   points. The request bridge takes one named request record, typed in
   `_native.pyi` and extracted into a Rust request input. Keep both definitions
-  aligned when adding a field. Rust request preparation and dispatch stay in
+  aligned when adding a field. For buffered requests without options, Rust
+  constructs the same record from the method and URL. Preparation and dispatch stay in
   `src/client/request.rs`.
 - `tests/` exercises the installed package. Use facade tests for Python argument
   conversion and exception precedence, and loopback integration tests for

@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use phantom::{Client, HttpAttemptBudget, HttpProtocol, SessionSharing};
 use pyo3::{
     prelude::*,
-    types::{PyBytes, PyList},
+    types::{PyBytes, PyList, PyString},
 };
 
 use crate::{
@@ -344,14 +344,16 @@ impl NativeClient {
         crate::runtime::future_into_py(py, input.prepare(self)?.send())
     }
 
+    #[pyo3(signature = (method, url, maximum))]
     fn request_buffered<'py>(
         &self,
         py: Python<'py>,
-        input: request::Input<'py>,
+        method: Option<Bound<'py, PyString>>,
+        url: Bound<'py, PyString>,
         maximum: usize,
     ) -> PyResult<Bound<'py, PyAny>> {
         self.bind_tcp_connector(py)?;
-        let dispatch = input.prepare(self)?;
+        let dispatch = request::Input::buffered(method, url).prepare(self)?;
         crate::runtime::future_into_py(py, async move {
             let response = dispatch.send().await?;
             let content = response.collect(maximum).await?;

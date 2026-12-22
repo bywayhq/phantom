@@ -92,6 +92,45 @@ pub(super) struct Input<'py> {
 }
 
 impl<'py> Input<'py> {
+    // Skip Python mapping lookups for every absent option on the buffered path.
+    pub(super) fn buffered(
+        method: Option<Bound<'py, PyString>>,
+        url: Bound<'py, PyString>,
+    ) -> Self {
+        Self {
+            method,
+            headers: PyList::empty(url.py()),
+            url,
+            protocol: None,
+            proxy: None,
+            route: None,
+            context: None,
+            template: None,
+            slot_headers: None,
+            alt_svc_alternative: None,
+            raw_http1: None,
+            body: None,
+            upload: None,
+            producer: None,
+            prepared_body: None,
+            multipart: None,
+            body_length: None,
+            trailers: None,
+            expect_continue_ms: None,
+            budget: None,
+            timeout_ms: None,
+            timeouts: None,
+            maximum_decoded_bytes: None,
+            redirect_maximum_hops: None,
+            redirect_history_limit: None,
+            redirect_credential_headers: None,
+            retry_policy: None,
+            transfer_control: None,
+            diagnostics: None,
+            header_hooks: None,
+        }
+    }
+
     pub(super) fn prepare(self, native: &NativeClient) -> PyResult<Dispatch> {
         let Self {
             method,

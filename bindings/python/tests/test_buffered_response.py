@@ -14,6 +14,7 @@ from phantom_http import (
     ClientClosed,
     ContentDecoding,
     DecodeError,
+    Error,
     HTTPStatusError,
     RedirectPolicy,
     ResponseTrailers,
@@ -101,6 +102,17 @@ class SyncBufferedResponseTests(unittest.TestCase):
 
 
 class AsyncBufferedResponseTests(unittest.IsolatedAsyncioTestCase):
+    async def test_default_buffering_validates_and_preserves_the_caller_method(self):
+        with server() as (peer, url):
+            async with AsyncClient(**OPTIONS) as client:
+                with self.assertRaises(Error) as caught:
+                    await client.request_buffered("bad method", url, max_bytes=1)
+                self.assertEqual(caught.exception.kind, "invalid_method")
+                self.assertFalse(peer.entered.is_set())
+                response = await client.request_buffered("PUT", url, max_bytes=0)
+                self.assertTrue(peer.entered.is_set())
+                self.assertEqual(response.content, b"")
+
     async def test_default_collection_honors_request_overrides_and_native_errors(self):
         class StatusClient(AsyncClient):
             async def request(self, method, url, **options):

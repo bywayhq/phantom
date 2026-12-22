@@ -632,7 +632,7 @@ class AsyncClient:
             # Client defaults live in native code. Hooks and uploads need Python dispatch.
             try:
                 native, content = await self._native.request_buffered(
-                    {"method": method, "url": url, "headers": []}, maximum
+                    method, url, maximum
                 )
             except _native.NativeError as error:
                 raise _error(error) from None
