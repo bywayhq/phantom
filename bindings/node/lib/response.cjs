@@ -140,7 +140,7 @@ class Response {
       const part = await this.#native.read(maximumBytes);
       if (part === null) {
         this.#finished();
-        await this.#settleMultipart();
+        if (this.#upload?.multipart) await this.#settleMultipart();
       }
 
       return part;
@@ -167,7 +167,7 @@ class Response {
     try {
       const body = await this.#native.collect(maximumBytes);
       this.#finished();
-      await this.#settleMultipart();
+      if (this.#upload?.multipart) await this.#settleMultipart();
       return body;
     } catch (error) {
       this.close();
@@ -249,7 +249,7 @@ class Response {
   async [Symbol.asyncDispose]() {
     this.#checkMultipartWait();
     this.close();
-    await this.#settleMultipart();
+    if (this.#upload?.multipart) await this.#settleMultipart();
   }
 }
 
