@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reduce client setup memory by sharing parsed bundled roots across TLS connectors.
+- Reuse default request fields, defer Node.js response header copies, and
+  reduce Go and Python request dispatch allocations.
+
 - Reuse a fixed Buffer or Uint8Array with Node.js `response.bytesInto(destination)`.
 - Batch Go buffered body reads and reduce Windows loopback stalls on large responses.
 

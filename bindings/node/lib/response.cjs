@@ -304,6 +304,12 @@ class Response {
   }
 }
 
-const enumerableHeaders = { ...Object.getOwnPropertyDescriptor(Response.prototype, 'headers'), enumerable: true };
+const enumerableHeaders = {
+  ...Object.getOwnPropertyDescriptor(Response.prototype, 'headers'),
+  enumerable: true,
+  // Preserve assignment to the original own data property for JavaScript callers.
+  /** @param {readonly ResponseHeader[]} value */
+  set(value) { Object.defineProperty(this, 'headers', { value, writable: true }); },
+};
 
 module.exports = { Response };

@@ -53,6 +53,16 @@ test('trailer access never polls and returns detached frozen ordered snapshots',
   assert.equal(counts().reads, 1);
 });
 
+test('replacing the headers property preserves enumeration', () => {
+  const {Response} = facade();
+  const {response} = body(Response);
+  const replacement = [];
+  response.headers = replacement;
+  assert.equal(response.headers, replacement);
+  assert.ok(Object.keys(response).includes('headers'));
+  response.close();
+});
+
 test('body-only reads skip header copies and the first lookup after close caches the fields', async () => {
   const {Response} = facade();
   const {native} = body(Response);
