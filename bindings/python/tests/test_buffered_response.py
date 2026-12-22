@@ -11,6 +11,7 @@ from phantom_http import (
     BodyLimitExceeded,
     BufferedResponse,
     Client,
+    ClientClosed,
     ContentDecoding,
     DecodeError,
     HTTPStatusError,
@@ -24,6 +25,18 @@ from test_uploads import server as trailer_server
 
 
 class SyncBufferedResponseTests(unittest.TestCase):
+    def test_default_collection_runs_inherited_hooks_and_rejects_a_closed_client(self):
+        calls = []
+        with server() as (_, url):
+            with Client(
+                **OPTIONS, header_hooks=(lambda _: calls.append("request"),)
+            ) as client:
+                response = client.request_buffered("GET", url, max_bytes=5)
+            self.assertEqual(response.content, b"hello")
+            self.assertEqual(calls, ["request"])
+            with self.assertRaises(ClientClosed):
+                client.request_buffered("GET", url, max_bytes=5)
+
     def test_snapshot_stays_readable_after_shutdown_and_preserves_status(self):
         with server() as (_, url), Client(**OPTIONS) as client:
             response = client.request_buffered("GET", url + "/status", max_bytes=11)
@@ -79,6 +92,23 @@ class SyncBufferedResponseTests(unittest.TestCase):
 
 
 class AsyncBufferedResponseTests(unittest.IsolatedAsyncioTestCase):
+    async def test_default_collection_honors_request_overrides_and_native_errors(self):
+        class StatusClient(AsyncClient):
+            async def request(self, method, url, **options):
+                return await super().request(method, url + "/status", **options)
+
+        with server() as (_, url):
+            async with StatusClient(**OPTIONS) as custom:
+                response = await custom.request_buffered("GET", url, max_bytes=11)
+                self.assertEqual(response.status, 404)
+            async with AsyncClient(**OPTIONS) as ordinary:
+                self.assertEqual(
+                    (await ordinary.request_buffered("GET", url, max_bytes=5)).status,
+                    200,
+                )
+            with self.assertRaises(ClientClosed):
+                await ordinary.request_buffered("GET", url, max_bytes=5)
+
     async def test_decoded_content_and_validated_trailers_are_retained(self):
         with trailer_server(TrailerHandler) as (_, url):
             async with AsyncClient(**OPTIONS) as client:

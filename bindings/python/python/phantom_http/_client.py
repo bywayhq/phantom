@@ -612,7 +612,31 @@ class AsyncClient:
     ) -> BufferedResponse:
         """Send a request and collect its complete body within max_bytes."""
         maximum = _read_limit(max_bytes)
+        if not options and type(self) is AsyncClient and "request" not in vars(self):
+            return await self._buffered_default(method, url, maximum, synchronous=False)
         response = await self.request(method, url, **options)
+        content = await response.read(max_bytes=maximum)
+        return BufferedResponse._from_response(response, content)
+
+    async def _buffered_default(
+        self, method: str, url: str, maximum: int, *, synchronous: bool
+    ) -> BufferedResponse:
+        if (
+            self._uploads
+            or self._header_hooks
+            or self._request_hooks is not None
+            or self._redirect_policy is not None
+        ):
+            response = await self._request(method, url, _synchronous=synchronous)
+        else:
+            # Client defaults live in native code. Hooks and uploads need Python dispatch.
+            try:
+                native = await self._native.request(
+                    {"method": method, "url": url, "headers": []}
+                )
+            except _native.NativeError as error:
+                raise _error(error) from None
+            response = AsyncResponse(native)
         content = await response.read(max_bytes=maximum)
         return BufferedResponse._from_response(response, content)
 
