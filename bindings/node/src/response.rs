@@ -452,7 +452,11 @@ fn append_body(
         let doubled = output.capacity().saturating_mul(2);
         let target = match expected {
             Some(size) => {
-                let initial = length.saturating_mul(8).min(MAXIMUM_READ_BYTES);
+                // A short first frame often shares its read with response headers.
+                let initial = length
+                    .saturating_mul(8)
+                    .min(MAXIMUM_READ_BYTES)
+                    .next_power_of_two();
                 doubled.max(initial).min(size)
             }
             None => doubled,
@@ -673,6 +677,9 @@ mod tests {
         append_body(&mut output, b"cde", 5, Some(4))?;
         assert_eq!(output, b"abcde");
         assert!(append_body(&mut output, b"f", 5, Some(10)).is_err());
+        let mut split = Vec::new();
+        append_body(&mut split, &[0; 8093], 65536, Some(65536))?;
+        assert_eq!(split.capacity(), 65536);
         let mut large = Vec::new();
         append_body(&mut large, b"x", usize::MAX, Some(usize::MAX))?;
         assert_eq!(large.capacity(), 8);
