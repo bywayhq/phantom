@@ -496,18 +496,18 @@ pub fn validate_request(
 /// Validates an HTTP/1.1 request and body framing metadata without performing I/O.
 fn validate_request_body(
     method: &Method,
-    target: &OriginForm,
+    _target: &OriginForm,
     headers: &[RequestHeader],
     body: Option<RequestBodyMetadata>,
 ) -> Result<(), Http1Error> {
-    PreparedRequest::validate(method.clone(), target.clone(), headers.to_vec(), body)
+    PreparedRequest::validate_uri(method, headers, body, Vec::new(), None)
 }
 
 /// Validates an HTTP/1.1 request, body framing, and exact ordered trailers.
 #[cfg(test)]
 fn validate_request_body_with_trailers(
     method: &Method,
-    target: &OriginForm,
+    _target: &OriginForm,
     headers: &[RequestHeader],
     body: Option<RequestBodyMetadata>,
     trailers: &[RequestHeader],
@@ -515,13 +515,7 @@ fn validate_request_body_with_trailers(
     if body.is_some_and(RequestBodyMetadata::has_trailers) {
         return Err(Http1Error::BodyTrailerPlanRequired);
     }
-    PreparedRequest::validate_with_trailers(
-        method.clone(),
-        target.clone(),
-        headers.to_vec(),
-        body,
-        trailers.to_vec(),
-    )
+    PreparedRequest::validate_uri(method, headers, body, trailers.to_vec(), None)
 }
 
 /// Validates an HTTP/1.1 request, its body source, and ordered static or
@@ -533,18 +527,12 @@ fn validate_request_body_with_trailers(
 /// invalid trailer declarations, or incompatible body framing.
 pub fn validate_request_body_source_with_trailers(
     method: &Method,
-    target: &OriginForm,
+    _target: &OriginForm,
     headers: &[RequestHeader],
     body: Option<&RequestBody>,
     trailers: &[RequestHeader],
 ) -> Result<(), Http1Error> {
-    PreparedRequest::validate_source_with_trailers(
-        method.clone(),
-        target.clone(),
-        headers.to_vec(),
-        body,
-        trailers.to_vec(),
-    )
+    PreparedRequest::validate_source_uri(method, headers, body, trailers.to_vec(), None)
 }
 
 /// Validates an HTTP/1.1 absolute-form request without performing I/O.
@@ -571,7 +559,7 @@ fn validate_forward_request_body(
     headers: &[RequestHeader],
     body: Option<RequestBodyMetadata>,
 ) -> Result<(), Http1Error> {
-    PreparedRequest::validate_forward(method.clone(), target.clone(), headers.to_vec(), body)
+    PreparedRequest::validate_uri(method, headers, body, Vec::new(), Some(target.authority()))
 }
 
 /// Validates an absolute-form request, its body source, and ordered static or
@@ -588,12 +576,12 @@ pub fn validate_forward_request_body_source_with_trailers(
     body: Option<&RequestBody>,
     trailers: &[RequestHeader],
 ) -> Result<(), Http1Error> {
-    PreparedRequest::validate_forward_source_with_trailers(
-        method.clone(),
-        target.clone(),
-        headers.to_vec(),
+    PreparedRequest::validate_source_uri(
+        method,
+        headers,
         body,
         trailers.to_vec(),
+        Some(target.authority()),
     )
 }
 
