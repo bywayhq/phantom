@@ -56,15 +56,23 @@ mod socket_connect;
 pub(crate) struct ProfileTcpStream {
     stream: TcpStream,
     keepalive: Option<TcpKeepaliveControl>,
+    #[cfg(windows)]
+    receive_window: LoopbackWindow,
 }
 
 impl ProfileTcpStream {
     /// A stream without a keepalive schedule.
     #[cfg(test)]
     pub(crate) fn new(stream: TcpStream) -> Self {
+        Self::with_keepalive(stream, None)
+    }
+
+    fn with_keepalive(stream: TcpStream, keepalive: Option<TcpKeepaliveControl>) -> Self {
         Self {
             stream,
-            keepalive: None,
+            keepalive,
+            #[cfg(windows)]
+            receive_window: LoopbackWindow::default(),
         }
     }
 
@@ -120,7 +128,59 @@ impl AsyncRead for ProfileTcpStream {
     ) -> Poll<io::Result<()>> {
         let this = self.get_mut();
         this.apply_keepalive(context)?;
-        Pin::new(&mut this.stream).poll_read(context, buffer)
+        #[cfg(windows)]
+        let before = buffer.filled().len();
+        let result = Pin::new(&mut this.stream).poll_read(context, buffer);
+        #[cfg(windows)]
+        this.receive_window
+            .observe(&this.stream, buffer.filled().len() - before);
+        result
+    }
+}
+
+// Winsock can stall for a timer tick at a full receive window on bulk local
+// transfers. Leave the handshake, remote peers and small connections alone.
+#[cfg(windows)]
+#[derive(Default)]
+struct LoopbackWindow {
+    received: usize,
+    threshold: usize,
+}
+
+#[cfg(windows)]
+impl LoopbackWindow {
+    fn observe(&mut self, stream: &TcpStream, bytes: usize) {
+        const FIRST: usize = 128 * 1024;
+        // Leave headroom below the 16 MiB window where local stalls returned.
+        const MAX_WINDOW: usize = 12 * 1024 * 1024;
+        if self.threshold == usize::MAX || bytes == 0 {
+            return;
+        }
+        self.received = self.received.saturating_add(bytes);
+        if self.received < self.threshold.max(FIRST) {
+            return;
+        }
+        if self.threshold == 0 && !stream.peer_addr().is_ok_and(|addr| addr.ip().is_loopback()) {
+            self.threshold = usize::MAX;
+            return;
+        }
+        let target = (self.received.min(MAX_WINDOW).next_power_of_two() * 4).min(MAX_WINDOW);
+        self.threshold = if target == MAX_WINDOW {
+            usize::MAX
+        } else {
+            target / 2
+        };
+        let socket = SockRef::from(stream);
+        if let Err(error) = socket.recv_buffer_size().and_then(|size| {
+            if size < target {
+                socket.set_recv_buffer_size(target)
+            } else {
+                Ok(())
+            }
+        }) {
+            tracing::debug!(%error, "could not tune loopback receive window");
+            self.threshold = usize::MAX;
+        }
     }
 }
 
@@ -132,7 +192,12 @@ impl AsyncWrite for ProfileTcpStream {
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
         this.apply_keepalive(context)?;
-        Pin::new(&mut this.stream).poll_write(context, buffer)
+        let result = Pin::new(&mut this.stream).poll_write(context, buffer);
+        #[cfg(windows)]
+        if matches!(result, Poll::Ready(Ok(n)) if n > 0) {
+            this.receive_window.received = 0;
+        }
+        result
     }
 
     fn poll_write_vectored(
@@ -142,7 +207,12 @@ impl AsyncWrite for ProfileTcpStream {
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
         this.apply_keepalive(context)?;
-        Pin::new(&mut this.stream).poll_write_vectored(context, buffers)
+        let result = Pin::new(&mut this.stream).poll_write_vectored(context, buffers);
+        #[cfg(windows)]
+        if matches!(result, Poll::Ready(Ok(n)) if n > 0) {
+            this.receive_window.received = 0;
+        }
+        result
     }
 
     fn is_write_vectored(&self) -> bool {
@@ -389,7 +459,7 @@ pub(crate) async fn connect_resolved_keeping_slower(
             }),
         )
     });
-    Ok((ProfileTcpStream { stream, keepalive }, slower))
+    Ok((ProfileTcpStream::with_keepalive(stream, keepalive), slower))
 }
 
 /// Physical proxy addresses are sequential inside one complete SOCKS attempt.
@@ -481,7 +551,7 @@ pub(crate) async fn connect_socks_proxy_sequential(
         ),
         _ => None,
     };
-    Ok(ProfileTcpStream { stream, keepalive })
+    Ok(ProfileTcpStream::with_keepalive(stream, keepalive))
 }
 
 /// Tries `addresses` one at a time in resolver order, moving on after the

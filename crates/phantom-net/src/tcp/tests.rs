@@ -23,6 +23,48 @@ type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 const KEEPALIVE: Duration = Duration::from_secs(45);
 
+#[cfg(windows)]
+#[tokio::test]
+async fn loopback_window_grows_only_after_sustained_reads() -> TestResult {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let client = tokio::net::TcpStream::connect(listener.local_addr()?).await?;
+    let (mut peer, _) = listener.accept().await?;
+    let mut stream = super::ProfileTcpStream::new(client);
+    SockRef::from(&stream).set_recv_buffer_size(64 * 1024)?;
+    let initial = SockRef::from(&stream).recv_buffer_size()?;
+    let mut block = vec![0; 64 * 1024];
+    let data = vec![1; block.len()];
+    for _ in 0..3 {
+        stream.write_all(b"a").await?;
+        peer.read_exact(&mut [0]).await?;
+        tokio::try_join!(peer.write_all(&data), stream.read_exact(&mut block))?;
+        assert_eq!(SockRef::from(&stream).recv_buffer_size()?, initial);
+    }
+
+    tokio::try_join!(peer.write_all(&data), stream.read_exact(&mut block))?;
+    assert_eq!(block, data);
+    assert!(SockRef::from(&stream).recv_buffer_size()? >= 512 * 1024);
+    Ok(())
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn loopback_window_respects_larger_buffers_and_caps_growth() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let client = tokio::net::TcpStream::connect(listener.local_addr()?).await?;
+    let socket = SockRef::from(&client);
+    socket.set_recv_buffer_size(1024 * 1024)?;
+    let initial = socket.recv_buffer_size()?;
+    let mut window = super::LoopbackWindow::default();
+    window.observe(&client, 128 * 1024);
+    assert_eq!(socket.recv_buffer_size()?, initial);
+    window.observe(&client, 64 * 1024 * 1024);
+    assert_eq!(socket.recv_buffer_size()?, 12 * 1024 * 1024);
+    Ok(())
+}
+
 #[test]
 fn optional_rejection_does_not_skip_remaining_tcp_tuning() -> TestResult {
     let socket = socket2::Socket::new(
