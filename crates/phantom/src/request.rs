@@ -1168,13 +1168,11 @@ impl RequestBuilder {
         let diagnostics = self.diagnostics.clone();
         let operation = match hooks.as_ref() {
             Some(hooks) if hooks.has_async() => crate::session::box_send_unscoped(
-                self.send_with_async_hooks(&span, hooks, origin.clone())
-                    .instrument(span.clone()),
+                self.send_with_async_hooks(&span, hooks, origin.clone()),
             ),
-            _ => crate::session::box_send_unscoped(
-                self.send_inner(&span, None, None).instrument(span.clone()),
-            ),
-        };
+            _ => crate::session::box_send_unscoped(self.send_inner(&span, None, None)),
+        }
+        .instrument(span.clone());
         let result = match diagnostics {
             Some(diagnostics) => diagnostics.observe(operation).await,
             None => phantom_net::request_diagnostics::Observation::scope(None, operation).await,
