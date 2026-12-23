@@ -4,6 +4,7 @@ use std::{
     error::Error as StdError,
     fmt,
     pin::Pin,
+    sync::Arc,
     task::{Context, Poll},
     time::Duration,
 };
@@ -701,7 +702,7 @@ impl StdError for InvalidOriginForm {}
 /// lowercase field names while preserving field order and duplicate positions.
 #[derive(Clone, Eq, PartialEq)]
 pub struct RequestHeader {
-    name: Box<str>,
+    name: Arc<str>,
     value: Bytes,
     sensitive: bool,
 }
@@ -762,7 +763,7 @@ impl RequestHeader {
     #[must_use]
     pub fn new(name: impl Into<Box<str>>, value: impl AsRef<[u8]>) -> Self {
         Self {
-            name: name.into(),
+            name: Arc::from(name.into()),
             value: Bytes::copy_from_slice(value.as_ref()),
             sensitive: false,
         }
@@ -818,8 +819,8 @@ impl RequestHeader {
         self.sensitive
     }
 
-    pub(crate) fn into_name_bytes(self) -> Box<[u8]> {
-        self.name.into()
+    pub(crate) fn into_name(self) -> Arc<str> {
+        self.name
     }
 }
 

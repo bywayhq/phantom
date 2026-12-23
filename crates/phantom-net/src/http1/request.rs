@@ -4,6 +4,7 @@ use std::{
     borrow::Cow,
     collections::{HashMap, HashSet},
     pin::Pin,
+    sync::Arc,
     task::{Context, Poll},
 };
 
@@ -569,10 +570,7 @@ impl ValidatedHeaders {
             }
 
             if let (Some(fields), Cow::Owned(field)) = (output.as_deref_mut(), header) {
-                fields
-                    .order
-                    .0
-                    .push((field.into_name_bytes(), value.clone()));
+                fields.order.0.push((field.into_name(), value.clone()));
                 fields.semantic.append(name, value);
             }
         }
@@ -597,7 +595,7 @@ impl ValidatedHeaders {
                 &mut count,
                 &mut total_bytes,
                 TRANSFER_ENCODING,
-                b"Transfer-Encoding",
+                "Transfer-Encoding",
                 HeaderValue::from_static("chunked"),
             )?;
         } else if let Some(length) = expected_content_length
@@ -610,7 +608,7 @@ impl ValidatedHeaders {
                 &mut count,
                 &mut total_bytes,
                 CONTENT_LENGTH,
-                b"Content-Length",
+                "Content-Length",
                 value,
             )?;
         }
@@ -628,7 +626,7 @@ impl ValidatedHeaders {
                 &mut count,
                 &mut total_bytes,
                 TRAILER,
-                b"Trailer",
+                "Trailer",
                 declaration,
             )?;
         }
@@ -639,7 +637,7 @@ impl ValidatedHeaders {
                 &mut count,
                 &mut total_bytes,
                 EXPECT,
-                b"Expect",
+                "Expect",
                 HeaderValue::from_static("100-continue"),
             )?;
         }
@@ -867,7 +865,7 @@ fn append_generated_header(
     count: &mut usize,
     total_bytes: &mut usize,
     name: HeaderName,
-    wire_name: &'static [u8],
+    wire_name: &'static str,
     value: HeaderValue,
 ) -> Result<(), Http1Error> {
     if *count == MAX_REQUEST_HEADERS {
@@ -890,7 +888,7 @@ fn append_generated_header(
     }
     *count += 1;
     if let Some(fields) = output {
-        fields.order.0.push((Box::from(wire_name), value.clone()));
+        fields.order.0.push((Arc::from(wire_name), value.clone()));
         fields.semantic.append(name, value);
     }
     Ok(())
@@ -902,7 +900,7 @@ fn append_generated_header(
 // bodies or middleware must add a regression proving that the two views remain
 // aligned before extending this seam.
 #[derive(Clone)]
-struct OrderedHeaders(Vec<(Box<[u8]>, HeaderValue)>);
+struct OrderedHeaders(Vec<(Arc<str>, HeaderValue)>);
 
 impl OnPreserveHeaderCallback for OrderedHeaders {
     fn call(&self, _headers: &mut HeaderMap) {}
@@ -913,7 +911,7 @@ impl OnPreserveHeaderCallback for OrderedHeaders {
         destination: &mut dyn FnMut(&dyn AsRef<[u8]>, &HeaderValue),
     ) {
         for (name, value) in &self.0 {
-            destination(name, value);
+            destination(&name.as_bytes(), value);
         }
     }
 }
