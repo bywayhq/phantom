@@ -128,6 +128,8 @@ func (body *Body) readInto(output []byte, bufferedCapacity, reserve int) ([]byte
 		// Publish only after perform's context and acknowledgement checks succeed.
 		body.owner.trailers.settle(trailers, nil)
 		body.eof.Store(true)
+		// Native EOF retires the body before publishing the completion.
+		body.owner.closed.Store(true)
 		if err := body.Close(); err != nil {
 			return nil, err
 		}

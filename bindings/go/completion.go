@@ -204,21 +204,10 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 		pump.headerCancels[operation] = hooks.cancel
 	}
 	pump.mu.Unlock()
-	cancel := func() {
-		if hooks != nil {
-			hooks.cancel()
-			cancelHeaderRequest(operation)
-			return
-		}
-		pump.mu.Lock()
-		delete(pump.pending, operation)
-		pump.mu.Unlock()
-		_ = control("cancel", "operation", operation)
-	}
 	done := ctx.Done()
 	var stop func() bool
 	if done != nil {
-		stop = context.AfterFunc(ctx, cancel)
+		stop = context.AfterFunc(ctx, func() { cancelOperation(operation, hooks) })
 		defer stop()
 	}
 	if hooks != nil {
@@ -238,7 +227,7 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 	for {
 		select {
 		case <-done:
-			cancel()
+			cancelOperation(operation, hooks)
 			if hooks == nil {
 				return ctx.Err()
 			}
@@ -246,7 +235,7 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 		case event := <-channel:
 			if event.kind == 6 || event.kind == 7 || event.kind == 8 {
 				if hooks == nil {
-					cancel()
+					cancelOperation(operation, hooks)
 					return &Error{Kind: "native_abi"}
 				}
 				var err error
@@ -270,7 +259,7 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 				if hooks != nil {
 					_ = control("ack", "operation", operation)
 				} else {
-					cancel()
+					cancelOperation(operation, hooks)
 				}
 				return err
 			}
@@ -291,13 +280,13 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 			}
 			if err := accept(event); err != nil {
 				if terminal == nil {
-					cancel()
+					cancelOperation(operation, hooks)
 				}
 				return err
 			}
 			if err := ctx.Err(); err != nil {
 				if terminal == nil {
-					cancel()
+					cancelOperation(operation, hooks)
 				}
 				return err
 			}
@@ -312,4 +301,16 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 			return control("ack", "operation", operation)
 		}
 	}
+}
+
+func cancelOperation(operation uint64, hooks *requestHooks) {
+	if hooks != nil {
+		hooks.cancel()
+		cancelHeaderRequest(operation)
+		return
+	}
+	pump.mu.Lock()
+	delete(pump.pending, operation)
+	pump.mu.Unlock()
+	_ = control("cancel", "operation", operation)
 }
