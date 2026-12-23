@@ -469,6 +469,15 @@ pub(super) struct Dispatch {
 }
 
 impl Dispatch {
+    pub(super) async fn buffered(
+        self,
+        maximum: usize,
+    ) -> PyResult<(NativeResponse, phantom::Bytes)> {
+        let response = self.send().await?;
+        let content = response.collect(maximum).await?;
+        Ok((response, content))
+    }
+
     pub(super) async fn send(self) -> PyResult<NativeResponse> {
         let Self {
             admission,

@@ -618,15 +618,18 @@ class AsyncClient:
         content = await response.read(max_bytes=maximum)
         return BufferedResponse._from_response(response, content)
 
-    async def _buffered_default(
-        self, method: str, url: str, maximum: int, *, synchronous: bool
-    ) -> BufferedResponse:
-        if (
+    def _needs_python_dispatch(self) -> bool:
+        return bool(
             self._uploads
             or self._header_hooks
             or self._request_hooks is not None
             or self._redirect_policy is not None
-        ):
+        )
+
+    async def _buffered_default(
+        self, method: str, url: str, maximum: int, *, synchronous: bool
+    ) -> BufferedResponse:
+        if self._needs_python_dispatch():
             response = await self._request(method, url, _synchronous=synchronous)
         else:
             # Client defaults live in native code. Hooks and uploads need Python dispatch.

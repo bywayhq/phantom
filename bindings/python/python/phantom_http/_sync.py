@@ -585,7 +585,15 @@ class Client:
         """Send a request and collect its complete body within max_bytes."""
         maximum = _read_limit(max_bytes)
         if not options and type(self) is Client and "request" not in vars(self):
-            # Keep dispatch and collection in one task on the private loop.
+            self._check_thread_loop()
+            if self._loop.is_closed():
+                raise ClientClosed("request", "client_closed")
+            if not self._async._needs_python_dispatch():
+                native, content = _call(
+                    self._async._native.request_buffered_sync, method, url, maximum
+                )
+                return BufferedResponse._from_response(AsyncResponse(native), content)
+            # Hooks and outstanding uploads need the private loop.
             return self._run(
                 lambda: self._async._buffered_default(
                     method, url, maximum, synchronous=True

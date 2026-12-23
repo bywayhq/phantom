@@ -104,6 +104,38 @@ impl generic::ContextExt for PythonRuntime {
     }
 }
 
+pub(super) fn wait_for_response<F, T>(py: Python<'_>, future: F) -> PyResult<T>
+where
+    F: Future<Output = PyResult<T>> + Send + 'static,
+    T: Send + 'static,
+{
+    use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+
+    let (sender, receiver) = sync_channel(1);
+    let task = initialize()?.spawn(async move {
+        let _ = sender.send(future.await);
+    });
+    // Reacquire the GIL periodically so a stalled server cannot suppress Ctrl-C.
+    py.detach(move || {
+        loop {
+            match receiver.recv_timeout(Duration::from_millis(50)) {
+                Ok(result) => return result,
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Err(error) = Python::attach(|py| py.check_signals()) {
+                        task.abort();
+                        return Err(error);
+                    }
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(PyRuntimeError::new_err(
+                        "HTTP runtime stopped before completion",
+                    ));
+                }
+            }
+        }
+    })
+}
+
 pub(super) fn future_into_py<F, T>(py: Python<'_>, fut: F) -> PyResult<Bound<'_, PyAny>>
 where
     F: Future<Output = PyResult<T>> + Send + 'static,

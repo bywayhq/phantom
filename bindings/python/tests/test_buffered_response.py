@@ -26,6 +26,25 @@ from test_uploads import server as trailer_server
 
 
 class SyncBufferedResponseTests(unittest.TestCase):
+    def test_default_buffering_preserves_loop_thread_and_close_guards(self):
+        with server() as (peer, url):
+            with Client(**OPTIONS) as client:
+
+                def request():
+                    return client.request_buffered("GET", url, max_bytes=5)
+
+                async def check():
+                    with self.assertRaisesRegex(RuntimeError, "running event loop"):
+                        request()
+                    with self.assertRaisesRegex(RuntimeError, "creating thread"):
+                        await asyncio.to_thread(request)
+
+                asyncio.run(check())
+                self.assertEqual(peer.requests, [])
+                self.assertEqual(request().content, b"hello")
+            with self.assertRaises(ClientClosed):
+                request()
+
     def test_default_collection_runs_inherited_hooks_and_rejects_a_closed_client(self):
         calls = []
         with server() as (_, url):
