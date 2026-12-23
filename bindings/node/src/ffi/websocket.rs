@@ -77,7 +77,7 @@ pub struct WebSocketRejection {
 }
 
 pub(super) fn rejection(
-    response: phantom::Response<phantom::ResponseBody>,
+    mut response: phantom::Response<phantom::ResponseBody>,
     error: String,
     url: String,
     owner: Arc<ClientState>,
@@ -95,23 +95,14 @@ pub(super) fn rejection(
         }
     };
     let headers = response
-        .extensions()
-        .get::<phantom::OrderedResponseHeaders>()
+        .extensions_mut()
+        .remove::<phantom::OrderedResponseHeaders>()
         .ok_or_else(|| {
             failure(
                 "Internal",
                 "WebSocket rejection header order is unavailable",
             )
-        })?
-        .iter()
-        .map(|field| {
-            (
-                field.name().to_owned(),
-                field.value().to_vec(),
-                field.is_sensitive(),
-            )
-        })
-        .collect();
+        })?;
     let status = u32::from(response.status().as_u16());
     let exchange = Exchange::new();
     exchange.claim_shared(permit, None)?;
