@@ -1,4 +1,5 @@
 use http::{Uri, uri::Authority};
+use std::sync::Arc;
 
 /// The HTTP origin of a failed request: scheme, canonical host, and port.
 ///
@@ -7,7 +8,7 @@ use http::{Uri, uri::Authority};
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct RequestOrigin {
     scheme: &'static str,
-    host: Box<str>,
+    host: Arc<str>,
     port: u16,
 }
 
@@ -15,7 +16,7 @@ impl RequestOrigin {
     pub(crate) fn from_endpoint(https: bool, endpoint: &Endpoint) -> Self {
         Self {
             scheme: if https { "https" } else { "http" },
-            host: endpoint.host().into(),
+            host: Arc::clone(&endpoint.host),
             port: endpoint.port(),
         }
     }
@@ -53,12 +54,15 @@ pub(crate) fn parse_absolute_uri(value: &str) -> Result<Uri, ParseUriError> {
     let authority = canonicalize_authority(&value[authority_start..authority_end])
         .map_err(ParseUriError::Authority)?;
 
+    if authority == value[authority_start..authority_end] {
+        return value.parse().map_err(ParseUriError::Syntax);
+    }
     let mut canonical =
         String::with_capacity(value.len() + authority.len() - (authority_end - authority_start));
     canonical.push_str(&value[..authority_start]);
     canonical.push_str(&authority);
     canonical.push_str(&value[authority_end..]);
-    canonical.parse().map_err(ParseUriError::Syntax)
+    Uri::try_from(canonical).map_err(ParseUriError::Syntax)
 }
 
 #[derive(Debug)]
@@ -97,7 +101,10 @@ fn canonicalize_authority(value: &str) -> Result<String, AuthorityError> {
     let (host, suffix) = split_host_and_suffix(value)?;
     let host = url::Host::parse(host).map_err(|_| AuthorityError("host is invalid"))?;
 
-    let mut canonical = host.to_string();
+    let mut canonical = match host {
+        url::Host::Domain(domain) => domain,
+        address => address.to_string(),
+    };
     canonical.push_str(suffix);
     Ok(canonical)
 }
@@ -126,7 +133,7 @@ fn split_host_and_suffix(value: &str) -> Result<(&str, &str), AuthorityError> {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct Endpoint {
     authority: Authority,
-    host: Box<str>,
+    host: Arc<str>,
     port: u16,
 }
 
@@ -186,7 +193,7 @@ impl std::error::Error for AuthorityError {}
 fn resolve_host_and_port(
     authority: &Authority,
     default_port: u16,
-) -> Result<(Box<str>, u16), AuthorityError> {
+) -> Result<(Arc<str>, u16), AuthorityError> {
     let text = authority.as_str();
     if let Some(bracketed) = text.strip_prefix('[') {
         let (literal, suffix) = bracketed
@@ -242,7 +249,9 @@ mod tests {
                 uri.authority().ok_or("missing authority")?.clone(),
                 if https { 443 } else { 80 },
             )?;
-            Ok(RequestOrigin::from_endpoint(https, &endpoint))
+            let origin = RequestOrigin::from_endpoint(https, &endpoint);
+            assert!(std::sync::Arc::ptr_eq(&origin.host, &endpoint.host));
+            Ok(origin)
         }
         let first = origin("https://BÜCHER.Example/private?token=sentinel")?;
         assert_eq!(first, origin("https://xn--bcher-kva.example:443/other")?);
