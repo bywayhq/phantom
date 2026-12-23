@@ -893,6 +893,7 @@ mod tests {
     fn replay_shares_header_bytes_and_preserves_sensitivity() {
         let header = super::RequestHeader::new("x-key", "value").sensitive();
         let mut replay = header.clone();
+        assert_eq!(header.name().as_ptr(), replay.name().as_ptr());
         assert_eq!(header.value().as_ptr(), replay.take_value().as_ptr());
         assert_eq!(header.value(), b"value");
         assert!(replay.is_sensitive());
