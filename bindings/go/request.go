@@ -286,12 +286,8 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 		if head == nil {
 			return &Error{Kind: "native_abi"}
 		}
-		response = &Response{
-			Status: head.Status, Protocol: head.Protocol, Headers: head.Headers,
-			Body: newBody(ctx, c, head.Body, upload), EffectiveURL: head.EffectiveURL,
-			RedirectsFollowed: head.RedirectsFollowed, ConnectionSetupRetries: head.ConnectionSetupRetries,
-			DecodedContentCodings: head.DecodedContentCodings, RedirectHistory: head.RedirectHistory,
-		}
+		response = &head.Response
+		response.Body = newBody(ctx, c, head.handle, upload)
 		response.Body.sizeHint = head.bodySizeHint()
 		return nil
 	}, hookOwner)

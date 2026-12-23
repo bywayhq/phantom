@@ -53,7 +53,7 @@ func newBody(ctx context.Context, client *Client, id uint64, upload *uploadLifet
 
 // A wire length is only a capacity hint. Keep speculative growth bounded
 // and ignore it entirely if the body is decoded.
-func (head *responseHead) bodySizeHint() int {
+func (head *Response) bodySizeHint() int {
 	if len(head.DecodedContentCodings) == 0 {
 		for _, header := range head.Headers {
 			if sameHeaderName(header.Name, "content-length") {
@@ -152,7 +152,13 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 		remaining := maximum - len(result)
 		probing := remaining == 0 || (body.sizeHint > 0 && len(result) == body.sizeHint)
 		if !probing && len(result) == cap(result) {
-			capacity := len(result) + min(remaining, max(len(result), maxChunk-len(result)))
+			// A full chunk justifies growing to one buffered batch.
+			// Avoid allocating a large batch for a short or stalled response.
+			growth := max(len(result), maxChunk-len(result))
+			if len(result) >= maxChunk {
+				growth = max(growth, bufferedCapacity-len(result))
+			}
+			capacity := len(result) + min(remaining, growth)
 			// Require a full chunk before reserving more from a peer hint.
 			if body.sizeHint > len(result) && (body.sizeHint <= maxChunk || len(result) >= maxChunk) {
 				capacity = body.sizeHint

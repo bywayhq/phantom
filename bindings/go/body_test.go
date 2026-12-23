@@ -85,7 +85,7 @@ func TestReadAllPreservesBytesAcrossChunksAndChecksExactLimit(t *testing.T) {
 
 func TestReadAllDoesNotRetainAnExtraChunkAtEOF(t *testing.T) {
 	client := newClient(t)
-	for _, size := range []int{4096, 4097, maxChunk, maxChunk + 1} {
+	for _, size := range []int{4096, 4097, maxChunk, maxChunk + 1, 2*maxChunk + 1, 4*maxChunk + 1} {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write(make([]byte, size))
 		}))
@@ -137,7 +137,7 @@ func TestReadAllTreatsLengthAsAHintAndStillEnforcesTheLimit(t *testing.T) {
 }
 
 func TestBodySizeHintIgnoresLargeAndDecodedWireLengths(t *testing.T) {
-	head := responseHead{Headers: []Header{{Name: "Content-Length", Value: []byte("1048577")}}}
+	head := Response{Headers: []Header{{Name: "Content-Length", Value: []byte("1048577")}}}
 	if head.bodySizeHint() != 0 {
 		t.Fatal("large wire length used for speculative buffering")
 	}
