@@ -32,7 +32,7 @@ fn logical_progress_is_not_terminal_and_reply_kind_is_checked() -> Result<(), Fa
             completion: Completion {
                 operation,
                 result: Ok(Completed::LogicalHook(ticket)),
-                data: Bytes::new(),
+                data: Default::default(),
             },
         });
         (operation, ticket, receiver)

@@ -426,7 +426,7 @@ impl Provider {
                     completion: Completion {
                         operation: self.id,
                         result: Ok(Completed::Complete),
-                        data: phantom::Bytes::new(),
+                        data: Default::default(),
                     },
                 });
                 global.ready.notify_one();
@@ -438,7 +438,7 @@ impl Provider {
                     completion: Completion {
                         operation: self.id,
                         result: Ok(Completed::TcpWake),
-                        data: phantom::Bytes::new(),
+                        data: Default::default(),
                     },
                 });
                 global.ready.notify_one();

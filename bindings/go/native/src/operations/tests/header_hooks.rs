@@ -27,7 +27,7 @@ fn pending_hook(global: &Global, owner: u64) -> Result<(u64, u64, HookReply), Fa
         completion: Completion {
             operation,
             result: Ok(Completed::HeaderHook(ticket)),
-            data: Bytes::new(),
+            data: Default::default(),
         },
     });
     Ok((operation, ticket, receiver))

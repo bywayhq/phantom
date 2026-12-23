@@ -133,7 +133,7 @@ impl ReadLease {
             .take();
         let Some(stream) = self.stream.as_mut() else {
             return Ok(ReadResult::End(
-                Bytes::new(),
+                ReadData::default(),
                 phantom::ResponseTrailers::Unavailable,
             ));
         };
@@ -148,9 +148,9 @@ impl ReadLease {
         };
         let next = async {
             if !fill_pending(body, pending).await? {
-                return Ok::<_, Failure>((Bytes::new(), true));
+                return Ok::<_, Failure>((ReadData::default(), true));
             }
-            let first = pending.split_to(maximum.min(pending.len()));
+            let first = ReadData::One(pending.split_to(maximum.min(pending.len())));
             // Streaming reads must return even when the next frame stalls.
             if !buffered {
                 return Ok((first, false));
@@ -163,17 +163,17 @@ impl ReadLease {
             if first.len() == maximum {
                 return Ok((first, false));
             }
-            let mut batch = Vec::with_capacity(maximum);
-            batch.extend_from_slice(&first);
-            drop(first);
+            let mut batch = first;
+            let mut remaining = maximum - batch.len();
             loop {
-                let remaining = maximum - batch.len();
-                batch.extend_from_slice(&pending.split_to(remaining.min(pending.len())));
+                let chunk = pending.split_to(remaining.min(pending.len()));
+                remaining -= chunk.len();
+                batch.push(chunk, maximum);
                 if !fill_pending(body, pending).await? {
-                    return Ok((Bytes::from(batch), true));
+                    return Ok((batch, true));
                 }
-                if batch.len() == maximum {
-                    return Ok((Bytes::from(batch), false));
+                if remaining == 0 {
+                    return Ok((batch, false));
                 }
             }
         };
@@ -350,6 +350,82 @@ pub(super) fn response_head(
     })
 }
 pub(super) enum ReadResult {
-    Data(Bytes),
-    End(Bytes, phantom::ResponseTrailers),
+    Data(ReadData),
+    End(ReadData, phantom::ResponseTrailers),
+}
+
+// Retain common multi-frame reads until the ABI copies them into Go. Bound
+// the number of pinned backing allocations even for one-byte frames.
+const MAX_READ_FRAMES: usize = 16;
+
+pub(crate) enum ReadData {
+    One(Bytes),
+    Frames(Vec<Bytes>),
+    Packed(Vec<u8>),
+}
+
+impl Default for ReadData {
+    fn default() -> Self {
+        Self::One(Bytes::new())
+    }
+}
+
+impl ReadData {
+    fn push(&mut self, chunk: Bytes, maximum: usize) {
+        match self {
+            Self::One(first) => *self = Self::Frames(vec![std::mem::take(first), chunk]),
+            Self::Frames(frames) if frames.len() < MAX_READ_FRAMES => frames.push(chunk),
+            Self::Frames(frames) => {
+                let mut packed = Vec::with_capacity(maximum);
+                for frame in frames {
+                    packed.extend_from_slice(frame);
+                }
+                packed.extend_from_slice(&chunk);
+                *self = Self::Packed(packed);
+            }
+            Self::Packed(packed) => packed.extend_from_slice(&chunk),
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        match self {
+            Self::One(bytes) => bytes.len(),
+            Self::Frames(frames) => frames.iter().map(Bytes::len).fold(0, usize::saturating_add),
+            Self::Packed(bytes) => bytes.len(),
+        }
+    }
+
+    pub(crate) fn visit(&self, mut copy: impl FnMut(&[u8])) {
+        match self {
+            Self::One(bytes) => copy(bytes),
+            Self::Frames(frames) => {
+                for frame in frames {
+                    copy(frame);
+                }
+            }
+            Self::Packed(bytes) => copy(bytes),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_batches_keep_order_when_many_small_frames_require_packing() {
+        let input: Vec<_> = (0..64_u8).collect();
+        let mut batch = ReadData::One(Bytes::copy_from_slice(&input[..1]));
+        for (index, byte) in input.iter().enumerate().skip(1) {
+            batch.push(
+                Bytes::copy_from_slice(std::slice::from_ref(byte)),
+                input.len(),
+            );
+            let mut copied = Vec::new();
+            batch.visit(|frame| copied.extend_from_slice(frame));
+            assert_eq!(copied, input[..=index]);
+            assert_eq!(batch.len(), copied.len());
+        }
+        assert!(matches!(batch, ReadData::Packed(_)));
+    }
 }

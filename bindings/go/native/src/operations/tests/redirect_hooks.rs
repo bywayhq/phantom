@@ -39,7 +39,7 @@ fn cancelled_redirect_retains_host_custody_and_rejects_another_reply_kind() -> R
             completion: Completion {
                 operation,
                 result: Ok(Completed::RedirectHook(ticket)),
-                data: Bytes::new(),
+                data: Default::default(),
             },
         });
         (operation, ticket, reply)
