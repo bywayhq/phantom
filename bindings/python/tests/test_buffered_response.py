@@ -32,9 +32,12 @@ from test_uploads import server as trailer_server
 
 class SyncBufferedResponseTests(unittest.TestCase):
     def test_plain_sync_collection_defers_private_loops_until_async_work(self):
-        with server() as (_, url), patch.object(
-            asyncio, "new_event_loop", wraps=asyncio.new_event_loop
-        ) as new_loop:
+        with (
+            server() as (_, url),
+            patch.object(
+                asyncio, "new_event_loop", wraps=asyncio.new_event_loop
+            ) as new_loop,
+        ):
             with Client(**OPTIONS) as client, client.fork() as forked:
                 for owner in (client, forked):
                     response = owner.request_buffered("GET", url, max_bytes=5)

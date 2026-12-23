@@ -136,9 +136,7 @@ def _trailers(native: _native.NativeResponse) -> ResponseTrailers:
         raise Error("response", "unsupported_response_trailers")
     return ResponseTrailers(
         cast(Literal["pending", "unavailable", "complete"], state),
-        None
-        if headers is None
-        else tuple(ResponseHeader(*field) for field in headers),
+        None if headers is None else tuple(ResponseHeader(*field) for field in headers),
     )
 
 
