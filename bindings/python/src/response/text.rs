@@ -58,7 +58,7 @@ impl NativeTextStream {
             Ok(decoder) => decoder,
             Err(error) => {
                 lease.restore()?;
-                return Err(text_error(error, &owner.protocol));
+                return Err(text_error(error, owner.protocol));
             }
         };
         let Some(Stream::Body(mut body)) = lease.stream.take() else {
@@ -98,7 +98,7 @@ impl NativeTextStream {
             let chunk = tokio::select! {
                 biased;
                 () = &mut changed => return Err(owner.closed_error()),
-                result = stream.next_chunk(&owner.protocol) => result?,
+                result = stream.next_chunk(owner.protocol) => result?,
             };
             if chunk.is_some() {
                 lease.restore()?;
@@ -107,7 +107,7 @@ impl NativeTextStream {
             let final_text = stream.decoder.decode(&[], usize::MAX, true);
             // Wire EOF retains trailers even when final charset validation fails.
             lease.complete()?;
-            let text = final_text.map_err(|error| text_error(error, &owner.protocol))?;
+            let text = final_text.map_err(|error| text_error(error, owner.protocol))?;
             Ok((!text.is_empty()).then_some(text))
         })
     }

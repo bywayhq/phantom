@@ -6,7 +6,11 @@ use crate::{
 use http_body::Body;
 use http_body_util::BodyExt;
 use phantom::{Bytes, ResponseBody, ResponseTrailers};
-use pyo3::{exceptions::PyMemoryError, prelude::*, types::PyBytes};
+use pyo3::{
+    exceptions::PyMemoryError,
+    prelude::*,
+    types::{PyBytes, PyString},
+};
 use std::sync::{
     Arc, Mutex, PoisonError,
     atomic::{AtomicBool, AtomicU8, Ordering},
@@ -58,7 +62,7 @@ pub(super) struct BodyOwner {
     changed: Notify,
     upload: Mutex<Option<UploadOwner>>,
     watchdog: Mutex<Option<tokio::task::AbortHandle>>,
-    protocol: String,
+    protocol: &'static str,
     registration: Mutex<Option<Registration>>,
 }
 
@@ -107,7 +111,7 @@ impl BodyOwner {
     }
     fn closed_error(&self) -> PyErr {
         if self.state.load(Ordering::SeqCst) == EXPIRED {
-            error::total_timeout(Some(&self.protocol))
+            error::total_timeout(Some(self.protocol))
         } else {
             error::input("body_closed")
         }
@@ -254,27 +258,32 @@ pub(super) fn response_protocol(version: http::Version) -> &'static str {
     }
 }
 
-pub(super) fn response_headers(
-    extensions: &http::Extensions,
-) -> PyResult<Vec<(String, Vec<u8>, bool)>> {
+pub(super) fn take_headers(
+    extensions: &mut http::Extensions,
+) -> PyResult<phantom::OrderedResponseHeaders> {
     extensions
-        .get::<phantom::OrderedResponseHeaders>()
-        .map(|fields| {
-            fields
-                .iter()
-                .map(|field| {
-                    (
-                        field.name().to_owned(),
-                        field.value().to_vec(),
-                        field.is_sensitive(),
-                    )
-                })
-                .collect()
-        })
+        .remove::<phantom::OrderedResponseHeaders>()
         .ok_or_else(|| error::input("ordered_headers_unavailable"))
 }
 
-type TrailerFields<'py> = (String, Option<Vec<(String, Bound<'py, PyBytes>, bool)>>);
+pub(super) type HeaderFields<'py> = Vec<(Bound<'py, PyString>, Bound<'py, PyBytes>, bool)>;
+type TrailerFields<'py> = (&'static str, Option<HeaderFields<'py>>);
+
+pub(super) fn header_fields<'py>(
+    headers: &phantom::OrderedResponseHeaders,
+    py: Python<'py>,
+) -> HeaderFields<'py> {
+    headers
+        .iter()
+        .map(|field| {
+            (
+                PyString::new(py, field.name()),
+                PyBytes::new(py, field.value()),
+                field.is_sensitive(),
+            )
+        })
+        .collect()
+}
 
 type RedirectHopFields = (String, String, String, String, u16);
 type RedirectHistoryFields = (Vec<RedirectHopFields>, usize);
@@ -284,7 +293,7 @@ pub(super) struct NativeResponse {
     #[pyo3(get)]
     status: u16,
     #[pyo3(get)]
-    protocol: String,
+    protocol: &'static str,
     #[pyo3(get)]
     url: String,
     #[pyo3(get)]
@@ -295,7 +304,7 @@ pub(super) struct NativeResponse {
     decoded_content_codings: Vec<String>,
     #[pyo3(get)]
     redirect_history: Option<RedirectHistoryFields>,
-    headers: Vec<(String, Vec<u8>, bool)>,
+    headers: phantom::OrderedResponseHeaders,
     owner: Arc<BodyOwner>,
 }
 
@@ -316,12 +325,12 @@ impl NativeResponse {
     }
 
     fn new_inner(
-        response: phantom::Response<ResponseBody>,
+        mut response: phantom::Response<ResponseBody>,
         websocket_url: Option<String>,
     ) -> PyResult<Self> {
         let status = response.status().as_u16();
-        let protocol = response_protocol(response.version()).to_owned();
-        let headers = response_headers(response.extensions())?;
+        let protocol = response_protocol(response.version());
+        let headers = take_headers(response.extensions_mut())?;
         // WebSocket openings neither redirect nor apply HTTP response decoding.
         let (url, info) = match websocket_url {
             Some(url) => (url, None),
@@ -371,7 +380,7 @@ impl NativeResponse {
         let (head, body) = response.into_parts();
         Ok(Self {
             status,
-            protocol: protocol.clone(),
+            protocol,
             url,
             redirects_followed,
             connection_setup_retries,
@@ -390,7 +399,7 @@ impl NativeResponse {
                 changed: Notify::new(),
                 upload: Mutex::new(None),
                 watchdog: Mutex::new(None),
-                protocol: protocol.clone(),
+                protocol,
                 registration: Mutex::new(None),
             }),
         })
@@ -411,11 +420,13 @@ impl NativeResponse {
         upload: Option<UploadOwner>,
         deadline: Option<tokio::time::Instant>,
     ) -> PyResult<()> {
-        *self
-            .owner
-            .upload
-            .lock()
-            .map_err(|_| error::input("body_state"))? = upload;
+        if let Some(upload) = upload {
+            *self
+                .owner
+                .upload
+                .lock()
+                .map_err(|_| error::input("body_state"))? = Some(upload);
+        }
         if let Some(deadline) = deadline {
             let owner = Arc::downgrade(&self.owner);
             let task = tokio::spawn(async move {
@@ -439,11 +450,8 @@ impl NativeResponse {
 #[pymethods]
 impl NativeResponse {
     #[getter]
-    fn headers<'py>(&self, py: Python<'py>) -> Vec<(String, Bound<'py, PyBytes>, bool)> {
-        self.headers
-            .iter()
-            .map(|(name, value, sensitive)| (name.clone(), PyBytes::new(py, value), *sensitive))
-            .collect()
+    fn headers<'py>(&self, py: Python<'py>) -> HeaderFields<'py> {
+        header_fields(&self.headers, py)
     }
 
     #[getter]
@@ -456,24 +464,10 @@ impl NativeResponse {
         let (state, headers) = match &*retained {
             ResponseTrailers::Pending => ("pending", None),
             ResponseTrailers::Unavailable => ("unavailable", None),
-            ResponseTrailers::Complete(fields) => (
-                "complete",
-                Some(
-                    fields
-                        .iter()
-                        .map(|field| {
-                            (
-                                field.name().to_owned(),
-                                PyBytes::new(py, field.value()),
-                                field.is_sensitive(),
-                            )
-                        })
-                        .collect(),
-                ),
-            ),
+            ResponseTrailers::Complete(fields) => ("complete", Some(header_fields(fields, py))),
             _ => return Err(error::input("unsupported_response_trailers")),
         };
-        Ok((state.to_owned(), headers))
+        Ok((state, headers))
     }
 
     fn close(&self) -> PyResult<()> {
@@ -615,7 +609,7 @@ mod tests {
                 changed: tokio::sync::Notify::new(),
                 upload: std::sync::Mutex::new(None),
                 watchdog: std::sync::Mutex::new(None),
-                protocol: "h2".to_owned(),
+                protocol: "h2",
                 registration: std::sync::Mutex::new(None),
             };
             owner.close(expired);
@@ -703,6 +697,9 @@ mod tests {
         peer.join().map_err(|_| "HTTP/1 peer panicked")??;
         let response = outcome?;
         assert_eq!(response.url, format!("{origin}/finish?encoded=%2F"));
+        assert_eq!(response.protocol, "h1");
+        assert_eq!(response.headers.as_slice()[0].name(), "Content-Length");
+        assert_eq!(response.headers.as_slice()[0].value(), b"0");
         assert_eq!(response.redirects_followed, 1);
         assert_eq!(response.connection_setup_retries, 0);
         Ok(())
