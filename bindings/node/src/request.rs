@@ -28,7 +28,7 @@ pub(crate) const MAXIMUM_HEADER_BYTES: usize = 64 * 1024;
 
 pub(crate) struct ResponseHead {
     pub(crate) status: u32,
-    pub(crate) headers: Vec<(String, Vec<u8>, bool)>,
+    pub(crate) headers: phantom::OrderedResponseHeaders,
     pub(crate) protocol: String,
     pub(crate) url: String,
     pub(crate) redirects: u32,
@@ -286,7 +286,7 @@ impl Prepared {
                 });
             }
 
-            let response = builder.send().await.map_err(request)?;
+            let mut response = builder.send().await.map_err(request)?;
             let status = u32::from(response.status().as_u16());
             let info = response
                 .extensions()
@@ -346,18 +346,9 @@ impl Prepared {
                 .collect::<Result<Vec<_>>>()?;
 
             let headers = response
-                .extensions()
-                .get::<phantom::OrderedResponseHeaders>()
-                .ok_or_else(|| failure("Internal", "response header order is unavailable"))?
-                .iter()
-                .map(|header| {
-                    (
-                        header.name().to_owned(),
-                        header.value().to_vec(),
-                        header.is_sensitive(),
-                    )
-                })
-                .collect();
+                .extensions_mut()
+                .remove::<phantom::OrderedResponseHeaders>()
+                .ok_or_else(|| failure("Internal", "response header order is unavailable"))?;
 
             exchange.attach(response)?;
             Ok((

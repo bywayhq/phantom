@@ -3,7 +3,7 @@
 use std::{
     fmt,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
     time::Instant,
@@ -14,7 +14,7 @@ use http_body::Body as _;
 use http_body_util::BodyExt;
 use napi::Result;
 use phantom::{ResponseBody, ResponseTrailers};
-use tokio::sync::{OwnedSemaphorePermit, watch};
+use tokio::sync::{Notify, OwnedSemaphorePermit};
 
 use crate::{
     client::ClientState,
@@ -64,39 +64,39 @@ enum Admission {
 
 #[derive(Debug)]
 pub(crate) struct Exchange {
-    claimed: AtomicBool,
+    cancelled: AtomicBool,
     terminal: AtomicU8,
     reading: AtomicBool,
     setting_up: AtomicBool,
     uploading: AtomicBool,
     header_hooks: AtomicBool,
     upload: Mutex<Option<Arc<crate::upload::Upload>>>,
-    cancelled: watch::Sender<bool>,
-    finished: watch::Sender<bool>,
+    cancellation: Notify,
+    finished: Notify,
     body: Mutex<Option<RetainedBody>>,
     event_state: Mutex<sse::EventState>,
     trailers: Mutex<ResponseTrailers>,
     permit: Mutex<Option<Admission>>,
-    deadline: Mutex<Option<Instant>>,
+    deadline: OnceLock<Option<Instant>>,
 }
 
 impl Exchange {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
-            claimed: AtomicBool::new(false),
+            cancelled: AtomicBool::new(false),
             terminal: AtomicU8::new(ACTIVE),
             reading: AtomicBool::new(false),
             setting_up: AtomicBool::new(false),
             uploading: AtomicBool::new(false),
             header_hooks: AtomicBool::new(false),
             upload: Mutex::new(None),
-            cancelled: watch::channel(false).0,
-            finished: watch::channel(false).0,
+            cancellation: Notify::new(),
+            finished: Notify::new(),
             body: Mutex::new(None),
             event_state: Mutex::new(sse::EventState::default()),
             trailers: Mutex::new(ResponseTrailers::Pending),
             permit: Mutex::new(None),
-            deadline: Mutex::new(None),
+            deadline: OnceLock::new(),
         })
     }
 
@@ -117,7 +117,7 @@ impl Exchange {
     }
 
     fn claim_admission(&self, permit: Admission, deadline: Option<Instant>) -> Result<()> {
-        if self.claimed.swap(true, Ordering::AcqRel) {
+        if self.deadline.set(deadline).is_err() {
             return Err(failure(
                 "InvalidOperation",
                 "a cancellation handle belongs to one request",
@@ -125,7 +125,6 @@ impl Exchange {
         }
         self.setting_up.store(true, Ordering::Release);
         *self.permit.lock().unwrap_or_else(PoisonError::into_inner) = Some(permit);
-        *self.deadline.lock().unwrap_or_else(PoisonError::into_inner) = deadline;
         if let Err(error) = self.check() {
             self.setting_up.store(false, Ordering::Release);
             self.fail();
@@ -148,13 +147,11 @@ impl Exchange {
         {
             return Err(failure("UploadSource", "upload source failed"));
         }
-        if *self.cancelled.borrow() {
+        if self.cancelled.load(Ordering::Acquire) {
             return Err(failure("Cancelled", "request was cancelled"));
         }
         if self
-            .deadline
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .deadline()
             .is_some_and(|deadline| Instant::now() >= deadline)
         {
             return Err(total_timeout());
@@ -162,16 +159,20 @@ impl Exchange {
         Ok(())
     }
 
+    fn deadline(&self) -> Option<Instant> {
+        self.deadline.get().copied().flatten()
+    }
+
     pub(crate) async fn interrupted(&self) -> napi::Error {
-        let mut cancelled = self.cancelled.subscribe();
-        let deadline = *self.deadline.lock().unwrap_or_else(PoisonError::into_inner);
         let cancellation = async {
-            if !*cancelled.borrow_and_update() {
-                let _ = cancelled.wait_for(|cancelled| *cancelled).await;
+            // Construct the waiter before checking the flag so concurrent notify_waiters is observed.
+            let notified = self.cancellation.notified();
+            if !self.cancelled.load(Ordering::Acquire) {
+                notified.await;
             }
             failure("Cancelled", "request was cancelled")
         };
-        match deadline {
+        match self.deadline() {
             Some(deadline) => tokio::select! {
                 error = cancellation => error,
                 () = tokio::time::sleep_until(deadline.into()) => total_timeout(),
@@ -181,9 +182,9 @@ impl Exchange {
     }
 
     pub(crate) async fn finished(&self) {
-        let mut finished = self.finished.subscribe();
-        if !*finished.borrow_and_update() {
-            let _ = finished.wait_for(|finished| *finished).await;
+        let finished = self.finished.notified();
+        if self.is_active() {
+            finished.await;
         }
     }
 
@@ -199,7 +200,8 @@ impl Exchange {
     }
 
     pub(crate) fn cancel(&self) {
-        self.cancelled.send_replace(true);
+        self.cancelled.store(true, Ordering::Release);
+        self.cancellation.notify_waiters();
         self.finish(CANCELLED, ResponseTrailers::Unavailable);
     }
 
@@ -221,7 +223,7 @@ impl Exchange {
             *retained = trailers;
         }
         drop(retained);
-        self.finished.send_replace(true);
+        self.finished.notify_waiters();
         self.body
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -519,6 +521,34 @@ mod tests {
     use tokio::sync::Semaphore;
 
     #[test]
+    fn cancellation_reaches_all_pending_and_late_waiters() {
+        use futures_util::FutureExt;
+
+        let exchange = Exchange::new();
+        let first = exchange.interrupted();
+        let second = exchange.interrupted();
+        let finished = exchange.finished();
+        tokio::pin!(first, second, finished);
+        assert!(first.as_mut().now_or_never().is_none());
+        assert!(second.as_mut().now_or_never().is_none());
+        assert!(finished.as_mut().now_or_never().is_none());
+
+        exchange.cancel();
+        for result in [
+            first.now_or_never(),
+            second.now_or_never(),
+            exchange.interrupted().now_or_never(),
+        ] {
+            assert!(
+                result
+                    .is_some_and(|error| error.reason == "PHANTOM:Cancelled:request was cancelled")
+            );
+        }
+        assert_eq!(finished.now_or_never(), Some(()));
+        assert_eq!(exchange.finished().now_or_never(), Some(()));
+    }
+
+    #[test]
     fn cancelled_setup_keeps_its_slot_until_the_owned_future_is_dropped() -> Result<()> {
         let admission = Arc::new(Semaphore::new(1));
         let exchange = Exchange::new();
@@ -632,10 +662,7 @@ mod tests {
     fn a_deadline_after_a_precheck_keeps_its_category_when_the_body_is_absent() -> Result<()> {
         let exchange = Exchange::new();
         exchange.check()?;
-        *exchange
-            .deadline
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        assert!(exchange.deadline.set(Some(Instant::now())).is_ok());
 
         let error = exchange
             .acquire_body()

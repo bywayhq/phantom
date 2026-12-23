@@ -68,7 +68,7 @@ pub struct ResponseTrailersInfo {
 #[napi]
 pub struct NativeResponse {
     pub(super) status: u32,
-    pub(super) headers: Vec<(String, Vec<u8>, bool)>,
+    pub(super) headers: phantom::OrderedResponseHeaders,
     pub(super) protocol: String,
     pub(super) url: String,
     pub(super) redirects: u32,
@@ -154,10 +154,10 @@ impl NativeResponse {
     pub fn headers(&self) -> Vec<WireHeader> {
         self.headers
             .iter()
-            .map(|(name, value, sensitive)| WireHeader {
-                name: name.clone(),
-                value: value.clone().into(),
-                sensitive: Some(*sensitive),
+            .map(|field| WireHeader {
+                name: field.name().to_owned(),
+                value: field.value().to_vec().into(),
+                sensitive: Some(field.is_sensitive()),
             })
             .collect()
     }

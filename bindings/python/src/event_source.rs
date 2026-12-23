@@ -8,7 +8,7 @@ use std::{
 use phantom::{Client, HttpProtocol, SseError, SseErrorKind, SseEventSource, SseHeader, SseLimits};
 use pyo3::{
     prelude::*,
-    types::{PyBytes, PyFloat, PyInt, PyList},
+    types::{PyFloat, PyInt, PyList},
 };
 use tokio::sync::Notify;
 
@@ -228,21 +228,18 @@ pub(super) struct NativeEventSource {
     #[pyo3(get)]
     status: u16,
     #[pyo3(get)]
-    protocol: String,
+    protocol: &'static str,
     #[pyo3(get)]
     url: String,
-    headers: Vec<(String, Vec<u8>, bool)>,
+    headers: phantom::OrderedResponseHeaders,
     owner: Arc<Owner>,
 }
 
 #[pymethods]
 impl NativeEventSource {
     #[getter]
-    fn headers<'py>(&self, py: Python<'py>) -> Vec<(String, Bound<'py, PyBytes>, bool)> {
-        self.headers
-            .iter()
-            .map(|(name, value, sensitive)| (name.clone(), PyBytes::new(py, value), *sensitive))
-            .collect()
+    fn headers<'py>(&self, py: Python<'py>) -> response::HeaderFields<'py> {
+        response::header_fields(&self.headers, py)
     }
 
     #[getter]
@@ -477,14 +474,14 @@ pub(super) fn connect<'py>(
     let lifecycle = Arc::clone(lifecycle);
     crate::runtime::future_into_py(py, async move {
         let mut hook_guard = hook_guard;
-        let response = tokio::select! {
+        let mut response = tokio::select! {
             biased;
             () = admission.aborted() => return Err(error::NativeError::new_err(("request", "client_closed", None::<String>, None::<String>))),
             result = request.connect() => result.map_err(failure)?,
         };
         let status = response.status().as_u16();
-        let protocol = response::response_protocol(response.version()).to_owned();
-        let headers = response::response_headers(response.extensions())?;
+        let protocol = response::response_protocol(response.version());
+        let headers = response::take_headers(response.extensions_mut())?;
         let url = response::response_info(response.extensions())?
             .effective_uri()
             .to_string();

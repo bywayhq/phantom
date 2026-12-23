@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Share request header names across retries and template copies. Avoid copying
+  ordered response headers in Node.js and Python, and reduce buffer growth for
+  large Go responses with a known length.
+- Use ThinLTO for workspace release builds to reduce resident memory. Release
+  builds take longer. Rust applications control their own release profile.
+
 - Reduce client setup work by sharing the bundled trust store when no custom
   roots are configured. Keep custom trust anchors separate.
 - Reduce request dispatch work in Rust, Go, Node.js and Python. Plain buffered

@@ -14,6 +14,7 @@ type completion struct {
 	Error     *Error
 	kind      uint64
 	readBytes int
+	initial   []byte
 	head      *responseHead
 	eof       bool
 	trailers  ResponseTrailers
@@ -26,6 +27,7 @@ type completion struct {
 type pendingOperation struct {
 	channel chan completion
 	output  []byte
+	reserve int
 }
 
 var pump struct {
@@ -82,7 +84,7 @@ func completionPump() {
 		channel := waiter.channel
 		// Cancellation unregisters the destination under this same lock. No
 		// caller buffer may be touched after Read returns, even on cancellation.
-		if channel != nil && event.readBytes != 0 {
+		if channel != nil && waiter.reserve == 0 && event.readBytes != 0 {
 			if event.readBytes > len(waiter.output) {
 				event.Error = &Error{Kind: "native_abi"}
 			} else {
@@ -101,6 +103,20 @@ func completionPump() {
 			cancel()
 		}
 		if channel != nil {
+			if waiter.reserve != 0 && event.readBytes != 0 {
+				// This buffer has no caller yet. Allocate outside the registration
+				// lock, and only use the hint after receiving a full chunk.
+				size := event.readBytes
+				if size > waiter.reserve {
+					event.Error = &Error{Kind: "native_abi"}
+				} else {
+					if !event.eof && size >= maxChunk {
+						size = waiter.reserve
+					}
+					event.initial = make([]byte, event.readBytes, size)
+					copy(event.initial, data[:event.readBytes])
+				}
+			}
 			channel <- event
 			if event.kind == 1 || event.kind == 4 || idle {
 				// Give an upload producer or the last waiter a turn before
@@ -134,8 +150,9 @@ func performSubmittedWithHooks(ctx context.Context, submit func() (uint64, error
 var terminalChannels = sync.Pool{New: func() any { return make(chan completion, 1) }}
 
 type operationOptions struct {
-	hooks  *requestHooks
-	output []byte
+	hooks   *requestHooks
+	output  []byte
+	reserve int
 	// The caller takes custody of terminal acknowledgement to resolve
 	// cancellation and native errors before releasing the operation.
 	terminal *uint64
@@ -179,7 +196,7 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 	} else {
 		channel = terminalChannels.Get().(chan completion)
 	}
-	pump.pending[operation] = pendingOperation{channel: channel, output: options.output}
+	pump.pending[operation] = pendingOperation{channel: channel, output: options.output, reserve: options.reserve}
 	if hooks != nil {
 		if pump.headerCancels == nil {
 			pump.headerCancels = make(map[uint64]context.CancelFunc)
