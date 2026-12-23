@@ -54,6 +54,27 @@ fn empty_owner() -> std::sync::Arc<BodyOwner> {
 }
 
 #[test]
+fn panicking_task_publishes_one_terminal_failure() -> Result<(), Failure> {
+    let global = test_global()?;
+    let (id, cancel) = global.lock().reserve(Target::Read(20))?;
+    global.spawn(id, cancel, async {
+        tokio::task::yield_now().await;
+        panic!("test operation panic");
+    });
+    let completion = global.wait()?;
+    assert_eq!(completion.operation, id);
+    assert!(matches!(
+        completion.result,
+        Err(Failure {
+            kind: "internal",
+            ..
+        })
+    ));
+    assert!(global.lock().ready.is_empty());
+    Ok(())
+}
+
+#[test]
 fn releasing_client_reclaims_its_bodies_and_reads_without_other_clients() -> Result<(), Failure> {
     let mut closed_sources = Vec::new();
     let mut state = State::default();
