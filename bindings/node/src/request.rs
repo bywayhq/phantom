@@ -29,7 +29,7 @@ pub(crate) const MAXIMUM_HEADER_BYTES: usize = 64 * 1024;
 pub(crate) struct ResponseHead {
     pub(crate) status: u32,
     pub(crate) headers: phantom::OrderedResponseHeaders,
-    pub(crate) protocol: String,
+    pub(crate) protocol: &'static str,
     pub(crate) url: String,
     pub(crate) redirects: u32,
     pub(crate) connection_retries: u32,
@@ -297,8 +297,7 @@ impl Prepared {
                 HttpProtocol::Http2 => "http2",
                 HttpProtocol::Http3 => "http3",
                 _ => return Err(failure("Internal", "response protocol is unsupported")),
-            }
-            .to_owned();
+            };
             let url = info.effective_uri().to_string();
 
             let count = |value| {

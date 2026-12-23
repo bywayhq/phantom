@@ -57,6 +57,10 @@ class Response {
   #events = false;
   /** @type {readonly ResponseHeader[] | undefined} */
   #headers;
+  /** @type {readonly import('../index.js').ContentCoding[] | undefined} */
+  #codings;
+  /** @type {import('../index.js').RedirectHistory | null | undefined} */
+  #history;
 
   /** @param {NativeResponse} response @param {(() => void) | undefined} cleanup
    * @param {unknown} owner @param {UploadOutcome | undefined} [upload] */
@@ -72,24 +76,28 @@ class Response {
     this.url = response.url;
     this.redirects = response.redirects;
     this.connectionRetries = response.connectionRetries ?? null;
-    Object.defineProperty(this, 'decodedContentCodings', {
-      value: Object.freeze(response.decodedContentCodings), enumerable: true,
-    });
-
-    const history = response.redirectHistory;
-    Object.defineProperty(this, 'redirectHistory', {
-      value: history == null ? null : Object.freeze(Object.defineProperty({
-        entries: Object.freeze(history.entries.map((hop) => Object.freeze(Object.defineProperty(
-          { ...hop }, inspect.custom, { value: () => 'RedirectHop { URLs redacted }' },
-        )))),
-        omittedHops: history.omittedHops,
-      }, inspect.custom, { value: () => 'RedirectHistory { URLs redacted }' })), enumerable: true,
-    });
-
+    Object.defineProperty(this, 'decodedContentCodings', enumerableCodings);
+    Object.defineProperty(this, 'redirectHistory', enumerableHistory);
     Object.defineProperty(this, 'headers', enumerableHeaders);
   }
 
-  // The immutable native head survives close. Copy its byte fields only on first access.
+  // The immutable native head survives close. Project each snapshot only on first access.
+  get decodedContentCodings() {
+    return this.#codings ??= Object.freeze(this.#native.decodedContentCodings);
+  }
+
+  get redirectHistory() {
+    if (this.#history !== undefined) return this.#history;
+    const history = this.#native.redirectHistory;
+    this.#history = history == null ? null : Object.freeze(Object.defineProperty({
+      entries: Object.freeze(history.entries.map((hop) => Object.freeze(Object.defineProperty(
+        { ...hop }, inspect.custom, { value: () => 'RedirectHop { URLs redacted }' },
+      )))),
+      omittedHops: history.omittedHops,
+    }, inspect.custom, { value: () => 'RedirectHistory { URLs redacted }' }));
+    return this.#history;
+  }
+
   get headers() {
     return this.#headers ??= Object.freeze(this.#native.headers.map(({ name, value, sensitive }) =>
       Object.freeze({ name, value, sensitive })));
@@ -304,6 +312,13 @@ class Response {
   }
 }
 
+/** @param {string} name */
+function enumerableSnapshot(name) {
+  return { get: Object.getOwnPropertyDescriptor(Response.prototype, name)?.get, enumerable: true };
+}
+
+const enumerableCodings = enumerableSnapshot('decodedContentCodings');
+const enumerableHistory = enumerableSnapshot('redirectHistory');
 const enumerableHeaders = {
   ...Object.getOwnPropertyDescriptor(Response.prototype, 'headers'),
   enumerable: true,

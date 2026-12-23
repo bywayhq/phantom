@@ -114,7 +114,7 @@ pub(super) fn rejection(
         response: NativeResponse {
             status,
             headers,
-            protocol: protocol.to_owned(),
+            protocol,
             url,
             redirects: 0,
             connection_retries: None,

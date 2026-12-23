@@ -69,7 +69,7 @@ pub struct ResponseTrailersInfo {
 pub struct NativeResponse {
     pub(super) status: u32,
     pub(super) headers: phantom::OrderedResponseHeaders,
-    pub(super) protocol: String,
+    pub(super) protocol: &'static str,
     pub(super) url: String,
     pub(super) redirects: u32,
     pub(super) connection_retries: Option<u32>,
@@ -109,14 +109,14 @@ impl NativeResponse {
     /// Actual protocol that produced this response.
     #[napi(getter)]
     #[must_use]
-    pub fn protocol(&self) -> String {
-        self.protocol.clone()
+    pub fn protocol(&self) -> &'static str {
+        self.protocol
     }
     /// Final URL after following redirects.
     #[napi(getter)]
     #[must_use]
-    pub fn url(&self) -> String {
-        self.url.clone()
+    pub fn url(&self) -> &str {
+        &self.url
     }
     /// Number of redirects followed for this logical request.
     #[napi(getter)]
