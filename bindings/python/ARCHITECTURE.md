@@ -36,7 +36,8 @@ Maturin's mixed Python/Rust layout. [PEP 8](https://peps.python.org/pep-0008/),
 
 ## Lifecycle and performance
 
-`Client` drives the same asynchronous facade through its own event loop. Keep
+`Client` creates its private event loop on demand for streaming, callbacks and
+shutdown. Plain buffered requests can finish without creating it. Keep
 sync and async options aligned and test both where their callback or cleanup
 rules differ. Both clients use the same session-transfer code. Async calls run
 native transfer work off the event loop after preparing caller-supplied routes. `AsyncClient` reuses the Rust client and connection pools. Response
