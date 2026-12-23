@@ -170,7 +170,7 @@ fn oversized_metadata_returns_typed_correlated_error_and_releases_head() -> Resu
         serde_json::from_slice(&completion.metadata()).map_err(|_| Failure::new("internal"))?;
     assert_eq!(value["operation"], id);
     assert_eq!(value["error"]["kind"], "metadata_limit");
-    assert_eq!(completion.data.len(), 0);
+    assert!(completion.data.is_empty());
     Ok(())
 }
 

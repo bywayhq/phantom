@@ -755,10 +755,9 @@ unsafe extern "C" fn phantom_go_wait_event(
     }
     let result = catch_unwind(AssertUnwindSafe(|| {
         let completion = operations::wait()?;
-        let data_length = completion.data.len();
         let mut result = Event {
             operation: completion.operation,
-            data_length: data_length as u64,
+            data_length: completion.data.len() as u64,
             ..Event::default()
         };
         // SAFETY: Capacities/nulls checked above; caller guarantees writable arrays.
@@ -771,7 +770,7 @@ unsafe extern "C" fn phantom_go_wait_event(
         };
         let mut arena = Arena { bytes, used: 0 };
         let projection = (|| {
-            if data_length > data_capacity {
+            if completion.data.len() > data_capacity {
                 return Err(Failure::new("chunk_size"));
             }
             match completion.result {
@@ -863,13 +862,10 @@ unsafe extern "C" fn phantom_go_wait_event(
         }
         result.arena_length = arena.used as u64;
         if result.error.kind[0] == 0 {
-            let mut offset = 0;
-            completion.data.visit(|frame| {
-                // SAFETY: Projection checked the sum of all frame lengths against
-                // the caller's capacity. Each frame occupies the next disjoint span.
-                unsafe { output(data.add(offset), frame) };
-                offset += frame.len();
-            });
+            // SAFETY: Projection checked the payload against the caller's capacity.
+            unsafe {
+                output(data, &completion.data);
+            }
         }
         Ok::<_, Failure>(result)
     }));

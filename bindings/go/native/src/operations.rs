@@ -327,7 +327,7 @@ enum CallbackReply {
 pub(crate) struct Completion {
     pub(crate) operation: u64,
     pub(crate) result: Result<Completed, Failure>,
-    pub(crate) data: response::ReadData,
+    pub(crate) data: Bytes,
 }
 
 pub(crate) enum Completed {
@@ -963,7 +963,7 @@ impl Global {
                     completion: Completion {
                         operation: id,
                         result: Err(Failure::new("internal")),
-                        data: Default::default(),
+                        data: Bytes::new(),
                     },
                 });
             }
@@ -1106,7 +1106,7 @@ impl Global {
             return;
         }
         let reserved_response = operation.reserved_response.take();
-        let mut data = response::ReadData::default();
+        let mut data = Bytes::new();
         let result = match result {
             Ok(Outcome::StateTransfer(result)) => {
                 if let Some(operation) = state.operations.get_mut(&id) {
@@ -1227,7 +1227,7 @@ impl Global {
                     operation.response = None;
                     operation.socket = None;
                 }
-                data = response::ReadData::default();
+                data = Bytes::new();
                 Err(Failure::new("metadata_limit"))
             }
             result => result,

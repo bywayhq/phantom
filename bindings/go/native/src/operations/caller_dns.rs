@@ -354,7 +354,7 @@ impl Provider {
                     completion: Completion {
                         operation: self.id,
                         result: Ok(Completed::Complete),
-                        data: Default::default(),
+                        data: phantom::Bytes::new(),
                     },
                 });
                 global.ready.notify_one();
@@ -367,7 +367,7 @@ impl Provider {
                     completion: Completion {
                         operation: self.id,
                         result: Ok(Completed::DnsWake),
-                        data: Default::default(),
+                        data: phantom::Bytes::new(),
                     },
                 });
                 global.ready.notify_one();

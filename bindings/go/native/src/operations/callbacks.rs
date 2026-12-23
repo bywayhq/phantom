@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use phantom::Bytes;
 use tokio::sync::oneshot;
 
 use super::{
@@ -50,7 +51,7 @@ impl State {
             completion: Completion {
                 operation,
                 result: Ok(progress),
-                data: Default::default(),
+                data: Bytes::new(),
             },
         });
         Ok(ticket)
