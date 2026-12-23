@@ -91,46 +91,70 @@ pub(super) struct Input<'py> {
     header_hooks: Option<PyRef<'py, NativeHeaderHooks>>,
 }
 
-impl<'py> Input<'py> {
-    // Skip Python mapping lookups for every absent option on the buffered path.
-    pub(super) fn buffered(
-        method: Option<Bound<'py, PyString>>,
-        url: Bound<'py, PyString>,
-    ) -> Self {
-        Self {
-            method,
-            headers: PyList::empty(url.py()),
-            url,
-            protocol: None,
-            proxy: None,
-            route: None,
-            context: None,
-            template: None,
-            slot_headers: None,
-            alt_svc_alternative: None,
-            raw_http1: None,
-            body: None,
-            upload: None,
-            producer: None,
-            prepared_body: None,
-            multipart: None,
-            body_length: None,
-            trailers: None,
-            expect_continue_ms: None,
-            budget: None,
-            timeout_ms: None,
-            timeouts: None,
-            maximum_decoded_bytes: None,
-            redirect_maximum_hops: None,
-            redirect_history_limit: None,
-            redirect_credential_headers: None,
-            retry_policy: None,
-            transfer_control: None,
-            diagnostics: None,
-            header_hooks: None,
+fn request_builder(
+    native: &NativeClient,
+    method: Option<&str>,
+    url: &str,
+    protocol: Option<&str>,
+) -> PyResult<(RequestBuilder, &'static str)> {
+    let method = method
+        .and_then(|method| Method::from_bytes(method.as_bytes()).ok())
+        .ok_or_else(|| error::input("invalid_method"))?;
+    let protocol = match protocol.unwrap_or(&native.protocol) {
+        "h1" => HttpProtocol::Http1,
+        "h2" => HttpProtocol::Http2,
+        "h3" => HttpProtocol::Http3,
+        "negotiated" => {
+            let request = native.client.request(method, url).map_err(error::request)?;
+            return Ok((request, "negotiated"));
         }
-    }
+        _ => return Err(error::input("invalid_protocol")),
+    };
+    let request = native
+        .client
+        .request_with_protocol(protocol, method, url)
+        .map_err(error::request)?;
+    Ok((request, super::protocol_name(protocol)))
+}
 
+fn total_timeout(
+    native: &NativeClient,
+    overrides: RequestTimeoutOverrides,
+    protocol: &str,
+) -> PyResult<Option<std::time::Duration>> {
+    let total = overrides
+        .resolve(native.client.request_timeouts())
+        .total_duration();
+    // A ready send may beat an asynchronously polled zero timeout.
+    if total.is_some_and(|duration| duration.is_zero()) {
+        return Err(error::total_timeout(Some(protocol)));
+    }
+    Ok(total)
+}
+
+pub(super) fn prepare_buffered(
+    native: &NativeClient,
+    method: Option<Bound<'_, PyString>>,
+    url: Bound<'_, PyString>,
+) -> PyResult<Dispatch> {
+    let method = method.as_ref().map(PyStringMethods::to_str).transpose()?;
+    let url = url.to_str()?;
+    let admission = native.lifecycle.admit("request")?;
+    let (request, protocol) = request_builder(native, method, url, None)?;
+    let timeouts = RequestTimeoutOverrides::new();
+    total_timeout(native, timeouts, protocol)?;
+    Ok(Dispatch {
+        admission,
+        request,
+        upload: PendingUpload::None,
+        deadline: None,
+        timeouts,
+        hook_guard: None,
+        protocol,
+    })
+}
+
+impl Input<'_> {
     pub(super) fn prepare(self, native: &NativeClient) -> PyResult<Dispatch> {
         let Self {
             method,
@@ -191,25 +215,7 @@ impl<'py> Input<'py> {
             }
             (raw_request::import(&native.client, url, message)?, "h1")
         } else {
-            let method = method
-                .and_then(|method| Method::from_bytes(method.as_bytes()).ok())
-                .ok_or_else(|| error::input("invalid_method"))?;
-            let protocol = protocol.unwrap_or(&native.protocol);
-            let request = match protocol {
-                "h1" => native
-                    .client
-                    .request_with_protocol(HttpProtocol::Http1, method, url),
-                "h2" => native
-                    .client
-                    .request_with_protocol(HttpProtocol::Http2, method, url),
-                "h3" => native
-                    .client
-                    .request_with_protocol(HttpProtocol::Http3, method, url),
-                "negotiated" => native.client.request(method, url),
-                _ => return Err(error::input("invalid_protocol")),
-            }
-            .map_err(error::request)?;
-            (request, protocol)
+            request_builder(native, method, url, protocol)?
         };
         if let Some(alternative) = alt_svc_alternative.as_ref() {
             request = pin_alt_svc(request, alternative)?;
@@ -282,13 +288,7 @@ impl<'py> Input<'py> {
             request = request.transfer_control(control.inner.clone());
         }
         let overrides = configuration::request_timeouts(timeout_ms, timeouts)?;
-        let total = overrides
-            .resolve(native.client.request_timeouts())
-            .total_duration();
-        // A ready send may beat an asynchronously polled zero timeout.
-        if total.is_some_and(|duration| duration.is_zero()) {
-            return Err(error::total_timeout(Some(protocol)));
-        }
+        let total = total_timeout(native, overrides, protocol)?;
         let deadline = if body.is_streaming() {
             total
                 .map(|duration| {
@@ -347,7 +347,7 @@ impl<'py> Input<'py> {
             deadline,
             timeouts: overrides,
             hook_guard,
-            protocol: protocol.to_owned(),
+            protocol,
         })
     }
 }
@@ -465,7 +465,7 @@ pub(super) struct Dispatch {
     deadline: Option<Instant>,
     timeouts: RequestTimeoutOverrides,
     hook_guard: Option<HeaderHookGuard>,
-    protocol: String,
+    protocol: &'static str,
 }
 
 impl Dispatch {
@@ -521,7 +521,7 @@ impl Dispatch {
             if let Some(deadline) = deadline {
                 tokio::time::timeout_at(deadline, send)
                     .await
-                    .map_err(|_| error::total_timeout(Some(&protocol)))?
+                    .map_err(|_| error::total_timeout(Some(protocol)))?
             } else {
                 send.await
             }

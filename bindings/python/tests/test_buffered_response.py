@@ -21,6 +21,7 @@ from phantom_http import (
     HTTPStatusError,
     RedirectPolicy,
     ResponseTrailers,
+    TimeoutError,
 )
 from test_client import OPTIONS, server
 from test_response_trailers import EXPECTED
@@ -29,6 +30,14 @@ from test_uploads import server as trailer_server
 
 
 class SyncBufferedResponseTests(unittest.TestCase):
+    def test_zero_client_timeout_rejects_default_collection_before_sending(self):
+        with server() as (peer, url), Client(**{**OPTIONS, "timeout_ms": 0}) as client:
+            with self.assertRaises(TimeoutError) as caught:
+                client.request_buffered("GET", url, max_bytes=5)
+            self.assertEqual(caught.exception.timeout_phase, "total")
+            self.assertEqual(caught.exception.protocol, "h1")
+            self.assertEqual(peer.requests, [])
+
     def test_interrupt_cancels_the_wait_and_rejects_reentrant_requests(self):
         # Keep the synthetic SIGINT isolated from the test runner.
         child = subprocess.run(
