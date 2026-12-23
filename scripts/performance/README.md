@@ -9,6 +9,12 @@ PYO3_BUILD_EXTENSION_MODULE=1 scripts/dev/with-cargo-lock.sh cargo build --relea
 python scripts/performance/run.py > target/clients.jsonl
 ```
 
+Workspace release builds use ThinLTO and one codegen unit. To measure the
+effect of these settings alone, build the same revision in a separate target
+directory with `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Applications consuming Phantom as a
+Rust dependency choose these settings in their own workspace.
+
 Use `--release PATH` for an alternate Cargo release directory. Save each
 report before switching revisions. Compare the median of each round's
 measurements with `python scripts/performance/compare.py before.jsonl after.jsonl`.

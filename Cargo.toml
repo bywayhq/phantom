@@ -83,5 +83,9 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 debug = false
 
+[profile.release]
+lto = "thin"
+codegen-units = 1
+
 [profile.bench]
 debug = 1
