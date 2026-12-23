@@ -170,13 +170,46 @@ func TestBufferedReadReturnsMultipleFramesAndTrailersInOneCompletion(t *testing.
 	}
 	defer response.Body.Close()
 	output := make([]byte, len(payload))
-	n, err := response.Body.readInto(output, capacity)
+	data, err := response.Body.readInto(output, capacity, 0)
+	n := len(data)
 	if err != io.EOF || !bytes.Equal(output[:n], payload) {
 		t.Fatalf("one completion returned %d of %d bytes, %v", n, len(payload), err)
 	}
 	trailers := responseTrailers(t, response, TrailersComplete)
 	if len(trailers) != 1 || !strings.EqualFold(trailers[0].Name, "X-Finished") || string(trailers[0].Value) != "yes" {
 		t.Fatalf("lost trailers: %v", trailers)
+	}
+}
+
+func TestBufferedReadReservesOnlyForUnfinishedBatches(t *testing.T) {
+	batch := native.BufferedReadCapacity()
+	if batch == 0 {
+		t.Skip("native library only supports individual frames")
+	}
+	payload := bytes.Repeat([]byte("x"), batch+1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/short" {
+			_, _ = w.Write(payload[:42])
+			return
+		}
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+	client := newClient(t)
+	for _, tc := range []struct {
+		path             string
+		length, capacity int
+		err              error
+	}{{"/short", 42, 42, io.EOF}, {"/long", batch, len(payload), nil}} {
+		response, err := client.Do(context.Background(), NewGetRequest(server.URL+tc.path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := response.Body.readInto(nil, batch, len(payload))
+		_ = response.Body.Close()
+		if err != tc.err || cap(data) != tc.capacity || !bytes.Equal(data, payload[:tc.length]) {
+			t.Fatalf("%s: length=%d capacity=%d err=%v", tc.path, len(data), cap(data), err)
+		}
 	}
 }
 

@@ -70,29 +70,31 @@ func (head *Response) bodySizeHint() int {
 
 // Read pulls at most 64 KiB; there is no background collector.
 func (body *Body) Read(output []byte) (int, error) {
-	return body.readInto(output, 0)
+	data, err := body.readInto(output, 0, 0)
+	return len(data), err
 }
 
-func (body *Body) readInto(output []byte, bufferedCapacity int) (int, error) {
-	if len(output) == 0 {
-		return 0, nil
+func (body *Body) readInto(output []byte, bufferedCapacity, reserve int) ([]byte, error) {
+	if len(output) == 0 && reserve == 0 {
+		return nil, nil
 	}
 	body.read.Lock()
 	defer body.read.Unlock()
 	if body.eof.Load() {
-		return 0, io.EOF
+		return nil, io.EOF
 	}
 	if err := body.ctx.Err(); err != nil {
 		_ = body.Close()
-		return 0, body.owner.upload.wrap(err)
+		return nil, body.owner.upload.wrap(err)
 	}
 	if body.owner.closed.Load() {
-		return 0, body.owner.upload.wrap(&Error{Kind: "body_closed"})
+		return nil, body.owner.upload.wrap(&Error{Kind: "body_closed"})
 	}
 	verb, maximum := uint64(1), min(len(output), maxChunk)
 	if bufferedCapacity > 0 {
-		verb, maximum = 9, min(len(output), bufferedCapacity)
+		verb, maximum = 9, min(max(len(output), reserve), bufferedCapacity)
 	}
+	output = output[:min(len(output), maximum)]
 	var count int
 	eof := false
 	var trailers ResponseTrailers
@@ -106,26 +108,32 @@ func (body *Body) readInto(output []byte, bufferedCapacity int) (int, error) {
 		eof = event.eof
 		trailers = event.trailers
 		count = event.readBytes
+		if count > maximum {
+			return &Error{Kind: "native_abi"}
+		}
+		if reserve > 0 {
+			output = event.initial
+		}
 		return nil
-	}, operationOptions{output: output[:maximum]})
+	}, operationOptions{output: output, reserve: reserve})
 	runtime.KeepAlive(body)
 	if err != nil {
 		if kind := trailerProjectionError(err); kind != nil {
 			body.owner.trailers.settle(ResponseTrailers{State: TrailersUnavailable}, kind)
 		}
 		_ = body.Close()
-		return 0, body.owner.upload.wrap(err)
+		return nil, body.owner.upload.wrap(err)
 	}
 	if eof {
 		// Publish only after perform's context and acknowledgement checks succeed.
 		body.owner.trailers.settle(trailers, nil)
 		body.eof.Store(true)
 		if err := body.Close(); err != nil {
-			return 0, err
+			return nil, err
 		}
-		return count, io.EOF
+		return output[:count], io.EOF
 	}
-	return count, nil
+	return output[:count], nil
 }
 
 // ReadAll collects at most maximum bytes and closes the body in all cases.
@@ -142,16 +150,18 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 		return nil, &Error{Kind: "invalid_body_limit"}
 	}
 	bufferedCapacity := native.BufferedReadCapacity()
-	initial := min(maximum, 4096)
-	if body.sizeHint > 0 {
-		initial = min(maximum, body.sizeHint, maxChunk)
+	reserve := min(maximum, body.sizeHint)
+	if reserve == 0 {
+		result = make([]byte, 0, min(maximum, 4096))
+	} else if bufferedCapacity == 0 || reserve <= maxChunk {
+		result = make([]byte, 0, min(reserve, maxChunk))
+		reserve = 0
 	}
-	result = make([]byte, 0, initial)
 	var probe [1]byte
 	for {
 		remaining := maximum - len(result)
 		probing := remaining == 0 || (body.sizeHint > 0 && len(result) == body.sizeHint)
-		if !probing && len(result) == cap(result) {
+		if reserve == 0 && !probing && len(result) == cap(result) {
 			// A full chunk justifies growing to one buffered batch.
 			// Avoid allocating a large batch for a short or stalled response.
 			growth := max(len(result), maxChunk-len(result))
@@ -174,12 +184,16 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 			output = probe[:]
 			batch = 0
 		}
-		n, err := body.readInto(output, batch)
+		data, err := body.readInto(output, batch, reserve)
+		n := len(data)
 		if n > remaining {
 			return nil, &Error{Kind: "response_body_limit"}
 		}
-		if probing {
-			result = append(result, probe[:n]...)
+		if reserve != 0 {
+			result = data
+			reserve = 0
+		} else if probing {
+			result = append(result, data...)
 		} else {
 			result = result[:len(result)+n]
 		}
