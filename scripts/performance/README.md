@@ -62,6 +62,26 @@ A second connection cannot satisfy a request. Both endpoints share a Tokio
 thread, so throughput includes peer work. These timings are reported
 separately from the HTTP/1 budgets.
 
+### Compare verified transports with reqwest
+
+On Linux, build the Phantom example above, then run the following from the
+workspace root. The standalone competitor uses reqwest's experimental HTTP/3
+support. Its build flag applies only to that command.
+
+```sh
+RUSTFLAGS="--cfg reqwest_unstable" scripts/dev/with-cargo-lock.sh cargo build --release --locked --manifest-path scripts/performance/competitors/transport/Cargo.toml
+python scripts/performance/transport.py --client-cpu 2 --peer-cpu 3 --rounds 7 > target/transports.jsonl
+```
+
+Choose two available CPUs. For each client, protocol and worker count, a
+fresh loopback peer accepts one connection. The client verifies the peer
+using its temporary root, then checks the version, status and all 16 KiB of
+every response. Client order reverses each round. The first request includes
+connection establishment and excludes client construction. The remaining
+256 requests supply warm latency and throughput. The driver samples client
+RSS in bytes every 2 ms, excluding the peer. These results use separate
+processes and cannot be compared directly with the single-thread run above.
+
 ## External clients
 
 For Linux comparisons, install the additional clients in the benchmark
