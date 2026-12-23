@@ -37,9 +37,11 @@ class SyncBufferedResponseTests(unittest.TestCase):
                 "-c",
                 """
 import _thread
+import faulthandler
 import signal
 import threading
 
+faulthandler.dump_traceback_later(15)
 from phantom_http import Client
 from test_client import OPTIONS, server
 
@@ -70,10 +72,8 @@ with server() as (peer, url), Client(**OPTIONS) as client:
             ],
             cwd=Path(__file__).parent,
             timeout=20,
-            capture_output=True,
-            text=True,
         )
-        self.assertEqual(child.returncode, 0, child.stderr)
+        self.assertEqual(child.returncode, 0)
 
     def test_default_buffering_preserves_loop_thread_and_close_guards(self):
         with server() as (peer, url):
