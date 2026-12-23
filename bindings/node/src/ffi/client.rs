@@ -365,6 +365,35 @@ impl NativeClient {
             .clear();
         Ok(())
     }
+    /// Submits a bodyless request without marshalling absent options or a JS cancel handle.
+    #[napi]
+    pub fn request_default(
+        &self,
+        env: Env,
+        url: String,
+        method: String,
+        protocol: String,
+        context: String,
+    ) -> Result<AsyncBlock<NativeResponse>> {
+        let options = RequestOptions {
+            url,
+            method,
+            protocol,
+            context,
+            ..RequestOptions::default()
+        };
+        self.request(
+            env,
+            options,
+            &NativeCancellation::new(),
+            None,
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+
     /// Copies JS-owned input before scheduling a native-owned request future.
     // Keep foreign owners as fixed typed arguments at the Node-API boundary.
     #[allow(clippy::too_many_arguments)]

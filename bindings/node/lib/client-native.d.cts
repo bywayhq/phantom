@@ -105,6 +105,7 @@ export interface NativeRequestOptions {
 export interface NativeClient {
   readonly supportsRequestRoute?: boolean;
   eventSource(options: object, source: import('./event-source.cjs').NativeSource, hooks?: NativeHeaderHooks): Promise<import('./event-source.cjs').NativeHead>;
+  requestDefault?(url: string, method: string, protocol: string, context: string): Promise<NativeResponse>;
   request(options: NativeRequestOptions, cancellation: NativeCancellation,
     budget?: NativeAttemptBudget, upload?: NativeUpload, transfer?: NativeTransferControl,
     diagnostics?: NativeRequestDiagnostics, headerHooks?: NativeHeaderHooks): Promise<NativeResponse>;
