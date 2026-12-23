@@ -2,8 +2,11 @@
 
 import asyncio
 import pickle
+import subprocess
+import sys
 import unittest
 from dataclasses import FrozenInstanceError
+from pathlib import Path
 
 from phantom_http import (
     AsyncClient,
@@ -26,6 +29,52 @@ from test_uploads import server as trailer_server
 
 
 class SyncBufferedResponseTests(unittest.TestCase):
+    def test_interrupt_cancels_the_wait_and_rejects_reentrant_requests(self):
+        # Keep the synthetic SIGINT isolated from the test runner.
+        child = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                """
+import _thread
+import signal
+import threading
+
+from phantom_http import Client
+from test_client import OPTIONS, server
+
+with server() as (peer, url), Client(**OPTIONS) as client:
+    def interrupt():
+        if peer.entered.wait(3):
+            _thread.interrupt_main()
+
+    def handler(*_):
+        try:
+            client.request_buffered("GET", url, max_bytes=5)
+        except RuntimeError as exc:
+            assert "already waiting" in str(exc)
+            raise KeyboardInterrupt from None
+        raise AssertionError("signal handler reentered the same client")
+
+    signal.signal(signal.SIGINT, handler)
+    threading.Thread(target=interrupt, daemon=True).start()
+    try:
+        client.request_buffered("GET", url + "/stall", max_bytes=1000000)
+    except KeyboardInterrupt:
+        pass
+    else:
+        raise AssertionError("buffered request was not interrupted")
+    assert peer.disconnected.wait(3)
+    assert client.request_buffered("GET", url, max_bytes=5).content == b"hello"
+""",
+            ],
+            cwd=Path(__file__).parent,
+            timeout=20,
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(child.returncode, 0, child.stderr)
+
     def test_default_buffering_preserves_loop_thread_and_close_guards(self):
         with server() as (peer, url):
             with Client(**OPTIONS) as client:

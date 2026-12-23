@@ -250,6 +250,8 @@ class Client:
     Use from its creating thread outside a running event loop.
     """
 
+    _waiting_for_response = False
+
     @classmethod
     def browser(
         cls,
@@ -330,6 +332,8 @@ class Client:
     def _check_thread_loop(self) -> None:
         if self._thread != threading.get_ident():
             raise RuntimeError("synchronous clients belong to their creating thread")
+        if self._waiting_for_response:
+            raise RuntimeError("synchronous client already waiting for a response")
         try:
             asyncio.get_running_loop()
         except RuntimeError:
@@ -589,9 +593,14 @@ class Client:
             if self._loop.is_closed():
                 raise ClientClosed("request", "client_closed")
             if not self._async._needs_python_dispatch():
-                native, content = _call(
-                    self._async._native.request_buffered_sync, method, url, maximum
-                )
+                # Signal handlers may run while the native wait releases the GIL.
+                try:
+                    self._waiting_for_response = True
+                    native, content = _call(
+                        self._async._native.request_buffered_sync, method, url, maximum
+                    )
+                finally:
+                    self._waiting_for_response = False
                 return BufferedResponse._from_response(AsyncResponse(native), content)
             # Hooks and outstanding uploads need the private loop.
             return self._run(
