@@ -224,6 +224,7 @@ test('a rejected opening retains ordered response fields and bounded body owners
       headers: [{name: 'X-Duplicate', value: Buffer.from('one'), sensitive: false},
         {name: 'X-Duplicate', value: Buffer.from('two'), sensitive: false}],
       close() {this.closed = true;},
+      async collectText(maximum) {return (await this.collect(maximum)).toString();},
       async collect(maximum) {
         if (this.closed) throw Error('PHANTOM:Cancelled:request was cancelled');
         if (maximum < 6) throw Error('PHANTOM:ResponseBodyLimit:response exceeds maximumBytes');

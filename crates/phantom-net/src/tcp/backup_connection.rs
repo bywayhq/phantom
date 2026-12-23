@@ -610,10 +610,7 @@ impl SlowerTcp {
             })
             .with_option_policy(self.option_policy)
         });
-        ProfileTcpStream {
-            stream: self.stream,
-            keepalive,
-        }
+        ProfileTcpStream::with_keepalive(self.stream, keepalive)
     }
 }
 

@@ -10,6 +10,7 @@ use std::{
 };
 
 use bytes::Bytes;
+use http_body::Body as _;
 use http_body_util::BodyExt;
 use napi::Result;
 use phantom::{ResponseBody, ResponseTrailers};
@@ -297,11 +298,8 @@ impl Exchange {
         let next = async {
             loop {
                 if !body.pending.is_empty() {
-                    return Ok(Some(
-                        body.pending
-                            .split_to((maximum as usize).min(body.pending.len()))
-                            .to_vec(),
-                    ));
+                    let length = (maximum as usize).min(body.pending.len());
+                    return Ok(Some(read_chunk(body.pending.split_to(length))));
                 }
                 match body.response.body_mut().frame().await {
                     Some(Ok(frame)) => {
@@ -341,13 +339,20 @@ impl Exchange {
             return Ok(Vec::new());
         }
         let mut body = self.acquire_body()?;
+        let expected = body
+            .response
+            .body()
+            .size_hint()
+            .exact()
+            .and_then(|remaining| usize::try_from(remaining).ok())
+            .and_then(|remaining| remaining.checked_add(body.pending.len()));
         let collect = async {
             let mut output = Vec::new();
             let mut consumed = 0usize;
             let mut iterations = 0usize;
             loop {
                 self.check()?;
-                append_body(&mut output, &body.pending, maximum as usize)?;
+                append_body(&mut output, &body.pending, maximum as usize, expected)?;
                 consumed = consumed.saturating_add(body.pending.len());
                 body.pending = Bytes::new();
                 iterations += 1;
@@ -420,7 +425,21 @@ impl Exchange {
     }
 }
 
-fn append_body(output: &mut Vec<u8>, bytes: &[u8], maximum: usize) -> Result<()> {
+fn read_chunk(bytes: Bytes) -> Vec<u8> {
+    // Move unique frames into Node without pinning a large slab for its last slice.
+    let chunk = Vec::from(bytes);
+    if chunk.capacity() > chunk.len().saturating_mul(2) {
+        return chunk.to_vec();
+    }
+    chunk
+}
+
+fn append_body(
+    output: &mut Vec<u8>,
+    bytes: &[u8],
+    maximum: usize,
+    expected: Option<usize>,
+) -> Result<()> {
     if bytes.len() > maximum.saturating_sub(output.len()) {
         return Err(failure(
             "ResponseBodyLimit",
@@ -429,8 +448,21 @@ fn append_body(output: &mut Vec<u8>, bytes: &[u8], maximum: usize) -> Result<()>
     }
     let length = output.len() + bytes.len();
     if length > output.capacity() {
-        // Grow from received bytes instead of reserving the caller's entire bound.
-        let capacity = length.max(output.capacity().saturating_mul(2)).min(maximum);
+        // The peer's declared length guides growth, never acceptance or the byte limit.
+        let doubled = output.capacity().saturating_mul(2);
+        let target = match expected {
+            Some(size) if length >= MAXIMUM_READ_BYTES && size <= 1024 * 1024 => size,
+            Some(size) => {
+                // A short first frame often shares its read with response headers.
+                let initial = length
+                    .saturating_mul(8)
+                    .min(MAXIMUM_READ_BYTES)
+                    .next_power_of_two();
+                doubled.max(initial).min(size)
+            }
+            None => doubled,
+        };
+        let capacity = length.max(target).min(maximum);
         output
             .try_reserve_exact(capacity - output.len())
             .map_err(|_| failure("Allocation", "response body allocation failed"))?;
@@ -626,12 +658,65 @@ mod tests {
     }
 
     #[test]
+    fn reads_reuse_owned_frames_and_release_oversized_storage() {
+        let bytes = Bytes::from(vec![42; 4096]);
+        let ptr = bytes.as_ptr();
+        let chunk = read_chunk(bytes);
+        assert_eq!(chunk.as_ptr(), ptr);
+        let tail = read_chunk(Bytes::from(chunk).slice(4095..));
+        assert_eq!(tail, [42]);
+        assert_eq!(tail.capacity(), 1);
+    }
+
+    #[test]
+    fn full_chunk_allows_a_limited_known_length_reservation() -> Result<()> {
+        let mut output = Vec::new();
+        append_body(&mut output, &[1; 8192], usize::MAX, Some(1 << 20))?;
+        assert_eq!(output.capacity(), MAXIMUM_READ_BYTES);
+        append_body(
+            &mut output,
+            &vec![2; MAXIMUM_READ_BYTES],
+            usize::MAX,
+            Some(1 << 20),
+        )?;
+        assert_eq!(output.capacity(), 1 << 20);
+        let mut large = Vec::new();
+        append_body(
+            &mut large,
+            &vec![3; MAXIMUM_READ_BYTES],
+            usize::MAX,
+            Some(usize::MAX),
+        )?;
+        assert_eq!(large.capacity(), MAXIMUM_READ_BYTES);
+        Ok(())
+    }
+
+    #[test]
+    fn exact_length_caps_growth_without_trusting_the_peer() -> Result<()> {
+        let mut output = Vec::new();
+        append_body(&mut output, b"", usize::MAX, Some(usize::MAX))?;
+        assert_eq!(output.capacity(), 0);
+        append_body(&mut output, b"ab", 5, Some(4))?;
+        assert_eq!(output.capacity(), 4);
+        append_body(&mut output, b"cde", 5, Some(4))?;
+        assert_eq!(output, b"abcde");
+        assert!(append_body(&mut output, b"f", 5, Some(10)).is_err());
+        let mut split = Vec::new();
+        append_body(&mut split, &[0; 8093], 65536, Some(65536))?;
+        assert_eq!(split.capacity(), 65536);
+        let mut large = Vec::new();
+        append_body(&mut large, b"x", usize::MAX, Some(usize::MAX))?;
+        assert_eq!(large.capacity(), 8);
+        Ok(())
+    }
+
+    #[test]
     fn collection_allocates_from_received_bytes_and_accepts_an_exact_bound() -> Result<()> {
         let mut output = Vec::new();
-        append_body(&mut output, b"", usize::MAX)?;
+        append_body(&mut output, b"", usize::MAX, None)?;
         assert_eq!(output.capacity(), 0);
-        append_body(&mut output, b"hello", 5)?;
-        append_body(&mut output, b"", 5)?;
+        append_body(&mut output, b"hello", 5, None)?;
+        append_body(&mut output, b"", 5, None)?;
         assert_eq!(output, b"hello");
         Ok(())
     }
@@ -639,13 +724,13 @@ mod tests {
     #[test]
     fn collection_rejects_overflow_before_appending_or_allocating() -> Result<()> {
         let mut output = Vec::new();
-        append_body(&mut output, b"he", 4)?;
+        append_body(&mut output, b"he", 4, None)?;
         let capacity = output.capacity();
-        assert!(append_body(&mut output, b"llo", 4).is_err());
+        assert!(append_body(&mut output, b"llo", 4, None).is_err());
         assert_eq!(output, b"he");
         assert_eq!(output.capacity(), capacity);
         let mut empty = Vec::new();
-        assert!(append_body(&mut empty, b"x", 0).is_err());
+        assert!(append_body(&mut empty, b"x", 0, None).is_err());
         assert_eq!(empty.capacity(), 0);
         Ok(())
     }

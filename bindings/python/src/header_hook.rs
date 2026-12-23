@@ -348,7 +348,7 @@ impl NativeHeaderHooks {
 
     fn next<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             loop {
                 let changed = owner.changed.notified();
                 tokio::pin!(changed);
@@ -394,7 +394,7 @@ impl NativeHeaderHooks {
 
     fn terminal<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             loop {
                 let changed = owner.changed.notified();
                 tokio::pin!(changed);
@@ -409,7 +409,7 @@ impl NativeHeaderHooks {
 
     fn next_cancelled<'py>(&self, py: Python<'py>, after: u64) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             loop {
                 let changed = owner.changed.notified();
                 tokio::pin!(changed);

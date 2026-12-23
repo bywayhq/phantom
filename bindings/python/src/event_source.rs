@@ -286,7 +286,7 @@ impl NativeEventSource {
     fn next_event<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
         let mut lease = Lease::take(&owner)?;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             let Some(source) = lease.source.as_mut() else {
                 if owner
                     .state
@@ -316,7 +316,7 @@ impl NativeEventSource {
 
     fn wait_idle<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             owner.idle().await;
             Ok(())
         })
@@ -327,7 +327,7 @@ impl NativeEventSource {
             .checked_add(Duration::from_millis(timeout_ms))
             .ok_or_else(|| error::input("invalid_timeout"))?;
         let owner = Arc::clone(&self.owner);
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             tokio::time::timeout_at(deadline, owner.drained())
                 .await
                 .map_err(|_| error::input("shutdown_timeout"))
@@ -475,7 +475,7 @@ pub(super) fn connect<'py>(
     }
     let admission = lifecycle.admit("request")?;
     let lifecycle = Arc::clone(lifecycle);
-    pyo3_async_runtimes::tokio::future_into_py(py, async move {
+    crate::runtime::future_into_py(py, async move {
         let mut hook_guard = hook_guard;
         let response = tokio::select! {
             biased;

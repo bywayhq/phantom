@@ -292,6 +292,7 @@ func (c *Client) do(ctx context.Context, request Request, events *SSELimits) (re
 			RedirectsFollowed: head.RedirectsFollowed, ConnectionSetupRetries: head.ConnectionSetupRetries,
 			DecodedContentCodings: head.DecodedContentCodings, RedirectHistory: head.RedirectHistory,
 		}
+		response.Body.sizeHint = head.bodySizeHint()
 		return nil
 	}, hookOwner)
 	runtime.KeepAlive(request.Budget)

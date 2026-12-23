@@ -49,69 +49,9 @@ struct PreparedBody {
 }
 
 impl PreparedRequest {
-    pub(super) fn validate(
-        method: Method,
-        _target: OriginForm,
-        headers: Vec<RequestHeader>,
-        body: Option<RequestBodyMetadata>,
-    ) -> Result<(), Http1Error> {
-        Self::validate_with_trailers(method, _target, headers, body, Vec::new())
-    }
-
-    pub(super) fn validate_with_trailers(
-        method: Method,
-        _target: OriginForm,
-        headers: Vec<RequestHeader>,
-        body: Option<RequestBodyMetadata>,
-        trailers: Vec<RequestHeader>,
-    ) -> Result<(), Http1Error> {
-        Self::validate_uri(method, headers, body, trailers, None)
-    }
-
-    pub(super) fn validate_source_with_trailers(
-        method: Method,
-        _target: OriginForm,
-        headers: Vec<RequestHeader>,
-        body: Option<&RequestBody>,
-        trailers: Vec<RequestHeader>,
-    ) -> Result<(), Http1Error> {
-        Self::validate_source_uri(method, headers, body, trailers, None)
-    }
-
-    #[cfg(test)]
-    pub(super) fn validate_forward(
-        method: Method,
-        target: AbsoluteForm,
-        headers: Vec<RequestHeader>,
-        body: Option<RequestBodyMetadata>,
-    ) -> Result<(), Http1Error> {
-        Self::validate_forward_with_trailers(method, target, headers, body, Vec::new())
-    }
-
-    #[cfg(test)]
-    pub(super) fn validate_forward_with_trailers(
-        method: Method,
-        target: AbsoluteForm,
-        headers: Vec<RequestHeader>,
-        body: Option<RequestBodyMetadata>,
-        trailers: Vec<RequestHeader>,
-    ) -> Result<(), Http1Error> {
-        Self::validate_uri(method, headers, body, trailers, Some(target.authority()))
-    }
-
-    pub(super) fn validate_forward_source_with_trailers(
-        method: Method,
-        target: AbsoluteForm,
-        headers: Vec<RequestHeader>,
-        body: Option<&RequestBody>,
-        trailers: Vec<RequestHeader>,
-    ) -> Result<(), Http1Error> {
-        Self::validate_source_uri(method, headers, body, trailers, Some(target.authority()))
-    }
-
-    fn validate_uri(
-        method: Method,
-        headers: Vec<RequestHeader>,
+    pub(super) fn validate_uri(
+        method: &Method,
+        headers: &[RequestHeader],
         body: Option<RequestBodyMetadata>,
         trailers: Vec<RequestHeader>,
         expected_host: Option<&str>,
@@ -120,12 +60,18 @@ impl PreparedRequest {
             return Err(Http1Error::ConnectUnsupported);
         }
         let trailers = ValidatedTrailers::new(trailers)?;
-        ValidatedHeaders::new(headers, body, expected_host, trailers.as_ref()).map(drop)
+        ValidatedHeaders::process(
+            headers.iter().map(Cow::Borrowed),
+            body,
+            expected_host,
+            trailers.as_ref(),
+            None,
+        )
     }
 
-    fn validate_source_uri(
-        method: Method,
-        headers: Vec<RequestHeader>,
+    pub(super) fn validate_source_uri(
+        method: &Method,
+        headers: &[RequestHeader],
         body: Option<&RequestBody>,
         trailers: Vec<RequestHeader>,
         expected_host: Option<&str>,
@@ -134,13 +80,13 @@ impl PreparedRequest {
             return Err(Http1Error::ConnectUnsupported);
         }
         let trailers = ValidatedTrailers::from_sources(trailers, body)?;
-        ValidatedHeaders::new(
-            headers,
+        ValidatedHeaders::process(
+            headers.iter().map(Cow::Borrowed),
             body.map(RequestBody::metadata),
             expected_host,
             trailers.as_ref(),
+            None,
         )
-        .map(drop)
     }
 
     pub(super) fn new(
@@ -317,8 +263,8 @@ impl PreparedRequest {
                 *request.uri_mut() = target;
                 *request.version_mut() = Version::HTTP_11;
 
-                headers.populate(request.headers_mut());
                 let allows_reuse = headers.allows_reuse();
+                *request.headers_mut() = headers.semantic;
                 on_preserve_header(&mut request, headers.order);
                 if let Some(trailers) = trailers {
                     on_preserve_trailer(&mut request, trailers);
@@ -407,7 +353,7 @@ impl PreparedGet {
         *request.uri_mut() = target;
         *request.version_mut() = Version::HTTP_11;
 
-        headers.populate(request.headers_mut());
+        *request.headers_mut() = headers.semantic;
         on_preserve_header(&mut request, headers.order);
         Ok(Self { request })
     }
@@ -472,7 +418,7 @@ fn header_has_token(value: &HeaderValue, token: &str) -> bool {
 }
 
 struct ValidatedHeaders {
-    semantic: Vec<(HeaderName, HeaderValue)>,
+    semantic: HeaderMap,
     order: OrderedHeaders,
 }
 
@@ -483,6 +429,30 @@ impl ValidatedHeaders {
         expected_host: Option<&str>,
         trailers: Option<&ValidatedTrailers>,
     ) -> Result<Self, Http1Error> {
+        let capacity = headers.len().min(MAX_REQUEST_HEADERS);
+        let mut output = Self {
+            semantic: HeaderMap::with_capacity(capacity),
+            order: OrderedHeaders(Vec::with_capacity(capacity)),
+        };
+        Self::process(
+            headers.into_iter().map(Cow::Owned),
+            body,
+            expected_host,
+            trailers,
+            Some(&mut output),
+        )?;
+        Ok(output)
+    }
+
+    // Preflight borrows the fields and checks the same framing and limits as dispatch.
+    fn process<'a>(
+        headers: impl ExactSizeIterator<Item = Cow<'a, RequestHeader>>,
+        body: Option<RequestBodyMetadata>,
+        expected_host: Option<&str>,
+        trailers: Option<&ValidatedTrailers>,
+        mut output: Option<&mut Self>,
+    ) -> Result<(), Http1Error> {
+        let mut count = headers.len();
         if headers.len() > MAX_REQUEST_HEADERS {
             return Err(Http1Error::TooManyHeaders {
                 count: headers.len(),
@@ -505,10 +475,8 @@ impl ValidatedHeaders {
         let unknown_body = body.is_some_and(|metadata| metadata.exact_length().is_none());
         let expects_continue = body.and_then(RequestBodyMetadata::continue_wait).is_some();
         let mut expect_index = None;
-        let mut semantic = Vec::with_capacity(headers.len());
-        let mut ordered = Vec::with_capacity(headers.len());
 
-        for (index, mut header) in headers.into_iter().enumerate() {
+        for (index, mut header) in headers.enumerate() {
             total_bytes = total_bytes
                 .checked_add(header.name().len())
                 .and_then(|size| size.checked_add(header.value().len()))
@@ -532,11 +500,14 @@ impl ValidatedHeaders {
             {
                 return Err(Http1Error::InvalidHeaderName { index });
             }
-            let mut value = HeaderValue::from_maybe_shared(Bytes::from(header.take_value()))
-                .map_err(|_| Http1Error::InvalidHeaderValue {
-                    index,
-                    name: header.name().into(),
-                })?;
+            let mut value = match &mut header {
+                Cow::Owned(field) => HeaderValue::from_maybe_shared(field.take_value()),
+                Cow::Borrowed(field) => HeaderValue::from_maybe_shared(field.shared_value()),
+            }
+            .map_err(|_| Http1Error::InvalidHeaderValue {
+                index,
+                name: header.name().into(),
+            })?;
             value.set_sensitive(header.is_sensitive());
 
             if name == HOST {
@@ -597,8 +568,13 @@ impl ValidatedHeaders {
                 return Err(Http1Error::ConnectionNominatesCriticalField { index });
             }
 
-            ordered.push((header.into_name_bytes(), value.clone()));
-            semantic.push((name, value));
+            if let (Some(fields), Cow::Owned(field)) = (output.as_deref_mut(), header) {
+                fields
+                    .order
+                    .0
+                    .push((field.into_name_bytes(), value.clone()));
+                fields.semantic.append(name, value);
+            }
         }
 
         if host_count == 0 {
@@ -617,8 +593,8 @@ impl ValidatedHeaders {
 
         if unknown_body || has_trailers {
             append_generated_header(
-                &mut semantic,
-                &mut ordered,
+                &mut output,
+                &mut count,
                 &mut total_bytes,
                 TRANSFER_ENCODING,
                 b"Transfer-Encoding",
@@ -627,13 +603,11 @@ impl ValidatedHeaders {
         } else if let Some(length) = expected_content_length
             .filter(|length| length.as_ref() != "0" && content_length_index.is_none())
         {
-            let value =
-                HeaderValue::from_str(&length).map_err(|_| Http1Error::InvalidContentLength {
-                    index: semantic.len(),
-                })?;
+            let value = HeaderValue::from_str(&length)
+                .map_err(|_| Http1Error::InvalidContentLength { index: count })?;
             append_generated_header(
-                &mut semantic,
-                &mut ordered,
+                &mut output,
+                &mut count,
                 &mut total_bytes,
                 CONTENT_LENGTH,
                 b"Content-Length",
@@ -642,7 +616,7 @@ impl ValidatedHeaders {
         }
 
         if let Some(trailers) = trailers.filter(|_| trailer_declaration_index.is_none()) {
-            let declaration_index = semantic.len();
+            let declaration_index = count;
             let declaration =
                 HeaderValue::from_bytes(trailers.declaration.as_bytes()).map_err(|_| {
                     Http1Error::InvalidTrailerDeclaration {
@@ -650,8 +624,8 @@ impl ValidatedHeaders {
                     }
                 })?;
             append_generated_header(
-                &mut semantic,
-                &mut ordered,
+                &mut output,
+                &mut count,
                 &mut total_bytes,
                 TRAILER,
                 b"Trailer",
@@ -661,8 +635,8 @@ impl ValidatedHeaders {
 
         if expects_continue && expect_index.is_none() {
             append_generated_header(
-                &mut semantic,
-                &mut ordered,
+                &mut output,
+                &mut count,
                 &mut total_bytes,
                 EXPECT,
                 b"Expect",
@@ -670,24 +644,15 @@ impl ValidatedHeaders {
             )?;
         }
 
-        Ok(Self {
-            semantic,
-            order: OrderedHeaders(ordered),
-        })
-    }
-
-    fn populate(&self, target: &mut HeaderMap) {
-        for (name, value) in &self.semantic {
-            target.append(name, value.clone());
-        }
+        Ok(())
     }
 
     fn allows_reuse(&self) -> bool {
         !self
             .semantic
+            .get_all(CONNECTION)
             .iter()
-            .filter(|(name, _)| name == CONNECTION)
-            .any(|(_, value)| header_has_token(value, "close"))
+            .any(|value| header_has_token(value, "close"))
     }
 }
 
@@ -898,16 +863,16 @@ impl OnPreserveTrailerCallback for ValidatedTrailers {
 }
 
 fn append_generated_header(
-    semantic: &mut Vec<(HeaderName, HeaderValue)>,
-    ordered: &mut Vec<(Box<[u8]>, HeaderValue)>,
+    output: &mut Option<&mut ValidatedHeaders>,
+    count: &mut usize,
     total_bytes: &mut usize,
     name: HeaderName,
     wire_name: &'static [u8],
     value: HeaderValue,
 ) -> Result<(), Http1Error> {
-    if semantic.len() == MAX_REQUEST_HEADERS {
+    if *count == MAX_REQUEST_HEADERS {
         return Err(Http1Error::TooManyHeaders {
-            count: semantic.len() + 1,
+            count: *count + 1,
             maximum: MAX_REQUEST_HEADERS,
         });
     }
@@ -923,8 +888,11 @@ fn append_generated_header(
             maximum: MAX_REQUEST_HEADER_BYTES,
         });
     }
-    ordered.push((Box::from(wire_name), value.clone()));
-    semantic.push((name, value));
+    *count += 1;
+    if let Some(fields) = output {
+        fields.order.0.push((Box::from(wire_name), value.clone()));
+        fields.semantic.append(name, value);
+    }
     Ok(())
 }
 

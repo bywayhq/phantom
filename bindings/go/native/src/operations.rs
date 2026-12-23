@@ -43,6 +43,7 @@ pub(crate) mod websocket;
 pub(super) const MAX_METADATA: usize = 256 * 1024;
 pub(super) const MAX_COMMAND: usize = 64 * 1024;
 pub(super) const MAX_CHUNK: usize = 64 * 1024;
+pub(super) const MAX_BUFFERED_READ: usize = 256 * 1024;
 pub(super) const MAX_UPLOAD: usize = 8 * 1024 * 1024;
 const MAX_UPLOADS: usize = 16 * 1024 * 1024;
 const MAX_HANDLES: usize = 64;
@@ -174,6 +175,8 @@ pub(crate) enum Command {
     Read {
         body: u64,
         maximum: usize,
+        #[serde(skip)]
+        buffered: bool,
     },
     NextEvent {
         body: u64,
@@ -1135,7 +1138,7 @@ impl Global {
                     })
                 }),
             Ok(Outcome::Read(read)) => {
-                if matches!(&read, ReadResult::End(_))
+                if matches!(&read, ReadResult::End(..))
                     && let Some(Operation {
                         target: Target::Read(body),
                         ..
@@ -1149,7 +1152,10 @@ impl Global {
                         data = bytes;
                         Ok(Completed::Data)
                     }
-                    ReadResult::End(trailers) => trailers::snapshot(&trailers).map(Completed::End),
+                    ReadResult::End(bytes, trailers) => {
+                        data = bytes;
+                        trailers::snapshot(&trailers).map(Completed::End)
+                    }
                 }
             }
             Ok(Outcome::Event(mut event)) => {
@@ -1862,7 +1868,11 @@ pub(super) fn execute_with_request_options(
                 });
                 Ok(Execution::Operation(id))
             }
-            Command::Read { body, maximum } => BodyRead::Chunk(maximum).start(global, state, body),
+            Command::Read {
+                body,
+                maximum,
+                buffered,
+            } => BodyRead::Chunk { maximum, buffered }.start(global, state, body),
             Command::NextEvent { body } => BodyRead::Event.start(global, state, body),
             Command::Shutdown { client } => {
                 let entry = state

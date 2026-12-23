@@ -8,7 +8,7 @@ use std::{
     error::Error as StdError,
     fmt, io,
     pin::Pin,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     task::{Context, Poll},
 };
 
@@ -66,6 +66,27 @@ fn bundled_server_roots<'a>() -> impl ExactSizeIterator<Item = &'a [u8]> {
         .map(AsRef::as_ref)
 }
 
+// Only the immutable bundled certificates are shared. Each connector owns
+// its store and parses any additional trust anchors independently.
+fn bundled_certificates() -> Result<&'static [X509], TlsError> {
+    static CERTIFICATES: OnceLock<Vec<X509>> = OnceLock::new();
+    if let Some(certificates) = CERTIFICATES.get() {
+        return Ok(certificates);
+    }
+    let certificates = bundled_server_roots()
+        .enumerate()
+        .map(|(index, der)| {
+            X509::from_der(der).map_err(|error| TlsError::root_certificate(index, error))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(CERTIFICATES.get_or_init(|| certificates))
+}
+
+struct TrustRoots<I> {
+    bundled: bool,
+    additional: I,
+}
+
 /// Returns a versioned content identity of the ordered bundled DER roots.
 ///
 /// This is only trust-store content identity. It does not bind verification
@@ -115,6 +136,17 @@ fn root_content_identity<'a>(
 #[cfg(test)]
 mod bundled_roots_tests {
     use super::*;
+
+    #[test]
+    fn shared_certificates_preserve_the_bundled_roots_in_order() -> Result<(), Box<dyn StdError>> {
+        let certificates = bundled_certificates()?;
+        assert!(std::ptr::eq(certificates, bundled_certificates()?));
+        assert_eq!(certificates.len(), bundled_server_roots().len());
+        for (certificate, der) in certificates.iter().zip(bundled_server_roots()) {
+            assert_eq!(certificate.to_der()?, der);
+        }
+        Ok(())
+    }
 
     #[test]
     fn bundled_root_identity_uses_actual_ordered_der_framing() -> Result<(), TlsError> {
@@ -255,7 +287,10 @@ impl TlsConnector {
         Self::build_with_roots(
             settings,
             ServerAuthentication::WebPki,
-            bundled_server_roots(),
+            TrustRoots {
+                bundled: true,
+                additional: std::iter::empty(),
+            },
         )
     }
 
@@ -267,7 +302,10 @@ impl TlsConnector {
         Self::build_with_roots(
             settings,
             ServerAuthentication::WebPki,
-            bundled_server_roots().chain(roots),
+            TrustRoots {
+                bundled: true,
+                additional: roots,
+            },
         )
     }
 
@@ -279,7 +317,10 @@ impl TlsConnector {
         Self::build_with_roots_and_sessions(
             settings,
             ServerAuthentication::WebPki,
-            bundled_server_roots().chain(roots),
+            TrustRoots {
+                bundled: true,
+                additional: roots,
+            },
             ClientSessions::Scoped,
             Some(pins),
         )
@@ -293,7 +334,14 @@ impl TlsConnector {
         if server_authentication.verifies() {
             Self::new(settings)
         } else {
-            Self::build_with_roots(settings, server_authentication, std::iter::empty::<&[u8]>())
+            Self::build_with_roots(
+                settings,
+                server_authentication,
+                TrustRoots {
+                    bundled: false,
+                    additional: std::iter::empty(),
+                },
+            )
         }
     }
 
@@ -313,9 +361,10 @@ impl TlsConnector {
         Self::build_with_roots_and_sessions(
             settings,
             server_authentication,
-            bundled_server_roots()
-                .filter(|_| server_authentication.verifies())
-                .chain(roots),
+            TrustRoots {
+                bundled: server_authentication.verifies(),
+                additional: roots,
+            },
             ClientSessions::External(&mut prepare_sessions),
             pins,
         )
@@ -481,7 +530,7 @@ impl TlsConnector {
     fn build_with_roots<'a>(
         settings: &TlsSettings,
         server_authentication: ServerAuthentication,
-        roots: impl IntoIterator<Item = &'a [u8]>,
+        roots: TrustRoots<impl IntoIterator<Item = &'a [u8]>>,
     ) -> Result<Self, TlsError> {
         Self::build_with_roots_and_sessions(
             settings,
@@ -495,7 +544,7 @@ impl TlsConnector {
     fn build_with_roots_and_sessions<'a>(
         settings: &TlsSettings,
         server_authentication: ServerAuthentication,
-        roots: impl IntoIterator<Item = &'a [u8]>,
+        roots: TrustRoots<impl IntoIterator<Item = &'a [u8]>>,
         sessions: ClientSessions<'_>,
         pins: Option<&ServerSpkiPins>,
     ) -> Result<Self, TlsError> {
@@ -535,7 +584,7 @@ impl TlsConnector {
     fn build_connector<'a>(
         settings: &TlsSettings,
         server_authentication: ServerAuthentication,
-        roots: impl IntoIterator<Item = &'a [u8]>,
+        roots: TrustRoots<impl IntoIterator<Item = &'a [u8]>>,
         sessions: ClientSessions<'_>,
         pins: Option<&ServerSpkiPins>,
     ) -> Result<Self, TlsError> {
@@ -547,7 +596,18 @@ impl TlsConnector {
 
         let mut root_store = X509StoreBuilder::new()
             .map_err(|error| TlsError::trust_store("failed to create trust store", error))?;
-        for (index, der) in roots.into_iter().enumerate() {
+        let bundled = if roots.bundled {
+            bundled_certificates()?
+        } else {
+            &[]
+        };
+        for (index, certificate) in bundled.iter().enumerate() {
+            root_store
+                .add_cert(certificate)
+                .map_err(|error| TlsError::root_certificate(index, error))?;
+        }
+        for (offset, der) in roots.additional.into_iter().enumerate() {
+            let index = bundled.len() + offset;
             let certificate =
                 X509::from_der(der).map_err(|error| TlsError::root_certificate(index, error))?;
             root_store
@@ -671,7 +731,14 @@ impl TlsConnector {
         settings: &TlsSettings,
         roots: impl IntoIterator<Item = &'a [u8]>,
     ) -> Result<Self, TlsError> {
-        Self::build_with_roots(settings, ServerAuthentication::WebPki, roots)
+        Self::build_with_roots(
+            settings,
+            ServerAuthentication::WebPki,
+            TrustRoots {
+                bundled: false,
+                additional: roots,
+            },
+        )
     }
 
     /// Performs a TLS client handshake over an already-connected byte stream.

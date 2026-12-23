@@ -5,8 +5,11 @@ import (
 	"errors"
 	"io"
 	"runtime"
+	"strconv"
 	"sync"
 	"sync/atomic"
+
+	"github.com/bywayhq/phantom/bindings/go/internal/native"
 )
 
 type bodyLifetime struct {
@@ -27,12 +30,13 @@ func (owner *bodyLifetime) close() error {
 
 // Body implements io.ReadCloser. Reads are serialized; Close can interrupt a read.
 type Body struct {
-	owner  *bodyLifetime
-	client *Client
-	ctx    context.Context
-	stop   func() bool
-	read   sync.Mutex
-	eof    atomic.Bool
+	owner    *bodyLifetime
+	client   *Client
+	ctx      context.Context
+	stop     func() bool
+	read     sync.Mutex
+	eof      atomic.Bool
+	sizeHint int
 }
 
 func newBody(ctx context.Context, client *Client, id uint64, upload *uploadLifetime) *Body {
@@ -40,13 +44,36 @@ func newBody(ctx context.Context, client *Client, id uint64, upload *uploadLifet
 	body := &Body{owner: owner, client: client, ctx: ctx}
 	// The callback retains only the native lifetime, not Body, so collection can
 	// release an abandoned body even while a cancellable request context survives.
-	body.stop = context.AfterFunc(ctx, func() { _ = owner.close() })
+	if ctx.Done() != nil {
+		body.stop = context.AfterFunc(ctx, func() { _ = owner.close() })
+	}
 	runtime.SetFinalizer(body, func(value *Body) { _ = value.Close() })
 	return body
 }
 
+// A wire length is only a capacity hint. Keep speculative growth bounded
+// and ignore it entirely if the body is decoded.
+func (head *responseHead) bodySizeHint() int {
+	if len(head.DecodedContentCodings) == 0 {
+		for _, header := range head.Headers {
+			if sameHeaderName(header.Name, "content-length") {
+				length, err := strconv.ParseUint(string(header.Value), 10, 32)
+				if err == nil && length <= 1<<20 {
+					return int(length)
+				}
+				break
+			}
+		}
+	}
+	return 0
+}
+
 // Read pulls at most 64 KiB; there is no background collector.
 func (body *Body) Read(output []byte) (int, error) {
+	return body.readInto(output, 0)
+}
+
+func (body *Body) readInto(output []byte, bufferedCapacity int) (int, error) {
 	if len(output) == 0 {
 		return 0, nil
 	}
@@ -62,19 +89,25 @@ func (body *Body) Read(output []byte) (int, error) {
 	if body.owner.closed.Load() {
 		return 0, body.owner.upload.wrap(&Error{Kind: "body_closed"})
 	}
-	maximum := min(len(output), maxChunk)
-	var bytes []byte
+	verb, maximum := uint64(1), min(len(output), maxChunk)
+	if bufferedCapacity > 0 {
+		verb, maximum = 9, min(len(output), bufferedCapacity)
+	}
+	var count int
 	eof := false
 	var trailers ResponseTrailers
-	err := performSubmitted(body.ctx, func() (uint64, error) { return submitOperation(1, body.owner.id, uint64(maximum), nil) }, nil, func(event completion) error {
-		if event.kind != 2 && event.kind != 3 {
+	submit := func() (uint64, error) {
+		return submitOperation(verb, body.owner.id, uint64(maximum), nil)
+	}
+	err := performOperation(body.ctx, submit, nil, func(event completion) error {
+		if (event.kind != 2 && event.kind != 3) || (event.eof && event.readBytes != 0 && bufferedCapacity == 0) {
 			return &Error{Kind: "native_abi"}
 		}
 		eof = event.eof
 		trailers = event.trailers
-		bytes = event.data
+		count = event.readBytes
 		return nil
-	})
+	}, operationOptions{output: output[:maximum]})
 	runtime.KeepAlive(body)
 	if err != nil {
 		if kind := trailerProjectionError(err); kind != nil {
@@ -90,9 +123,9 @@ func (body *Body) Read(output []byte) (int, error) {
 		if err := body.Close(); err != nil {
 			return 0, err
 		}
-		return 0, io.EOF
+		return count, io.EOF
 	}
-	return copy(output, bytes), nil
+	return count, nil
 }
 
 // ReadAll collects at most maximum bytes and closes the body in all cases.
@@ -108,18 +141,52 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 	if maximum < 0 {
 		return nil, &Error{Kind: "invalid_body_limit"}
 	}
-	buffer := make([]byte, maxChunk)
+	bufferedCapacity := native.BufferedReadCapacity()
+	initial := min(maximum, 4096)
+	if body.sizeHint > 0 {
+		initial = min(maximum, body.sizeHint, maxChunk)
+	}
+	result = make([]byte, 0, initial)
+	var probe [1]byte
 	for {
-		size := min(len(buffer), maximum-len(result))
-		if size == 0 {
-			size = 1
+		remaining := maximum - len(result)
+		probing := remaining == 0 || (body.sizeHint > 0 && len(result) == body.sizeHint)
+		if !probing && len(result) == cap(result) {
+			capacity := len(result) + min(remaining, max(len(result), maxChunk-len(result)))
+			// Require a full chunk before reserving more from a peer hint.
+			if body.sizeHint > len(result) && (body.sizeHint <= maxChunk || len(result) >= maxChunk) {
+				capacity = body.sizeHint
+			}
+			next := make([]byte, len(result), min(maximum, capacity))
+			copy(next, result)
+			result = next
 		}
-		length, err := body.Read(buffer[:size])
-		if length > maximum-len(result) {
+		output := result[len(result):min(maximum, cap(result))]
+		batch := bufferedCapacity
+		if probing {
+			// A single excess byte settles the limit. Do not await more frames or trailers.
+			output = probe[:]
+			batch = 0
+		}
+		n, err := body.readInto(output, batch)
+		if n > remaining {
 			return nil, &Error{Kind: "response_body_limit"}
 		}
-		result = append(result, buffer[:length]...)
+		if probing {
+			result = append(result, probe[:n]...)
+		} else {
+			result = result[:len(result)+n]
+		}
 		if err == io.EOF {
+			if len(result) == 0 {
+				return nil, nil
+			}
+			// Avoid retaining a full read slab after a short final frame.
+			if len(result) <= cap(result)/2 {
+				compact := make([]byte, len(result))
+				copy(compact, result)
+				return compact, nil
+			}
 			return result, nil
 		}
 		if err != nil {
@@ -130,7 +197,9 @@ func (body *Body) ReadAll(maximum int) (result []byte, err error) {
 
 // Close permanently cancels an incomplete body without closing other streams.
 func (body *Body) Close() error {
-	body.stop()
+	if body.stop != nil {
+		body.stop()
+	}
 	runtime.SetFinalizer(body, nil)
 	err := body.owner.close()
 	runtime.KeepAlive(body.client)

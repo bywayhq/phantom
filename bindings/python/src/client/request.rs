@@ -92,11 +92,46 @@ pub(super) struct Input<'py> {
 }
 
 impl<'py> Input<'py> {
-    pub(super) fn send(
-        self,
-        py: Python<'py>,
-        native: &NativeClient,
-    ) -> PyResult<Bound<'py, PyAny>> {
+    // Skip Python mapping lookups for every absent option on the buffered path.
+    pub(super) fn buffered(
+        method: Option<Bound<'py, PyString>>,
+        url: Bound<'py, PyString>,
+    ) -> Self {
+        Self {
+            method,
+            headers: PyList::empty(url.py()),
+            url,
+            protocol: None,
+            proxy: None,
+            route: None,
+            context: None,
+            template: None,
+            slot_headers: None,
+            alt_svc_alternative: None,
+            raw_http1: None,
+            body: None,
+            upload: None,
+            producer: None,
+            prepared_body: None,
+            multipart: None,
+            body_length: None,
+            trailers: None,
+            expect_continue_ms: None,
+            budget: None,
+            timeout_ms: None,
+            timeouts: None,
+            maximum_decoded_bytes: None,
+            redirect_maximum_hops: None,
+            redirect_history_limit: None,
+            redirect_credential_headers: None,
+            retry_policy: None,
+            transfer_control: None,
+            diagnostics: None,
+            header_hooks: None,
+        }
+    }
+
+    pub(super) fn prepare(self, native: &NativeClient) -> PyResult<Dispatch> {
         let Self {
             method,
             url,
@@ -305,15 +340,15 @@ impl<'py> Input<'py> {
         if let Some(diagnostics) = diagnostics {
             diagnostics.attach(&mut request)?;
         }
-        Dispatch {
+        Ok(Dispatch {
+            admission,
             request,
             upload,
             deadline,
             timeouts: overrides,
             hook_guard,
             protocol: protocol.to_owned(),
-        }
-        .send(py, admission)
+        })
     }
 }
 
@@ -423,7 +458,8 @@ enum PendingUpload {
     Stream(UploadOwner),
 }
 
-struct Dispatch {
+pub(super) struct Dispatch {
+    admission: Admission,
     request: RequestBuilder,
     upload: PendingUpload,
     deadline: Option<Instant>,
@@ -433,8 +469,9 @@ struct Dispatch {
 }
 
 impl Dispatch {
-    fn send<'py>(self, py: Python<'py>, admission: Admission) -> PyResult<Bound<'py, PyAny>> {
+    pub(super) async fn send(self) -> PyResult<NativeResponse> {
         let Self {
+            admission,
             mut request,
             upload,
             deadline,
@@ -442,53 +479,51 @@ impl Dispatch {
             hook_guard,
             protocol,
         } = self;
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
-            let _hook_guard = hook_guard;
-            let lifecycle = Arc::clone(admission.lifecycle());
-            let send = async move {
-                let upload_owner = match upload {
-                    PendingUpload::None => None,
-                    PendingUpload::File(path) => {
-                        request =
-                            request.streaming_body(FileBody::open(path).await.map_err(error::io)?);
-                        None
-                    }
-                    PendingUpload::Stream(owner) => Some(owner),
-                };
-                if let Some(deadline) = deadline {
-                    request = request.timeouts(timeouts.total(TimeoutOverride::Limit(
-                        deadline.saturating_duration_since(Instant::now()),
-                    )));
+        let _hook_guard = hook_guard;
+        let lifecycle = Arc::clone(admission.lifecycle());
+        let send = async move {
+            let upload_owner = match upload {
+                PendingUpload::None => None,
+                PendingUpload::File(path) => {
+                    request =
+                        request.streaming_body(FileBody::open(path).await.map_err(error::io)?);
+                    None
                 }
-                let response = request.send().await.map_err(|failure| {
-                    if matches!(upload_owner, Some(UploadOwner::Multipart(_))) {
-                        streaming_multipart::request_error(failure)
-                    } else {
-                        error::request(failure)
-                    }
-                })?;
-                let response = NativeResponse::new(response)?;
-                response.watch_upload(upload_owner, deadline)?;
-                response.track(&lifecycle);
-                Ok(response)
+                PendingUpload::Stream(owner) => Some(owner),
             };
-            let sending = async {
-                if let Some(deadline) = deadline {
-                    tokio::time::timeout_at(deadline, send)
-                        .await
-                        .map_err(|_| error::total_timeout(Some(&protocol)))?
-                } else {
-                    send.await
-                }
-            };
-            tokio::select! {
-                biased;
-                () = admission.aborted() => Err(error::NativeError::new_err((
-                    "request", "client_closed", None::<String>, None::<String>,
-                ))),
-                response = sending => response,
+            if let Some(deadline) = deadline {
+                request = request.timeouts(timeouts.total(TimeoutOverride::Limit(
+                    deadline.saturating_duration_since(Instant::now()),
+                )));
             }
-        })
+            let response = request.send().await.map_err(|failure| {
+                if matches!(upload_owner, Some(UploadOwner::Multipart(_))) {
+                    streaming_multipart::request_error(failure)
+                } else {
+                    error::request(failure)
+                }
+            })?;
+            let response = NativeResponse::new(response)?;
+            response.watch_upload(upload_owner, deadline)?;
+            response.track(&lifecycle);
+            Ok(response)
+        };
+        let sending = async {
+            if let Some(deadline) = deadline {
+                tokio::time::timeout_at(deadline, send)
+                    .await
+                    .map_err(|_| error::total_timeout(Some(&protocol)))?
+            } else {
+                send.await
+            }
+        };
+        tokio::select! {
+            biased;
+            () = admission.aborted() => Err(error::NativeError::new_err((
+                "request", "client_closed", None::<String>, None::<String>,
+            ))),
+            response = sending => response,
+        }
     }
 }
 

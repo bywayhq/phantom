@@ -105,7 +105,7 @@ func (stream *EventStream) Next() (result SSEEvent, resultError error) {
 			}
 		}
 	}()
-	err := performSubmittedWithCustody(stream.body.ctx, func() (uint64, error) {
+	err := performOperation(stream.body.ctx, func() (uint64, error) {
 		var reply native.Reply
 		if err := nativeSSENext(stream.body.owner.id, &reply); err != nil {
 			return 0, err
@@ -125,7 +125,7 @@ func (stream *EventStream) Next() (result SSEEvent, resultError error) {
 		trailers = completion.trailers
 		received = value
 		return nil
-	}, nil, custody)
+	}, operationOptions{terminal: custody})
 	runtime.KeepAlive(stream)
 	if failure := stream.body.ctx.Err(); failure != nil {
 		stream.finish()

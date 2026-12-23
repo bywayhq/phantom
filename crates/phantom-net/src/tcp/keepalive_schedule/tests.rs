@@ -33,10 +33,7 @@ async fn optional_keepalive_failure_stops_tracking_without_failing_io() -> TestR
     );
     assert!(!retried);
     let (socket, mut peer) = loopback_pair().await?;
-    let mut stream = super::super::ProfileTcpStream {
-        stream: socket,
-        keepalive: Some(control),
-    };
+    let mut stream = super::super::ProfileTcpStream::with_keepalive(socket, Some(control));
     tokio::io::AsyncWriteExt::write_all(&mut stream, b"ping").await?;
     let mut received = [0; 4];
     tokio::io::AsyncReadExt::read_exact(&mut peer, &mut received).await?;

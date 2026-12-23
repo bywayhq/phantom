@@ -620,6 +620,21 @@ async fn preserves_explicit_content_length_spelling_and_position() -> TestResult
 }
 
 #[test]
+fn preflight_counts_repeated_fields_and_generated_content_length() -> TestResult {
+    let target = target()?;
+    let body = Bytes::from_static(b"data");
+    let mut headers = vec![host()];
+    headers.resize(MAX_REQUEST_HEADERS - 1, RequestHeader::new("X-Repeat", "a"));
+    validate_request(&Method::POST, &target, &headers, Some(&body))?;
+    headers.push(RequestHeader::new("X-Repeat", "b"));
+    assert!(matches!(
+        validate_request(&Method::POST, &target, &headers, Some(&body)),
+        Err(Http1Error::TooManyHeaders { count, .. }) if count == MAX_REQUEST_HEADERS + 1
+    ));
+    Ok(())
+}
+
+#[test]
 fn validates_content_length_and_transfer_framing() -> TestResult {
     let request_target = target()?;
     let body = Bytes::from_static(b"data");

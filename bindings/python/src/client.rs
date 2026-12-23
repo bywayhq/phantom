@@ -3,7 +3,7 @@ use std::{sync::Arc, time::Duration};
 use phantom::{Client, HttpAttemptBudget, HttpProtocol, SessionSharing};
 use pyo3::{
     prelude::*,
-    types::{PyBytes, PyList},
+    types::{PyBytes, PyList, PyString},
 };
 
 use crate::{
@@ -341,7 +341,24 @@ impl NativeClient {
         input: request::Input<'py>,
     ) -> PyResult<Bound<'py, PyAny>> {
         self.bind_tcp_connector(py)?;
-        input.send(py, self)
+        crate::runtime::future_into_py(py, input.prepare(self)?.send())
+    }
+
+    #[pyo3(signature = (method, url, maximum))]
+    fn request_buffered<'py>(
+        &self,
+        py: Python<'py>,
+        method: Option<Bound<'py, PyString>>,
+        url: Bound<'py, PyString>,
+        maximum: usize,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        self.bind_tcp_connector(py)?;
+        let dispatch = request::Input::buffered(method, url).prepare(self)?;
+        crate::runtime::future_into_py(py, async move {
+            let response = dispatch.send().await?;
+            let content = response.collect(maximum).await?;
+            Ok((response, content))
+        })
     }
 
     #[pyo3(signature = (url, protocol, headers, maximum_frame_bytes, maximum_message_bytes, maximum_fragments, inherit_handshake_timeout, handshake_timeout_ms, maximum_connection_failures, retry_delay_ms, inherit_proxy=true, proxy=None, proxy_username=None, proxy_password=None, permessage_deflate=false, *, route=None, compression=None))]
@@ -447,7 +464,7 @@ impl NativeClient {
     fn close_idle_connections<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.check_tcp_connector_loop(py)?;
         let client = self.client.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             client.close_idle_connections().await;
             Ok(())
         })
@@ -456,7 +473,7 @@ impl NativeClient {
     fn refresh_connections<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
         self.check_tcp_connector_loop(py)?;
         let client = self.client.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             client.refresh_connections().await;
             Ok(())
         })
@@ -493,7 +510,7 @@ impl NativeClient {
         let client = self.client.clone();
         let lifecycle = Arc::clone(&self.lifecycle);
         let connector = self.tcp_connector.clone();
-        pyo3_async_runtimes::tokio::future_into_py(py, async move {
+        crate::runtime::future_into_py(py, async move {
             tokio::time::timeout_at(deadline, async {
                 lifecycle.drained().await;
                 client.shutdown().await;

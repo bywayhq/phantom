@@ -1,7 +1,6 @@
 //! Request construction and HTTP/2 field validation.
 
 use ::http2::ext::{OrderedHeaders, Protocol};
-use bytes::Bytes;
 use http::{
     HeaderMap, HeaderValue, Method, Request, Uri, Version,
     header::{
@@ -65,11 +64,12 @@ impl PreparedRequestTrailers {
                     name: trailer.name().into(),
                 });
             }
-            let mut value = HeaderValue::from_maybe_shared(Bytes::from(trailer.take_value()))
-                .map_err(|_| Http2Error::InvalidTrailerValue {
+            let mut value = HeaderValue::from_maybe_shared(trailer.take_value()).map_err(|_| {
+                Http2Error::InvalidTrailerValue {
                     index,
                     name: trailer.name().into(),
-                })?;
+                }
+            })?;
             value.set_sensitive(trailer.is_sensitive());
             semantic
                 .try_append(name.clone(), value.clone())
@@ -299,11 +299,12 @@ impl ValidatedHeaders {
             }
             let name = HeaderName::from_bytes(header.name().as_bytes())
                 .map_err(|_| Http2Error::InvalidHeaderName { index })?;
-            let mut value = HeaderValue::from_maybe_shared(Bytes::from(header.take_value()))
-                .map_err(|_| Http2Error::InvalidHeaderValue {
+            let mut value = HeaderValue::from_maybe_shared(header.take_value()).map_err(|_| {
+                Http2Error::InvalidHeaderValue {
                     index,
                     name: header.name().into(),
-                })?;
+                }
+            })?;
             value.set_sensitive(header.is_sensitive());
 
             if name == TE {
@@ -396,6 +397,9 @@ impl ValidatedHeaders {
     }
 
     fn populate(&self, target: &mut HeaderMap) -> Result<(), Http2Error> {
+        target
+            .try_reserve(self.ordered.len())
+            .map_err(|_| Http2Error::HeaderMapCapacity)?;
         for (name, value) in &self.ordered {
             target
                 .try_append(name, value.clone())

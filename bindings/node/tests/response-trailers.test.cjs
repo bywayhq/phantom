@@ -47,6 +47,22 @@ async function rawPeer(t, respond) {
 const head = Buffer.from('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n');
 const chunk = (bytes) => Buffer.concat([Buffer.from(bytes.length.toString(16) + '\r\n'), bytes, Buffer.from('\r\n')]);
 
+test('partial reads and bounded collection share one fixed-length body', async (t) => {
+  const payload = Buffer.alloc(98317, 42);
+  const {client, url} = await rawPeer(t, (socket) => {
+    socket.write(`HTTP/1.1 200 OK\r\nContent-Length: ${payload.length}\r\n\r\n`);
+    socket.write(payload);
+  });
+  const response = await client.request(url, options);
+  const first = await response.read(7);
+  assert.ok(first.length > 0);
+  first.fill(0);
+  const rest = await response.bytes(payload.length - first.length);
+  assert.deepEqual(rest, payload.subarray(first.length));
+  assert.equal(response.trailers.state, 'complete');
+  assert.equal(await response.read(), null);
+});
+
 test('HTTP/1 trailers retain raw spelling, interleaved duplicates and bytes through EOF and reuse', {timeout: 30000}, async (t) => {
   const {client, url, connections} = await rawPeer(t, (socket, target) => {
     const wire = Buffer.concat([head, chunk(Buffer.from('abc')), Buffer.from('0\r\n'), fields]);

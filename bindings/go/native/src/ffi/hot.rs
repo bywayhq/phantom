@@ -627,10 +627,17 @@ unsafe extern "C" fn phantom_go_request(
     1
 }
 
+// Operation 9 can return a larger block and attach data to a terminal event.
+#[unsafe(no_mangle)]
+extern "C" fn phantom_go_buffered_read_capacity() -> u64 {
+    operations::MAX_BUFFERED_READ as u64
+}
+
 fn operation(kind: u64, id: u64, argument: u64) -> Result<Command, Failure> {
     Ok(match kind {
-        1 => Command::Read {
+        1 | 9 => Command::Read {
             body: id,
+            buffered: kind == 9,
             maximum: usize::try_from(argument).map_err(|_| Failure::new("chunk_size"))?,
         },
         2 if argument <= 2 => Command::WriteUpload {
@@ -739,7 +746,10 @@ unsafe extern "C" fn phantom_go_wait_event(
         || field_capacity != operations::MAX_METADATA / size_of::<OutputField>()
         || hop_capacity != operations::MAX_METADATA / size_of::<Hop>()
         || arena_capacity != operations::MAX_METADATA
-        || data_capacity != operations::MAX_CHUNK
+        || !matches!(
+            data_capacity,
+            operations::MAX_CHUNK | operations::MAX_BUFFERED_READ
+        )
     {
         return 0;
     }
@@ -760,6 +770,9 @@ unsafe extern "C" fn phantom_go_wait_event(
         };
         let mut arena = Arena { bytes, used: 0 };
         let projection = (|| {
+            if completion.data.len() > data_capacity {
+                return Err(Failure::new("chunk_size"));
+            }
             match completion.result {
                 Err(error) => result.error = error.into(),
                 Ok(Completed::Complete) => result.kind = 1,
@@ -849,7 +862,7 @@ unsafe extern "C" fn phantom_go_wait_event(
         }
         result.arena_length = arena.used as u64;
         if result.error.kind[0] == 0 {
-            // SAFETY: The task's data is <=MAX_CHUNK and caller capacity is checked.
+            // SAFETY: Projection checked the payload against the caller's capacity.
             unsafe {
                 output(data, &completion.data);
             }

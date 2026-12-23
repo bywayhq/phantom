@@ -26,6 +26,22 @@ use crate::{
 
 mod trailers;
 
+#[test]
+fn collection_caps_exact_hints_at_the_caller_limit_and_one_mib() {
+    use super::bounded_body_capacity;
+    assert_eq!(bounded_body_capacity(65536, Some(1), 65537), Some(65537));
+    assert_eq!(bounded_body_capacity(65536, Some(1), 65536), None);
+    assert_eq!(
+        bounded_body_capacity(65536, Some(1 << 20), usize::MAX),
+        None
+    );
+    assert_eq!(
+        bounded_body_capacity(65536, Some(u64::MAX), usize::MAX),
+        None
+    );
+    assert_eq!(bounded_body_capacity(65536, None, usize::MAX), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn stacked_header_work_yields_then_observes_the_total_deadline()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -322,4 +338,17 @@ fn collection_limit_rejects_excess_and_arithmetic_overflow() {
         panic!("overflowing length was accepted");
     };
     assert_eq!(overflow.kind(), RequestErrorKind::ResponseBodyLimit);
+}
+
+#[test]
+fn collection_reuses_owned_chunks_without_retaining_oversized_buffers() {
+    let data = Bytes::from(vec![1; 4096]);
+    let address = data.as_ptr();
+    assert_eq!(super::first_body_chunk(data).as_ptr(), address);
+
+    let mut large = bytes::BytesMut::with_capacity(65536);
+    large.extend_from_slice(b"abc");
+    let compact = super::first_body_chunk(large.freeze());
+    assert_eq!(compact.as_ref(), b"abc");
+    assert!(compact.capacity() < 65536);
 }

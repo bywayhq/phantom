@@ -1,6 +1,10 @@
 package phantom
 
-import "github.com/bywayhq/phantom/bindings/go/internal/native"
+import (
+	"sync"
+
+	"github.com/bywayhq/phantom/bindings/go/internal/native"
+)
 
 func ensureNativeIdentity() error {
 	return nativeBoundaryError(native.EnsureIdentity(nativeABIVersion, nativePackageVersion))
@@ -54,12 +58,16 @@ func nativeSSENext(body uint64, reply *native.Reply) error {
 	return nativeBoundaryError(native.SSENext(body, reply))
 }
 
+var operationReplies = sync.Pool{New: func() any { return new(native.Reply) }}
+
 func submitOperation(kind, id, argument uint64, data []byte) (uint64, error) {
 	if err := ensureNativeIdentity(); err != nil {
 		return 0, err
 	}
-	var result native.Reply
-	if err := nativeOperation(kind, id, argument, data, &result); err != nil {
+	result := operationReplies.Get().(*native.Reply)
+	defer operationReplies.Put(result)
+	*result = native.Reply{}
+	if err := nativeOperation(kind, id, argument, data, result); err != nil {
 		return 0, err
 	}
 	return result.Operation, nativeRecordError(result.Error)

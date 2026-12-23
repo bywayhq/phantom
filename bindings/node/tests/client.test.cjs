@@ -298,6 +298,56 @@ test('native collection honors zero, exact and large bounds and the remaining cu
   await assert.rejects(response.bytes(0), code('ResponseBodyLimit'));
 });
 
+test('bytesInto copies the remaining body into a reusable view only after success', async (t) => {
+  const payload = Buffer.alloc(1 << 20, 42);
+  const { url } = await peer(t, (_req, res) => res.end(payload));
+  const client = makeClient({ maximumActiveRequests: 1 });
+  t.after(() => client.close());
+  const buffer = Buffer.alloc(payload.length + 2, 99);
+  const destination = buffer.subarray(1, -1);
+  const tooSmall = await client.request(url, request);
+  await assert.rejects(tooSmall.bytesInto(destination.subarray(1)), code('ResponseBodyLimit'));
+  assert.ok(buffer.every(byte => byte === 99));
+  const response = await client.request(url, request);
+  response.bytes = async () => destination;
+  await response.read(1);
+  assert.equal(await response.bytesInto(destination), payload.length - 1);
+  assert.deepEqual(destination.subarray(0, -1), payload.subarray(1));
+  assert.equal(buffer[0], 99);
+  assert.equal(destination.at(-1), 99);
+  assert.equal(buffer.at(-1), 99);
+  assert.equal(response.trailers.state, 'complete');
+  assert.equal(await response.bytesInto(new Uint8Array(0)), 0);
+  const next = await client.request(url, request);
+  assert.equal(await next.bytesInto(destination), payload.length);
+  assert.deepEqual(destination, payload);
+});
+
+test('bytesInto validates destination storage before and after collection', async (t) => {
+  let release;
+  const { url } = await peer(t, (_req, res) => {
+    res.write('a');
+    release = () => res.end('b');
+  });
+  const client = makeClient();
+  t.after(() => client.close());
+  const response = await client.request(url, request);
+  const detached = new Uint8Array(2);
+  detached.buffer.transfer();
+  for (const invalid of [null, 1, new Uint16Array(2), detached, new Uint8Array(new SharedArrayBuffer(2)),
+    new Uint8Array(new ArrayBuffer(2, {maxByteLength: 4}))]) {
+    await assert.rejects(response.bytesInto(invalid), code('InvalidArgument'));
+  }
+  const destination = new Uint8Array(2);
+  const pending = response.bytesInto(destination);
+  await assert.rejects(response.read(), code('ConcurrentRead'));
+  const transferred = destination.buffer.transfer();
+  release();
+  await assert.rejects(pending, code('InvalidArgument'));
+  assert.deepEqual(new Uint8Array(transferred), new Uint8Array(2));
+  assert.equal(response.trailers.state, 'complete');
+});
+
 test('a native collection holds one reader until all remaining frames arrive', async (t) => {
   let release;
   const { url } = await peer(t, (_req, res) => {
@@ -350,6 +400,15 @@ test('text uses a byte bound, strict UTF-8 and the remaining body cursor', async
   await assert.rejects(response.text(), code('InvalidArgument'));
   await assert.rejects(response.text(-1), code('InvalidArgument'));
   assert.equal(await response.text(payload.length), 'h\u00e9\ud83d\ude80');
+});
+
+test('text preserves embedded NUL and removes exactly one UTF-8 BOM', async (t) => {
+  const payload = Buffer.from('\ufeff\ufeffa\0b');
+  const { url } = await peer(t, (req, res) => res.end(payload));
+  const client = makeClient();
+  t.after(() => client.close());
+  const response = await client.request(url, request);
+  assert.equal(await response.text(payload.length), '\ufeffa\0b');
 });
 
 test('JSON returns parsed values without content-type or status coercion', async (t) => {

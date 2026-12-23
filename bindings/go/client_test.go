@@ -197,6 +197,40 @@ func TestBodyBoundCancellationAndConcurrentClose(t *testing.T) {
 	}
 }
 
+func TestConcurrentRequestsKeepTheirOwnHeadersAndBufferedBodies(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.URL.Path+":"+r.Header.Get("X-Tag"))
+	}))
+	defer server.Close()
+	client := newClient(t)
+	var group sync.WaitGroup
+	for i := range 8 {
+		group.Go(func() {
+			for j := range 8 {
+				path := fmt.Sprintf("/%d/%d", i, j)
+				request := NewGetRequest(server.URL + path)
+				tag := ""
+				if j%2 == 0 {
+					tag = fmt.Sprintf("tag-%d", i)
+					request.Headers = []Header{{Name: "X-Tag", Value: []byte(tag)}}
+				}
+				response, err := client.Do(t.Context(), request)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				want := path + ":" + tag
+				got, err := response.Body.ReadAll(len(want))
+				if err != nil || string(got) != want {
+					t.Errorf("got %q, %v; want %q", got, err, want)
+					return
+				}
+			}
+		})
+	}
+	group.Wait()
+}
+
 func TestCancellationRacingHeadDeliveryDoesNotExhaustBodies(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "hello") }))
 	defer server.Close()

@@ -774,23 +774,31 @@ fn route_attempt_headers(
     forwarding: Forwarding<'_>,
     alt_used: Option<&str>,
 ) -> Vec<RequestHeader> {
-    let fields = request
-        .template
-        .as_ref()
-        .and_then(|template| template.fields_for(protocol));
-    // `send` rejects a template without a list for any protocol the request
-    // may use, so a missing list never reaches this point with a template.
-    let (mut headers, placed) = match fields {
-        Some(fields) => super::template::expand_on_route_with_alt_used(
+    let template = request.template.as_ref();
+    let fields = template.and_then(|template| template.fields_for(protocol));
+    let trustworthy = is_potentially_trustworthy(&request.url);
+    let defaults = if request_headers.is_empty()
+        && !forwarding.forwarded
+        && forwarding.credentials.is_none()
+        && alt_used.is_none()
+        && request.managed_headers.is_empty()
+    {
+        template.and_then(|template| template.direct_defaults(protocol, trustworthy))
+    } else {
+        None
+    };
+    let (mut headers, placed) = match (defaults, fields) {
+        (Some(headers), _) => (headers, false),
+        (None, Some(fields)) => super::template::expand_on_route_with_alt_used(
             fields,
             request_headers,
             client.inner.defaults.client_hints.as_ref(),
-            is_potentially_trustworthy(&request.url),
+            trustworthy,
             forwarding,
             request.managed_headers,
             alt_used,
         ),
-        None => (request_headers.to_vec(), false),
+        (None, None) => (request_headers.to_vec(), false),
     };
     inject_cookie(client, request, protocol, &mut headers);
     if let Some(value) = alt_used
@@ -1059,7 +1067,7 @@ async fn dispatch_attempt(
                 "Host",
                 endpoint.authority().as_str().as_bytes(),
             ));
-            headers.extend(sent_headers.clone());
+            headers.extend_from_slice(&sent_headers);
             let mode = match (request.uri.scheme_str(), route) {
                 (Some("http"), Route::Direct | Route::Socks4(_) | Route::Socks5(_)) => {
                     Http1ConnectionMode::PlaintextOrigin

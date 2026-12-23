@@ -2,8 +2,9 @@
 'use strict';
 
 const { validateHeaderName } = require('node:http');
-const { inspect, TextDecoder } = require('node:util');
+const { inspect, types } = require('node:util');
 
+const { apply, backingOf, lengthOf, offsetOf } = require('./bytes.cjs');
 const { PhantomError, translated } = require('./errors.cjs');
 const { EventStream, eventLimits } = require('./events.cjs');
 const { isUploadContext, uploadError } = require('./upload.cjs');
@@ -21,9 +22,26 @@ const { integer } = require('./validation.cjs');
  * headers: ResponseHeader[], trailers: ResponseTrailers,
  * read(maximumBytes: number): Promise<Buffer | null>,
  * collect(maximumBytes: number): Promise<Buffer>,
+ * collectText(maximumBytes: number): Promise<string | null>,
  * events(maximumLineBytes: number, maximumEventBytes: number): NativeEvents,
  * close(): void
  * }} NativeResponse */
+
+const nativeCollect = require('./native.cjs').NativeResponse?.prototype.collect;
+const transfer = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'transfer')?.value;
+const detached = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'detached')?.get;
+const resizable = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'resizable')?.get;
+const setBytes = Uint8Array.prototype.set;
+
+/** @param {Uint8Array} view */
+function destinationLength(view) {
+  if (types.isUint8Array(view)) {
+    const backing = apply(backingOf, view, []);
+    if (!types.isSharedArrayBuffer(backing) && detached && !apply(detached, backing, [])
+        && resizable && !apply(resizable, backing, [])) return apply(lengthOf, view, []);
+  }
+  throw new PhantomError('InvalidArgument', 'destination must be a fixed, attached, non-shared Uint8Array or Buffer');
+}
 
 /** @type {FinalizationRegistry<() => void>} */
 const abandonedResponses = new FinalizationRegistry((cleanup) => cleanup());
@@ -37,15 +55,17 @@ class Response {
   #reading = false;
   #bodyStarted = false;
   #events = false;
+  /** @type {readonly ResponseHeader[] | undefined} */
+  #headers;
 
-  /** @param {NativeResponse} response @param {() => void} cleanup
+  /** @param {NativeResponse} response @param {(() => void) | undefined} cleanup
    * @param {unknown} owner @param {UploadOutcome | undefined} [upload] */
   constructor(response, cleanup, owner, upload) {
     this.#native = response;
     this.#cleanup = cleanup;
     this.#owner = owner;
     this.#upload = upload;
-    abandonedResponses.register(this, cleanup, this);
+    if (cleanup) abandonedResponses.register(this, cleanup, this);
 
     this.status = response.status;
     this.protocol = response.protocol;
@@ -66,7 +86,12 @@ class Response {
       }, inspect.custom, { value: () => 'RedirectHistory { URLs redacted }' })), enumerable: true,
     });
 
-    this.headers = Object.freeze(response.headers.map(({ name, value, sensitive }) =>
+    Object.defineProperty(this, 'headers', enumerableHeaders);
+  }
+
+  // The immutable native head survives close. Copy its byte fields only on first access.
+  get headers() {
+    return this.#headers ??= Object.freeze(this.#native.headers.map(({ name, value, sensitive }) =>
       Object.freeze({ name, value, sensitive })));
   }
 
@@ -108,10 +133,12 @@ class Response {
   }
 
   #finished() {
-    this.#cleanup?.();
-    this.#cleanup = undefined;
+    if (this.#cleanup) {
+      this.#cleanup();
+      this.#cleanup = undefined;
+      abandonedResponses.unregister(this);
+    }
     this.#owner = undefined;
-    abandonedResponses.unregister(this);
   }
 
   #checkMultipartWait() {
@@ -138,7 +165,7 @@ class Response {
       const part = await this.#native.read(maximumBytes);
       if (part === null) {
         this.#finished();
-        await this.#settleMultipart();
+        if (this.#upload?.multipart) await this.#settleMultipart();
       }
 
       return part;
@@ -151,7 +178,37 @@ class Response {
   }
 
   /** @param {number} maximumBytes @returns {Promise<Buffer>} */
-  async bytes(maximumBytes) {
+  bytes(maximumBytes) {
+    return this.#collect(maximumBytes, this.#native.collect);
+  }
+
+  /** @param {Uint8Array} destination @returns {Promise<number>} */
+  async bytesInto(destination) {
+    const limit = destinationLength(destination);
+    const collect = this.#native.collect;
+    const body = await this.#collect(limit, collect);
+    const count = apply(lengthOf, body, []);
+    try {
+      // The caller may have transferred the destination during the read.
+      destinationLength(destination);
+      apply(setBytes, destination, [body]);
+      return count;
+    } finally {
+      // Release only a dedicated, private native allocation, never a pooled slice.
+      if (collect === nativeCollect && transfer && count >= 65536 && apply(offsetOf, body, []) === 0) {
+        const backing = apply(backingOf, body, []);
+        if (backing.byteLength === count && backing !== apply(backingOf, destination, [])) {
+          apply(transfer, backing, [0]);
+        }
+      }
+    }
+  }
+
+  /** @template T
+   * @param {number} maximumBytes
+   * @param {(this: NativeResponse, maximum: number) => Promise<T>} collect
+   * @returns {Promise<T>} */
+  async #collect(maximumBytes, collect) {
     this.#checkMultipartWait();
     integer(maximumBytes, 'maximumBytes');
     if (this.#events) throw new PhantomError('BodyUsed', 'response body belongs to its event stream');
@@ -163,9 +220,9 @@ class Response {
     this.#bodyStarted = true;
 
     try {
-      const body = await this.#native.collect(maximumBytes);
+      const body = await collect.call(this.#native, maximumBytes);
       this.#finished();
-      await this.#settleMultipart();
+      if (this.#upload?.multipart) await this.#settleMultipart();
       return body;
     } catch (error) {
       this.close();
@@ -177,14 +234,10 @@ class Response {
 
   /** @param {number} maximumBytes @returns {Promise<string>} */
   async text(maximumBytes) {
-    const body = await this.bytes(maximumBytes);
-    try {
-      return new TextDecoder('utf-8', { fatal: true }).decode(body);
-    } catch {
-      throw new PhantomError('TextDecode', 'response UTF-8 decoding failed');
-    } finally {
-      this.close();
-    }
+    const text = await this.#collect(maximumBytes, this.#native.collectText);
+    this.close();
+    if (text == null) throw new PhantomError('TextDecode', 'response UTF-8 decoding failed');
+    return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   }
 
   /** @param {number} maximumBytes @returns {Promise<unknown>} */
@@ -247,8 +300,16 @@ class Response {
   async [Symbol.asyncDispose]() {
     this.#checkMultipartWait();
     this.close();
-    await this.#settleMultipart();
+    if (this.#upload?.multipart) await this.#settleMultipart();
   }
 }
+
+const enumerableHeaders = {
+  ...Object.getOwnPropertyDescriptor(Response.prototype, 'headers'),
+  enumerable: true,
+  // Preserve assignment to the original own data property for JavaScript callers.
+  /** @param {readonly ResponseHeader[]} value */
+  set(value) { Object.defineProperty(this, 'headers', { value, writable: true }); },
+};
 
 module.exports = { Response };

@@ -42,10 +42,7 @@ async fn http2_retires_stream_tracking_after_disabling_the_socket() -> TestResul
         assert!(control.lock().deadline.is_none());
         // Reporting H2 wakes I/O; it does not prematurely skip the socket update.
         assert!(SockRef::from(&socket).keepalive()?);
-        let mut stream = ProfileTcpStream {
-            stream: socket,
-            keepalive: Some(control.clone()),
-        };
+        let mut stream = ProfileTcpStream::with_keepalive(socket, Some(control.clone()));
         stream.write_all(b"request").await?;
         let mut request = [0; 7];
         peer.read_exact(&mut request).await?;
@@ -97,10 +94,7 @@ async fn http2_before_first_io_never_enables_keepalive() -> TestResult {
         let (socket, mut peer) = loopback_pair().await?;
         let control = TcpKeepaliveControl::opened(firefox_schedule()?, Duration::ZERO);
         control.http2_negotiated();
-        let mut stream = ProfileTcpStream {
-            stream: socket,
-            keepalive: Some(control.clone()),
-        };
+        let mut stream = ProfileTcpStream::with_keepalive(socket, Some(control.clone()));
 
         stream.write_all(b"h2").await?;
         let mut received = [0; 2];
@@ -119,10 +113,7 @@ async fn an_idle_http1_stream_keeps_tracking_for_its_first_dispatch() -> TestRes
     tokio::time::timeout(Duration::from_secs(5), async {
         let (socket, mut peer) = loopback_pair().await?;
         let control = TcpKeepaliveControl::opened_idle(firefox_schedule()?, Duration::ZERO);
-        let mut stream = ProfileTcpStream {
-            stream: socket,
-            keepalive: Some(control.clone()),
-        };
+        let mut stream = ProfileTcpStream::with_keepalive(socket, Some(control.clone()));
 
         stream.write_all(b"idle").await?;
         assert!(!SockRef::from(stream.tcp_stream()).keepalive()?);

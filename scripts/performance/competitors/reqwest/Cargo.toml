@@ -1,0 +1,11 @@
+[workspace]
+
+[package]
+name = "reqwest-client"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+reqwest = { version = "=0.13.2", default-features = false }
+tokio = { version = "=1.53.1", features = ["macros", "rt"] }

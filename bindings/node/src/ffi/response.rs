@@ -217,6 +217,19 @@ impl NativeResponse {
         })
         .build(&env)
     }
+    /// Passes UTF-8 directly to V8 without keeping a second external Buffer alive.
+    #[napi]
+    pub fn collect_text(&self, env: Env, maximum_bytes: u32) -> Result<AsyncBlock<Option<String>>> {
+        let exchange = Arc::clone(&self.exchange);
+        let owner = Arc::clone(&self.owner);
+        AsyncBlockBuilder::new(async move {
+            let _owner = owner;
+            let bytes = exchange.collect(maximum_bytes).await?;
+            // Let the facade settle multipart uploads before reporting a decoding failure.
+            Ok(String::from_utf8(bytes).ok())
+        })
+        .build(&env)
+    }
     /// Cancels and releases an unfinished body.
     #[napi]
     pub fn close(&self) {

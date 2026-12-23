@@ -4,6 +4,7 @@ package native
 
 import (
 	"runtime"
+	"sync"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -124,3 +125,19 @@ func WaitEvent(event *Event, fields []OutputField, hops []Hop, arena, data []byt
 	}
 	return nil
 }
+
+// BufferedReadCapacity is zero on libraries that only return individual frames.
+var BufferedReadCapacity = sync.OnceValue(func() int {
+	if loadHot() != nil {
+		return 0
+	}
+	entry, err := nativeSymbol(library.handle, "phantom_go_buffered_read_capacity")
+	if err != nil || entry == 0 {
+		return 0
+	}
+	capacity, _, _ := purego.SyscallN(entry)
+	if capacity != 256<<10 {
+		return 0
+	}
+	return int(capacity)
+})

@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const {isUtf8} = require('node:buffer');
 const path = require('node:path');
 const { loadFacade } = require('./load-facade.cjs');
 const {test} = require('node:test');
@@ -25,6 +26,7 @@ function body(Response, bytes = Buffer.from('!')) {
     },
     async read() { reads++; state = 'complete'; return null; },
     async collect() { reads++; state = 'complete'; return bytes; },
+    async collectText() { await this.collect(); return isUtf8(bytes) ? bytes.toString() : null; },
     close() { if (state === 'pending') state = 'unavailable'; },
   };
   return {response: new Response(native, () => {}, {}), native,
@@ -49,6 +51,40 @@ test('trailer access never polls and returns detached frozen ordered snapshots',
   response.close();
   assert.equal(response.trailers.state, 'complete');
   assert.equal(counts().reads, 1);
+});
+
+test('replacing the headers property preserves enumeration', () => {
+  const {Response} = facade();
+  const {response} = body(Response);
+  const replacement = [];
+  response.headers = replacement;
+  assert.equal(response.headers, replacement);
+  assert.ok(Object.keys(response).includes('headers'));
+  response.close();
+});
+
+test('body-only reads skip header copies and the first lookup after close caches the fields', async () => {
+  const {Response} = facade();
+  const {native} = body(Response);
+  let copies = 0;
+  Object.defineProperty(native, 'headers', {
+    get() {
+      copies++;
+      return [{name: 'X-Test', value: Buffer.from('value'), sensitive: true}];
+    },
+  });
+  const response = new Response(native, undefined, {});
+  assert.ok(Object.keys(response).includes('headers'));
+  assert.equal((await response.bytes(1)).toString(), '!');
+  response.close();
+  assert.equal(copies, 0);
+  const [value] = response.headerValues('x-test');
+  value.fill(0);
+  const fields = response.headers;
+  assert.equal(fields[0].value.toString(), 'value');
+  assert.equal(fields[0].sensitive, true);
+  assert.strictEqual(response.headers, fields);
+  assert.equal(copies, 1);
 });
 
 test('head fields preserve actual markers, raw values and order without polling', () => {

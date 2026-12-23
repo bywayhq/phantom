@@ -54,8 +54,9 @@ func eventCompletion(event native.Event, fields []native.OutputField, hops []nat
 	switch event.Kind {
 	case 1:
 	case 2:
-		result.data = append([]byte(nil), data[:event.DataLength]...)
+		result.readBytes = int(event.DataLength)
 	case 3:
+		result.readBytes = int(event.DataLength)
 		result.eof = true
 		switch event.TrailerState {
 		case 1:

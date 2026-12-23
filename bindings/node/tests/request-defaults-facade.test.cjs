@@ -32,6 +32,21 @@ function facade(supportsRequestRoute = true) {
   return {...loadFacade(path.resolve(__dirname, '../index.cjs'), native), requests, clients};
 }
 
+test('omitting request options preserves the same native defaults and URL checks as an empty object', async () => {
+  const {Client, requests} = facade();
+  const url = new URL('http://example.test/?n=1');
+  for (const headers of [[], [{name: 'X-Default', value: Buffer.from('one')}]]) {
+    const client = new Client({profile: 'exact', route: 'direct', context: 'raw', protocol: 'http1', headers});
+    for (const method of ['request', 'get', 'head', 'post', 'put', 'patch', 'delete', 'options']) {
+      (await client[method](url)).close();
+      (await client[method](url, {})).close();
+      assert.deepEqual(requests.at(-2), requests.at(-1));
+    }
+    await assert.rejects(client.get('x'.repeat(65537)), {code: 'InputLimit'});
+    await client.close();
+  }
+});
+
 test('client defaults are immutable, ordered and inherited by fork and restore', async () => {
   const {Client, requests, clients} = facade();
   const first = Buffer.from('one');

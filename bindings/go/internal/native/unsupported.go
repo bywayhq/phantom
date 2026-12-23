@@ -154,3 +154,5 @@ func LogicalHookReply(uint64, uint64, uint64, *Reply) error { return LoadLogical
 func LogicalHookSourceOpen(*EventSourceOpening, uint64, uint64, *EventSourceHooksReply) error {
 	return LoadLogicalHooks()
 }
+
+func BufferedReadCapacity() int { return 0 }
