@@ -13,6 +13,7 @@ from collections.abc import (
     Iterable,
     Iterator,
 )
+from functools import cached_property
 
 from typing_extensions import Self, Unpack
 
@@ -326,8 +327,11 @@ class Client:
             header_hooks=header_hooks,
             request_hooks=request_hooks,
         )
-        self._loop = asyncio.new_event_loop()
         self.cookies = self._async.cookies
+
+    @cached_property
+    def _loop(self) -> asyncio.AbstractEventLoop:
+        return asyncio.new_event_loop()
 
     def _check_thread_loop(self) -> None:
         if self._thread != threading.get_ident():
@@ -418,13 +422,8 @@ class Client:
         self._check_thread_loop()
         client = object.__new__(Client)
         client._thread = threading.get_ident()
-        client._loop = asyncio.new_event_loop()
-        try:
-            client._async = self._async.fork(sharing=sharing)
-            client.cookies = client._async.cookies
-        except BaseException:
-            client._loop.close()
-            raise
+        client._async = self._async.fork(sharing=sharing)
+        client.cookies = client._async.cookies
         return client
 
     def export_cookies(self) -> CookieSnapshot | None:
@@ -490,13 +489,8 @@ class Client:
         native = operation()
         client = object.__new__(Client)
         client._thread = threading.get_ident()
-        client._loop = asyncio.new_event_loop()
-        try:
-            client._async = self._async._with_native(native)
-            client.cookies = client._async.cookies
-        except BaseException:
-            client._loop.close()
-            raise
+        client._async = self._async._with_native(native)
+        client.cookies = client._async.cookies
         return client
 
     def save_session(
@@ -590,7 +584,7 @@ class Client:
         maximum = _read_limit(max_bytes)
         if not options and type(self) is Client and "request" not in vars(self):
             self._check_thread_loop()
-            if self._loop.is_closed():
+            if "_loop" in vars(self) and self._loop.is_closed():
                 raise ClientClosed("request", "client_closed")
             if not self._async._needs_python_dispatch():
                 # Signal handlers may run while the native wait releases the GIL.
@@ -601,7 +595,7 @@ class Client:
                     )
                 finally:
                     self._waiting_for_response = False
-                return BufferedResponse._from_response(AsyncResponse(native), content)
+                return BufferedResponse._from_native(native, content)
             # Hooks and outstanding uploads need the private loop.
             return self._run(
                 lambda: self._async._buffered_default(

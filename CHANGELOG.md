@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Share canonical host names and reuse the bundled root identity across clients.
+- Avoid redundant Go body cleanup at EOF, defer Node.js response metadata until
+  first access, and create synchronous Python event loops on demand.
+
 - Share request header names across retries and template copies. Avoid copying
   ordered response headers in Node.js and Python, and reduce buffer growth for
   large Go responses with a known length.

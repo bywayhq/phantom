@@ -64,7 +64,15 @@ async fn read(client: &Client, protocol: HttpProtocol, url: &str) -> TestResult<
     let start = Instant::now();
     let response = client.get_with_protocol(protocol, url)?.send().await?;
     let response = phantom::response_bytes(response, DATA.len()).await?;
-    if response.status() != 200 || response.body().as_ref() != DATA {
+    let expected = match protocol {
+        HttpProtocol::Http2 => http::Version::HTTP_2,
+        HttpProtocol::Http3 => http::Version::HTTP_3,
+        _ => return Err("unexpected protocol".into()),
+    };
+    if response.version() != expected
+        || response.status() != 200
+        || response.body().as_ref() != DATA
+    {
         return Err("unexpected response".into());
     }
     Ok(start.elapsed().as_nanos())
@@ -74,9 +82,20 @@ async fn measure(protocol: HttpProtocol, workers: usize) -> TestResult<()> {
     let identity = TestIdentity::generate()?;
     let mut servers = JoinSet::new();
     let address = peer(&identity, protocol, &mut servers).await?;
-    let url = format!("https://{address}/");
+    let result = run_client(protocol, workers, address.port(), identity.root_der).await;
+    servers.shutdown().await;
+    result
+}
+
+async fn run_client(
+    protocol: HttpProtocol,
+    workers: usize,
+    port: u16,
+    root: Vec<u8>,
+) -> TestResult<()> {
+    let url = format!("https://127.0.0.1:{port}/");
     let client = Client::browser("chrome-154-windows")?
-        .add_root_certificate_der(identity.root_der.clone())
+        .add_root_certificate_der(root)
         .build()?;
     let first = read(&client, protocol, &url).await?;
     let mut tasks = JoinSet::new();
@@ -100,7 +119,6 @@ async fn measure(protocol: HttpProtocol, workers: usize) -> TestResult<()> {
     if samples.len() != REQUESTS {
         return Err("incomplete workload".into());
     }
-    servers.shutdown().await;
     samples.sort_unstable();
     println!(
         "{}",
@@ -119,10 +137,41 @@ async fn measure(protocol: HttpProtocol, workers: usize) -> TestResult<()> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> TestResult<()> {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    if !args.is_empty() {
+        return timeout(Duration::from_secs(60), isolated(&args)).await?;
+    }
     for protocol in [HttpProtocol::Http2, HttpProtocol::Http3] {
         for workers in [1, 8, 32] {
             timeout(Duration::from_secs(30), measure(protocol, workers)).await??;
         }
     }
     Ok(())
+}
+
+async fn isolated(args: &[String]) -> TestResult<()> {
+    let protocol = match args.get(1).map(String::as_str) {
+        Some("h2") => HttpProtocol::Http2,
+        Some("h3") => HttpProtocol::Http3,
+        _ => return Err("expected h2 or h3".into()),
+    };
+    match args {
+        [mode, _, path] if mode == "--peer" => {
+            use std::io::Write;
+            let identity = TestIdentity::generate()?;
+            std::fs::File::create_new(path)?.write_all(&identity.root_der)?;
+            let mut servers = JoinSet::new();
+            let address = peer(&identity, protocol, &mut servers).await?;
+            println!("{}", address.port());
+            servers.join_next().await.ok_or("missing server")??
+        }
+        [mode, _, path, port, workers] if mode == "--client" => {
+            let workers = workers.parse()?;
+            if !matches!(workers, 1 | 8 | 32) {
+                return Err("expected 1, 8 or 32 workers".into());
+            }
+            run_client(protocol, workers, port.parse()?, std::fs::read(path)?).await
+        }
+        _ => Err("expected --peer PROTOCOL ROOT or --client PROTOCOL ROOT PORT WORKERS".into()),
+    }
 }

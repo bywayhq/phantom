@@ -7,6 +7,7 @@ import sys
 import unittest
 from dataclasses import FrozenInstanceError
 from pathlib import Path
+from unittest.mock import patch
 
 from phantom_http import (
     AsyncClient,
@@ -30,6 +31,24 @@ from test_uploads import server as trailer_server
 
 
 class SyncBufferedResponseTests(unittest.TestCase):
+    def test_plain_sync_collection_defers_private_loops_until_async_work(self):
+        with (
+            server() as (_, url),
+            patch.object(
+                asyncio, "new_event_loop", wraps=asyncio.new_event_loop
+            ) as new_loop,
+        ):
+            with Client(**OPTIONS) as client, client.fork() as forked:
+                for owner in (client, forked):
+                    response = owner.request_buffered("GET", url, max_bytes=5)
+                    self.assertEqual(response.content, b"hello")
+                new_loop.assert_not_called()
+                with client.get(url) as stream:
+                    self.assertEqual(stream.read(max_bytes=5), b"hello")
+                new_loop.assert_called_once_with()
+            self.assertTrue(client._loop.is_closed())
+            self.assertTrue(forked._loop.is_closed())
+
     def test_zero_client_timeout_rejects_default_collection_before_sending(self):
         with server() as (peer, url), Client(**{**OPTIONS, "timeout_ms": 0}) as client:
             with self.assertRaises(TimeoutError) as caught:

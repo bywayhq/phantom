@@ -639,7 +639,7 @@ class AsyncClient:
                 )
             except _native.NativeError as error:
                 raise _error(error) from None
-            return BufferedResponse._from_response(AsyncResponse(native), content)
+            return BufferedResponse._from_native(native, content)
         content = await response.read(max_bytes=maximum)
         return BufferedResponse._from_response(response, content)
 

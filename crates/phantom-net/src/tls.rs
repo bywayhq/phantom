@@ -137,7 +137,12 @@ impl<'a, I: IntoIterator<Item = &'a [u8]>> TrustRoots<I> {
 ///
 /// Returns a backend hashing failure or an unrepresentable framing length.
 pub fn bundled_server_root_identity() -> Result<[u8; 32], TlsError> {
-    root_content_identity(bundled_server_roots())
+    static IDENTITY: OnceLock<[u8; 32]> = OnceLock::new();
+    if let Some(identity) = IDENTITY.get() {
+        return Ok(*identity);
+    }
+    let identity = root_content_identity(bundled_server_roots())?;
+    Ok(*IDENTITY.get_or_init(|| identity))
 }
 
 fn root_content_identity<'a>(

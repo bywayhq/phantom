@@ -118,6 +118,28 @@ class ResponseTrailers:
     headers: tuple[ResponseHeader, ...] | None
 
 
+def _headers(native: _native.NativeResponse) -> ResponseHeaders:
+    return ResponseHeaders(ResponseHeader(*field) for field in native.headers)
+
+
+def _redirect_history(native: _native.NativeResponse) -> RedirectHistory | None:
+    retained = native.redirect_history
+    if retained is None:
+        return None
+    entries, omitted = retained
+    return RedirectHistory(tuple(RedirectHop(*hop) for hop in entries), omitted)
+
+
+def _trailers(native: _native.NativeResponse) -> ResponseTrailers:
+    state, headers = _call(lambda: native.trailers)
+    if state not in ("pending", "unavailable", "complete"):
+        raise Error("response", "unsupported_response_trailers")
+    return ResponseTrailers(
+        cast(Literal["pending", "unavailable", "complete"], state),
+        None if headers is None else tuple(ResponseHeader(*field) for field in headers),
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class BufferedResponse:
     """An immutable response snapshot with its complete body in memory."""
@@ -132,6 +154,23 @@ class BufferedResponse:
     connection_setup_retries: int
     redirect_history: RedirectHistory | None
     decoded_content_codings: tuple[str, ...]
+
+    @classmethod
+    def _from_native(
+        cls, native: _native.NativeResponse, content: bytes
+    ) -> BufferedResponse:
+        return cls(
+            status=native.status,
+            protocol=native.protocol,
+            url=native.url,
+            headers=_headers(native),
+            content=content,
+            trailers=_trailers(native),
+            redirects_followed=native.redirects_followed,
+            connection_setup_retries=native.connection_setup_retries,
+            redirect_history=_redirect_history(native),
+            decoded_content_codings=tuple(native.decoded_content_codings),
+        )
 
     @classmethod
     def _from_response(
@@ -214,9 +253,7 @@ class AsyncResponse:
         self._upload = upload
         self.status = native.status
         self.protocol = native.protocol
-        self.headers = ResponseHeaders(
-            ResponseHeader(*field) for field in native.headers
-        )
+        self.headers = _headers(native)
 
     @property
     def url(self) -> str:
@@ -234,11 +271,7 @@ class AsyncResponse:
 
     @property
     def redirect_history(self) -> RedirectHistory | None:
-        retained = self._native.redirect_history
-        if retained is None:
-            return None
-        entries, omitted = retained
-        return RedirectHistory(tuple(RedirectHop(*hop) for hop in entries), omitted)
+        return _redirect_history(self._native)
 
     @property
     def decoded_content_codings(self) -> tuple[str, ...]:
@@ -248,15 +281,7 @@ class AsyncResponse:
     @property
     def trailers(self) -> ResponseTrailers:
         """Retained fields after validated EOF, without reading the body."""
-        state, headers = _call(lambda: self._native.trailers)
-        if state not in ("pending", "unavailable", "complete"):
-            raise Error("response", "unsupported_response_trailers")
-        return ResponseTrailers(
-            cast(Literal["pending", "unavailable", "complete"], state),
-            None
-            if headers is None
-            else tuple(ResponseHeader(*field) for field in headers),
-        )
+        return _trailers(self._native)
 
     @property
     def status_code(self) -> int:

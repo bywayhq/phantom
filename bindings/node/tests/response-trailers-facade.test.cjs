@@ -63,6 +63,29 @@ test('replacing the headers property preserves enumeration', () => {
   response.close();
 });
 
+test('body-only reads defer coding and redirect snapshots until first access after close', async () => {
+  const {Response} = facade();
+  const {native} = body(Response);
+  let copies = 0;
+  Object.defineProperties(native, {
+    decodedContentCodings: {get() { copies++; return ['gzip']; }},
+    redirectHistory: {get() { copies++; return null; }},
+  });
+  const response = new Response(native, undefined, {});
+  assert.ok(Object.keys(response).includes('decodedContentCodings'));
+  assert.ok(Object.keys(response).includes('redirectHistory'));
+  await response.bytes(1);
+  response.close();
+  assert.equal(copies, 0);
+  const codings = response.decodedContentCodings;
+  assert.deepEqual(codings, ['gzip']);
+  assert.ok(Object.isFrozen(codings));
+  assert.strictEqual(response.decodedContentCodings, codings);
+  assert.equal(response.redirectHistory, null);
+  assert.equal(response.redirectHistory, null);
+  assert.equal(copies, 2);
+});
+
 test('body-only reads skip header copies and the first lookup after close caches the fields', async () => {
   const {Response} = facade();
   const {native} = body(Response);

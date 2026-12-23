@@ -75,6 +75,13 @@ func timeoutsWire(value Timeouts, legacy time.Duration) (wireTimeouts, error) {
 		}
 		value.Total = LimitTimeout(legacy.Truncate(time.Millisecond))
 	}
+	if value == (Timeouts{}) {
+		inherit := wireTimeout{Mode: "inherit"}
+		return wireTimeouts{
+			PoolAdmission: inherit, Connect: inherit, ResponseHead: inherit,
+			ReadIdle: inherit, Total: inherit,
+		}, nil
+	}
 	var result wireTimeouts
 	for _, field := range []struct {
 		value Timeout
