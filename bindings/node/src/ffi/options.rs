@@ -407,6 +407,7 @@ pub struct RetryPolicyOptions {
 }
 
 /// Owned inputs for one request.
+#[derive(Default)]
 #[napi(object)]
 pub struct RequestOptions {
     /// Absolute HTTP/HTTPS URL, or a relative reference with a configured base.

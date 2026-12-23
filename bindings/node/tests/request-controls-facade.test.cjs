@@ -6,8 +6,15 @@ const {test} = require('node:test');
 
 function facade() {
   const requests = [];
+  const defaults = [];
   const native = {
-    NativeEnvironment: class {client() {return {async close() {}, async request(options) {
+    NativeEnvironment: class {client() {return {async close() {},
+      async requestDefault(...args) {
+        defaults.push(args);
+        return {status: 200, headers: [], protocol: 'http1', url: args[0], redirects: 0,
+          decodedContentCodings: [], close() {}};
+      },
+      async request(options) {
       requests.push(options);
       return {status: 204, headers: [], protocol: 'http1', url: 'http://example.test/', redirects: 0,
         connectionRetries: 0, decodedContentCodings: [], redirectHistory: null, close() {}};
@@ -16,9 +23,32 @@ function facade() {
   };
   const filename = path.resolve(__dirname, '../index.cjs');
   const loaded = {exports: loadFacade(filename, native)};
-  return {...loaded.exports, requests};
+  return {...loaded.exports, requests, defaults};
 }
 const options = {method: 'GET', protocol: 'http1', context: 'raw'};
+
+test('compact dispatch preserves method and defaults, deferring options and headers to full requests', async () => {
+  const {Client, requests, defaults} = facade();
+  const config = {profile: 'exact', route: 'direct', protocol: 'http1', context: 'raw'};
+  const client = new Client(config);
+  const url = new URL('http://example.test/');
+  (await client.request(url)).close();
+  (await client.head(url)).close();
+  (await client.get(url, {timeoutMs: 500})).close();
+  await assert.rejects(client.get(null), {code: 'InvalidArgument'});
+  await client.close();
+  const headers = [{name: 'x-test', value: Buffer.from('default')}];
+  const custom = new Client({...config, headers});
+  (await custom.get(url)).close();
+  await custom.close();
+  assert.deepEqual(defaults, [
+    [url.href, 'GET', 'http1', 'raw'],
+    [url.href, 'HEAD', 'http1', 'raw'],
+  ]);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].timeoutMs, 500);
+  assert.deepEqual(requests[1].headers[0].value, headers[0].value);
+});
 
 test('request controls preserve exact waits, duplicate order, sensitivity and absence', async () => {
   const {Client, requests} = facade(); const client = new Client({profile: 'exact', route: 'direct'});

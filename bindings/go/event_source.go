@@ -172,7 +172,7 @@ func (c *Client) EventSource(ctx context.Context, url string, options EventSourc
 		source = &EventSource{Status: head.Status, Protocol: head.Protocol, Headers: head.Headers, EffectiveURL: head.EffectiveURL, RedirectsFollowed: head.RedirectsFollowed, ConnectionSetupRetries: head.ConnectionSetupRetries, DecodedContentCodings: head.DecodedContentCodings, RedirectHistory: head.RedirectHistory, client: c, hooks: hookOwner, lastID: result.event.ID, retry: value.RetryMilliseconds, reconnects: value.Reconnects}
 		source.closed.Store(value.Closed != 0)
 		if value.Closed == 0 {
-			source.id.Store(head.Body)
+			source.id.Store(head.handle)
 		}
 		runtime.SetFinalizer(source, func(value *EventSource) { _ = value.Close() })
 		return nil

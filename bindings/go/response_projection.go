@@ -3,15 +3,8 @@ package phantom
 import "github.com/bywayhq/phantom/bindings/go/internal/native"
 
 type responseHead struct {
-	Body                   uint64
-	Status                 int
-	Protocol               string
-	Headers                []Header
-	EffectiveURL           string
-	RedirectsFollowed      uint64
-	ConnectionSetupRetries uint64
-	DecodedContentCodings  []string
-	RedirectHistory        *RedirectHistory
+	Response
+	handle uint64
 }
 
 func eventCompletion(event native.Event, fields []native.OutputField, hops []native.Hop, arena, data []byte) (completion, error) {
@@ -86,7 +79,10 @@ func eventCompletion(event native.Event, fields []native.OutputField, hops []nat
 		if err != nil || url == "" {
 			return invalid()
 		}
-		head := &responseHead{Body: event.Body, Status: int(event.Status), Protocol: protocol, Headers: headers, EffectiveURL: url, RedirectsFollowed: event.Redirects, ConnectionSetupRetries: event.SetupRetries}
+		head := &responseHead{handle: event.Body, Response: Response{
+			Status: int(event.Status), Protocol: protocol, Headers: headers,
+			EffectiveURL: url, RedirectsFollowed: event.Redirects, ConnectionSetupRetries: event.SetupRetries,
+		}}
 		for _, field := range fields[event.FieldCount : event.FieldCount+event.CodingCount] {
 			name, err := payload.text(field.Name)
 			if err != nil {

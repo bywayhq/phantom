@@ -144,14 +144,14 @@ func (c *Client) WebSocket(ctx context.Context, url string, options WebSocketOpt
 				return &Error{Kind: "native_abi"}
 			}
 			owner := &websocketLifetime{}
-			owner.id.Store(head.Body)
+			owner.id.Store(head.handle)
 			socket = &WebSocket{owner: owner, client: c, handshake: WebSocketHandshake{Status: head.Status, Protocol: head.Protocol, Headers: head.Headers, SelectedProtocol: string(data)}}
 			if value.Compression != 0 {
 				socket.handshake.Compression = &WebSocketCompression{ServerNoContextTakeover: value.Compression&2 != 0, ClientNoContextTakeover: value.Compression&4 != 0, ServerWindowBits: uint8(value.ServerWindow), ClientWindowBits: uint8(value.ClientWindow)}
 			}
 			runtime.SetFinalizer(socket, func(value *WebSocket) { _ = value.Abort() })
 		case 7:
-			rejection = &Response{Status: head.Status, Protocol: head.Protocol, Headers: head.Headers, Body: newBody(ctx, c, head.Body, nil), EffectiveURL: head.EffectiveURL}
+			rejection = &Response{Status: head.Status, Protocol: head.Protocol, Headers: head.Headers, Body: newBody(ctx, c, head.handle, nil), EffectiveURL: head.EffectiveURL}
 		default:
 			return &Error{Kind: "native_abi"}
 		}

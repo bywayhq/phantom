@@ -230,6 +230,22 @@ class Client {
 
   /** @param {string | URL} url @param {RequestOptions} [inputOptions] @param {string} [method] */
   async #send(url, inputOptions, method) {
+    const defaults = this.#defaults;
+    if (inputOptions === undefined && defaults.headers.length === 0 &&
+        !defaults.headerHooks.length && !defaults.requestHooks && !defaults.redirectPolicy?.callback &&
+        typeof this.#native.requestDefault === 'function') {
+      let response;
+      try {
+        const prepared = prepareRequest(defaults, url, undefined, method);
+        const { method: verb, protocol, context } = prepared.options;
+        response = await this.#native.requestDefault(prepared.url, verb, protocol, context);
+        return new Response(response, undefined, this);
+      } catch (error) {
+        response?.close();
+        throw translated(error);
+      }
+    }
+
     /** @type {import('./client-native.cjs').NativeCancellation} */
     const cancellation = new native.NativeCancellation();
     let signal;

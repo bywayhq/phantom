@@ -22,7 +22,9 @@ a feature.
   points. The request bridge takes one named request record, typed in
   `_native.pyi` and extracted into a Rust request input. Keep both definitions
   aligned when adding a field. For buffered requests without options, Rust
-  constructs the same record from the method and URL. Preparation and dispatch stay in
+  constructs the same record from the method and URL. Plain synchronous calls
+  wait for Tokio with the GIL released. Hooks and uploads still use the
+  private asyncio loop. Preparation and dispatch stay in
   `src/client/request.rs`.
 - `tests/` exercises the installed package. Use facade tests for Python argument
   conversion and exception precedence, and loopback integration tests for

@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import http.server
 import socket
+import socketserver
 import sys
 import tempfile
 import threading
@@ -88,6 +89,11 @@ class Peer(http.server.ThreadingHTTPServer):
         self.disconnected = threading.Event()
         self.upload_release = threading.Event()
         self.upload_received = 0
+
+    def server_bind(self):
+        # HTTPServer would reverse-resolve the loopback address before serving.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
     def handle_error(self, *_):
         self.disconnected.set()

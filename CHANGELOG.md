@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Reduce client setup work by sharing the bundled trust store when no custom
+  roots are configured. Keep custom trust anchors separate.
+- Reduce request dispatch work in Rust, Go, Node.js and Python. Plain buffered
+  calls on the synchronous Python client now wait directly for the response.
+
 - Reduce client setup memory by sharing parsed bundled roots across TLS connectors.
 - Reuse default request fields, defer Node.js response header copies, and
   reduce Go and Python request dispatch allocations.

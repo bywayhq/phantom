@@ -8,12 +8,14 @@ use crate::{
     timeouts::Timeouts,
     upload::Upload,
 };
+use futures_util::FutureExt;
 use phantom::{Bytes, HttpAttemptBudget, TransferControl};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
     future::Future,
+    panic::AssertUnwindSafe,
     sync::{
         Condvar, Mutex, OnceLock,
         atomic::{AtomicUsize, Ordering},
@@ -1067,11 +1069,15 @@ impl Global {
         cancel: oneshot::Receiver<()>,
         future: impl Future<Output = Result<Outcome, Failure>> + Send + 'static,
     ) {
-        let task = self.runtime.spawn(async move {
-            tokio::select! { result = future => result, _ = cancel => Err(Failure::new("cancelled")) }
-        });
         self.runtime.spawn(async move {
-            let result = task.await.unwrap_or_else(|_| Err(Failure::new("internal")));
+            // The operation drops its read/upload lease before publishing completion.
+            let operation = async move {
+                tokio::select! { result = future => result, _ = cancel => Err(Failure::new("cancelled")) }
+            };
+            let result = AssertUnwindSafe(operation)
+                .catch_unwind()
+                .await
+                .unwrap_or_else(|_| Err(Failure::new("internal")));
             self.finish(id, result);
         });
     }

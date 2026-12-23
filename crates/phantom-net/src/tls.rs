@@ -22,7 +22,10 @@ use btls::{
         SslConnector as BoringConnector, SslContext, SslContextBuilder, SslMethod, SslOptions,
         SslVerifyMode, SslVersion,
     },
-    x509::{X509, store::X509StoreBuilder},
+    x509::{
+        X509,
+        store::{X509Store, X509StoreBuilder},
+    },
 };
 use phantom_profile::{
     AlpsSettings, CipherSuite, ClientProfile, EchGreaseAead, EchGreasePayloadLength,
@@ -66,8 +69,6 @@ fn bundled_server_roots<'a>() -> impl ExactSizeIterator<Item = &'a [u8]> {
         .map(AsRef::as_ref)
 }
 
-// Only the immutable bundled certificates are shared. Each connector owns
-// its store and parses any additional trust anchors independently.
 fn bundled_certificates() -> Result<&'static [X509], TlsError> {
     static CERTIFICATES: OnceLock<Vec<X509>> = OnceLock::new();
     if let Some(certificates) = CERTIFICATES.get() {
@@ -85,6 +86,46 @@ fn bundled_certificates() -> Result<&'static [X509], TlsError> {
 struct TrustRoots<I> {
     bundled: bool,
     additional: I,
+}
+
+impl<'a, I: IntoIterator<Item = &'a [u8]>> TrustRoots<I> {
+    fn into_store(self) -> Result<X509Store, TlsError> {
+        // Never publish a custom anchor or an empty, verification-disabled store.
+        static DEFAULT_STORE: OnceLock<X509Store> = OnceLock::new();
+        let mut additional = self.additional.into_iter().peekable();
+        let share = self.bundled && additional.peek().is_none();
+        if share && let Some(store) = DEFAULT_STORE.get() {
+            return Ok(store.clone());
+        }
+
+        let mut root_store = X509StoreBuilder::new()
+            .map_err(|error| TlsError::trust_store("failed to create trust store", error))?;
+        let bundled = if self.bundled {
+            bundled_certificates()?
+        } else {
+            &[]
+        };
+        for (index, certificate) in bundled.iter().enumerate() {
+            root_store
+                .add_cert(certificate)
+                .map_err(|error| TlsError::root_certificate(index, error))?;
+        }
+        for (offset, der) in additional.enumerate() {
+            let index = bundled.len() + offset;
+            let certificate =
+                X509::from_der(der).map_err(|error| TlsError::root_certificate(index, error))?;
+            root_store
+                .add_cert(certificate)
+                .map_err(|error| TlsError::root_certificate(index, error))?;
+        }
+
+        let store = root_store.build();
+        if share {
+            Ok(DEFAULT_STORE.get_or_init(|| store).clone())
+        } else {
+            Ok(store)
+        }
+    }
 }
 
 /// Returns a versioned content identity of the ordered bundled DER roots.
@@ -136,6 +177,31 @@ fn root_content_identity<'a>(
 #[cfg(test)]
 mod bundled_roots_tests {
     use super::*;
+
+    #[test]
+    fn only_the_unmodified_bundled_store_is_shared() -> Result<(), TlsError> {
+        let store = |bundled| {
+            TrustRoots {
+                bundled,
+                additional: std::iter::empty(),
+            }
+            .into_store()
+        };
+        let first = store(true)?;
+        let second = store(true)?;
+        let empty = store(false)?;
+        assert!(std::ptr::eq(&*first, &*second));
+        assert!(!std::ptr::eq(&*first, &*empty));
+        assert!(
+            TrustRoots {
+                bundled: true,
+                additional: [b"invalid".as_slice()]
+            }
+            .into_store()
+            .is_err()
+        );
+        Ok(())
+    }
 
     #[test]
     fn shared_certificates_preserve_the_bundled_roots_in_order() -> Result<(), Box<dyn StdError>> {
@@ -594,30 +660,10 @@ impl TlsConnector {
 
         debug!("building TLS connector");
 
-        let mut root_store = X509StoreBuilder::new()
-            .map_err(|error| TlsError::trust_store("failed to create trust store", error))?;
-        let bundled = if roots.bundled {
-            bundled_certificates()?
-        } else {
-            &[]
-        };
-        for (index, certificate) in bundled.iter().enumerate() {
-            root_store
-                .add_cert(certificate)
-                .map_err(|error| TlsError::root_certificate(index, error))?;
-        }
-        for (offset, der) in roots.additional.into_iter().enumerate() {
-            let index = bundled.len() + offset;
-            let certificate =
-                X509::from_der(der).map_err(|error| TlsError::root_certificate(index, error))?;
-            root_store
-                .add_cert(certificate)
-                .map_err(|error| TlsError::root_certificate(index, error))?;
-        }
-
+        let root_store = roots.into_store()?;
         let mut builder = BoringConnector::bare_builder(SslMethod::tls())
             .map_err(|error| TlsError::backend("connector", error))?;
-        builder.set_cert_store_builder(root_store);
+        builder.set_cert_store(root_store);
         builder.set_verify(if server_authentication.verifies() {
             SslVerifyMode::PEER
         } else {
