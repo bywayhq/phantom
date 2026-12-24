@@ -23,7 +23,8 @@ a feature.
   `_native.pyi` and extracted into a Rust request input. Keep both definitions
   aligned when adding a field. For buffered requests without options, Rust
   constructs the same record from the method and URL. Plain synchronous calls
-  wait for Tokio with the GIL released. Hooks and uploads still use the
+  drive the request on the calling thread with the GIL released. Calls from
+  a Tokio context use a worker. Hooks and uploads still use the
   private asyncio loop. Preparation and dispatch stay in
   `src/client/request.rs`.
 - `tests/` exercises the installed package. Use facade tests for Python argument
