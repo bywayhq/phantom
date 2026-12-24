@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Reduce HTTP/3 header allocations, park the idle Go completion pump and
+  simplify lifecycle tracking for buffered Python requests.
+- Support optional packed relative relocations in Linux layout builds.
+
 - Add an opt-in Linux build procedure to group frequently used client code
   on fewer memory pages. See `scripts/performance/README.md`.
 

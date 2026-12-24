@@ -136,21 +136,33 @@ pub(super) fn prepare_buffered(
     native: &NativeClient,
     method: Option<Bound<'_, PyString>>,
     url: Bound<'_, PyString>,
-) -> PyResult<Dispatch> {
+    maximum: usize,
+) -> PyResult<
+    impl Future<Output = PyResult<(NativeResponse, phantom::Bytes)>> + Send + 'static + use<>,
+> {
     let method = method.as_ref().map(PyStringMethods::to_str).transpose()?;
     let url = url.to_str()?;
     let admission = native.lifecycle.admit("request")?;
     let (request, protocol) = request_builder(native, method, url, None)?;
-    let timeouts = RequestTimeoutOverrides::new();
-    total_timeout(native, timeouts, protocol)?;
-    Ok(Dispatch {
-        admission,
-        request,
-        upload: PendingUpload::None,
-        deadline: None,
-        timeouts,
-        hook_guard: None,
-        protocol,
+    total_timeout(native, RequestTimeoutOverrides::new(), protocol)?;
+    // A buffered body never escapes to a streaming reader. Keep the admission
+    // through EOF instead of registering a second owner with the lifecycle.
+    Ok(async move {
+        let aborted = admission.aborted();
+        tokio::pin!(aborted);
+        let response = tokio::select! {
+            biased;
+            () = &mut aborted => return Err(error::NativeError::new_err((
+                "request", "client_closed", None::<String>, None::<String>,
+            ))),
+            result = request.send() => NativeResponse::new(result.map_err(error::request)?)?,
+        };
+        let content = tokio::select! {
+            biased;
+            () = aborted => return Err(error::input("body_closed")),
+            result = response.collect(maximum) => result?,
+        };
+        Ok((response, content))
     })
 }
 
@@ -469,15 +481,6 @@ pub(super) struct Dispatch {
 }
 
 impl Dispatch {
-    pub(super) async fn buffered(
-        self,
-        maximum: usize,
-    ) -> PyResult<(NativeResponse, phantom::Bytes)> {
-        let response = self.send().await?;
-        let content = response.collect(maximum).await?;
-        Ok((response, content))
-    }
-
     pub(super) async fn send(self) -> PyResult<NativeResponse> {
         let Self {
             admission,
