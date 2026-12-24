@@ -203,12 +203,8 @@ func decodeLogicalCall(operation, ticket uint64, value native.LogicalInvocation,
 			retries:      value.Retries,
 			headers:      make([]Header, value.FieldCount),
 		}
-		for i := range call.response.headers {
-			header, err := payload.header(fields[i])
-			if err != nil {
-				return completion{}, err
-			}
-			call.response.headers[i] = header
+		if err := payload.copyHeaders(call.response.headers, fields); err != nil {
+			return completion{}, err
 		}
 		for _, field := range fields[value.FieldCount : value.FieldCount+value.CodingCount] {
 			name, err := payload.text(field.Name)
