@@ -3,14 +3,14 @@
 @@ -14,12 +14,14 @@
      bit_count: u32,
  }
- 
+
 +#[cfg(test)]
  #[derive(Clone, Debug)]
  struct HuffmanEncoder {
      buffer_pos: BitWindow,
      buffer: Vec<u8>,
  }
- 
+
 +#[cfg(test)]
  impl HuffmanEncoder {
      fn new() -> HuffmanEncoder {
@@ -26,17 +26,17 @@
 @@ -109,7 +112,9 @@
      }
  }
- 
+
 +#[cfg(test)]
  const PAD_RIGHT: [u8; 9] = [0, 1, 3, 7, 15, 31, 63, 127, 255];
 +#[cfg(test)]
  const PAD_LEFT: [u8; 9] = [0, 128, 192, 224, 240, 248, 252, 254, 255];
- 
+
  macro_rules! bits_encode {
 @@ -382,10 +387,57 @@
      ( 26 => [0b1111_1111, 0b1111_1111, 0b1111_1011, 0b0000_0010]),
  ];
- 
+
 +// The last byte in each source codeword is right-aligned.
 +const CODES: [(u64, u32); 256] = {
 +    let mut codes = [(0, 0); 256];
@@ -86,14 +86,14 @@
  pub trait HpackStringEncode {
      fn hpack_encode(&self) -> Result<Vec<u8>, Error>;
  }
- 
+
 +#[cfg(test)]
  impl HpackStringEncode for Vec<u8> {
      fn hpack_encode(&self) -> Result<Vec<u8>, Error> {
          let mut encoder = HuffmanEncoder::new();
 @@ -401,6 +453,20 @@
      #![allow(clippy::identity_op)]
- 
+
      use super::*;
 +
 +    #[test]
@@ -109,26 +109,26 @@
 +            }
 +        }
 +    }
- 
+
      #[test]
      fn test_set_bits() {
 --- a/h3/src/qpack/prefix_string/mod.rs
 +++ b/h3/src/qpack/prefix_string/mod.rs
 @@ -12,10 +12,9 @@
- 
+
  pub use self::{
      decode::{Error as HuffmanDecodingError, HpackStringDecode},
 -    encode::{Error as HuffmanEncodingError, HpackStringEncode},
 +    encode::Error as HuffmanEncodingError,
  };
- 
+
 -use crate::proto::coding::BufMutExt;
  use crate::qpack::prefix_int::{self, Error as IntegerError};
- 
+
  #[derive(Debug, PartialEq)]
 @@ -60,11 +59,9 @@
  }
- 
+
  pub fn encode<B: BufMut>(size: u8, flags: u8, value: &[u8], buf: &mut B) -> Result<(), Error> {
 -    let encoded = Vec::from(value).hpack_encode()?;
 -    prefix_int::encode(size - 1, flags << 1 | 1, encoded.len().try_into()?, buf);
@@ -140,7 +140,7 @@
 +    encode::write(value, buf);
      Ok(())
  }
- 
+
 @@ -74,10 +71,10 @@
      value: &[u8],
      buf: &mut B,

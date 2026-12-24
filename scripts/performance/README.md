@@ -66,6 +66,12 @@ preemption. Benchmark the resulting binaries with normal runtime settings.
 Regenerate the orders after code or toolchain changes. Compare measured RSS
 on your workload because symbol matching and page residency can vary.
 
+For a local Linux deployment with glibc 2.36 or newer, add
+`PHANTOM_PACK_RELOCATIONS=1` to the second build's environment to pack
+relative relocations into a smaller table. Use a fresh target directory.
+Check for `GLIBC_ABI_DT_RELR` with `readelf -V` on each resulting binary.
+Leave this option unset for portable packages or older deployment targets.
+
 ## Linux qualification
 
 Build both checkouts with the command above. On a quiet Linux machine, pick

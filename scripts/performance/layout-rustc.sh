@@ -13,5 +13,10 @@ if [[ ! -s "$order" ]]; then
     echo "Missing symbol order: $order" >&2
     exit 1
 fi
+case "${PHANTOM_PACK_RELOCATIONS:-0}" in
+    0) ;;
+    1) set -- "$@" -C link-arg=-Wl,-z,pack-relative-relocs ;;
+    *) echo "PHANTOM_PACK_RELOCATIONS must be 0 or 1" >&2; exit 1 ;;
+esac
 # The two Rust benchmarks share a list and link different subsets of it.
 exec "$@" -C "link-arg=-Wl,--symbol-ordering-file=$order" -C link-arg=-Wl,--no-warn-symbol-ordering
