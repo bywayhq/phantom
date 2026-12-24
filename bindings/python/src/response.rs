@@ -212,14 +212,12 @@ fn check_body_limit(length: usize, remaining: usize) -> PyResult<()> {
     Ok(())
 }
 
-fn append_body(
+fn reserve_body(
     output: &mut Vec<u8>,
-    bytes: &[u8],
+    length: usize,
     maximum: usize,
     expected: Option<usize>,
 ) -> PyResult<()> {
-    check_body_limit(bytes.len(), maximum.saturating_sub(output.len()))?;
-    let length = output.len() + bytes.len();
     if length > output.capacity() {
         // Peer lengths only guide allocation. Wait for a full chunk before
         // reserving a larger body, and grow very large responses incrementally.
@@ -234,6 +232,18 @@ fn append_body(
             .try_reserve_exact(capacity - output.len())
             .map_err(|_| PyMemoryError::new_err("response body allocation failed"))?;
     }
+    Ok(())
+}
+
+fn append_body(
+    output: &mut Vec<u8>,
+    bytes: &[u8],
+    maximum: usize,
+    expected: Option<usize>,
+) -> PyResult<()> {
+    check_body_limit(bytes.len(), maximum.saturating_sub(output.len()))?;
+    let length = output.len() + bytes.len();
+    reserve_body(output, length, maximum, expected)?;
     output.extend_from_slice(bytes);
     Ok(())
 }
@@ -565,9 +575,7 @@ async fn collect_body(owner: Arc<BodyOwner>, maximum: usize) -> PyResult<Bytes> 
             .and_then(|remaining| usize::try_from(remaining).ok())
             .and_then(|remaining| remaining.checked_add(received));
         let mut output = Vec::new();
-        output
-            .try_reserve_exact(received)
-            .map_err(|_| PyMemoryError::new_err("response body allocation failed"))?;
+        reserve_body(&mut output, received, maximum, expected)?;
         output.extend_from_slice(&first);
         output.extend_from_slice(&second);
         drop((first, second));
@@ -589,7 +597,7 @@ async fn collect_body(owner: Arc<BodyOwner>, maximum: usize) -> PyResult<Bytes> 
 
 #[cfg(test)]
 mod tests {
-    use super::{NativeResponse, append_body, response_info};
+    use super::{NativeResponse, append_body, reserve_body, response_info};
     use std::{
         io::{Read, Write},
         net::TcpListener,
@@ -713,6 +721,15 @@ mod tests {
         append_body(&mut output, b"hello", 5, None)?;
         append_body(&mut output, b"", 5, None)?;
         assert_eq!(output, b"hello");
+        Ok(())
+    }
+
+    #[test]
+    fn two_initial_frames_can_already_justify_the_final_allocation() -> pyo3::PyResult<()> {
+        let mut output = Vec::new();
+        reserve_body(&mut output, 64 * 1024, 128 * 1024, Some(1024 * 1024))?;
+        assert_eq!(output.capacity(), 128 * 1024);
+        assert!(output.is_empty());
         Ok(())
     }
 
