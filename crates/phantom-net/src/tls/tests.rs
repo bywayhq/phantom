@@ -202,6 +202,30 @@ fn invalid_settings_fail_before_stream_io() -> TestResult<()> {
 }
 
 #[test]
+fn isolated_connectors_share_immutable_offers_and_scope_alps_to_alpn() -> TestResult<()> {
+    use std::sync::Arc;
+
+    let base = TlsConnector::new_with_roots(&v154_tcp_tls(), std::iter::empty::<&[u8]>())?;
+    let isolated = base.with_isolated_session_cache();
+    assert!(Arc::ptr_eq(&base.alpn_wire, &isolated.alpn_wire));
+    assert!(Arc::ptr_eq(
+        base.alps.as_ref().ok_or("missing ALPS")?,
+        isolated.alps.as_ref().ok_or("missing isolated ALPS")?,
+    ));
+    let http1 = isolated.with_alpn_protocols(&[Box::from(&b"http/1.1"[..])])?;
+    assert!(http1.alps.is_none());
+    assert!(isolated.alps.is_some());
+    assert!(Arc::ptr_eq(
+        base.tls13_key_shares.as_ref().ok_or("missing key shares")?,
+        http1
+            .tls13_key_shares
+            .as_ref()
+            .ok_or("missing HTTP/1 key shares")?,
+    ));
+    Ok(())
+}
+
+#[test]
 fn connector_debug_reports_alps_metadata_without_payload() -> TestResult<()> {
     const OPAQUE_ALPS_PAYLOAD: &[u8] = b"opaque-alps-marker-7f3c";
 
