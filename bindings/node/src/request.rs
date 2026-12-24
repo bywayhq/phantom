@@ -253,7 +253,7 @@ impl Prepared {
             _header_hooks,
         } = self;
 
-        if exchange.upload_state().is_some() {
+        if exchange.has_upload() {
             let exchange = Arc::clone(&exchange);
             drop(tokio::spawn(async move {
                 tokio::select! {

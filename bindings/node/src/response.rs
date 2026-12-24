@@ -70,7 +70,7 @@ pub(crate) struct Exchange {
     setting_up: AtomicBool,
     uploading: AtomicBool,
     header_hooks: AtomicBool,
-    upload: Mutex<Option<Arc<crate::upload::Upload>>>,
+    upload: OnceLock<Arc<crate::upload::Upload>>,
     cancellation: Notify,
     finished: Notify,
     body: Mutex<Option<RetainedBody>>,
@@ -89,7 +89,7 @@ impl Exchange {
             setting_up: AtomicBool::new(false),
             uploading: AtomicBool::new(false),
             header_hooks: AtomicBool::new(false),
-            upload: Mutex::new(None),
+            upload: OnceLock::new(),
             cancellation: Notify::new(),
             finished: Notify::new(),
             body: Mutex::new(None),
@@ -138,13 +138,7 @@ impl Exchange {
     }
 
     pub(crate) fn check(&self) -> Result<()> {
-        if self
-            .upload
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .is_some_and(|upload| upload.failed())
-        {
+        if self.upload.get().is_some_and(|upload| upload.failed()) {
             return Err(failure("UploadSource", "upload source failed"));
         }
         if self.cancelled.load(Ordering::Acquire) {
@@ -228,12 +222,7 @@ impl Exchange {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
-        if let Some(upload) = self
-            .upload
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-        {
+        if let Some(upload) = self.upload.get() {
             upload.stop();
         }
         if !self.reading.load(Ordering::Acquire) && !self.setting_up.load(Ordering::Acquire) {
@@ -252,9 +241,11 @@ impl Exchange {
     }
 
     pub(crate) fn upload(self: &Arc<Self>, upload: Arc<crate::upload::Upload>) {
-        self.uploading.store(true, Ordering::Release);
-        upload.bind(self);
-        *self.upload.lock().unwrap_or_else(PoisonError::into_inner) = Some(upload);
+        self.upload.get_or_init(|| {
+            self.uploading.store(true, Ordering::Release);
+            upload.bind(self);
+            upload
+        });
     }
 
     pub(crate) fn upload_settled(&self) {
@@ -281,11 +272,8 @@ impl Exchange {
         }
     }
 
-    pub(crate) fn upload_state(&self) -> Option<Arc<crate::upload::Upload>> {
-        self.upload
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+    pub(crate) fn has_upload(&self) -> bool {
+        self.upload.get().is_some()
     }
 
     pub(crate) async fn read(self: Arc<Self>, maximum: u32) -> Result<Option<Vec<u8>>> {
@@ -412,7 +400,7 @@ impl Exchange {
         }
     }
 
-    fn start_reading(self: &Arc<Self>) -> Result<Reading> {
+    fn start_reading(&self) -> Result<Reading<'_>> {
         if self
             .reading
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
@@ -423,7 +411,7 @@ impl Exchange {
                 "only one body read may be pending",
             ));
         }
-        Ok(Reading(Arc::clone(self)))
+        Ok(Reading(self))
     }
 }
 
@@ -473,9 +461,9 @@ fn append_body(
     Ok(())
 }
 
-struct Reading(Arc<Exchange>);
+struct Reading<'a>(&'a Exchange);
 
-impl Drop for Reading {
+impl Drop for Reading<'_> {
     fn drop(&mut self) {
         self.0.reading.store(false, Ordering::Release);
         if !self.0.is_active() && !self.0.setting_up.load(Ordering::Acquire) {
@@ -604,7 +592,9 @@ mod tests {
             _owner: None,
         };
         let upload = crate::upload::Upload::new(None);
+        assert!(!exchange.has_upload());
         exchange.upload(Arc::clone(&upload));
+        assert!(exchange.has_upload());
         exchange.cancel();
         drop(pending);
         assert_eq!(admission.available_permits(), 0);
