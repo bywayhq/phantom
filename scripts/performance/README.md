@@ -34,6 +34,38 @@ ends at the last sample. RSS does not measure allocation rate or establish a
 leak. The scheduled report also records Go heap allocation and parallel
 throughput with the Go test server in the measured process.
 
+## Group frequently used code on Linux
+
+This optional two-pass build uses Valgrind Callgrind, GNU nm and the LLD
+linker on x86-64 Linux. It groups functions used by the clients on fewer
+executable pages. It affects the three native libraries and the two Rust
+benchmark binaries. Downstream Rust applications link their own executables.
+
+Start with the unstripped release build above. Run from a checkout whose
+absolute path contains no commas. Use the same compiler, features and source
+for both builds. Choose a fresh target directory for the second build because
+Cargo can reuse cached outputs when only the wrapper or order files change.
+
+```sh
+python scripts/performance/layout.py
+PHANTOM_LAYOUT_DIR="$PWD/target/layout" \
+RUSTC_WRAPPER="$PWD/scripts/performance/layout-rustc.sh" \
+CARGO_TARGET_DIR="$PWD/target/ordered" PYO3_BUILD_EXTENSION_MODULE=1 \
+  scripts/dev/with-cargo-lock.sh cargo build --release --locked \
+  -p phantom-http -p phantom-go -p phantom-node -p phantom-python \
+  --lib --example benchmark-client --example benchmark-transport
+python scripts/performance/run.py --release target/ordered/release \
+  --baseline . --baseline-report target/default.jsonl \
+  --client-cpu 0 --peer-cpu 1 --count 600 --rounds 10 > target/ordered.jsonl
+python scripts/performance/compare.py target/default.jsonl target/ordered.jsonl --budget
+```
+
+Training exercises small and large HTTP/1 responses and multiplexed Rust
+HTTP/2 and HTTP/3 requests. Only training disables Node JIT and Go async
+preemption. Benchmark the resulting binaries with normal runtime settings.
+Regenerate the orders after code or toolchain changes. Compare measured RSS
+on your workload because symbol matching and page residency can vary.
+
 ## Linux qualification
 
 Build both checkouts with the command above. On a quiet Linux machine, pick

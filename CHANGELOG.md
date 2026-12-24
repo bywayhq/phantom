@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add an opt-in Linux build procedure to group frequently used client code
+  on fewer memory pages. See `scripts/performance/README.md`.
+
 - Share immutable TLS settings across connector clones. HTTP/3 body readers
   use a single demand permit and retain cleanup guards directly in the worker.
 - Share parsed request paths through `OriginForm::from_uri` and reduce HTTP/2
