@@ -252,6 +252,22 @@ class AsyncBufferedResponseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(invalid.text(encoding="latin-1"), "\u00ff")
             self.assertEqual(invalid.trailers, ResponseTrailers("complete", EXPECTED))
 
+    async def test_close_waits_for_buffered_body_and_abort_releases_it(self):
+        with server() as (peer, url):
+            async with AsyncClient(**OPTIONS) as client:
+                pending = asyncio.create_task(
+                    client.request_buffered("GET", url + "/stall", max_bytes=20)
+                )
+                self.assertTrue(await asyncio.to_thread(peer.entered.wait, 3))
+                with self.assertRaises(TimeoutError):
+                    await client.close(timeout_ms=10)
+                self.assertFalse(pending.done())
+                await client.abort(timeout_ms=1000)
+                with self.assertRaises(Error) as caught:
+                    await asyncio.wait_for(pending, 2)
+                self.assertIn(caught.exception.kind, ("client_closed", "body_closed"))
+                self.assertTrue(await asyncio.to_thread(peer.disconnected.wait, 3))
+
     async def test_cancellation_after_the_head_releases_the_response(self):
         with server() as (peer, url):
             async with AsyncClient(**OPTIONS) as client:
