@@ -104,40 +104,7 @@ impl generic::ContextExt for PythonRuntime {
     }
 }
 
-const SIGNAL_INTERVAL: Duration = Duration::from_millis(50);
-
 pub(super) fn wait_for_response<F, T>(py: Python<'_>, future: F) -> PyResult<T>
-where
-    F: Future<Output = PyResult<T>> + Send + 'static,
-    T: Send + 'static,
-{
-    let runtime = initialize()?;
-    // A callback already running inside Tokio cannot nest block_on.
-    if Handle::try_current().is_ok() {
-        return wait_on_worker(py, runtime, future);
-    }
-
-    let mut request = Box::pin(future);
-    loop {
-        let pending = request.as_mut();
-        let result = py.detach(move || {
-            runtime.block_on(async move { tokio::time::timeout(SIGNAL_INTERVAL, pending).await })
-        });
-        if let Ok(response) = result {
-            return response;
-        }
-        // Keep the same request and deadlines across signal checks.
-        if let Err(error) = py.check_signals() {
-            py.detach(move || {
-                let _entered = runtime.enter();
-                drop(request);
-            });
-            return Err(error);
-        }
-    }
-}
-
-fn wait_on_worker<F, T>(py: Python<'_>, runtime: &Handle, future: F) -> PyResult<T>
 where
     F: Future<Output = PyResult<T>> + Send + 'static,
     T: Send + 'static,
@@ -145,13 +112,13 @@ where
     use std::sync::mpsc::{RecvTimeoutError, sync_channel};
 
     let (sender, mut receiver) = sync_channel(1);
-    let task = runtime.spawn(async move {
+    let task = initialize()?.spawn(async move {
         let _ = sender.send(future.await);
     });
     // Reacquire the GIL periodically so a stalled server cannot suppress Ctrl-C.
     loop {
         let pending = &mut receiver;
-        match py.detach(move || pending.recv_timeout(SIGNAL_INTERVAL)) {
+        match py.detach(move || pending.recv_timeout(Duration::from_millis(50))) {
             Ok(result) => return result,
             Err(RecvTimeoutError::Timeout) => {
                 if let Err(error) = py.check_signals() {

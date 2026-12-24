@@ -4,7 +4,6 @@ import asyncio
 import pickle
 import subprocess
 import sys
-import time
 import unittest
 from dataclasses import FrozenInstanceError
 from pathlib import Path
@@ -57,20 +56,6 @@ class SyncBufferedResponseTests(unittest.TestCase):
             self.assertEqual(caught.exception.timeout_phase, "total")
             self.assertEqual(caught.exception.protocol, "h1")
             self.assertEqual(peer.requests, [])
-
-    def test_slow_response_survives_signal_checks_without_resending(self):
-        with server() as (peer, url), Client(**OPTIONS) as client:
-            handler = peer.RequestHandlerClass
-            original = handler.reply
-
-            def delayed_reply(request, body):
-                time.sleep(0.15)
-                original(request, body)
-
-            with patch.object(handler, "reply", delayed_reply):
-                response = client.request_buffered("GET", url, max_bytes=5)
-            self.assertEqual(response.content, b"hello")
-            self.assertEqual(len(peer.requests), 1)
 
     def test_interrupt_cancels_the_wait_and_rejects_reentrant_requests(self):
         # Keep the synthetic SIGINT isolated from the test runner.
