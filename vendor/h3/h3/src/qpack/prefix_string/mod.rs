@@ -12,10 +12,9 @@ pub use self::bitwin::BitWindow;
 
 pub use self::{
     decode::{Error as HuffmanDecodingError, HpackStringDecode},
-    encode::{Error as HuffmanEncodingError, HpackStringEncode},
+    encode::Error as HuffmanEncodingError,
 };
 
-use crate::proto::coding::BufMutExt;
 use crate::qpack::prefix_int::{self, Error as IntegerError};
 
 #[derive(Debug, PartialEq)]
@@ -60,11 +59,9 @@ pub fn decode<B: Buf>(size: u8, buf: &mut B) -> Result<Vec<u8>, Error> {
 }
 
 pub fn encode<B: BufMut>(size: u8, flags: u8, value: &[u8], buf: &mut B) -> Result<(), Error> {
-    let encoded = Vec::from(value).hpack_encode()?;
-    prefix_int::encode(size - 1, flags << 1 | 1, encoded.len().try_into()?, buf);
-    for byte in encoded {
-        buf.write(byte);
-    }
+    let length = encode::encoded_len(value);
+    prefix_int::encode(size - 1, flags << 1 | 1, length, buf);
+    encode::write(value, buf);
     Ok(())
 }
 
@@ -74,10 +71,10 @@ pub fn encode_if_smaller<B: BufMut>(
     value: &[u8],
     buf: &mut B,
 ) -> Result<(), Error> {
-    let encoded = Vec::from(value).hpack_encode()?;
-    if encoded.len() < value.len() {
-        prefix_int::encode(size - 1, flags << 1 | 1, encoded.len().try_into()?, buf);
-        buf.put_slice(&encoded);
+    let length = encode::encoded_len(value);
+    if length < value.len() as u64 {
+        prefix_int::encode(size - 1, flags << 1 | 1, length, buf);
+        encode::write(value, buf);
     } else {
         prefix_int::encode(size - 1, flags << 1, value.len().try_into()?, buf);
         buf.put_slice(value);

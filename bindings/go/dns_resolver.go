@@ -155,7 +155,7 @@ func NewDNSResolver(lookup DNSLookup, options DNSResolverOptions) (*DNSResolver,
 	if err := native.LoadDNS(); err != nil {
 		return nil, nativeBoundaryError(err)
 	}
-	pump.once.Do(func() { pump.pending = make(map[uint64]pendingOperation); go completionPump() })
+	pump.once.Do(startCompletionPump)
 	pump.mu.Lock()
 	defer pump.mu.Unlock()
 	if pump.failure != nil {
@@ -172,7 +172,7 @@ func NewDNSResolver(lookup DNSLookup, options DNSResolverOptions) (*DNSResolver,
 		return nil, &Error{Kind: "native_abi"}
 	}
 	owner := &DNSResolver{id: reply.Operation, lookup: lookup, active: make(map[uint64]context.CancelFunc), causes: make(map[uint64]error), channel: make(chan completion, 2), drained: make(chan struct{}), settled: make(chan struct{})}
-	pump.pending[owner.id] = pendingOperation{channel: owner.channel}
+	registerOperation(owner.id, pendingOperation{channel: owner.channel})
 	go owner.run()
 	return owner, nil
 }

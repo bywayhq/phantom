@@ -353,8 +353,8 @@ impl NativeClient {
         maximum: usize,
     ) -> PyResult<Bound<'py, PyAny>> {
         self.bind_tcp_connector(py)?;
-        let dispatch = request::prepare_buffered(self, method, url)?;
-        runtime::future_into_py(py, dispatch.buffered(maximum))
+        let dispatch = request::prepare_buffered(self, method, url, maximum)?;
+        runtime::future_into_py(py, dispatch)
     }
 
     #[pyo3(signature = (method, url, maximum))]
@@ -366,8 +366,8 @@ impl NativeClient {
         maximum: usize,
     ) -> PyResult<(crate::response::NativeResponse, phantom::Bytes)> {
         self.bind_tcp_connector(py)?;
-        let dispatch = request::prepare_buffered(self, method, url)?;
-        runtime::wait_for_response(py, dispatch.buffered(maximum))
+        let dispatch = request::prepare_buffered(self, method, url, maximum)?;
+        runtime::wait_for_response(py, dispatch)
     }
 
     #[pyo3(signature = (url, protocol, headers, maximum_frame_bytes, maximum_message_bytes, maximum_fragments, inherit_handshake_timeout, handshake_timeout_ms, maximum_connection_failures, retry_delay_ms, inherit_proxy=true, proxy=None, proxy_username=None, proxy_password=None, permessage_deflate=false, *, route=None, compression=None))]

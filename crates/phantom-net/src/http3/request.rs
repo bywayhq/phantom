@@ -156,7 +156,7 @@ pub(super) fn validate_profiled_request_body(
     method: Method,
     authority: &str,
     target: OriginForm,
-    headers: Vec<RequestHeader>,
+    headers: &[RequestHeader],
     metadata: Option<RequestBodyMetadata>,
 ) -> Result<(), Http3Error> {
     validate_profiled_request_body_with_trailers(
@@ -175,7 +175,7 @@ pub(super) fn validate_profiled_request_body_with_trailers(
     method: Method,
     authority: &str,
     target: OriginForm,
-    headers: Vec<RequestHeader>,
+    headers: &[RequestHeader],
     metadata: Option<RequestBodyMetadata>,
     trailers: Vec<RequestHeader>,
 ) -> Result<(), Http3Error> {
@@ -184,7 +184,7 @@ pub(super) fn validate_profiled_request_body_with_trailers(
             "body-produced HTTP/3 request trailers require source-aware validation",
         ));
     }
-    prepare_profiled_request_head(
+    validate_profiled_request_head(
         request_settings,
         method,
         authority,
@@ -201,12 +201,12 @@ pub(super) fn validate_profiled_request_body_source_with_trailers(
     method: Method,
     authority: &str,
     target: OriginForm,
-    headers: Vec<RequestHeader>,
+    headers: &[RequestHeader],
     body: Option<&RequestBody>,
     trailers: Vec<RequestHeader>,
 ) -> Result<(), Http3Error> {
     PreparedTrailers::validate_body_plan(body, &trailers)?;
-    prepare_profiled_request_head(
+    validate_profiled_request_head(
         request_settings,
         method,
         authority,
@@ -217,13 +217,10 @@ pub(super) fn validate_profiled_request_body_source_with_trailers(
     PreparedTrailers::new(trailers).map(drop)
 }
 
-fn prepare_profiled_request_head(
-    request_settings: &Http3RequestSettings,
+fn profiled_target(
     method: Method,
     authority: &str,
     target: OriginForm,
-    headers: Vec<RequestHeader>,
-    metadata: Option<RequestBodyMetadata>,
 ) -> Result<Request<()>, Http3Error> {
     if authority.as_bytes().contains(&b'@') {
         return Err(invalid("HTTP/3 request authority contains userinfo"));
@@ -237,12 +234,50 @@ fn prepare_profiled_request_head(
         .path_and_query(target.into_path_and_query())
         .build()
         .map_err(|_| invalid("HTTP/3 request URI is invalid"))?;
-    let headers = ValidatedHeaders::new(headers, metadata, request_settings.cookie_crumbs)?;
-
     let mut request = Request::new(());
     *request.method_mut() = method;
     *request.uri_mut() = uri;
     *request.version_mut() = Version::HTTP_3;
+    Ok(request)
+}
+
+fn validate_profiled_request_head(
+    request_settings: &Http3RequestSettings,
+    method: Method,
+    authority: &str,
+    target: OriginForm,
+    headers: &[RequestHeader],
+    metadata: Option<RequestBodyMetadata>,
+) -> Result<(), Http3Error> {
+    let request = profiled_target(method, authority, target)?;
+    // Only cookie splitting can expand the bounded field list beyond HeaderMap
+    // capacity. In that case preflight must exercise the same map insertion.
+    if request_settings.cookie_crumbs == Http3CookieCrumbs::Split
+        && headers
+            .iter()
+            .any(|header| header.name() == COOKIE.as_str())
+    {
+        ValidatedHeaders::new(headers, metadata, request_settings.cookie_crumbs)?
+            .populate(&mut HeaderMap::new())?;
+    } else {
+        validate_fields(headers, metadata, |_, _| {})?;
+    }
+    let order = pseudo_header_order(request_settings)?;
+    validate_request_target(&request)?;
+    validate_order(&order)
+}
+
+fn prepare_profiled_request_head(
+    request_settings: &Http3RequestSettings,
+    method: Method,
+    authority: &str,
+    target: OriginForm,
+    headers: Vec<RequestHeader>,
+    metadata: Option<RequestBodyMetadata>,
+) -> Result<Request<()>, Http3Error> {
+    let mut request = profiled_target(method, authority, target)?;
+    let headers = ValidatedHeaders::new(&headers, metadata, request_settings.cookie_crumbs)?;
+
     headers.populate(request.headers_mut())?;
     request
         .extensions_mut()
@@ -490,7 +525,7 @@ pub(super) fn prepare_extended_connect(
         .path_and_query(target.into_path_and_query())
         .build()
         .map_err(|_| invalid("HTTP/3 request URI is invalid"))?;
-    let headers = ValidatedHeaders::new(headers, None, request_settings.cookie_crumbs)?;
+    let headers = ValidatedHeaders::new(&headers, None, request_settings.cookie_crumbs)?;
 
     let mut request = Request::new(());
     *request.method_mut() = Method::CONNECT;
@@ -545,6 +580,10 @@ fn validate_pseudo_header_order(request: &Request<()>) -> Result<(), Http3Error>
     let Some(order) = request.extensions().get::<RequestPseudoHeaderOrder>() else {
         return Ok(());
     };
+    validate_order(order)
+}
+
+fn validate_order(order: &RequestPseudoHeaderOrder) -> Result<(), Http3Error> {
     let expected = [
         RequestPseudoHeader::Method,
         RequestPseudoHeader::Authority,
@@ -579,82 +618,93 @@ fn header_maps_agree(left: &HeaderMap, right: &HeaderMap) -> bool {
         })
 }
 
+/// Count fields before cookie splitting, including generated framing fields.
+fn validate_fields(
+    headers: &[RequestHeader],
+    metadata: Option<RequestBodyMetadata>,
+    mut emit: impl FnMut(HeaderName, HeaderValue),
+) -> Result<(), Http3Error> {
+    let mut length = None;
+    let mut expect = None;
+    let mut lengths = headers
+        .iter()
+        .filter(|header| header.name().eq_ignore_ascii_case(CONTENT_LENGTH.as_str()));
+    if let Some(header) = lengths.next() {
+        if lengths.next().is_some() {
+            return Err(invalid(
+                "HTTP/3 request contains multiple content-length fields",
+            ));
+        }
+        let body_len = exact_body_length(metadata)?;
+        let expected = body_len.to_string();
+        if header.value() != expected.as_bytes() {
+            return Err(invalid(
+                "HTTP/3 request content-length does not match the request body",
+            ));
+        }
+    } else if let Some(body_len) = metadata.and_then(RequestBodyMetadata::exact_length)
+        && body_len != 0
+    {
+        length = Some(RequestHeader::new("content-length", body_len.to_string()));
+    }
+    if metadata
+        .and_then(RequestBodyMetadata::continue_wait)
+        .is_some()
+    {
+        // A caller's own field takes the expectation's place; it must
+        // say what the request then does.
+        let mut expectations = headers
+            .iter()
+            .filter(|header| header.name().eq_ignore_ascii_case(EXPECT.as_str()));
+        match (expectations.next(), expectations.next()) {
+            (None, _) => expect = Some(RequestHeader::new("expect", "100-continue")),
+            (Some(header), None) if is_continue_expectation(header.value()) => {}
+            _ => return Err(invalid("HTTP/3 request expect field is not 100-continue")),
+        }
+    }
+    if headers.len() + usize::from(length.is_some()) + usize::from(expect.is_some())
+        > MAX_REQUEST_HEADERS
+    {
+        return Err(invalid("HTTP/3 request has too many headers"));
+    }
+
+    let mut total_bytes = 0usize;
+    for header in headers.iter().chain(length.iter()).chain(expect.iter()) {
+        total_bytes = total_bytes
+            .checked_add(header.name().len())
+            .and_then(|size| size.checked_add(header.value().len()))
+            .ok_or_else(|| invalid("HTTP/3 request headers are too large"))?;
+        if total_bytes > MAX_REQUEST_HEADER_BYTES {
+            return Err(invalid("HTTP/3 request headers are too large"));
+        }
+        let name = HeaderName::from_lowercase(header.name().as_bytes()).map_err(|_| {
+            if header.name().bytes().any(|byte| byte.is_ascii_uppercase()) {
+                invalid("HTTP/3 request header names must be lowercase")
+            } else {
+                invalid("HTTP/3 request header name is invalid")
+            }
+        })?;
+        let mut value = HeaderValue::from_maybe_shared(header.shared_value())
+            .map_err(|_| invalid("HTTP/3 request header value is invalid"))?;
+        value.set_sensitive(header.is_sensitive());
+        validate_field(&name, &value)?;
+        emit(name, value);
+    }
+    Ok(())
+}
+
 struct ValidatedHeaders {
     ordered: Vec<(HeaderName, HeaderValue)>,
 }
 
 impl ValidatedHeaders {
-    /// Validates `headers` in order, splitting each `cookie` field into
-    /// crumbs when `cookie_crumbs` asks for it.
-    ///
-    /// The count and size limits apply to the fields as supplied, before any
-    /// split.
     fn new(
-        mut headers: Vec<RequestHeader>,
+        headers: &[RequestHeader],
         metadata: Option<RequestBodyMetadata>,
         cookie_crumbs: Http3CookieCrumbs,
     ) -> Result<Self, Http3Error> {
-        let mut lengths = headers
-            .iter()
-            .filter(|header| header.name().eq_ignore_ascii_case(CONTENT_LENGTH.as_str()));
-        if let Some(header) = lengths.next() {
-            if lengths.next().is_some() {
-                return Err(invalid(
-                    "HTTP/3 request contains multiple content-length fields",
-                ));
-            }
-            let body_len = exact_body_length(metadata)?;
-            let expected = body_len.to_string();
-            if header.value() != expected.as_bytes() {
-                return Err(invalid(
-                    "HTTP/3 request content-length does not match the request body",
-                ));
-            }
-        } else if let Some(body_len) = metadata.and_then(RequestBodyMetadata::exact_length)
-            && body_len != 0
-        {
-            headers.push(RequestHeader::new("content-length", body_len.to_string()));
-        }
-        if metadata
-            .and_then(RequestBodyMetadata::continue_wait)
-            .is_some()
-        {
-            // A caller's own field takes the expectation's place; it must
-            // say what the request then does.
-            let mut expectations = headers
-                .iter()
-                .filter(|header| header.name().eq_ignore_ascii_case(EXPECT.as_str()));
-            match (expectations.next(), expectations.next()) {
-                (None, _) => headers.push(RequestHeader::new("expect", "100-continue")),
-                (Some(header), None) if is_continue_expectation(header.value()) => {}
-                _ => return Err(invalid("HTTP/3 request expect field is not 100-continue")),
-            }
-        }
-        if headers.len() > MAX_REQUEST_HEADERS {
-            return Err(invalid("HTTP/3 request has too many headers"));
-        }
-
-        let mut total_bytes = 0usize;
-        let mut ordered = Vec::with_capacity(headers.len());
-        for mut header in headers {
-            total_bytes = total_bytes
-                .checked_add(header.name().len())
-                .and_then(|size| size.checked_add(header.value().len()))
-                .ok_or_else(|| invalid("HTTP/3 request headers are too large"))?;
-            if total_bytes > MAX_REQUEST_HEADER_BYTES {
-                return Err(invalid("HTTP/3 request headers are too large"));
-            }
-            let name = HeaderName::from_lowercase(header.name().as_bytes()).map_err(|_| {
-                if header.name().bytes().any(|byte| byte.is_ascii_uppercase()) {
-                    invalid("HTTP/3 request header names must be lowercase")
-                } else {
-                    invalid("HTTP/3 request header name is invalid")
-                }
-            })?;
-            let mut value = HeaderValue::from_maybe_shared(header.take_value())
-                .map_err(|_| invalid("HTTP/3 request header value is invalid"))?;
-            value.set_sensitive(header.is_sensitive());
-            validate_field(&name, &value)?;
+        let mut ordered = Vec::with_capacity(headers.len().min(MAX_REQUEST_HEADERS));
+        validate_fields(headers, metadata, |name, value| {
             if name == COOKIE && cookie_crumbs == Http3CookieCrumbs::Split {
                 // Crumbs are not marked sensitive, because the QPACK encoder
                 // sends a sensitive field as a never-indexed literal. Their
@@ -678,7 +728,7 @@ impl ValidatedHeaders {
             } else {
                 ordered.push((name, value));
             }
-        }
+        })?;
         Ok(Self { ordered })
     }
 
