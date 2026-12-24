@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Share immutable TLS settings across connector clones. HTTP/3 body readers
+  use a single demand permit and retain cleanup guards directly in the worker.
 - Share parsed request paths through `OriginForm::from_uri` and reduce HTTP/2
   and HTTP/3 header validation work.
 - Reduce Go header allocations, Node.js upload locking, and Python buffered

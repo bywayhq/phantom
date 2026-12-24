@@ -2,7 +2,7 @@ use std::{
     any::Any,
     future::{Future, pending, poll_fn},
     pin::Pin,
-    sync::Arc,
+    sync::{Arc, Mutex, PoisonError, Weak},
     task::Poll,
 };
 
@@ -35,11 +35,13 @@ pub(super) enum BodyEvent {
     TaskError(JoinError),
 }
 
+type CleanupGuards = Mutex<Vec<Box<dyn Any + Send>>>;
+
 pub(super) struct BodyTask {
     demand: Arc<Notify>,
     events: mpsc::Receiver<BodyEvent>,
     _cancel: watch::Sender<()>,
-    cleanup_guards: mpsc::UnboundedSender<Box<dyn Any + Send>>,
+    cleanup_guards: Weak<CleanupGuards>,
     worker: Option<JoinHandle<()>>,
     pending: bool,
 }
@@ -59,7 +61,8 @@ impl BodyTask {
         let demands = Arc::clone(&demand);
         let (events, receiver) = mpsc::channel(BODY_EVENT_CAPACITY);
         let (cancel, cancellation) = watch::channel(());
-        let (cleanup_guards, retained) = mpsc::unbounded_channel();
+        let retained = Arc::new(CleanupGuards::default());
+        let cleanup_guards = Arc::downgrade(&retained);
 
         let task = async move {
             let _retained = retained;
@@ -97,7 +100,14 @@ impl BodyTask {
     where
         T: Send + 'static,
     {
-        let _ = self.cleanup_guards.send(Box::new(value));
+        // Only the worker owns the guards. A late registration after cleanup
+        // must release its admission permit immediately.
+        if let Some(guards) = self.cleanup_guards.upgrade() {
+            guards
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Box::new(value));
+        }
     }
 
     pub(super) fn poll_event(
@@ -471,17 +481,38 @@ mod tests {
     }
 
     #[test]
+    fn stream_cleanup_releases_current_and_late_guards() {
+        let retained = Arc::new(CleanupGuards::default());
+        let task = BodyTask {
+            demand: Arc::new(Notify::new()),
+            events: mpsc::channel(1).1,
+            _cancel: watch::channel(()).0,
+            cleanup_guards: Arc::downgrade(&retained),
+            worker: None,
+            pending: false,
+        };
+        let permit = Arc::new(());
+        task.retain_until_cleanup(Arc::clone(&permit));
+        task.retain_until_cleanup(Arc::clone(&permit));
+        assert_eq!(Arc::strong_count(&permit), 3);
+        drop(retained);
+        assert_eq!(Arc::strong_count(&permit), 1);
+        task.retain_until_cleanup(Arc::clone(&permit));
+        assert_eq!(Arc::strong_count(&permit), 1);
+    }
+
+    #[test]
     fn frame_arriving_during_demand_submission_allows_the_next_demand() {
         let demand = Arc::new(Notify::new());
         let demands = Arc::clone(&demand);
         let (events, receiver) = mpsc::channel(BODY_EVENT_CAPACITY);
         let (cancel, _) = watch::channel(());
-        let (cleanup_guards, _retained) = mpsc::unbounded_channel();
+        let retained = Arc::new(CleanupGuards::default());
         let mut task = BodyTask {
             demand,
             events: receiver,
             _cancel: cancel,
-            cleanup_guards,
+            cleanup_guards: Arc::downgrade(&retained),
             worker: None,
             pending: false,
         };
