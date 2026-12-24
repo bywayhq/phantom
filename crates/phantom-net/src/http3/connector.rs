@@ -2111,7 +2111,7 @@ impl Http3Connector {
             method,
             authority,
             target.clone(),
-            headers.to_vec(),
+            headers,
             body,
         )
         .map_err(Http3ConnectorError::transaction)
@@ -2140,7 +2140,7 @@ impl Http3Connector {
             method,
             authority,
             target.clone(),
-            headers.to_vec(),
+            headers,
             body,
             trailers.to_vec(),
         )
@@ -2170,7 +2170,7 @@ impl Http3Connector {
             method,
             authority,
             target.clone(),
-            headers.to_vec(),
+            headers,
             body,
             trailers.to_vec(),
         )

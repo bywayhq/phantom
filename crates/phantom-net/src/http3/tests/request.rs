@@ -551,7 +551,7 @@ fn invalid_static_trailers_fail_during_preparation() -> TestResult<()> {
         http::Method::POST,
         TEST_SERVER_NAME,
         OriginForm::parse("/trailers")?,
-        Vec::new(),
+        &[],
         Some(body.metadata()),
         Vec::new(),
     )
@@ -686,6 +686,35 @@ async fn rejects_disagreeing_order_extensions_before_connecting() -> TestResult<
 }
 
 #[test]
+fn preflight_matches_dispatch_when_split_cookies_exceed_map_capacity() -> TestResult<()> {
+    let mut settings = chrome::v154_http3_request();
+    settings.cookie_crumbs = phantom_profile::Http3CookieCrumbs::Split;
+    let headers = vec![RequestHeader::new("cookie", ";".repeat(32_760))];
+    let preflight = expected_http3_error(
+        crate::http3::request::validate_profiled_request_body(
+            &settings,
+            Method::GET,
+            TEST_SERVER_NAME,
+            OriginForm::parse("/")?,
+            &headers,
+            None,
+        ),
+        "preflight accepted an oversized split list",
+    )?;
+    let dispatch = expected_http3_error(
+        crate::http3::request::prepare_get(
+            &settings,
+            TEST_SERVER_NAME,
+            OriginForm::parse("/")?,
+            headers,
+        ),
+        "dispatch accepted an oversized split list",
+    )?;
+    assert_eq!(preflight.to_string(), dispatch.to_string());
+    Ok(())
+}
+
+#[test]
 fn ordered_get_rejects_invalid_input_before_network_setup() -> TestResult<()> {
     let settings = chrome::v154_http3_request();
     let cases = [
@@ -721,6 +750,17 @@ fn ordered_get_rejects_invalid_input_before_network_setup() -> TestResult<()> {
         ),
     ];
     for (authority, headers, description) in cases {
+        let preflight = expected_http3_error(
+            crate::http3::request::validate_profiled_request_body(
+                &settings,
+                Method::GET,
+                authority,
+                OriginForm::parse("/")?,
+                &headers,
+                None,
+            ),
+            description,
+        )?;
         let error = expected_http3_error(
             crate::http3::request::prepare_get(
                 &settings,
@@ -730,6 +770,7 @@ fn ordered_get_rejects_invalid_input_before_network_setup() -> TestResult<()> {
             ),
             description,
         )?;
+        assert_eq!(preflight.to_string(), error.to_string(), "{description}");
         assert_eq!(error.kind(), Http3ErrorKind::Request, "{description}");
     }
 
