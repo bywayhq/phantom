@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Share parsed request paths through `OriginForm::from_uri` and reduce HTTP/2
+  and HTTP/3 header validation work.
+- Reduce Go header allocations, Node.js upload locking, and Python buffered
+  response allocation and header conversion overhead.
+
 - Share canonical host names and reuse the bundled root identity across clients.
 - Avoid redundant Go body cleanup at EOF, defer Node.js response metadata until
   first access, and create synchronous Python event loops on demand.
