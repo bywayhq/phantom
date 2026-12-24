@@ -28,5 +28,6 @@ received-trailers.patch
 received-field-validation.patch
 buffered-write-tests.patch
 buffered-write-finish.patch
+direct-qpack-strings.patch
 supported-rust-version.patch
 publish-identity.patch

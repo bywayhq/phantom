@@ -22,6 +22,12 @@ and focused package tests work without packaging rewrites.
 - Package versions: `h3 0.0.8`, `h3-quinn 0.0.10`
 - The upstream MIT license remains in `LICENSE`.
 
+## QPACK string encoding
+
+`direct-qpack-strings.patch` counts Huffman bits before encoding and writes
+the selected representation directly into the destination. The original
+encoder remains a test oracle for byte order, code lengths and padding.
+
 ## Supported Rust version
 
 `supported-rust-version.patch` sets the standalone workspace packages to
@@ -36,9 +42,9 @@ engine minimum or proof that every isolated core feature needs Rust 1.88.
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
-renames the package (`h3` becomes `phantom-h3` at `0.0.8-phantom.20`,
-`h3-datagram` becomes `phantom-h3-datagram` at `0.0.2-phantom.20`, `h3-quinn`
-becomes `phantom-h3-quinn` at `0.0.10-phantom.20`), keeps the upstream library
+renames the package (`h3` becomes `phantom-h3` at `0.0.8-phantom.21`,
+`h3-datagram` becomes `phantom-h3-datagram` at `0.0.2-phantom.21`, `h3-quinn`
+becomes `phantom-h3-quinn` at `0.0.10-phantom.21`), keeps the upstream library
 name so source, tests, and examples are unchanged, and points the repository
 metadata at Phantom. It removes the upstream documentation link, keeps Cargo's
 reserved archive files out of the packaged crate, and records the upstream

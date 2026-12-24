@@ -14,12 +14,14 @@ struct EncodeValue {
     bit_count: u32,
 }
 
+#[cfg(test)]
 #[derive(Clone, Debug)]
 struct HuffmanEncoder {
     buffer_pos: BitWindow,
     buffer: Vec<u8>,
 }
 
+#[cfg(test)]
 impl HuffmanEncoder {
     fn new() -> HuffmanEncoder {
         HuffmanEncoder {
@@ -84,6 +86,7 @@ impl HuffmanEncoder {
 ///
 /// The bits to be written to are expected to be set to 1 when calling this function. Similarly,
 /// this function maintains the invariant that unused bits in the output bytes are set to 1.
+#[cfg(test)]
 fn write_bits(out: &mut [u8], pos: &BitWindow, value: u8) {
     debug_assert!(pos.bit < 8);
     debug_assert!(pos.count <= 8);
@@ -109,7 +112,9 @@ fn write_bits(out: &mut [u8], pos: &BitWindow, value: u8) {
     }
 }
 
+#[cfg(test)]
 const PAD_RIGHT: [u8; 9] = [0, 1, 3, 7, 15, 31, 63, 127, 255];
+#[cfg(test)]
 const PAD_LEFT: [u8; 9] = [0, 128, 192, 224, 240, 248, 252, 254, 255];
 
 macro_rules! bits_encode {
@@ -382,10 +387,57 @@ const HPACK_STRING: [EncodeValue; 256] = bits_encode![
     ( 26 => [0b1111_1111, 0b1111_1111, 0b1111_1011, 0b0000_0010]),
 ];
 
+// The last byte in each source codeword is right-aligned.
+const CODES: [(u64, u32); 256] = {
+    let mut codes = [(0, 0); 256];
+    let mut i = 0;
+    while i < codes.len() {
+        let entry = &HPACK_STRING[i];
+        let mut code = 0;
+        let mut j = 0;
+        let mut remaining = entry.bit_count;
+        while j < entry.buffer.len() {
+            let width = if remaining < 8 { remaining } else { 8 };
+            code = (code << width) | entry.buffer[j] as u64;
+            remaining -= width;
+            j += 1;
+        }
+        codes[i] = (code, entry.bit_count);
+        i += 1;
+    }
+    codes
+};
+
+pub(super) fn encoded_len(value: &[u8]) -> u64 {
+    let bits: u64 = value.iter().map(|&b| u64::from(CODES[b as usize].1)).sum();
+    bits.div_ceil(8)
+}
+
+pub(super) fn write(value: &[u8], out: &mut impl bytes::BufMut) {
+    // At most seven pending bits plus a 30-bit codeword.
+    let mut bits = 0u64;
+    let mut pending = 0;
+    for &byte in value {
+        let (code, width) = CODES[byte as usize];
+        bits = (bits << width) | code;
+        pending += width;
+        while pending >= 8 {
+            pending -= 8;
+            out.put_u8((bits >> pending) as u8);
+        }
+    }
+    if pending != 0 {
+        let padding = 8 - pending;
+        out.put_u8(((bits << padding) | ((1 << padding) - 1)) as u8);
+    }
+}
+
+#[cfg(test)]
 pub trait HpackStringEncode {
     fn hpack_encode(&self) -> Result<Vec<u8>, Error>;
 }
 
+#[cfg(test)]
 impl HpackStringEncode for Vec<u8> {
     fn hpack_encode(&self) -> Result<Vec<u8>, Error> {
         let mut encoder = HuffmanEncoder::new();
@@ -401,6 +453,20 @@ mod tests {
     #![allow(clippy::identity_op)]
 
     use super::*;
+
+    #[test]
+    fn direct_encoding_matches_reference_for_every_symbol_and_alignment() {
+        for offset in 0..8 {
+            let mut input = vec![b'0'; offset];
+            input.extend(0..=255);
+            for len in 0..=input.len() {
+                let mut actual = Vec::new();
+                write(&input[..len], &mut actual);
+                assert_eq!(encoded_len(&input[..len]), actual.len() as u64);
+                assert_eq!(actual, input[..len].to_vec().hpack_encode().unwrap());
+            }
+        }
+    }
 
     #[test]
     fn test_set_bits() {
