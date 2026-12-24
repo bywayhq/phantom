@@ -197,6 +197,27 @@ func TestBodyBoundCancellationAndConcurrentClose(t *testing.T) {
 	}
 }
 
+func TestSequentialRequestsWakeIdlePumpForHeadersAndBody(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, r.URL.Path)
+	}))
+	defer server.Close()
+	client := newClient(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	for i := range 16 {
+		path := fmt.Sprintf("/%d", i)
+		response, err := client.Do(ctx, NewGetRequest(server.URL+path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := response.Body.ReadAll(len(path))
+		if err != nil || string(data) != path {
+			t.Fatalf("read %s: %q, %v", path, data, err)
+		}
+	}
+}
+
 func TestConcurrentRequestsKeepTheirOwnHeadersAndBufferedBodies(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, r.URL.Path+":"+r.Header.Get("X-Tag"))

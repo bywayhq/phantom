@@ -49,7 +49,7 @@ func newTCPConnector(dial func(context.Context, string, string) (net.Conn, error
 	if err := native.LoadTCP(); err != nil {
 		return nil, nativeBoundaryError(err)
 	}
-	pump.once.Do(func() { pump.pending = make(map[uint64]pendingOperation); go completionPump() })
+	pump.once.Do(startCompletionPump)
 	pump.mu.Lock()
 	defer pump.mu.Unlock()
 	if pump.failure != nil {
@@ -66,7 +66,7 @@ func newTCPConnector(dial func(context.Context, string, string) (net.Conn, error
 		return nil, &Error{Kind: "native_abi"}
 	}
 	owner := &tcpConnector{id: reply.Operation, dial: dial, maximum: maximum, active: make(map[uint64]context.CancelFunc), connections: make(map[uint64]*tcpConnection), causes: make(map[tcpCauseKey]error), channel: make(chan completion, 2), settled: make(chan struct{})}
-	pump.pending[owner.id] = pendingOperation{channel: owner.channel}
+	registerOperation(owner.id, pendingOperation{channel: owner.channel})
 	go owner.run()
 	return owner, nil
 }

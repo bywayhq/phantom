@@ -38,13 +38,37 @@ var pump struct {
 	failure       error
 }
 
+var pumpReady = sync.NewCond(&pump.mu)
+
+func startCompletionPump() {
+	pump.pending = make(map[uint64]pendingOperation)
+	go completionPump()
+}
+
+// The caller holds pump.mu across submission and registration.
+func registerOperation(id uint64, waiter pendingOperation) {
+	pump.pending[id] = waiter
+	if len(pump.pending) == 1 {
+		pumpReady.Signal()
+	}
+}
+
 func completionPump() {
 	arena := make([]byte, maxMetadata)
 	data := make([]byte, max(maxChunk, native.BufferedReadCapacity()))
 	fields := make([]native.OutputField, maxMetadata/int(unsafe.Sizeof(native.OutputField{})))
 	hops := make([]native.Hop, maxMetadata/int(unsafe.Sizeof(native.Hop{})))
 	var record native.Event
+	idle := true
 	for {
+		if idle {
+			// Park in Go between operations, leaving the OS thread free.
+			pump.mu.Lock()
+			for len(pump.pending) == 0 {
+				pumpReady.Wait()
+			}
+			pump.mu.Unlock()
+		}
 		record = native.Event{}
 		err := nativeWaitEvent(&record, fields, hops, arena, data)
 		callbackDelivered := err == nil && (record.Kind == 6 || record.Kind == 7 || record.Kind == 8)
@@ -97,7 +121,7 @@ func completionPump() {
 			cancel = pump.headerCancels[event.Operation]
 			delete(pump.headerCancels, event.Operation)
 		}
-		idle := len(pump.pending) == 0
+		idle = len(pump.pending) == 0
 		pump.mu.Unlock()
 		if cancel != nil {
 			cancel()
@@ -118,9 +142,8 @@ func completionPump() {
 				}
 			}
 			channel <- event
-			if event.kind == 1 || event.kind == 4 || idle {
-				// Give an upload producer or the last waiter a turn before
-				// entering another blocking native wait.
+			if !idle && (event.kind == 1 || event.kind == 4) {
+				// Give an upload producer a turn before blocking in native code.
 				runtime.Gosched()
 			}
 		} else {
@@ -169,7 +192,7 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 	if err := ensureNativeIdentity(); err != nil {
 		return err
 	}
-	pump.once.Do(func() { pump.pending = make(map[uint64]pendingOperation); go completionPump() })
+	pump.once.Do(startCompletionPump)
 	// Register before the pump can dispatch a very fast completion.
 	pump.mu.Lock()
 	if err := ctx.Err(); err != nil {
@@ -196,7 +219,7 @@ func performOperation(ctx context.Context, submit func() (uint64, error), starte
 	} else {
 		channel = terminalChannels.Get().(chan completion)
 	}
-	pump.pending[operation] = pendingOperation{channel: channel, output: options.output, reserve: options.reserve}
+	registerOperation(operation, pendingOperation{channel: channel, output: options.output, reserve: options.reserve})
 	if hooks != nil {
 		if pump.headerCancels == nil {
 			pump.headerCancels = make(map[uint64]context.CancelFunc)
