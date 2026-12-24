@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.8.1 - 2026-12-24
+
 - Reduce HTTP/3 header allocations, park the idle Go completion pump and
   simplify lifecycle tracking for buffered Python requests.
 - Support optional packed relative relocations in Linux layout builds.

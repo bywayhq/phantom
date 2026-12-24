@@ -1107,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-http"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "base64 0.23.1",
  "brotli",
@@ -1153,7 +1153,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-net"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "brotli",
  "bytes",
@@ -1190,11 +1190,11 @@ dependencies = [
 
 [[package]]
 name = "phantom-profile"
-version = "0.8.0"
+version = "0.8.1"
 
 [[package]]
 name = "phantom-quic-btls"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "bytes",
  "foreign-types",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-testkit"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "phantom-profile",
  "tokio",
