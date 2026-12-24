@@ -295,9 +295,9 @@ pub(crate) struct TlsConnector {
     backend: BoringConnector,
     server_authentication: ServerAuthentication,
     peer_role: crate::connection_diagnostics::TlsPeerRole,
-    alpn_wire: Box<[u8]>,
-    alps: Option<AlpsSettings>,
-    tls13_key_shares: Option<Box<[NamedGroup]>>,
+    alpn_wire: Arc<[u8]>,
+    alps: Option<Arc<AlpsSettings>>,
+    tls13_key_shares: Option<Arc<[NamedGroup]>>,
     ech_grease: bool,
     ech_grease_payload_length: EchGreasePayloadLength,
     ech_grease_aeads: Box<[EchGreaseAead]>,
@@ -747,9 +747,9 @@ impl TlsConnector {
             backend: builder.build(),
             server_authentication,
             alpn_wire,
-            alps: settings.alps.clone(),
+            alps: settings.alps.clone().map(Arc::new),
             tls13_key_shares: (settings.versions.max() == TlsVersion::Tls13)
-                .then(|| settings.key_shares.clone().into_boxed_slice()),
+                .then(|| Arc::from(settings.key_shares.as_slice())),
             ech_grease: settings.ech.grease().is_some(),
             ech_grease_payload_length: settings.ech.grease().map_or(
                 EchGreasePayloadLength::BackendDefault,
@@ -1853,7 +1853,7 @@ impl StdError for TlsError {
     }
 }
 
-fn encode_alpn(protocols: &[Box<[u8]>]) -> Result<Box<[u8]>, TlsError> {
+fn encode_alpn(protocols: &[Box<[u8]>]) -> Result<Arc<[u8]>, TlsError> {
     if protocols.is_empty() {
         return Err(TlsError::configuration(
             "alpn_protocols",
@@ -1884,7 +1884,7 @@ fn encode_alpn(protocols: &[Box<[u8]>]) -> Result<Box<[u8]>, TlsError> {
         encoded.push(protocol.len() as u8);
         encoded.extend_from_slice(protocol);
     }
-    Ok(encoded.into_boxed_slice())
+    Ok(encoded.into())
 }
 
 /// Makes a client's per-client draws, such as Opera's TCP trust anchor ID

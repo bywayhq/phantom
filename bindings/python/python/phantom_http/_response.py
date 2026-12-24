@@ -14,6 +14,7 @@ from collections.abc import (
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from dataclasses import field as _field
+from itertools import starmap
 from typing import (
     TYPE_CHECKING,
     Literal,
@@ -119,7 +120,7 @@ class ResponseTrailers:
 
 
 def _headers(native: _native.NativeResponse) -> ResponseHeaders:
-    return ResponseHeaders(ResponseHeader(*field) for field in native.headers)
+    return ResponseHeaders(starmap(ResponseHeader, native.headers))
 
 
 def _redirect_history(native: _native.NativeResponse) -> RedirectHistory | None:
@@ -136,7 +137,7 @@ def _trailers(native: _native.NativeResponse) -> ResponseTrailers:
         raise Error("response", "unsupported_response_trailers")
     return ResponseTrailers(
         cast(Literal["pending", "unavailable", "complete"], state),
-        None if headers is None else tuple(ResponseHeader(*field) for field in headers),
+        None if headers is None else tuple(starmap(ResponseHeader, headers)),
     )
 
 

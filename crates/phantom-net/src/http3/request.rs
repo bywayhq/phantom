@@ -594,19 +594,15 @@ impl ValidatedHeaders {
         metadata: Option<RequestBodyMetadata>,
         cookie_crumbs: Http3CookieCrumbs,
     ) -> Result<Self, Http3Error> {
-        let content_length_count = headers
+        let mut lengths = headers
             .iter()
-            .filter(|header| header.name().eq_ignore_ascii_case(CONTENT_LENGTH.as_str()))
-            .count();
-        if content_length_count > 1 {
-            return Err(invalid(
-                "HTTP/3 request contains multiple content-length fields",
-            ));
-        }
-        if let Some(header) = headers
-            .iter()
-            .find(|header| header.name().eq_ignore_ascii_case(CONTENT_LENGTH.as_str()))
-        {
+            .filter(|header| header.name().eq_ignore_ascii_case(CONTENT_LENGTH.as_str()));
+        if let Some(header) = lengths.next() {
+            if lengths.next().is_some() {
+                return Err(invalid(
+                    "HTTP/3 request contains multiple content-length fields",
+                ));
+            }
             let body_len = exact_body_length(metadata)?;
             let expected = body_len.to_string();
             if header.value() != expected.as_bytes() {
@@ -648,11 +644,13 @@ impl ValidatedHeaders {
             if total_bytes > MAX_REQUEST_HEADER_BYTES {
                 return Err(invalid("HTTP/3 request headers are too large"));
             }
-            if !header.name().bytes().all(|byte| !byte.is_ascii_uppercase()) {
-                return Err(invalid("HTTP/3 request header names must be lowercase"));
-            }
-            let name = HeaderName::from_bytes(header.name().as_bytes())
-                .map_err(|_| invalid("HTTP/3 request header name is invalid"))?;
+            let name = HeaderName::from_lowercase(header.name().as_bytes()).map_err(|_| {
+                if header.name().bytes().any(|byte| byte.is_ascii_uppercase()) {
+                    invalid("HTTP/3 request header names must be lowercase")
+                } else {
+                    invalid("HTTP/3 request header name is invalid")
+                }
+            })?;
             let mut value = HeaderValue::from_maybe_shared(header.take_value())
                 .map_err(|_| invalid("HTTP/3 request header value is invalid"))?;
             value.set_sensitive(header.is_sensitive());

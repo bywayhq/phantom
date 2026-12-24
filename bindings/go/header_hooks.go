@@ -164,12 +164,8 @@ func readHeaderCall(event native.Event, fields []native.OutputField, arena []byt
 			headers: make([]Header, invocation.FieldCount),
 		},
 	}
-	for i := range call.context.headers {
-		header, err := payload.header(fields[i])
-		if err != nil {
-			return completion{}, err
-		}
-		call.context.headers[i] = header
+	if err := payload.copyHeaders(call.context.headers, fields); err != nil {
+		return completion{}, err
 	}
 	return completion{Operation: event.Operation, kind: 6, header: call}, nil
 }

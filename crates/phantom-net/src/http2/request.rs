@@ -294,10 +294,7 @@ impl ValidatedHeaders {
                 });
             }
 
-            if !header.name().bytes().all(|byte| !byte.is_ascii_uppercase()) {
-                return Err(Http2Error::InvalidHeaderName { index });
-            }
-            let name = HeaderName::from_bytes(header.name().as_bytes())
+            let name = HeaderName::from_lowercase(header.name().as_bytes())
                 .map_err(|_| Http2Error::InvalidHeaderName { index })?;
             let mut value = HeaderValue::from_maybe_shared(header.take_value()).map_err(|_| {
                 Http2Error::InvalidHeaderValue {

@@ -40,6 +40,10 @@ func TestTypedCompletionPreservesOrderedBinaryFieldsAndEmptyHistory(t *testing.T
 	if result.head.Headers[0].Value[0] != 255 {
 		t.Fatal("response retained pump scratch storage")
 	}
+	result.head.Headers[0].Value = append(result.head.Headers[0].Value, '!')
+	if string(result.head.Headers[1].Value) != "second" {
+		t.Fatal("appending to one header corrupted its neighbor")
+	}
 }
 
 func TestTypedCompletionRejectsOutOfBoundsAndUnknownStates(t *testing.T) {
@@ -55,6 +59,12 @@ func TestTypedCompletionRejectsOutOfBoundsAndUnknownStates(t *testing.T) {
 		{name: "field count", event: native.Event{Operation: 1, Kind: 1, FieldCount: 1}},
 		{name: "trailer state", event: native.Event{Operation: 1, Kind: 3, TrailerState: 99}},
 		{name: "field span overflow", event: native.Event{Operation: 1, Kind: 3, TrailerState: 1, FieldCount: 1}, fields: []native.OutputField{{Name: native.Slice{Offset: math.MaxUint64, Length: 1}}}},
+		{
+			name:   "aggregate values exceed arena",
+			event:  native.Event{Operation: 1, Kind: 3, TrailerState: 1, FieldCount: 2, ArenaLength: 1},
+			fields: []native.OutputField{{Value: native.Slice{Length: 1}}, {Value: native.Slice{Length: 1}}},
+			arena:  []byte("x"),
+		},
 		{name: "sensitive flag", event: native.Event{Operation: 1, Kind: 3, TrailerState: 1, FieldCount: 1}, fields: []native.OutputField{{Sensitive: 2}}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

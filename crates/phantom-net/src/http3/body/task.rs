@@ -2,6 +2,7 @@ use std::{
     any::Any,
     future::{Future, pending, poll_fn},
     pin::Pin,
+    sync::{Arc, Mutex, PoisonError, Weak},
     task::Poll,
 };
 
@@ -11,7 +12,7 @@ use http::HeaderMap;
 use http_body::Frame;
 use tokio::{
     runtime::Handle,
-    sync::{mpsc, watch},
+    sync::{Notify, mpsc, watch},
     task::{JoinError, JoinHandle},
 };
 use tracing::{Dispatch, Instrument, Span, debug_span, dispatcher, instrument::WithSubscriber};
@@ -25,7 +26,6 @@ use super::ResponseFraming;
 use crate::shutdown_timer;
 
 const BODY_EVENT_CAPACITY: usize = 1;
-const BODY_DEMAND_CAPACITY: usize = 1;
 
 pub(super) enum BodyEvent {
     Frame(Frame<Bytes>),
@@ -35,11 +35,13 @@ pub(super) enum BodyEvent {
     TaskError(JoinError),
 }
 
+type CleanupGuards = Mutex<Vec<Box<dyn Any + Send>>>;
+
 pub(super) struct BodyTask {
-    demand: mpsc::Sender<()>,
+    demand: Arc<Notify>,
     events: mpsc::Receiver<BodyEvent>,
     _cancel: watch::Sender<()>,
-    cleanup_guards: mpsc::UnboundedSender<Box<dyn Any + Send>>,
+    cleanup_guards: Weak<CleanupGuards>,
     worker: Option<JoinHandle<()>>,
     pending: bool,
 }
@@ -55,10 +57,12 @@ impl BodyTask {
         span: Span,
     ) -> Self {
         let runtime = connection.runtime().clone();
-        let (demand, demands) = mpsc::channel(BODY_DEMAND_CAPACITY);
+        let demand = Arc::new(Notify::new());
+        let demands = Arc::clone(&demand);
         let (events, receiver) = mpsc::channel(BODY_EVENT_CAPACITY);
         let (cancel, cancellation) = watch::channel(());
-        let (cleanup_guards, retained) = mpsc::unbounded_channel();
+        let retained = Arc::new(CleanupGuards::default());
+        let cleanup_guards = Arc::downgrade(&retained);
 
         let task = async move {
             let _retained = retained;
@@ -96,35 +100,33 @@ impl BodyTask {
     where
         T: Send + 'static,
     {
-        let _ = self.cleanup_guards.send(Box::new(value));
+        // Only the worker owns the guards. A late registration after cleanup
+        // must release its admission permit immediately.
+        if let Some(guards) = self.cleanup_guards.upgrade() {
+            guards
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Box::new(value));
+        }
     }
 
     pub(super) fn poll_event(
         &mut self,
         context: &mut std::task::Context<'_>,
     ) -> Poll<Option<BodyEvent>> {
-        if let Poll::Ready(event) = Pin::new(&mut self.events).poll_recv(context) {
-            self.pending = false;
-            return match event {
-                Some(event) => Poll::Ready(Some(event)),
-                None => self.poll_worker(context),
-            };
-        }
-
+        // A single reader can have only one outstanding demand. Notify keeps
+        // its permit if the worker has not yet started waiting for it.
         if !self.pending {
-            match self.demand.try_send(()) {
-                Ok(()) | Err(mpsc::error::TrySendError::Full(())) => self.pending = true,
-                Err(mpsc::error::TrySendError::Closed(())) => {}
+            self.pending = true;
+            self.demand.notify_one();
+        }
+        match self.events.poll_recv(context) {
+            Poll::Ready(Some(event)) => {
+                self.pending = false;
+                Poll::Ready(Some(event))
             }
-        }
-
-        let event = Pin::new(&mut self.events).poll_recv(context);
-        if event.is_ready() {
-            self.pending = false;
-        }
-        match event {
             Poll::Ready(None) => self.poll_worker(context),
-            event => event,
+            Poll::Pending => Poll::Pending,
         }
     }
 
@@ -169,7 +171,7 @@ enum ReceiveState {
 }
 
 struct BodyChannels {
-    demands: mpsc::Receiver<()>,
+    demands: Arc<Notify>,
     events: mpsc::Sender<BodyEvent>,
     cancellation: watch::Receiver<()>,
 }
@@ -183,14 +185,14 @@ async fn run(
     channels: BodyChannels,
 ) {
     let BodyChannels {
-        mut demands,
+        demands,
         events,
         mut cancellation,
     } = channels;
     let mut state = ReceiveState::Data;
 
     loop {
-        let demand = tokio::select! {
+        tokio::select! {
             biased;
             () = wait_for_datagram(&mut datagrams) => {
                 abort_for_datagram(&mut send, &mut recv, &events);
@@ -211,13 +213,7 @@ async fn run(
                 }
                 continue;
             }
-            demand = demands.recv() => demand,
-        };
-        if demand.is_none() {
-            cancel(&mut send, &mut recv);
-            wait_for_abort_grace().await;
-            finish(send, recv, &connection, DriverSignal::Cancelled);
-            return;
+            () = demands.notified() => {}
         }
 
         loop {
@@ -466,10 +462,7 @@ async fn send_error(events: &mpsc::Sender<BodyEvent>, error: Http3Error) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        sync::Arc,
-        task::{Context, Wake, Waker},
-    };
+    use std::task::{Context, Wake, Waker};
 
     struct RespondOnDemand(mpsc::Sender<BodyEvent>);
 
@@ -488,25 +481,48 @@ mod tests {
     }
 
     #[test]
+    fn stream_cleanup_releases_current_and_late_guards() {
+        let retained = Arc::new(CleanupGuards::default());
+        let task = BodyTask {
+            demand: Arc::new(Notify::new()),
+            events: mpsc::channel(1).1,
+            _cancel: watch::channel(()).0,
+            cleanup_guards: Arc::downgrade(&retained),
+            worker: None,
+            pending: false,
+        };
+        let permit = Arc::new(());
+        task.retain_until_cleanup(Arc::clone(&permit));
+        task.retain_until_cleanup(Arc::clone(&permit));
+        assert_eq!(Arc::strong_count(&permit), 3);
+        drop(retained);
+        assert_eq!(Arc::strong_count(&permit), 1);
+        task.retain_until_cleanup(Arc::clone(&permit));
+        assert_eq!(Arc::strong_count(&permit), 1);
+    }
+
+    #[test]
     fn frame_arriving_during_demand_submission_allows_the_next_demand() {
-        let (demand, mut demands) = mpsc::channel(BODY_DEMAND_CAPACITY);
+        let demand = Arc::new(Notify::new());
+        let demands = Arc::clone(&demand);
         let (events, receiver) = mpsc::channel(BODY_EVENT_CAPACITY);
         let (cancel, _) = watch::channel(());
-        let (cleanup_guards, _retained) = mpsc::unbounded_channel();
+        let retained = Arc::new(CleanupGuards::default());
         let mut task = BodyTask {
             demand,
             events: receiver,
             _cancel: cancel,
-            cleanup_guards,
+            cleanup_guards: Arc::downgrade(&retained),
             worker: None,
             pending: false,
         };
-        // Sending a demand wakes this receiver, which synchronously supplies a
-        // frame before poll_event reaches its second events.poll_recv call.
+        // The worker supplies a frame synchronously during notify_one.
+        let mut first = std::pin::pin!(demands.notified());
         let responder = Waker::from(Arc::new(RespondOnDemand(events)));
         assert!(
-            demands
-                .poll_recv(&mut Context::from_waker(&responder))
+            first
+                .as_mut()
+                .poll(&mut Context::from_waker(&responder))
                 .is_pending()
         );
         let mut context = Context::from_waker(Waker::noop());
@@ -514,11 +530,20 @@ mod tests {
             task.poll_event(&mut context),
             Poll::Ready(Some(BodyEvent::Frame(_)))
         ));
-        assert!(demands.try_recv().is_ok());
+        assert!(first.as_mut().poll(&mut context).is_ready());
         assert!(task.poll_event(&mut context).is_pending());
         assert!(
-            demands.try_recv().is_ok(),
+            std::pin::pin!(demands.notified())
+                .poll(&mut context)
+                .is_ready(),
             "the next body poll must request another frame"
+        );
+        assert!(task.poll_event(&mut context).is_pending());
+        assert!(
+            std::pin::pin!(demands.notified())
+                .poll(&mut context)
+                .is_pending(),
+            "polling again before a response must not request more data"
         );
     }
 }

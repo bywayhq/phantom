@@ -239,6 +239,8 @@ impl NativeResponse {
 
 impl Drop for NativeResponse {
     fn drop(&mut self) {
-        self.exchange.cancel();
+        if self.exchange.is_active() {
+            self.exchange.cancel();
+        }
     }
 }

@@ -647,6 +647,20 @@ impl OriginForm {
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
+
+    /// Shares the encoded path and query of a parsed HTTP URI.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidOriginForm`] if the target is absent or does not start with `/`.
+    pub fn from_uri(uri: &Uri) -> Result<Self, InvalidOriginForm> {
+        let target = uri.path_and_query().ok_or(InvalidOriginForm)?;
+        if !target.as_str().starts_with('/') {
+            return Err(InvalidOriginForm);
+        }
+        Ok(Self(target.clone()))
+    }
+
     /// Parses an origin-form request target.
     ///
     /// # Errors
@@ -921,6 +935,16 @@ mod tests {
         ] {
             assert!(AbsoluteForm::parse(value).is_err(), "accepted {value:?}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn origin_form_shares_the_parsed_path() -> Result<(), Box<dyn std::error::Error>> {
+        let uri = "https://example.test/path%20here?query=yes".parse::<http::Uri>()?;
+        let target = OriginForm::from_uri(&uri)?;
+        assert_eq!(target.as_str(), "/path%20here?query=yes");
+        assert_eq!(target.as_str().as_ptr(), uri.path().as_ptr());
+        assert!(OriginForm::from_uri(&"*".parse()?).is_err());
         Ok(())
     }
 

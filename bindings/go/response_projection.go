@@ -37,12 +37,8 @@ func eventCompletion(event native.Event, fields []native.OutputField, hops []nat
 	if event.FieldCount != 0 {
 		headers = make([]Header, event.FieldCount)
 	}
-	for i := range headers {
-		header, err := payload.header(fields[i])
-		if err != nil {
-			return completion{}, err
-		}
-		headers[i] = header
+	if err := payload.copyHeaders(headers, fields); err != nil {
+		return completion{}, err
 	}
 	switch event.Kind {
 	case 1:

@@ -51,12 +51,11 @@ pub(crate) fn parse_absolute_uri(value: &str) -> Result<Uri, ParseUriError> {
     let authority_end = value[authority_start..]
         .find(['/', '?', '#'])
         .map_or(value.len(), |offset| authority_start + offset);
-    let authority = canonicalize_authority(&value[authority_start..authority_end])
-        .map_err(ParseUriError::Authority)?;
-
-    if authority == value[authority_start..authority_end] {
+    let Some(authority) = canonicalize_authority(&value[authority_start..authority_end])
+        .map_err(ParseUriError::Authority)?
+    else {
         return value.parse().map_err(ParseUriError::Syntax);
-    }
+    };
     let mut canonical =
         String::with_capacity(value.len() + authority.len() - (authority_end - authority_start));
     canonical.push_str(&value[..authority_start]);
@@ -92,21 +91,31 @@ impl std::error::Error for ParseUriError {
     }
 }
 
-fn canonicalize_authority(value: &str) -> Result<String, AuthorityError> {
+fn canonicalize_authority(value: &str) -> Result<Option<String>, AuthorityError> {
     if value.as_bytes().contains(&b'@') {
         return Err(AuthorityError(
             "authority must not contain user information",
         ));
     }
     let (host, suffix) = split_host_and_suffix(value)?;
-    let host = url::Host::parse(host).map_err(|_| AuthorityError("host is invalid"))?;
+    // Rust accepts only canonical dotted decimal. Short, octal and hexadecimal
+    // forms still need the URL parser's normalization.
+    if host.as_bytes().first().is_some_and(u8::is_ascii_digit)
+        && host.parse::<std::net::Ipv4Addr>().is_ok()
+    {
+        return Ok(None);
+    }
+    let parsed = url::Host::parse(host).map_err(|_| AuthorityError("host is invalid"))?;
 
-    let mut canonical = match host {
+    let mut canonical = match parsed {
         url::Host::Domain(domain) => domain,
         address => address.to_string(),
     };
+    if canonical == host {
+        return Ok(None);
+    }
     canonical.push_str(suffix);
-    Ok(canonical)
+    Ok(Some(canonical))
 }
 
 fn split_host_and_suffix(value: &str) -> Result<(&str, &str), AuthorityError> {
@@ -238,6 +247,18 @@ fn parse_port_suffix(suffix: &str, default_port: u16) -> Result<u16, AuthorityEr
 #[cfg(test)]
 mod tests {
     use super::{Endpoint, ParseUriError, RequestOrigin, parse_absolute_uri};
+
+    #[test]
+    fn canonical_hosts_reuse_the_input_authority() -> Result<(), super::AuthorityError> {
+        for authority in ["127.0.0.1:8080", "example.org:443", "[::1]:80"] {
+            assert_eq!(super::canonicalize_authority(authority)?, None);
+        }
+        assert_eq!(
+            super::canonicalize_authority("010.0.0.1:80")?.as_deref(),
+            Some("8.0.0.1:80")
+        );
+        Ok(())
+    }
 
     #[test]
     fn origin_normalizes_hosts_and_default_ports_without_url_fields()
