@@ -2212,8 +2212,7 @@ impl ResolvedRequest {
         let mut parts = self.uri.clone().into_parts();
         parts.path_and_query = Some(target.parse().map_err(RequestError::invalid_uri)?);
         let uri = Uri::from_parts(parts).map_err(RequestError::invalid_uri_parts)?;
-        let target = OriginForm::parse(uri.path_and_query().map_or("/", |value| value.as_str()))
-            .map_err(RequestError::invalid_target)?;
+        let target = OriginForm::from_uri(&uri).map_err(RequestError::invalid_target)?;
         let absolute_target =
             AbsoluteForm::from_uri(uri.clone()).map_err(RequestError::invalid_absolute_target)?;
         let url = url::Url::parse(&uri.to_string()).map_err(RequestError::invalid_url)?;
@@ -2236,8 +2235,7 @@ impl ResolvedRequest {
         })?;
         let endpoint = Endpoint::new(authority, default_port)
             .map_err(|error| RequestError::invalid_authority(error.message()))?;
-        let target = OriginForm::parse(uri.path_and_query().map_or("/", |value| value.as_str()))
-            .map_err(RequestError::invalid_target)?;
+        let target = OriginForm::from_uri(uri).map_err(RequestError::invalid_target)?;
         let absolute_target =
             AbsoluteForm::from_uri(uri.clone()).map_err(RequestError::invalid_absolute_target)?;
         let url = url::Url::parse(&uri.to_string()).map_err(RequestError::invalid_url)?;
@@ -2274,12 +2272,11 @@ impl ResolvedRequest {
         let endpoint = Endpoint::new(authority, default_port).map_err(|_| {
             RequestError::invalid_redirect_target("redirect target authority is invalid")
         })?;
-        let target = OriginForm::parse(uri.path_and_query().map_or("/", |value| value.as_str()))
-            .map_err(|_| {
-                RequestError::invalid_redirect_target(
-                    "redirect target cannot be represented as origin-form",
-                )
-            })?;
+        let target = OriginForm::from_uri(&uri).map_err(|_| {
+            RequestError::invalid_redirect_target(
+                "redirect target cannot be represented as origin-form",
+            )
+        })?;
         let absolute_target = AbsoluteForm::from_uri(uri.clone()).map_err(|_| {
             RequestError::invalid_redirect_target(
                 "redirect target cannot be represented as absolute-form",
