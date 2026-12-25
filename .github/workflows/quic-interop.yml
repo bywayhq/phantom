@@ -55,7 +55,7 @@ jobs:
 
       - name: Install compatible Docker engine
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-        uses: docker/setup-docker-action@3f1ab1ab0e29231562e4db4ca600c1a49653bac6 # v5
+        uses: docker/setup-docker-action@73d4724fbf5a35e09681793722cf06186c27f833 # v5
         with:
           version: version=v28.3.0
 
