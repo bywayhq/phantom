@@ -8,11 +8,13 @@ use phantom_profile::{
     Http2CookieCrumbs, Http2FieldIndexing, Http2HpackSettings, Http2HuffmanCoding,
     Http2IdleTimeout, Http2IndexingLimit, Http2NameReference, Http2Priority, Http2PseudoHeader,
     Http2SensitiveProxyAuthorization, Http2Setting, Http2Settings, Http2StaticNameIndex,
-    Http2StreamSettings, Http2TableSizeUpdates, Http2UnindexedMatch,
+    Http2StreamSettings, Http2TableSizeUpdates, Http2UnindexedMatch, Http2Writes,
 };
 
 pub(super) fn parse(v: &Value) -> Result<Http2Settings> {
-    v.record(
+    // Documents written before `writes` existed keep the buffered writes
+    // they were made with.
+    v.record_with_optional(
         &[
             "initial_settings",
             "initial_connection_window_size",
@@ -30,6 +32,7 @@ pub(super) fn parse(v: &Value) -> Result<Http2Settings> {
             "ping_failure_retries",
             "idle_timeout",
         ],
+        &["writes"],
         "http2",
     )?;
     let settings = Http2Settings {
@@ -84,6 +87,11 @@ pub(super) fn parse(v: &Value) -> Result<Http2Settings> {
             .member("ping_failure_retries", "http2.ping_failure_retries")?
             .integer("http2.ping_failure_retries")?,
         idle_timeout: idle(v.member("idle_timeout", "http2.idle_timeout")?)?,
+        writes: v
+            .optional_member("writes", "http2.writes")?
+            .map(writes)
+            .transpose()?
+            .unwrap_or_default(),
     };
     settings
         .validate()
@@ -311,6 +319,24 @@ pub(super) fn hpack(v: &Value) -> Result<Http2HpackSettings> {
         )?)?,
     };
     Ok(settings)
+}
+
+fn writes(v: &Value) -> Result<Http2Writes> {
+    v.record(&["kind", "data_payload_limit"], "http2.writes")?;
+    let limit = v.member("data_payload_limit", "http2.writes.data_payload_limit")?;
+    match v
+        .member("kind", "http2.writes.kind")?
+        .text("http2.writes.kind")?
+    {
+        "Buffered" => {
+            limit.null("http2.writes.data_payload_limit")?;
+            Ok(Http2Writes::Buffered)
+        }
+        "PerFrame" => Ok(Http2Writes::PerFrame {
+            data_payload_limit: limit.optional(|v| v.integer("http2.writes.data_payload_limit"))?,
+        }),
+        _ => Err(json::unsupported("http2.writes.kind")),
+    }
 }
 
 fn idle(v: &Value) -> Result<Http2IdleTimeout> {

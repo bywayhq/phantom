@@ -226,10 +226,10 @@ fn http3_alt_used(e: &mut Encoder, value: &Http3AltUsed) -> Result<(), Preparati
 }
 use phantom_profile::{
     DnsCacheSettings, Http1IdleTimeout, Http1Settings, Http2HpackSettings, Http2IdleTimeout,
-    Http2Priority, Http2Setting, Http2Settings, Http2StreamSettings, Http3RequestSettings,
-    Http3Setting, Http3Settings, TcpAddressRacing, TcpAddressSelection, TcpBackupConnection,
-    TcpKeepalive, TcpKeepalivePolicy, TcpKeepaliveSchedule, TcpPortRandomization, TcpSettings,
-    UdpSettings,
+    Http2Priority, Http2Setting, Http2Settings, Http2StreamSettings, Http2Writes,
+    Http3RequestSettings, Http3Setting, Http3Settings, TcpAddressRacing, TcpAddressSelection,
+    TcpBackupConnection, TcpKeepalive, TcpKeepalivePolicy, TcpKeepaliveSchedule,
+    TcpPortRandomization, TcpSettings, UdpSettings,
 };
 
 pub(super) fn tcp(e: &mut Encoder, value: &TcpSettings) -> Result<(), PreparationError> {
@@ -397,6 +397,7 @@ pub(super) fn http2(e: &mut Encoder, value: &Http2Settings) -> Result<(), Prepar
         idle_ping_after,
         idle_ping_timeout,
         idle_timeout,
+        writes,
     } = value;
     e.list(initial_settings, http2_setting)?;
     e.u32(*initial_connection_window_size)?;
@@ -423,6 +424,14 @@ pub(super) fn http2(e: &mut Encoder, value: &Http2Settings) -> Result<(), Prepar
             e.duration(*value)?;
         }
         _ => return Err(PreparationError::Unsupported("http2_idle")),
+    }
+    match writes {
+        Http2Writes::Buffered => e.u8(0)?,
+        Http2Writes::PerFrame { data_payload_limit } => {
+            e.u8(1)?;
+            e.option(data_payload_limit.as_ref(), |e, value| e.u32(*value))?;
+        }
+        _ => return Err(PreparationError::Unsupported("http2_writes")),
     }
     Ok(())
 }

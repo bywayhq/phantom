@@ -171,6 +171,10 @@
       "idle_timeout": {
         "kind": "Unlimited",
         "duration": null
+      },
+      "writes": {
+        "kind": "Buffered",
+        "data_payload_limit": null
       }
     },
     "http3": null,

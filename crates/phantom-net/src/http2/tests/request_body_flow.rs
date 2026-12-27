@@ -76,11 +76,15 @@ async fn request_body_obeys_ordered_flow_control_and_reuses_connection() -> Test
         assert_eq!(report.pre_release_bytes, 0);
         assert_eq!(report.stream_phase_bytes, CONNECTION_WINDOW);
         assert_eq!(report.connection_phase_bytes, REMAINDER);
+        // The profile limits a DATA payload to 16,375 bytes.
         assert_eq!(
             report.data_frame_lengths,
-            [16_384, 16_384, 16_384, 16_383, 4_465]
+            [16_375, 16_375, 16_375, 16_375, 35, 4_465]
         );
-        assert_eq!(report.end_stream_flags, [false, false, false, false, true]);
+        assert_eq!(
+            report.end_stream_flags,
+            [false, false, false, false, false, true]
+        );
         assert!(report.settings_ack_preceded_data);
         Ok(())
     })

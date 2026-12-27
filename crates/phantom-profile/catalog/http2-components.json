@@ -40,7 +40,8 @@
         "ping_failure_retries": 2,
         "idle_ping_after": null,
         "idle_ping_timeout": null,
-        "idle_timeout": { "kind": "Unlimited", "duration": null }
+        "idle_timeout": { "kind": "Unlimited", "duration": null },
+        "writes": { "kind": "PerFrame", "data_payload_limit": 16375 }
       }
     },
     {
@@ -82,7 +83,8 @@
         "ping_failure_retries": 0,
         "idle_ping_after": { "seconds": 58, "nanoseconds": 0 },
         "idle_ping_timeout": { "seconds": 8, "nanoseconds": 0 },
-        "idle_timeout": { "kind": "ClosedOnTimer", "duration": { "seconds": 170, "nanoseconds": 0 } }
+        "idle_timeout": { "kind": "ClosedOnTimer", "duration": { "seconds": 170, "nanoseconds": 0 } },
+        "writes": { "kind": "Buffered", "data_payload_limit": null }
       }
     },
     {
@@ -144,6 +146,10 @@
         "idle_timeout": {
           "kind": "Unlimited",
           "duration": null
+        },
+        "writes": {
+          "kind": "Buffered",
+          "data_payload_limit": null
         }
       }
     },

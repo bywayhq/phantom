@@ -217,6 +217,7 @@ async fn emits_every_supported_setting_in_declared_order() -> TestResult<()> {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: Http2IdleTimeout::Unlimited,
+        writes: phantom_profile::Http2Writes::Buffered,
     };
     bounded_peer_test(async {
         let (client, mut server) = duplex(64 * 1024);

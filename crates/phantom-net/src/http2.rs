@@ -641,6 +641,13 @@ fn translate_settings_with_pseudo_order(
     if let Some(cap) = settings.streams.max_concurrent_streams_cap {
         client.max_send_streams_cap(usize::try_from(cap).unwrap_or(usize::MAX));
     }
+    // `Buffered` is the backend's own behavior.
+    if let phantom_profile::Http2Writes::PerFrame { data_payload_limit } = settings.writes {
+        client.frame_writes(true);
+        if let Some(limit) = data_payload_limit {
+            client.max_send_data_frame_size(limit);
+        }
+    }
     if let Some(idle) = settings.preface_ping_after {
         client.preface_ping(idle);
     }

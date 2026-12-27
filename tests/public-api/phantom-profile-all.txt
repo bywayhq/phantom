@@ -463,6 +463,10 @@ pub phantom_profile::Http2TableSizeUpdates::WhenChanged
 #[non_exhaustive] pub enum phantom_profile::Http2UnindexedMatch
 pub phantom_profile::Http2UnindexedMatch::Index
 pub phantom_profile::Http2UnindexedMatch::Literal
+#[non_exhaustive] pub enum phantom_profile::Http2Writes
+pub phantom_profile::Http2Writes::Buffered
+pub phantom_profile::Http2Writes::PerFrame
+pub phantom_profile::Http2Writes::PerFrame::data_payload_limit: core::option::Option<u32>
 #[non_exhaustive] pub enum phantom_profile::Http3AltSvcValidation
 pub phantom_profile::Http3AltSvcValidation::OnAdvertisement
 pub phantom_profile::Http3AltSvcValidation::OnRequest
@@ -860,6 +864,7 @@ pub phantom_profile::Http2Settings::ping_timeout: core::option::Option<core::tim
 pub phantom_profile::Http2Settings::preface_ping_after: core::option::Option<core::time::Duration>
 pub phantom_profile::Http2Settings::pseudo_header_order: alloc::vec::Vec<phantom_profile::Http2PseudoHeader>
 pub phantom_profile::Http2Settings::streams: phantom_profile::Http2StreamSettings
+pub phantom_profile::Http2Settings::writes: phantom_profile::Http2Writes
 impl phantom_profile::Http2Settings
 pub fn phantom_profile::Http2Settings::validate(&self) -> core::result::Result<(), phantom_profile::InvalidHttp2Settings>
 pub struct phantom_profile::Http2StreamSettings

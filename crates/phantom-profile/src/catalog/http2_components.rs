@@ -19,6 +19,7 @@ pub(crate) fn chrome_155_linux_http2() -> crate::Http2Settings {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: crate::Http2IdleTimeout::Unlimited,
+        writes: crate::Http2Writes::PerFrame { data_payload_limit: Some(16375) },
     }
 }
 
@@ -40,6 +41,7 @@ pub(crate) fn chromium_154_http2() -> crate::Http2Settings {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: crate::Http2IdleTimeout::Unlimited,
+        writes: crate::Http2Writes::PerFrame { data_payload_limit: Some(16375) },
     }
 }
 
@@ -61,6 +63,7 @@ pub(crate) fn firefox_157_http2() -> crate::Http2Settings {
         idle_ping_after: Some(std::time::Duration::new(58, 0)),
         idle_ping_timeout: Some(std::time::Duration::new(8, 0)),
         idle_timeout: crate::Http2IdleTimeout::ClosedOnTimer(std::time::Duration::new(170, 0)),
+        writes: crate::Http2Writes::Buffered,
     }
 }
 
@@ -82,6 +85,7 @@ pub(crate) fn safari_2601_http2() -> crate::Http2Settings {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: crate::Http2IdleTimeout::Unlimited,
+        writes: crate::Http2Writes::Buffered,
     }
 }
 
@@ -103,5 +107,6 @@ pub(crate) fn safari_ios26_http2() -> crate::Http2Settings {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: crate::Http2IdleTimeout::Unlimited,
+        writes: crate::Http2Writes::Buffered,
     }
 }

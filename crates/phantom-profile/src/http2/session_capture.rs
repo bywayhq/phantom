@@ -271,6 +271,8 @@ impl<'a> SessionCapture<'a> {
             idle_ping_timeout: None,
             // Nor is it idle for long enough to close.
             idle_timeout: Http2IdleTimeout::Unlimited,
+            // A frame capture does not record how frames were grouped into writes.
+            writes: crate::Http2Writes::Buffered,
         })
     }
 }

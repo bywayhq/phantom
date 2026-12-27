@@ -493,6 +493,37 @@ pub struct Http2Settings {
     /// When a connection that has read no response HEADERS or DATA for a
     /// while stops carrying new streams and closes.
     pub idle_timeout: Http2IdleTimeout,
+    /// How frames are grouped into writes to the transport. Over TLS a write
+    /// of at most 16,384 bytes is one record, so this decides the record
+    /// sizes an observer of the connection sees.
+    pub writes: Http2Writes,
+}
+
+/// How an HTTP/2 client groups its frames into writes to the transport.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Http2Writes {
+    /// Write the client preface first and by itself. Later frames share a
+    /// write when they are buffered together, and a large DATA payload goes
+    /// out in a write after its frame head.
+    #[default]
+    Buffered,
+    /// Write the client preface, the initial SETTINGS frame and the
+    /// WINDOW_UPDATE frames before the first other frame together, then
+    /// every later frame in a write of its own, head and payload together.
+    ///
+    /// Chromium does this: `SpdySession` hands one frame at a time to its
+    /// socket after an opening that holds the preface, SETTINGS and
+    /// WINDOW_UPDATE.
+    PerFrame {
+        /// The largest DATA frame payload to send, in bytes. The peer's
+        /// `SETTINGS_MAX_FRAME_SIZE` still applies. `None` leaves only the
+        /// peer's limit. Chromium uses 16,375, which keeps a DATA frame and
+        /// its nine-byte head within one 16,384-byte TLS record
+        /// (`kMaxSpdyFrameChunkSize` in `net/spdy/spdy_session.cc`).
+        /// [`Http2Settings::validate`] accepts 1 to 16,777,215.
+        data_payload_limit: Option<u32>,
+    },
 }
 
 /// When an HTTP/2 connection stops carrying new streams because it has read
@@ -585,6 +616,7 @@ impl Http2Settings {
         )?;
         validate_idle_ping(self.idle_ping_after, self.idle_ping_timeout)?;
         validate_idle_timeout(self.idle_timeout)?;
+        validate_writes(self.writes)?;
 
         if let Some(priority) = self.headers_priority {
             validate_priority(
@@ -696,6 +728,21 @@ fn validate_idle_timeout(idle_timeout: Http2IdleTimeout) -> Result<(), InvalidHt
             "idle_timeout",
             "a timer's idle limit must be in 1..=65535 seconds",
         ))
+    }
+}
+
+/// A DATA frame payload is at least one byte and at most the largest
+/// `SETTINGS_MAX_FRAME_SIZE` (RFC 9113, section 6.5.2).
+fn validate_writes(writes: Http2Writes) -> Result<(), InvalidHttp2Settings> {
+    match writes {
+        Http2Writes::PerFrame {
+            data_payload_limit: Some(limit),
+        } if !(1..=0x00ff_ffff).contains(&limit) => Err(InvalidHttp2Settings::new(
+            crate::ValidationErrorKind::OutOfRange,
+            "writes",
+            "a DATA payload limit must be in 1..=16777215 bytes",
+        )),
+        _ => Ok(()),
     }
 }
 
