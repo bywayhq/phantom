@@ -124,18 +124,18 @@ check_wreq_proto_patch_replay() {
   local listed_patches stored_patches
   staging=$(mktemp -d "${TMPDIR:-/tmp}/phantom-wreq-proto-replay.XXXXXX")
   trap 'rm -rf "$staging"' RETURN
-  archive="$staging/wreq-proto-0.2.5.crate"
+  archive="$staging/wreq-proto-0.2.6.crate"
   curl --fail --location --silent --show-error --retry 3 \
     --output "$archive" \
-    https://static.crates.io/crates/wreq-proto/wreq-proto-0.2.5.crate
+    https://static.crates.io/crates/wreq-proto/wreq-proto-0.2.6.crate
   if command -v shasum >/dev/null 2>&1; then
     actual_checksum=$(shasum -a 256 "$archive" | awk '{print $1}')
   else
     actual_checksum=$(sha256sum "$archive" | awk '{print $1}')
   fi
-  [[ "$actual_checksum" == a43942f024bb303f1042c9aa3c87fa1d9149f507c65db6e5220a11ccdb207387 ]]
+  [[ "$actual_checksum" == cb4d829f0427a5064829976fe790641ca21abb1d83d844812baf022dc0bdf2db ]]
   tar -xzf "$archive" -C "$staging"
-  candidate="$staging/wreq-proto-0.2.5"
+  candidate="$staging/wreq-proto-0.2.6"
   # The published archive uses CRLF. Normalize the patched Rust sources
   # before replay so the canonical patch stays reviewable and deterministic.
   for source in \

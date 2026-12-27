@@ -9,11 +9,11 @@ application order. Change those patches and replay them; do not make an
 unrecorded edit to the vendored crate.
 
 This directory is the complete crates.io source for `wreq-proto` version
-`0.2.5`.
+`0.2.6`.
 
 - Crates.io archive SHA-256:
-  `a43942f024bb303f1042c9aa3c87fa1d9149f507c65db6e5220a11ccdb207387`
-- Packaged upstream commit: `74aa79439c61b8f2d92395722614bdb440bbd729`
+  `cb4d829f0427a5064829976fe790641ca21abb1d83d844812baf022dc0bdf2db`
+- Packaged upstream commit: `6481a17b03abaf205a88b39a0f8dd6c5e3b07033`
 - Upstream repository: <https://github.com/0x676e67/wreq-proto>
 - The upstream Apache-2.0 license remains in `LICENSE`.
 
@@ -21,7 +21,7 @@ This directory is the complete crates.io source for `wreq-proto` version
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
 renames the package (`wreq-proto` becomes `phantom-wreq-proto` at
-`0.2.5-phantom.25`), keeps the upstream library name so source, tests, and
+`0.2.6-phantom.1`), keeps the upstream library name so source, tests, and
 examples are unchanged, and points the repository metadata at Phantom. It
 removes the upstream documentation link, keeps Cargo's reserved archive files
 out of the packaged crate, and records the upstream package, version, and
@@ -87,8 +87,8 @@ Download the reviewed crates.io archive into an isolated directory and verify
 its checksum before extraction:
 
 ```sh
-wreq_proto_version=0.2.5
-expected_checksum=a43942f024bb303f1042c9aa3c87fa1d9149f507c65db6e5220a11ccdb207387
+wreq_proto_version=0.2.6
+expected_checksum=cb4d829f0427a5064829976fe790641ca21abb1d83d844812baf022dc0bdf2db
 refresh_dir=$(mktemp -d "${TMPDIR:-/tmp}/phantom-wreq-proto.XXXXXX")
 archive="$refresh_dir/wreq-proto-$wreq_proto_version.crate"
 
@@ -143,7 +143,7 @@ or checksum.
 
 ## Focused checks
 
-The clippy allowances below cover warnings in the unmodified 0.2.5 source that
+The clippy allowances below cover warnings in the unmodified 0.2.6 source that
 were added after its release; all other warnings remain denied.
 
 ```sh
