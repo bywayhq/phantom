@@ -151,6 +151,68 @@ async fn tcp_metadata_distinguishes_fresh_and_reused_http_connections() -> TestR
 }
 
 #[tokio::test]
+async fn preconnect_opens_the_connection_that_the_next_request_reuses() -> TestResult<()> {
+    for h2 in [false, true] {
+        timeout(Duration::from_secs(10), async {
+            let identity = TestIdentity::generate()?;
+            let acceptor = identity.acceptor(if h2 { H2_ALPN } else { H1_ALPN })?;
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+            let url = format!("https://{}/", listener.local_addr()?);
+            // The peer accepts one connection and closes its listener, so a request on a
+            // second connection fails.
+            let (accepted, connected) = tokio::sync::oneshot::channel();
+            let peer = ConnectionPeer::spawn(async move {
+                let mut socket = accept_tls(listener, acceptor).await?;
+                accepted.send(()).map_err(|()| "caller stopped")?;
+                if h2 {
+                    h2::accept_client_preface(&mut socket).await?;
+                    h2::read_request_headers(&mut socket, 1).await?;
+                    h2::write_frame(&mut socket, 1, 5, 1, &[0x88]).await?;
+                } else {
+                    read_head(&mut socket).await?;
+                    socket
+                        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
+                        .await?;
+                }
+                socket.flush().await?;
+                Ok(())
+            });
+            let caller = async {
+                // The client offers both protocols; the peer selects one.
+                let profile = phantom::profile::ClientProfile::new(tls_settings())
+                    .with_http2(phantom::profile::browser::chrome::v154_http2());
+                let client = build_client(phantom::Client::builder(profile), &identity, true)?;
+                client.preconnect(&url).await?;
+                // The handshake is over before any request exists.
+                connected.await?;
+                client.preconnect(&url).await?;
+                let response = client.get(&url)?.send().await?;
+                assert_eq!(response.status(), 200);
+                assert!(response.into_body().collect_with_limit(0).await?.is_empty());
+                Ok(())
+            };
+            finish_with_cleanup(caller.await, peer.stop().await)
+        })
+        .await??;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn preconnect_rejects_a_plaintext_origin_before_connecting() -> TestResult<()> {
+    let profile = phantom::profile::ClientProfile::new(tls_settings())
+        .with_http2(phantom::profile::browser::chrome::v154_http2());
+    let client = phantom::Client::builder(profile).build()?;
+    let error = client
+        .preconnect("http://127.0.0.1:9/")
+        .await
+        .err()
+        .ok_or("plaintext preconnect succeeded")?;
+    assert_eq!(error.kind(), phantom::RequestErrorKind::UnsupportedScheme);
+    Ok(())
+}
+
+#[tokio::test]
 async fn pooled_tcp_metadata_survives_an_unobserved_handshake() -> TestResult<()> {
     for protocol in [HttpProtocol::Http1, HttpProtocol::Http2] {
         tcp_reuse(protocol, false, true).await?;

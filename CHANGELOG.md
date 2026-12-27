@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add `Client::preconnect(uri)`, which opens the HTTP/2 or HTTP/1.1 connection
+  that the next negotiated request to an `https` origin uses, without sending
+  a request.
+
 - Fix the navigation `User-Agent` of the Chrome 157 and 158 Windows and Linux,
   Brave 157 and 158, Edge 157 and Opera 139 profiles. It named
   `HeadlessChrome`; it now names `Chrome`, as the headed browsers do.
