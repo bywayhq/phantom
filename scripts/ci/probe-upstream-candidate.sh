@@ -193,14 +193,22 @@ case "$dependency" in
     [[ -f "$candidate_dir/Cargo.toml" ]] \
       || die "wreq-proto candidate archive has an unexpected layout"
 
-    # The reviewed 0.2.5 archive stores these sources with CRLF. Normalize
-    # before replay so the canonical patch is independent of archive line endings.
+    # The published archive stores these sources with CRLF. Normalize every
+    # patched source before replay, as check-vendor.sh does, so the canonical
+    # patches are independent of archive line endings.
     for source in \
+      src/body.rs \
+      src/body/incoming.rs \
+      src/proto/http1/dispatch.rs \
       src/error.rs \
       src/proto/http1.rs \
+      src/proto/http2.rs \
       src/conn/http1.rs \
       src/proto/http1/conn.rs \
-      src/proto/http1/decode.rs
+      src/proto/http1/decode.rs \
+      src/ext.rs \
+      src/proto/http1/encode.rs \
+      src/proto/http1/role.rs
     do
       sed $'s/\r$//' "$candidate_dir/$source" > "$candidate_dir/$source.lf"
       mv "$candidate_dir/$source.lf" "$candidate_dir/$source"

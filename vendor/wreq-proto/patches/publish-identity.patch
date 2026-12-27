@@ -7,9 +7,9 @@ index 17b559e..6328ee1 100644
  edition = "2021"
  rust-version = "1.85"
 -name = "wreq-proto"
--version = "0.2.5"
+-version = "0.2.6"
 +name = "phantom-wreq-proto"
-+version = "0.2.5-phantom.25"
++version = "0.2.6-phantom.1"
  authors = [
      "0x676e67 <gngppz@gmail.com>",
      "Sean McArthur <sean@seanmonstar.com>",
@@ -28,7 +28,7 @@ index 17b559e..6328ee1 100644
  autobenches = false
 -description = "Protocol utilities for wreq"
 -documentation = "https://docs.rs/wreq-proto"
-+description = "Phantom fork of wreq-proto 0.2.5; not a general-purpose replacement"
++description = "Phantom fork of wreq-proto 0.2.6; not a general-purpose replacement"
  readme = "README.md"
  keywords = [
      "http",
@@ -42,8 +42,8 @@ index 17b559e..6328ee1 100644
  
 +[package.metadata.phantom]
 +upstream-package = "wreq-proto"
-+upstream-version = "0.2.5"
-+upstream-source = "https://static.crates.io/crates/wreq-proto/wreq-proto-0.2.5.crate"
++upstream-version = "0.2.6"
++upstream-source = "https://static.crates.io/crates/wreq-proto/wreq-proto-0.2.6.crate"
 +
  [package.metadata.docs.rs]
  all-features = true
@@ -52,7 +52,7 @@ index 17b559e..6328ee1 100644
  version = "1.0.1"
  
  [dependencies.http2]
--version = "0.5.16"
+-version = "0.5.20"
 +version = "=0.5.20-phantom.25"
 +package = "phantom-http2"
 +path = "../http2"

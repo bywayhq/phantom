@@ -54,7 +54,7 @@ sfv = "=0.15.0"
 tokio-btls = { package = "phantom-tokio-btls", version = "=0.5.6-phantom.19", path = "vendor/tokio-btls", default-features = false }
 tokio-tungstenite = { package = "phantom-tokio-tungstenite", version = "=0.30.0-phantom.5", path = "vendor/tokio-tungstenite", default-features = false }
 tungstenite = { package = "phantom-tungstenite", version = "=0.30.0-phantom.5", path = "vendor/tungstenite", default-features = false }
-wreq-proto = { package = "phantom-wreq-proto", version = "=0.2.5-phantom.25", path = "vendor/wreq-proto" }
+wreq-proto = { package = "phantom-wreq-proto", version = "=0.2.6-phantom.1", path = "vendor/wreq-proto" }
 zeroize = "=1.9.0"
 zstd = { version = "0.14.0", default-features = false }
 
