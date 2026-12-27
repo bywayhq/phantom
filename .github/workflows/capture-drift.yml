@@ -18,7 +18,7 @@ on:
       probe:
         description: Browser and runner for this attempt
         type: choice
-        options: [chrome, edge-157, sweep, catalog-candidate]
+        options: [chrome, chrome-windows, edge-157, sweep, catalog-candidate]
         default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
@@ -199,6 +199,75 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  chrome-windows:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'chrome-windows') ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    name: Chrome wire probe (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Identify installed Chrome and prepare capture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = (New-Item -ItemType Directory -Force target/capture-drift).FullName
+          $chrome = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $version = (Get-Item -LiteralPath $chrome).VersionInfo.ProductVersion
+          if ($version -notmatch '^[0-9]+(\.[0-9]+){3}$') { throw "Unexpected Chrome build $version" }
+          $os = Get-CimInstance Win32_OperatingSystem
+          $revision = Get-ItemPropertyValue 'HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion' UBR
+          $label = "$($os.Caption) $($os.Version).$revision x64"
+          Write-Output "Google Chrome $version on $label"
+          # Catalog templates come from a headed browser.
+          $manifest = [ordered]@{
+            operating_system = $label
+            repeat = 3
+            browsers = @{ chrome = [ordered]@{ path = $chrome; version = $version } }
+            captures = @([ordered]@{
+              tool = 'snapshot'
+              browsers = @('chrome')
+              output_dir = 'samples'
+              args = @('--headful', '--allow-partial', '--run-timeout', '30')
+            })
+          }
+          $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$output/matrix.json" -Encoding utf8NoBOM
+
+      - name: Capture three samples for this Chrome build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = 'target/capture-drift'
+          python -m scripts.capture.probe `
+            --baseline scripts/capture/baselines/chrome-windows-x64.json `
+            --platform windows-x64 --output "$output/report.json" `
+            capture "$output/matrix.json" --work-dir "$output/matrix-work" 2>&1 |
+            Tee-Object -FilePath "$output/probe.log"
+          if ($LASTEXITCODE -ne 0) { throw "Chrome probe exited $LASTEXITCODE" }
+
+      - name: Retain probe report and raw samples
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chrome-probe-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/capture-drift/
+          if-no-files-found: warn
+          retention-days: 14
+
   edge:
     if: github.event_name == 'workflow_dispatch' && inputs.probe == 'edge-157'
     name: Edge 157 wire capture (Windows x64)
@@ -273,7 +342,7 @@ jobs:
             if ($record.browser_build -ne $version) { throw "Unexpected staged Edge build $($record.browser_build)" }
             $record.browser_sha256 = (Get-FileHash -LiteralPath $edge).Hash
             python -m scripts.capture.snapshot --browser edge --browser-path "$edge" --client-version $version `
-              --operating-system "$label" --repeat 3 --run-timeout 20 --output-dir "$output"
+              --operating-system "$label" --headful --repeat 3 --run-timeout 20 --output-dir "$output"
             $record.capture_exit = $LASTEXITCODE
             if ($record.capture_exit -ne 0) { throw "Edge capture exited $($record.capture_exit)" }
             if ((Get-FileHash -LiteralPath $edge).Hash -ne $record.browser_sha256) { throw 'Edge changed during capture' }
