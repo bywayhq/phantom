@@ -83,6 +83,9 @@ For a manual run, select `chrome_build` to use the installed browser or a
 pinned Chrome for Testing ZIP. The `edge-157` input attempts the pinned Edge
 capture on a disposable Windows runner and retains the installer log and
 provenance alongside the samples.
+The `chrome-windows` input, and the weekly schedule, probe the Windows
+runner's installed Chrome against the Windows baseline and attach the same
+artifact. The hosted Chrome and Edge captures run headed.
 
 ## Quick fingerprint snapshot
 
