@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix the navigation `User-Agent` of the Chrome 157 and 158 Windows and Linux,
+  Brave 157 and 158, Edge 157 and Opera 139 profiles. It named
+  `HeadlessChrome`; it now names `Chrome`, as the headed browsers do.
+
 ## 0.8.1 - 2026-12-24
 
 - Reduce HTTP/3 header allocations, park the idle Go completion pump and

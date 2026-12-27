@@ -32,6 +32,10 @@ file. A component can select a same-kind `base` and override specific values.
 Prefer one shared base over a chain of version-by-version overrides.
 Associate request kinds with entries in `request-templates.json`.
 
+Capture the requests for a template from a headed browser: pass `--headful` to
+the capture tool. Headless Chromium sends `HeadlessChrome` in `User-Agent`, and
+the generator rejects a template that carries it.
+
 For a version update, review what changed in the source and settings. Keep
 existing components, templates and observations where the behavior is unchanged.
 Keep each observation's original path and build. Use `Reused` for a shared
