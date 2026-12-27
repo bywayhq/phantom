@@ -100,6 +100,16 @@ def validate_fields(fields, protocol):
             repeated_auth = len(attempts) > 1
         elif variant == "Literal":
             validate_value(entry["value"])
+            # Headless Chromium names itself `HeadlessChrome`. A template
+            # carries the product of a headed browser.
+            if (
+                isinstance(entry["name"], str)
+                and entry["name"].lower() == "user-agent"
+                and "HeadlessChrome/" in entry["value"]
+            ):
+                raise DeclarationError(
+                    "User-Agent comes from a headless capture; capture headed"
+                )
         elif variant in ("ByTrust", "ByForwarding"):
             pair = FIELD_KEYS[variant][1:]
             if all(entry[name] is None for name in pair):

@@ -71,6 +71,30 @@ class CatalogCandidateTests(unittest.TestCase):
         }
         self.assertTrue(compare(missing_ack, samples)["h2"])
 
+    def test_headless_samples_expect_the_headed_user_agent(self):
+        _, samples, browser = verify_catalog_candidate.read_catalog_samples(
+            "chrome-158-windows",
+            ROOT / "fixtures/snapshots/issue-486/chrome/158.0.8127.89/windows-x64",
+        )
+        observed = samples[0].values
+        self.assertEqual(observed["launch_mode"], "headless")
+        # Samples retain field bytes as hexadecimal.
+        headed = {
+            key: value.replace(b" HeadlessChrome/".hex(), b" Chrome/".hex())
+            for key, value in observed.items()
+        }
+        headed["launch_mode"] = "installed-library"
+        self.assertNotEqual(headed, {**observed, "launch_mode": "installed-library"})
+        compare = verify_catalog_candidate.compare
+        fields = ("h2_start_fields", "h3_next_fields", "h1_plain_fields")
+        matched = compare(headed, samples, browser)
+        self.assertEqual([matched[name] for name in fields], [[], [], []])
+        # A library that names the headless product does not match.
+        headless = compare(
+            {**observed, "launch_mode": "installed-library"}, samples, browser
+        )
+        self.assertTrue(all(headless[name] for name in fields))
+
     def test_follow_up_observed_on_http2_is_verified(self):
         report = REPORT.parents[2] / "157.0.8103.78/release-macos-arm64/report.json"
         _, samples = catalog_candidate.plan(report)

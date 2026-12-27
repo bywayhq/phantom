@@ -107,6 +107,10 @@ def comparable_fields(
                 r"https://server.phantom.test:<port>\1?run=<token>",
                 value,
             )
+        elif lower == "user-agent" and values["launch_mode"] == "headless":
+            # Headless Chromium changes only the product in this field. The
+            # catalog sends what the headed browser sends.
+            value = value.replace(" HeadlessChrome/", " Chrome/")
         elif (
             browser == "brave"
             and lower == "accept-language"

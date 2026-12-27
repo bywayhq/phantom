@@ -18,6 +18,12 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Edge 157 | 157.0.4341.60 | Hosted Windows Server 2025 Datacenter 10.0.26100.33828 x64, headless | [Complete](edge/157.0.4341.60/windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Windows 11 25H2 10.0.26200.9711 x64, extracted signed Opera installer, headless | [Complete](opera/139.0.6053.38/windows-x64/) |
 
+The headless rows name `HeadlessChrome` in `User-Agent`. The catalog templates
+send the headed `Chrome` product instead, and the verifier expects it when a
+sample records `launch_mode=headless`. No other captured field differs between
+the headless Windows row and the headed macOS row of Chrome 158. These rows
+still need headed captures to replace them.
+
 The report-only macOS jobs compared all three samples against the retained
 Chrome 156.0.8078.48 baseline. The runner's ordinary Chrome 158 matched
 the transport and request-order layers and changed the build and client
