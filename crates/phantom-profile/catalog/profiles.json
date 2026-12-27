@@ -173,8 +173,8 @@
         }
       ],
       "templates": {
-        "FetchNoStore": "brave_android153_fetch_no_store",
-        "Navigation": "brave_android153_navigation"
+        "FetchNoStore": "brave_android_153_fetch_no_store",
+        "Navigation": "brave_android_153_navigation"
       },
       "target": "BraveAndroid153",
       "composition": {
@@ -472,9 +472,9 @@
         }
       ],
       "templates": {
-        "FetchNoStore": "brave_windows154_fetch_no_store",
-        "Navigation": "brave_windows154_navigation",
-        "Fetch": "brave_windows154_fetch"
+        "FetchNoStore": "brave_windows_154_fetch_no_store",
+        "Navigation": "brave_windows_154_navigation",
+        "Fetch": "brave_windows_154_fetch"
       },
       "target": "BraveWindows154",
       "composition": {
@@ -657,8 +657,8 @@
         }
       ],
       "templates": {
-        "FetchNoStore": "chrome_android154_fetch_no_store",
-        "Navigation": "chrome_android154_navigation"
+        "FetchNoStore": "chrome_android_154_fetch_no_store",
+        "Navigation": "chrome_android_154_navigation"
       },
       "target": "ChromeAndroid154",
       "composition": {
@@ -891,8 +891,8 @@
       ],
       "templates": {
         "Fetch": "chromium_fetch_caller_ua",
-        "FetchNoStore": "chrome_macos154_fetch_no_store",
-        "Navigation": "chrome_macos154_navigation"
+        "FetchNoStore": "chrome_macos_154_fetch_no_store",
+        "Navigation": "chrome_macos_154_navigation"
       },
       "target": "ChromeMacos154",
       "composition": {
@@ -1155,10 +1155,10 @@
         }
       ],
       "templates": {
-        "Fetch": "chrome_windows154_fetch",
-        "FetchNoStore": "chrome_windows154_fetch_no_store",
-        "FetchUpload": "chrome_windows154_fetch_upload",
-        "Navigation": "chrome_windows154_navigation"
+        "Fetch": "chrome_windows_154_fetch",
+        "FetchNoStore": "chrome_windows_154_fetch_no_store",
+        "FetchUpload": "chrome_windows_154_fetch_upload",
+        "Navigation": "chrome_windows_154_navigation"
       },
       "target": "ChromeWindows154",
       "composition": {
@@ -1578,8 +1578,8 @@
         }
       ],
       "templates": {
-        "FetchNoStore": "edge_android153_fetch_no_store",
-        "Navigation": "edge_android153_navigation"
+        "FetchNoStore": "edge_android_153_fetch_no_store",
+        "Navigation": "edge_android_153_navigation"
       },
       "target": "EdgeAndroid153",
       "composition": {
@@ -2205,10 +2205,10 @@
         }
       ],
       "templates": {
-        "Fetch": "firefox_windows157_fetch",
-        "FetchNoStore": "firefox_windows157_fetch_no_store",
-        "FetchUpload": "firefox_windows157_fetch_upload",
-        "Navigation": "firefox_windows157_navigation"
+        "Fetch": "firefox_windows_157_fetch",
+        "FetchNoStore": "firefox_windows_157_fetch_no_store",
+        "FetchUpload": "firefox_windows_157_fetch_upload",
+        "Navigation": "firefox_windows_157_navigation"
       },
       "target": "FirefoxWindows157R2",
       "composition": {
@@ -2441,10 +2441,10 @@
         }
       ],
       "templates": {
-        "Fetch": "firefox_windows157_fetch",
-        "FetchNoStore": "firefox_windows157_fetch_no_store",
-        "FetchUpload": "firefox_windows157_fetch_upload",
-        "Navigation": "firefox_windows157_navigation"
+        "Fetch": "firefox_windows_157_fetch",
+        "FetchNoStore": "firefox_windows_157_fetch_no_store",
+        "FetchUpload": "firefox_windows_157_fetch_upload",
+        "Navigation": "firefox_windows_157_navigation"
       },
       "target": "FirefoxWindows157",
       "composition": {
@@ -3072,7 +3072,7 @@
       ],
       "target": "ChromeLinux155",
       "templates": {
-        "Navigation": "chrome_155_linux_navigation"
+        "Navigation": "chrome_linux_155_navigation"
       },
       "composition": {
         "TcpTls": "chrome_155_linux_tls",
@@ -3329,14 +3329,14 @@
       ],
       "target": "ChromeWindows156",
       "templates": {
-        "Navigation": "chrome_windows156_navigation",
-        "Script": "chrome_windows156_script",
-        "Stylesheet": "chrome_windows156_stylesheet",
-        "Image": "chrome_windows156_image",
-        "Font": "chrome_windows156_font",
-        "FetchNoStore": "chrome_windows156_fetch_no_store",
-        "Fetch": "chrome_windows156_fetch",
-        "FetchUpload": "chrome_windows156_fetch_upload"
+        "Navigation": "chrome_windows_156_navigation",
+        "Script": "chrome_windows_156_script",
+        "Stylesheet": "chrome_windows_156_stylesheet",
+        "Image": "chrome_windows_156_image",
+        "Font": "chrome_windows_156_font",
+        "FetchNoStore": "chrome_windows_156_fetch_no_store",
+        "Fetch": "chrome_windows_156_fetch",
+        "FetchUpload": "chrome_windows_156_fetch_upload"
       },
       "composition": {
         "TcpTls": "chromium_154_tcp_tls",
@@ -3482,12 +3482,12 @@
       ],
       "target": "ChromeLinux156",
       "templates": {
-        "Navigation": "chrome_linux156_navigation",
-        "Script": "chrome_linux156_script",
-        "Stylesheet": "chrome_linux156_stylesheet",
-        "Image": "chrome_linux156_image",
-        "Font": "chrome_linux156_font",
-        "FetchNoStore": "chrome_linux156_fetch_no_store"
+        "Navigation": "chrome_linux_156_navigation",
+        "Script": "chrome_linux_156_script",
+        "Stylesheet": "chrome_linux_156_stylesheet",
+        "Image": "chrome_linux_156_image",
+        "Font": "chrome_linux_156_font",
+        "FetchNoStore": "chrome_linux_156_fetch_no_store"
       },
       "composition": {
         "TcpTls": "chromium_154_tcp_tls",
@@ -3638,13 +3638,13 @@
       ],
       "target": "ChromeMacos156",
       "templates": {
-        "Navigation": "chrome_macos156_navigation",
-        "Script": "chrome_macos156_script",
-        "Stylesheet": "chrome_macos156_stylesheet",
-        "Image": "chrome_macos156_image",
-        "Font": "chrome_macos156_font",
+        "Navigation": "chrome_macos_156_navigation",
+        "Script": "chrome_macos_156_script",
+        "Stylesheet": "chrome_macos_156_stylesheet",
+        "Image": "chrome_macos_156_image",
+        "Font": "chrome_macos_156_font",
         "Fetch": "chromium_fetch_caller_ua",
-        "FetchNoStore": "chrome_macos156_fetch_no_store"
+        "FetchNoStore": "chrome_macos_156_fetch_no_store"
       },
       "composition": {
         "TcpTls": "chromium_154_tcp_tls",
@@ -3790,12 +3790,12 @@
       ],
       "target": "ChromeMacos156Intel",
       "templates": {
-        "Navigation": "chrome_macos156_navigation",
-        "Script": "chrome_macos156_script",
-        "Stylesheet": "chrome_macos156_stylesheet",
-        "Image": "chrome_macos156_image",
-        "Font": "chrome_macos156_font",
-        "FetchNoStore": "chrome_macos156_fetch_no_store"
+        "Navigation": "chrome_macos_156_navigation",
+        "Script": "chrome_macos_156_script",
+        "Stylesheet": "chrome_macos_156_stylesheet",
+        "Image": "chrome_macos_156_image",
+        "Font": "chrome_macos_156_font",
+        "FetchNoStore": "chrome_macos_156_fetch_no_store"
       },
       "composition": {
         "TcpTls": "chromium_154_tcp_tls",

@@ -351,11 +351,17 @@ def generate_templates(templates):
         ]
         for name in TEMPLATE_FIELDS[:3]:
             fields = value[name]
-            expression = (
-                "None"
-                if fields is None
-                else "&[" + ", ".join(rust_field(entry) for entry in fields) + "]"
-            )
+            # One field per line, so a changed field is a one-line diff.
+            if fields is None:
+                expression = "None"
+            elif not fields:
+                expression = "&[]"
+            else:
+                expression = (
+                    "&[\n"
+                    + "".join(f"        {rust_field(entry)},\n" for entry in fields)
+                    + "    ]"
+                )
             if name == "http3_fields" and fields is not None:
                 expression = f"Some({expression})"
             lines.append(f"    {name}: {expression},")
