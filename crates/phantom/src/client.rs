@@ -392,6 +392,50 @@ impl Client {
         self.request(Method::GET, uri)
     }
 
+    /// Opens the connection that the next [`Self::get`] or [`Self::request`]
+    /// to an origin will use, and sends no request.
+    ///
+    /// Does nothing if the pool already holds a usable connection. The
+    /// connection uses the client's configured route and negotiates HTTP/2 or
+    /// HTTP/1.1. It serves requests that select their protocol by
+    /// negotiation; [`Self::get_with_protocol`] and HTTP/3 use other pools.
+    /// The first request has to come before the server or the pool closes the
+    /// connection for being idle.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`crate::RequestError`] when `uri` does not parse, has no
+    /// authority or is not `https`, when the profile cannot negotiate HTTP/2
+    /// and HTTP/1.1, or when the connection cannot be set up.
+    pub async fn preconnect(&self, uri: &str) -> Result<(), crate::RequestError> {
+        let uri: http::Uri = uri.parse().map_err(crate::RequestError::invalid_uri)?;
+        if uri.scheme_str() != Some("https") {
+            return Err(crate::RequestError::unsupported_scheme());
+        }
+        let authority = uri.authority().cloned().ok_or_else(|| {
+            crate::RequestError::invalid_authority("a connection needs an authority")
+        })?;
+        let endpoint = crate::authority::Endpoint::new(authority, 443)
+            .map_err(|error| crate::RequestError::invalid_authority(error.message()))?;
+
+        let transport = &self.inner.transport;
+        let connector = transport.connectors_for(&endpoint).http1_or_2;
+        let connector = connector.ok_or_else(crate::RequestError::unsupported_negotiation)?;
+        let span = tracing::Span::none();
+        let mut retries =
+            crate::retry::ConnectionSetupRetryState::new(self.state.retry_policy, span.clone());
+        let lease = self.state.http1_or_2.acquire_lease(
+            connector,
+            transport.https_proxy.as_ref(),
+            &endpoint,
+            self.inner.defaults.route.as_ref().unwrap_or(&Route::Direct),
+            &span,
+            crate::timeout::TimeoutBudget::new(self.state.request_timeouts)?,
+            &mut retries,
+        );
+        lease.await.map(drop)
+    }
+
     /// Starts one request that selects HTTP/2, HTTP/1.1, or a learned H3 alternative.
     ///
     /// Routes and connection reuse follow [`Self::get`]. The

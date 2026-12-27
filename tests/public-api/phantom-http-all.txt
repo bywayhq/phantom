@@ -770,6 +770,7 @@ pub fn phantom::Client::clear_client_hints(&self)
 pub fn phantom::Client::clear_dns_cache(&self)
 pub fn phantom::Client::clear_session_tickets(&self) -> core::result::Result<usize, phantom::SessionTicketError>
 pub async fn phantom::Client::close_idle_connections(&self)
+pub async fn phantom::Client::preconnect(&self, &str) -> core::result::Result<(), phantom::RequestError>
 pub fn phantom::Client::cookie_jar(&self) -> core::option::Option<&phantom::CookieJar>
 pub fn phantom::Client::event_source(&self, phantom::HttpProtocol, &str) -> core::result::Result<phantom::SseRequestBuilder, phantom::RequestError>
 pub fn phantom::Client::export_alt_svc(&self) -> core::option::Option<phantom::AltSvcSnapshot>
