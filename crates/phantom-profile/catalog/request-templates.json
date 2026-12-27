@@ -2,7 +2,7 @@
   "schema": 1,
   "templates": [
     {
-      "id": "brave_android153_fetch_no_store",
+      "id": "brave_android_153_fetch_no_store",
       "base": null,
       "values": {
         "http1_fields": [
@@ -196,7 +196,7 @@
       }
     },
     {
-      "id": "brave_android153_navigation",
+      "id": "brave_android_153_navigation",
       "base": null,
       "values": {
         "http1_fields": [
@@ -431,8 +431,8 @@
       }
     },
     {
-      "id": "brave_windows154_fetch",
-      "base": "brave_windows154_fetch_no_store",
+      "id": "brave_windows_154_fetch",
+      "base": "brave_windows_154_fetch_no_store",
       "values": {
         "http1_fields": [
           {
@@ -616,7 +616,7 @@
       }
     },
     {
-      "id": "brave_windows154_fetch_no_store",
+      "id": "brave_windows_154_fetch_no_store",
       "base": null,
       "values": {
         "http1_fields": [
@@ -810,7 +810,7 @@
       }
     },
     {
-      "id": "brave_windows154_navigation",
+      "id": "brave_windows_154_navigation",
       "base": null,
       "values": {
         "http1_fields": [
@@ -1045,7 +1045,7 @@
       }
     },
     {
-      "id": "chrome_android154_fetch_no_store",
+      "id": "chrome_android_154_fetch_no_store",
       "base": null,
       "values": {
         "http1_fields": [
@@ -1229,7 +1229,7 @@
       }
     },
     {
-      "id": "chrome_android154_navigation",
+      "id": "chrome_android_154_navigation",
       "base": null,
       "values": {
         "http1_fields": [
@@ -1450,7 +1450,7 @@
     },
     {
       "id": "chromium_fetch_caller_ua",
-      "base": "chrome_windows154_fetch",
+      "base": "chrome_windows_154_fetch",
       "values": {
         "http1_fields": [
           {
@@ -1624,8 +1624,8 @@
       }
     },
     {
-      "id": "chrome_macos154_fetch_no_store",
-      "base": "chrome_windows154_fetch_no_store",
+      "id": "chrome_macos_154_fetch_no_store",
+      "base": "chrome_windows_154_fetch_no_store",
       "values": {
         "http1_fields": [
           {
@@ -1799,8 +1799,8 @@
       }
     },
     {
-      "id": "chrome_macos154_navigation",
-      "base": "chrome_windows154_navigation",
+      "id": "chrome_macos_154_navigation",
+      "base": "chrome_windows_154_navigation",
       "values": {
         "http1_fields": [
           {
@@ -2011,7 +2011,7 @@
       }
     },
     {
-      "id": "chrome_windows154_fetch",
+      "id": "chrome_windows_154_fetch",
       "base": null,
       "values": {
         "http1_fields": [
@@ -2195,7 +2195,7 @@
       }
     },
     {
-      "id": "chrome_windows154_fetch_no_store",
+      "id": "chrome_windows_154_fetch_no_store",
       "base": null,
       "values": {
         "http1_fields": [
@@ -2379,7 +2379,7 @@
       }
     },
     {
-      "id": "chrome_windows154_fetch_upload",
+      "id": "chrome_windows_154_fetch_upload",
       "base": null,
       "values": {
         "http1_fields": [
@@ -2573,7 +2573,7 @@
       }
     },
     {
-      "id": "chrome_windows154_navigation",
+      "id": "chrome_windows_154_navigation",
       "base": null,
       "values": {
         "http1_fields": [
@@ -3197,7 +3197,7 @@
       }
     },
     {
-      "id": "edge_android153_fetch_no_store",
+      "id": "edge_android_153_fetch_no_store",
       "base": null,
       "values": {
         "http1_fields": [
@@ -3381,7 +3381,7 @@
       }
     },
     {
-      "id": "edge_android153_navigation",
+      "id": "edge_android_153_navigation",
       "base": null,
       "values": {
         "http1_fields": [
@@ -3601,7 +3601,7 @@
       }
     },
     {
-      "id": "firefox_windows157_fetch",
+      "id": "firefox_windows_157_fetch",
       "base": null,
       "values": {
         "http1_fields": [
@@ -3831,7 +3831,7 @@
       }
     },
     {
-      "id": "firefox_windows157_fetch_no_store",
+      "id": "firefox_windows_157_fetch_no_store",
       "base": null,
       "values": {
         "http1_fields": [
@@ -4061,7 +4061,7 @@
       }
     },
     {
-      "id": "firefox_windows157_fetch_upload",
+      "id": "firefox_windows_157_fetch_upload",
       "base": null,
       "values": {
         "http1_fields": [
@@ -4238,7 +4238,7 @@
       }
     },
     {
-      "id": "firefox_windows157_navigation",
+      "id": "firefox_windows_157_navigation",
       "base": null,
       "values": {
         "http1_fields": [
@@ -4562,7 +4562,7 @@
       }
     },
     {
-      "id": "chrome_155_linux_navigation",
+      "id": "chrome_linux_155_navigation",
       "base": null,
       "values": {
         "http1_fields": [],
@@ -4645,8 +4645,8 @@
       }
     },
     {
-      "id": "chrome_windows156_navigation",
-      "base": "chrome_windows154_navigation",
+      "id": "chrome_windows_156_navigation",
+      "base": "chrome_windows_154_navigation",
       "values": {
         "http1_fields": [
           {
@@ -4862,7 +4862,7 @@
       }
     },
     {
-      "id": "chrome_windows156_script",
+      "id": "chrome_windows_156_script",
       "base": null,
       "values": {
         "http1_fields": [
@@ -5080,8 +5080,8 @@
       }
     },
     {
-      "id": "chrome_windows156_fetch_no_store",
-      "base": "chrome_windows156_script",
+      "id": "chrome_windows_156_fetch_no_store",
+      "base": "chrome_windows_156_script",
       "values": {
         "http1_fields": [
           {
@@ -5337,7 +5337,7 @@
       }
     },
     {
-      "id": "chrome_windows156_stylesheet",
+      "id": "chrome_windows_156_stylesheet",
       "base": null,
       "values": {
         "http1_fields": [
@@ -5565,7 +5565,7 @@
       }
     },
     {
-      "id": "chrome_windows156_image",
+      "id": "chrome_windows_156_image",
       "base": null,
       "values": {
         "http1_fields": [
@@ -5793,7 +5793,7 @@
       }
     },
     {
-      "id": "chrome_windows156_font",
+      "id": "chrome_windows_156_font",
       "base": null,
       "values": {
         "http1_fields": [
@@ -6036,8 +6036,8 @@
       }
     },
     {
-      "id": "chrome_linux156_navigation",
-      "base": "chrome_windows154_navigation",
+      "id": "chrome_linux_156_navigation",
+      "base": "chrome_windows_154_navigation",
       "values": {
         "http1_fields": [
           {
@@ -6253,7 +6253,7 @@
       }
     },
     {
-      "id": "chrome_linux156_script",
+      "id": "chrome_linux_156_script",
       "base": null,
       "values": {
         "http1_fields": [
@@ -6471,8 +6471,8 @@
       }
     },
     {
-      "id": "chrome_linux156_fetch_no_store",
-      "base": "chrome_linux156_script",
+      "id": "chrome_linux_156_fetch_no_store",
+      "base": "chrome_linux_156_script",
       "values": {
         "http1_fields": [
           {
@@ -6728,7 +6728,7 @@
       }
     },
     {
-      "id": "chrome_linux156_stylesheet",
+      "id": "chrome_linux_156_stylesheet",
       "base": null,
       "values": {
         "http1_fields": [
@@ -6956,7 +6956,7 @@
       }
     },
     {
-      "id": "chrome_linux156_image",
+      "id": "chrome_linux_156_image",
       "base": null,
       "values": {
         "http1_fields": [
@@ -7184,7 +7184,7 @@
       }
     },
     {
-      "id": "chrome_linux156_font",
+      "id": "chrome_linux_156_font",
       "base": null,
       "values": {
         "http1_fields": [
@@ -7427,8 +7427,8 @@
       }
     },
     {
-      "id": "chrome_macos156_navigation",
-      "base": "chrome_windows154_navigation",
+      "id": "chrome_macos_156_navigation",
+      "base": "chrome_windows_154_navigation",
       "values": {
         "http1_fields": [
           {
@@ -7644,7 +7644,7 @@
       }
     },
     {
-      "id": "chrome_macos156_script",
+      "id": "chrome_macos_156_script",
       "base": null,
       "values": {
         "http1_fields": [
@@ -7862,8 +7862,8 @@
       }
     },
     {
-      "id": "chrome_macos156_fetch_no_store",
-      "base": "chrome_macos156_script",
+      "id": "chrome_macos_156_fetch_no_store",
+      "base": "chrome_macos_156_script",
       "values": {
         "http1_fields": [
           {
@@ -8119,7 +8119,7 @@
       }
     },
     {
-      "id": "chrome_macos156_stylesheet",
+      "id": "chrome_macos_156_stylesheet",
       "base": null,
       "values": {
         "http1_fields": [
@@ -8347,7 +8347,7 @@
       }
     },
     {
-      "id": "chrome_macos156_image",
+      "id": "chrome_macos_156_image",
       "base": null,
       "values": {
         "http1_fields": [
@@ -8575,7 +8575,7 @@
       }
     },
     {
-      "id": "chrome_macos156_font",
+      "id": "chrome_macos_156_font",
       "base": null,
       "values": {
         "http1_fields": [
@@ -8818,8 +8818,8 @@
       }
     },
     {
-      "id": "chrome_windows156_fetch",
-      "base": "chrome_windows154_fetch",
+      "id": "chrome_windows_156_fetch",
+      "base": "chrome_windows_154_fetch",
       "values": {
         "http1_fields": [
           {
@@ -8993,8 +8993,8 @@
       }
     },
     {
-      "id": "chrome_windows156_fetch_upload",
-      "base": "chrome_windows154_fetch_upload",
+      "id": "chrome_windows_156_fetch_upload",
+      "base": "chrome_windows_154_fetch_upload",
       "values": {
         "http1_fields": [
           {
@@ -9179,7 +9179,7 @@
     },
     {
       "id": "chrome_macos_c770620cf0ef_navigation",
-      "base": "chrome_macos156_navigation",
+      "base": "chrome_macos_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -9403,7 +9403,7 @@
     },
     {
       "id": "chrome_windows_158_navigation",
-      "base": "chrome_windows156_navigation",
+      "base": "chrome_windows_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -9627,7 +9627,7 @@
     },
     {
       "id": "brave_windows_157_navigation",
-      "base": "chrome_windows156_navigation",
+      "base": "chrome_windows_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -9866,7 +9866,7 @@
     },
     {
       "id": "brave_windows_158_navigation",
-      "base": "chrome_windows156_navigation",
+      "base": "chrome_windows_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -10105,7 +10105,7 @@
     },
     {
       "id": "edge_windows_157_navigation",
-      "base": "chrome_windows156_navigation",
+      "base": "chrome_windows_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -10329,7 +10329,7 @@
     },
     {
       "id": "opera_windows_139_navigation",
-      "base": "chrome_windows156_navigation",
+      "base": "chrome_windows_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -10553,7 +10553,7 @@
     },
     {
       "id": "chrome_windows_157_navigation",
-      "base": "chrome_windows156_navigation",
+      "base": "chrome_windows_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -10777,7 +10777,7 @@
     },
     {
       "id": "chrome_linux_157_navigation",
-      "base": "chrome_linux156_navigation",
+      "base": "chrome_linux_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -11001,7 +11001,7 @@
     },
     {
       "id": "chrome_linux_158_navigation",
-      "base": "chrome_linux156_navigation",
+      "base": "chrome_linux_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -11225,7 +11225,7 @@
     },
     {
       "id": "chrome_macos_157_navigation",
-      "base": "chrome_macos156_navigation",
+      "base": "chrome_macos_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -11449,7 +11449,7 @@
     },
     {
       "id": "chrome_macos_6028889013fa_navigation",
-      "base": "chrome_macos156_navigation",
+      "base": "chrome_macos_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -11673,7 +11673,7 @@
     },
     {
       "id": "chrome_macos_fd0fec7dbff8_navigation",
-      "base": "chrome_macos156_navigation",
+      "base": "chrome_macos_156_navigation",
       "values": {
         "http1_fields": [
           {
@@ -11897,7 +11897,7 @@
     },
     {
       "id": "chrome_macos_44c84717b420_navigation",
-      "base": "chrome_macos156_navigation",
+      "base": "chrome_macos_156_navigation",
       "values": {
         "http1_fields": [
           {

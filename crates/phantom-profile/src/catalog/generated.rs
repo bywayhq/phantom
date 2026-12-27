@@ -230,8 +230,8 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::BRAVEANDROID153,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::BRAVE_ANDROID153_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::BRAVE_ANDROID153_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::BRAVE_ANDROID_153_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::BRAVE_ANDROID_153_FETCH_NO_STORE },
         ],
     },
     ProfileDefinition {
@@ -526,9 +526,9 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::BRAVEWINDOWS154,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::BRAVE_WINDOWS154_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::BRAVE_WINDOWS154_FETCH_NO_STORE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::BRAVE_WINDOWS154_FETCH },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::BRAVE_WINDOWS_154_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::BRAVE_WINDOWS_154_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::BRAVE_WINDOWS_154_FETCH },
         ],
     },
     ProfileDefinition {
@@ -1248,8 +1248,8 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::CHROMEANDROID154,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_ANDROID154_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_ANDROID154_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_ANDROID_154_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_ANDROID_154_FETCH_NO_STORE },
         ],
     },
     ProfileDefinition {
@@ -1479,8 +1479,8 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::CHROMEMACOS154,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_MACOS154_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_MACOS154_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_MACOS_154_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_MACOS_154_FETCH_NO_STORE },
             RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::CHROMIUM_FETCH_CALLER_UA },
         ],
     },
@@ -1741,10 +1741,10 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::CHROMEWINDOWS154,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_WINDOWS154_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_WINDOWS154_FETCH_NO_STORE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::CHROME_WINDOWS154_FETCH },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::CHROME_WINDOWS154_FETCH_UPLOAD },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_WINDOWS_154_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_WINDOWS_154_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::CHROME_WINDOWS_154_FETCH },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::CHROME_WINDOWS_154_FETCH_UPLOAD },
         ],
     },
     ProfileDefinition {
@@ -1894,7 +1894,7 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::CHROMELINUX155,
         default_context: None,
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_155_LINUX_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_LINUX_155_NAVIGATION },
         ],
     },
     ProfileDefinition {
@@ -2079,12 +2079,12 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::CHROMELINUX156,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_LINUX156_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_LINUX156_FETCH_NO_STORE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Script, definition: &request_template_definitions::CHROME_LINUX156_SCRIPT },
-            RequestTemplateBinding { kind: RequestTemplateKind::Stylesheet, definition: &request_template_definitions::CHROME_LINUX156_STYLESHEET },
-            RequestTemplateBinding { kind: RequestTemplateKind::Image, definition: &request_template_definitions::CHROME_LINUX156_IMAGE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Font, definition: &request_template_definitions::CHROME_LINUX156_FONT },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_LINUX_156_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_LINUX_156_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Script, definition: &request_template_definitions::CHROME_LINUX_156_SCRIPT },
+            RequestTemplateBinding { kind: RequestTemplateKind::Stylesheet, definition: &request_template_definitions::CHROME_LINUX_156_STYLESHEET },
+            RequestTemplateBinding { kind: RequestTemplateKind::Image, definition: &request_template_definitions::CHROME_LINUX_156_IMAGE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Font, definition: &request_template_definitions::CHROME_LINUX_156_FONT },
         ],
     },
     ProfileDefinition {
@@ -2269,12 +2269,12 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::CHROMEMACOS156INTEL,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_MACOS156_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_MACOS156_FETCH_NO_STORE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Script, definition: &request_template_definitions::CHROME_MACOS156_SCRIPT },
-            RequestTemplateBinding { kind: RequestTemplateKind::Stylesheet, definition: &request_template_definitions::CHROME_MACOS156_STYLESHEET },
-            RequestTemplateBinding { kind: RequestTemplateKind::Image, definition: &request_template_definitions::CHROME_MACOS156_IMAGE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Font, definition: &request_template_definitions::CHROME_MACOS156_FONT },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_MACOS_156_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_MACOS_156_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Script, definition: &request_template_definitions::CHROME_MACOS_156_SCRIPT },
+            RequestTemplateBinding { kind: RequestTemplateKind::Stylesheet, definition: &request_template_definitions::CHROME_MACOS_156_STYLESHEET },
+            RequestTemplateBinding { kind: RequestTemplateKind::Image, definition: &request_template_definitions::CHROME_MACOS_156_IMAGE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Font, definition: &request_template_definitions::CHROME_MACOS_156_FONT },
         ],
     },
     ProfileDefinition {
@@ -2464,13 +2464,13 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::CHROMEMACOS156,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_MACOS156_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_MACOS156_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_MACOS_156_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_MACOS_156_FETCH_NO_STORE },
             RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::CHROMIUM_FETCH_CALLER_UA },
-            RequestTemplateBinding { kind: RequestTemplateKind::Script, definition: &request_template_definitions::CHROME_MACOS156_SCRIPT },
-            RequestTemplateBinding { kind: RequestTemplateKind::Stylesheet, definition: &request_template_definitions::CHROME_MACOS156_STYLESHEET },
-            RequestTemplateBinding { kind: RequestTemplateKind::Image, definition: &request_template_definitions::CHROME_MACOS156_IMAGE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Font, definition: &request_template_definitions::CHROME_MACOS156_FONT },
+            RequestTemplateBinding { kind: RequestTemplateKind::Script, definition: &request_template_definitions::CHROME_MACOS_156_SCRIPT },
+            RequestTemplateBinding { kind: RequestTemplateKind::Stylesheet, definition: &request_template_definitions::CHROME_MACOS_156_STYLESHEET },
+            RequestTemplateBinding { kind: RequestTemplateKind::Image, definition: &request_template_definitions::CHROME_MACOS_156_IMAGE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Font, definition: &request_template_definitions::CHROME_MACOS_156_FONT },
         ],
     },
     ProfileDefinition {
@@ -2745,14 +2745,14 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::CHROMEWINDOWS156,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_WINDOWS156_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_WINDOWS156_FETCH_NO_STORE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::CHROME_WINDOWS156_FETCH },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::CHROME_WINDOWS156_FETCH_UPLOAD },
-            RequestTemplateBinding { kind: RequestTemplateKind::Script, definition: &request_template_definitions::CHROME_WINDOWS156_SCRIPT },
-            RequestTemplateBinding { kind: RequestTemplateKind::Stylesheet, definition: &request_template_definitions::CHROME_WINDOWS156_STYLESHEET },
-            RequestTemplateBinding { kind: RequestTemplateKind::Image, definition: &request_template_definitions::CHROME_WINDOWS156_IMAGE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Font, definition: &request_template_definitions::CHROME_WINDOWS156_FONT },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_WINDOWS_156_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::CHROME_WINDOWS_156_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::CHROME_WINDOWS_156_FETCH },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::CHROME_WINDOWS_156_FETCH_UPLOAD },
+            RequestTemplateBinding { kind: RequestTemplateKind::Script, definition: &request_template_definitions::CHROME_WINDOWS_156_SCRIPT },
+            RequestTemplateBinding { kind: RequestTemplateKind::Stylesheet, definition: &request_template_definitions::CHROME_WINDOWS_156_STYLESHEET },
+            RequestTemplateBinding { kind: RequestTemplateKind::Image, definition: &request_template_definitions::CHROME_WINDOWS_156_IMAGE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Font, definition: &request_template_definitions::CHROME_WINDOWS_156_FONT },
         ],
     },
     ProfileDefinition {
@@ -5508,8 +5508,8 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::EDGEANDROID153,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::EDGE_ANDROID153_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::EDGE_ANDROID153_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::EDGE_ANDROID_153_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::EDGE_ANDROID_153_FETCH_NO_STORE },
         ],
     },
     ProfileDefinition {
@@ -6455,10 +6455,10 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::FIREFOXWINDOWS157R2,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::FIREFOX_WINDOWS157_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::FIREFOX_WINDOWS157_FETCH_NO_STORE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::FIREFOX_WINDOWS157_FETCH },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::FIREFOX_WINDOWS157_FETCH_UPLOAD },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::FIREFOX_WINDOWS_157_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::FIREFOX_WINDOWS_157_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::FIREFOX_WINDOWS_157_FETCH },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::FIREFOX_WINDOWS_157_FETCH_UPLOAD },
         ],
     },
     ProfileDefinition {
@@ -6693,10 +6693,10 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         composition: &connection_profile_definitions::FIREFOXWINDOWS157,
         default_context: Some(RequestTemplateKind::Navigation),
         templates: &[
-            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::FIREFOX_WINDOWS157_NAVIGATION },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::FIREFOX_WINDOWS157_FETCH_NO_STORE },
-            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::FIREFOX_WINDOWS157_FETCH },
-            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::FIREFOX_WINDOWS157_FETCH_UPLOAD },
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::FIREFOX_WINDOWS_157_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::FIREFOX_WINDOWS_157_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::FIREFOX_WINDOWS_157_FETCH },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::FIREFOX_WINDOWS_157_FETCH_UPLOAD },
         ],
     },
     ProfileDefinition {

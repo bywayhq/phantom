@@ -73,24 +73,24 @@ class TemplateDeclarationTests(unittest.TestCase):
             self.assertEqual(
                 firefox["templates"],
                 {
-                    "Fetch": "firefox_windows157_fetch",
-                    "FetchNoStore": "firefox_windows157_fetch_no_store",
-                    "FetchUpload": "firefox_windows157_fetch_upload",
-                    "Navigation": "firefox_windows157_navigation",
+                    "Fetch": "firefox_windows_157_fetch",
+                    "FetchNoStore": "firefox_windows_157_fetch_no_store",
+                    "FetchUpload": "firefox_windows_157_fetch_upload",
+                    "Navigation": "firefox_windows_157_navigation",
                 },
             )
         chrome156 = next(row for row in profiles if row["target"] == "ChromeWindows156")
         self.assertEqual(
             chrome156["templates"],
             {
-                "Navigation": "chrome_windows156_navigation",
-                "Script": "chrome_windows156_script",
-                "Stylesheet": "chrome_windows156_stylesheet",
-                "Image": "chrome_windows156_image",
-                "Font": "chrome_windows156_font",
-                "FetchNoStore": "chrome_windows156_fetch_no_store",
-                "Fetch": "chrome_windows156_fetch",
-                "FetchUpload": "chrome_windows156_fetch_upload",
+                "Navigation": "chrome_windows_156_navigation",
+                "Script": "chrome_windows_156_script",
+                "Stylesheet": "chrome_windows_156_stylesheet",
+                "Image": "chrome_windows_156_image",
+                "Font": "chrome_windows_156_font",
+                "FetchNoStore": "chrome_windows_156_fetch_no_store",
+                "Fetch": "chrome_windows_156_fetch",
+                "FetchUpload": "chrome_windows_156_fetch_upload",
             },
         )
         for target, platform in (
@@ -102,9 +102,9 @@ class TemplateDeclarationTests(unittest.TestCase):
             profile = next(row for row in profiles if row["target"] == target)
             self.assertEqual(
                 profile["templates"]["FetchNoStore"],
-                f"chrome_{platform}156_fetch_no_store",
+                f"chrome_{platform}_156_fetch_no_store",
             )
-        navigation = templates["chrome_windows156_navigation"]
+        navigation = templates["chrome_windows_156_navigation"]
         self.assertEqual(
             [
                 len(navigation[name])
