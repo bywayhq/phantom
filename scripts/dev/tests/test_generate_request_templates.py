@@ -270,6 +270,18 @@ class TemplateDeclarationTests(unittest.TestCase):
         value["http1_fields"] = [literal("X-Token_!#$%&'*+-.^`|~")]
         domain.validate_templates(document(value))
 
+    def test_user_agent_from_a_headless_capture_is_rejected(self):
+        headed = (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36"
+        )
+        headless = headed.replace(" Chrome/", " HeadlessChrome/")
+        for name in ("User-Agent", "user-agent"):
+            self.reject_fields([literal(name, headless)])
+            value = empty_values()
+            value["http1_fields"] = [literal(name, headed)]
+            domain.validate_templates(document(value))
+
     def test_values_preserve_empty_tabs_and_escaping(self):
         for content in ("", "\t", 'a"b\\c'):
             value = empty_values()
