@@ -1136,7 +1136,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-http2"
-version = "0.5.20-phantom.25"
+version = "0.5.20-phantom.26"
 dependencies = [
  "atomic-waker",
  "bytes",
@@ -1261,7 +1261,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-wreq-proto"
-version = "0.2.6-phantom.1"
+version = "0.2.6-phantom.2"
 dependencies = [
  "bytes",
  "futures-channel",

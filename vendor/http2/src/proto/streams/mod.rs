@@ -68,6 +68,9 @@ pub struct Config {
     /// Max amount of DATA bytes to buffer per stream.
     pub local_max_buffer_size: usize,
 
+    /// Largest DATA frame payload to send, below the peer's frame size.
+    pub local_max_data_frame_size: Option<usize>,
+
     /// The stream ID to start the next local stream with
     pub local_next_stream_id: StreamId,
 

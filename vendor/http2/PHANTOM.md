@@ -17,7 +17,7 @@ This directory is the complete crates.io source for `http2` version `0.5.20`.
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
-renames the package (`http2` becomes `phantom-http2` at `0.5.20-phantom.25`),
+renames the package (`http2` becomes `phantom-http2` at `0.5.20-phantom.26`),
 keeps the upstream library name so source, tests, and examples are unchanged,
 and points the repository metadata at Phantom. It removes the upstream
 documentation link, keeps Cargo's reserved archive files out of the packaged
@@ -1049,6 +1049,32 @@ Half-closed streams remain candidates. Pending cancellation keeps the legal
 HEADERS-before-RST sequence without registering a parent. Peer priority
 suppression, END_STREAM, fragmentation and trailers keep their existing rules.
 This does not reorder activation, delay stream IDs or send later reprioritization.
+
+## Frame writes
+
+`frame-writes.patch` adds two client builder options. Both are off by
+default, and the default writes are the upstream ones.
+
+`Builder::frame_writes(true)` buffers the client preface instead of writing
+it first. The preface, the initial SETTINGS frame and the WINDOW_UPDATE frames
+that precede the first other frame then leave in one write. Every later frame
+leaves in a write of its own, head and payload together; a DATA payload is
+copied into the write buffer instead of following its head in a second write.
+The buffer takes one frame when it is empty and more while they fit without
+growing it. A TLS transport puts a write of at most 16,384 bytes in one
+record, so these writes are the records an observer sees.
+
+`Builder::max_send_data_frame_size(n)` bounds the payload of a DATA frame the
+client sends. The peer's SETTINGS_MAX_FRAME_SIZE still applies.
+
+Chromium writes this way: `SpdySession` hands its socket one frame at a time
+after an opening that holds the preface, SETTINGS and WINDOW_UPDATE, and
+`kMaxSpdyFrameChunkSize` in `net/spdy/spdy_session.cc` is 16 KiB less the
+nine-byte frame head. A loopback TLS peer that logged every record of headed
+Chrome 159.0.8154.113 on macOS arm64 read 70 bytes of opening, then one frame
+per record, with a 100,000-byte upload in six DATA frames of 16,375 bytes and
+one of 1,750. `client::tests::frame_writes` checks the same boundaries against
+a transport that records each write.
 
 ## Refreshing the vendor copy
 

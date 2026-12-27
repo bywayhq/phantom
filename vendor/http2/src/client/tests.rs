@@ -2593,3 +2593,5 @@ mod security_hardening;
 
 #[cfg(feature = "unstable")]
 mod completed_eof_reset;
+
+mod frame_writes;

@@ -42,4 +42,5 @@ receive-security-tests.patch
 completed-eof-reset-tests.patch
 completed-eof-reset.patch
 completed-eof-goaway-control.patch
+frame-writes.patch
 publish-identity.patch
