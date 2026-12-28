@@ -412,17 +412,30 @@ jobs:
           fi
 
 
-      - name: Record what the browser prints when a capture fails
+      - name: Try the capture under other session conditions when it fails
         if: failure()
         shell: bash
         run: |
-          # The capture tool does not keep the browser's own output.
-          profile="$(mktemp -d)"
-          timeout 25 xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
-            /opt/google/chrome/google-chrome --user-data-dir="$profile" --no-first-run \
-            --enable-logging=stderr --v=0 about:blank \
-            > target/capture-drift/browser-diagnostic.log 2>&1 || true
-          tail -n 60 target/capture-drift/browser-diagnostic.log
+          # One run each, to tell apart a missing session bus, a keyring
+          # prompt, and the launcher script. Diagnostic only.
+          set +e
+          version="$(/opt/google/chrome/google-chrome --version | awk '{print $NF}')"
+          display=(xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24")
+          try() {
+            label="$1"; shift
+            out="target/capture-drift/diagnostic/$label"
+            mkdir -p "$out"
+            "$@" > "$out/tool.log" 2>&1
+            echo "$label: exit=$? $(grep -h '^tcp_connection_count=' "$out"/snapshot-*.txt 2>/dev/null | tr '\n' ' ')"
+            tail -n 4 "$out/tool.log"
+          }
+          snapshot=(python -m scripts.capture.snapshot --browser chrome --client-version "$version"
+            --operating-system diagnostic --headful --allow-partial --repeat 1 --run-timeout 20)
+          try launcher "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/launcher
+          try binary "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/chrome --output-dir target/capture-drift/diagnostic/binary
+          try session-bus dbus-run-session -- "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/session-bus
+          try basic-store "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --browser-switch=--password-store=basic --output-dir target/capture-drift/diagnostic/basic-store
+          try headless "${snapshot[@]/--headful/}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/headless
       - name: Retain samples and provenance
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
