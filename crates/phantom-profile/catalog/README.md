@@ -36,6 +36,12 @@ Capture the requests for a template from a headed browser: pass `--headful` to
 the capture tool. Headless Chromium sends `HeadlessChrome` in `User-Agent`, and
 the generator rejects a template that carries it.
 
+A hosted workflow proposes Chrome rows for macOS arm64 and Windows x64 from
+headed captures of the runner's installed browser. It names the row after the
+operating system the samples record: a hosted Windows runner gives
+`windows-server-2025-26100`, not a Windows 11 release. See
+[Hosted probe schedule](../../../scripts/capture/README.md#hosted-probe-schedule).
+
 For a version update, review what changed in the source and settings. Keep
 existing components, templates and observations where the behavior is unchanged.
 Keep each observation's original path and build. Use `Reused` for a shared

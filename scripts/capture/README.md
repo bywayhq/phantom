@@ -16,17 +16,37 @@ later. Every listener refuses a non-loopback address.
 ## Hosted probe schedule
 
 Capture drift replays retained Windows and macOS Chrome fixtures on relevant
-pull requests. The weekly macOS Chrome job identifies the installed build and
-captures it until verification and any required draft publication succeed.
+pull requests. The weekly macOS and Windows Chrome jobs each identify the
+installed build and capture it until verification and any required draft
+publication succeed. The weekly Linux job captures and retains samples only;
+see [Create the Linux baseline](#create-the-linux-baseline).
 Manual captures always run. The monthly Chrome sweep runs TLS and QUIC
 resumption, proxy routing,
 WebSocket and EventSource serially on the same runner. The monthly Windows
 native DNS and Safari workflows report the DNS/ECH scene and Safari H1/H2
 EventSource captures in their existing artifacts.
 
-The workflow checks a known macOS arm64 Chrome build against its existing
-catalog row. A new build whose wire layers match the pinned baseline can
-stage a catalog candidate. When its major-version selector is already in use,
+The workflow checks a known macOS arm64 or Windows x64 Chrome build against
+its existing catalog row. A new build whose wire layers match the platform's
+pinned baseline can stage a catalog candidate. Each platform has its own
+candidate job, artifact, verification record and draft, so a failure on one
+platform leaves the other's result in place. Two drafts opened in the same
+week both add to the catalog files; rebase the second after merging the
+first, then regenerate the profiles.
+
+A candidate needs three headed samples that record one build and one
+operating system. The platform release in its ID comes from that operating
+system label. A hosted Windows runner is Windows Server 2025, so its row is
+`windows-server-2025-26100`, as for the hosted Edge capture, and never the
+Windows 11 release that shares the kernel version. The planner refuses a
+label it does not recognise.
+
+| Platform | Selector | Component IDs | Based on |
+| --- | --- | --- | --- |
+| macOS arm64 | `chrome-159-macos` | `chrome_macos_<digest>_hints`, `chrome_macos_<digest>_navigation` | `chrome-156-macos` |
+| Windows x64 | `chrome-159-windows` | `chrome_windows_<digest>_hints`, `chrome_windows_<digest>_navigation` | `chrome-156-windows` |
+
+When its major-version selector is already in use,
 the candidate uses the full build in its selector, such as
 `chrome-158-0-8127-88-macos`. The candidate report records changed, reused and
 unresolved layers plus the browser executable, manifest, log and sample digests.
@@ -86,6 +106,57 @@ provenance alongside the samples.
 The `chrome-windows` input, and the weekly schedule, probe the Windows
 runner's installed Chrome against the Windows baseline and attach the same
 artifact. The hosted Chrome and Edge captures run headed.
+The `catalog-candidate` and `catalog-candidate-windows` inputs plan and verify
+a candidate from the retained macOS or Windows report without a new capture.
+
+### Create the Linux baseline
+
+No Linux x64 baseline is retained, so Linux has no comparison and no catalog
+candidate. The `chrome-linux` input, and the weekly schedule, capture three
+headed samples of the Ubuntu runner's installed Chrome on an Xvfb display,
+with the browser sandbox on. The job starts Chrome through the package's
+launcher, `/opt/google/chrome/google-chrome`. Its artifact,
+`chrome-capture-linux-x64-<run>-<attempt>`, holds `samples/`, `matrix.json`,
+`results.json`, `capture.log`, and `provenance.json` with the runner image,
+the build and the SHA-256 of the launcher and the browser binary.
+
+To create the baseline from the first complete run:
+
+1. Download the artifact and check that each sample records
+   `launch_mode=headful`, `http3=used` and the build in `provenance.json`.
+2. Copy `samples/snapshot-1.txt`, `snapshot-2.txt` and `snapshot-3.txt`,
+   `matrix.json` and `provenance.json` to
+   `fixtures/snapshots/chrome-linux-x64/<build>/`. Add a README there that
+   links the workflow run.
+3. Write `scripts/capture/baselines/chrome-linux-x64.json`:
+
+   ```json
+   {
+     "format": "phantom-probe-baseline-v1",
+     "browser": "chrome",
+     "browser_build": "<build>",
+     "platform": "linux-x64",
+     "snapshots": [
+       "../../../fixtures/snapshots/chrome-linux-x64/<build>/snapshot-1.txt"
+     ]
+   }
+   ```
+
+4. Replay all three samples against it. Every layer must report `match`; an
+   `unstable` layer means the samples disagree and cannot be a baseline.
+
+   ```sh
+   uv run --no-project --python 3.12 --with-requirements scripts/requirements.txt \
+     python -m scripts.capture.probe \
+     --baseline scripts/capture/baselines/chrome-linux-x64.json \
+     --platform linux-x64 --output target/probe/linux.json \
+     replay fixtures/snapshots/chrome-linux-x64/<build>/snapshot-*.txt
+   ```
+
+Once that file is on the default branch, the same job runs the probe against
+it and attaches `report.json` in place of `results.json`. Linux catalog
+candidates still need a platform entry in `scripts/dev/catalog_candidate.py`
+and a candidate job in the workflow.
 
 ## Quick fingerprint snapshot
 
