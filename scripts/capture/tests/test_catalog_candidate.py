@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from scripts.capture import probe
 from scripts.dev import (
     catalog_candidate,
     publish_catalog_candidate,
@@ -438,6 +439,46 @@ class CatalogCandidateTests(unittest.TestCase):
                 (item["name"], item["delivery"], item["value"]["kind"])
                 for item in authored["values"]["hints"]
             ],
+        )
+
+    def test_verifier_tells_a_windows_capture_from_the_macos_recipe(self):
+        _, samples = catalog_candidate.plan(WINDOWS_REPORT)
+        compare = verify_catalog_candidate.compare
+        for sample in samples:
+            self.assertFalse(any(compare(sample.values, samples).values()))
+        # What the installed library sent for the same build's macOS row.
+        emitted = probe.read_fields(
+            (RETAINED / PUBLISHED_MACOS[0] / "peer-snapshot.txt").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(emitted["client_version"], "chrome-159-macos")
+        differences = compare(emitted, samples)
+        for layer in catalog_candidate.STARTUP:
+            self.assertEqual(differences[layer], [], layer)
+        changed = set()
+        for label in ("h2_start_fields", "h3_next_fields", "h1_plain_fields"):
+            (difference,) = differences[label]
+            self.assertEqual(
+                [name for name, _ in difference["expected"]],
+                [name for name, _ in difference["actual"]],
+            )
+            changed |= {
+                expected[0].lower()
+                for expected, actual in zip(
+                    difference["expected"], difference["actual"], strict=True
+                )
+                if expected != actual
+            }
+        # A staged Windows row takes exactly these values from its capture.
+        self.assertEqual(
+            changed,
+            {
+                "user-agent",
+                "sec-ch-ua-arch",
+                "sec-ch-ua-platform",
+                "sec-ch-ua-platform-version",
+            },
         )
 
     def test_windows_candidate_requires_headed_samples(self):
