@@ -2276,7 +2276,7 @@
             "delivery": "Default",
             "value": {
               "kind": "Literal",
-              "value": "\"Not.A/Brand\";v=\"24\", \"Chromium\";v=\"158\""
+              "value": "\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\""
             }
           },
           {
@@ -2348,7 +2348,7 @@
             "delivery": "AcceptCh",
             "value": {
               "kind": "Literal",
-              "value": "\"Not.A/Brand\";v=\"24.0.0.0\", \"Chromium\";v=\"158.0.8127.88\""
+              "value": "\"Chromium\";v=\"158.0.8127.88\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Google Chrome\";v=\"158.0.8127.88\""
             }
           },
           {

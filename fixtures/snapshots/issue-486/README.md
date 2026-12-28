@@ -11,6 +11,7 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Chrome 158 | 158.0.8127.89 | Windows 11 25H2 10.0.26200.9711 x64, installed stable Chrome, headless | [Complete](chrome/158.0.8127.89/windows-x64/) |
 | Chrome 157 | 157.0.8103.78 | Debian 12 x86_64 in Docker Desktop, Chrome for Testing, headless | [Complete](chrome/157.0.8103.78/linux-x64/) |
 | Chrome 158 | 158.0.8127.88 | Debian 12 x86_64 in Docker Desktop, Chrome for Testing, headless | [Complete](chrome/158.0.8127.88/linux-x64/) |
+| Chrome 158 | 158.0.8127.88 | Hosted Ubuntu 24.04.5 x86_64, installed stable Chrome under Xvfb, headed | [Complete](chrome/158.0.8127.88/headed-linux-x64/) |
 | Chrome 157 | 157.0.8103.78 | Hosted macOS 26.7.2 arm64, Chrome for Testing, headed | [Complete](chrome/157.0.8103.78/macos-arm64/) |
 | Chrome 158 | 158.0.8127.37 | Hosted macOS 26.7.2 arm64, installed Chrome, headed | [Complete](chrome/158.0.8127.37/macos-arm64/) |
 | Brave 157 | 157.1.99.57 | Windows 11 25H2 10.0.26200.9711 x64, Brave 1.99.57 release archive, headless | [Complete](brave/157.1.99.57/windows-x64/) |
@@ -27,6 +28,15 @@ Edge 157 row confirms this for Edge: its three samples match the headless ones
 on every startup layer and request field list once the product is replaced.
 [Headed Edge 157 capture](https://github.com/bywayhq/phantom/actions/runs/52379896213)
 The Chrome 157 and 158, Brave and Opera rows still need headed captures.
+
+Chrome for Testing names only `Chromium` in `sec-ch-ua`. Installed Chrome also
+names `Google Chrome`. The headed Linux row of installed Chrome 158.0.8127.88
+matches the release-configuration Chrome for Testing samples on every startup
+layer and differs only in those brand lists, so `chrome-158-linux` sends the
+installed browser's lists. The `chrome-157-windows`, `chrome-157-linux` and
+`chrome-157-macos` rows still send the Chrome for Testing lists: no installed
+Chrome 157 was captured.
+[Headed Linux capture](https://github.com/bywayhq/phantom/actions/runs/52388881428)
 
 The report-only macOS jobs compared all three samples against the retained
 Chrome 156.0.8078.48 baseline. The runner's ordinary Chrome 158 matched

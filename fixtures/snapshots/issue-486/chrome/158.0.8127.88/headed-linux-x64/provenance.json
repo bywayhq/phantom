@@ -1,0 +1,14 @@
+{
+  "source_sha": "472960930c9869e3682767b8b03d96b1bebf5be1",
+  "run_id": "52388881428",
+  "run_attempt": "1",
+  "image_os": "ubuntu24",
+  "image_version": "20261129.29.1",
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "display": "Xvfb",
+  "browser_build": "158.0.8127.88",
+  "browser_launcher": "/opt/google/chrome/google-chrome",
+  "browser_launcher_sha256": "aea09d69ce7f24d5901f6bfb15dd44d0c856e793e0a498f8d8393ec7d2c308ec",
+  "browser_binary": "/opt/google/chrome/chrome",
+  "browser_binary_sha256": "4d7a44aee38b1a1aa1f8d52b13b76208c6230098dc9a29b47a65d3f3a9c42998"
+}

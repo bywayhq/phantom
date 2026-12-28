@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from scripts.capture import probe
 from scripts.dev import (
     catalog_candidate,
     publish_catalog_candidate,
@@ -110,6 +111,30 @@ class CatalogCandidateTests(unittest.TestCase):
                 sample.values, headless, browser
             )
             self.assertFalse(any(differences.values()), differences)
+
+    def test_linux_row_sends_the_hints_of_installed_chrome(self):
+        samples = [
+            probe.read_sample(
+                ROOT
+                / "fixtures/snapshots/issue-486/chrome/158.0.8127.88"
+                / f"headed-linux-x64/snapshot-{index}.txt",
+                "chrome",
+            )
+            for index in range(1, 4)
+        ]
+        self.assertEqual({s.values["launch_mode"] for s in samples}, {"headful"})
+        hints, user_agent = catalog_candidate.captured_values(samples)
+        self.assertIn(" Chrome/158.0.0.0 ", user_agent)
+        components, _ = catalog_candidate.document(
+            ROOT / catalog_candidate.CATALOG / "client-hints-components.json"
+        )
+        row = next(
+            item
+            for item in components["components"]
+            if item["id"] == "chrome_linux_158_client_hints"
+        )
+        # Chrome for Testing omits the "Google Chrome" brand; the row does not.
+        self.assertEqual(row["values"]["hints"], hints)
 
     def test_follow_up_observed_on_http2_is_verified(self):
         report = REPORT.parents[2] / "157.0.8103.78/release-macos-arm64/report.json"

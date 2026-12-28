@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix `sec-ch-ua` and `sec-ch-ua-full-version-list` of the `chrome-158-linux`
+  profile. They named only `Chromium`, as Chrome for Testing does; they now
+  also name `Google Chrome`, as installed Chrome 158.0.8127.88 does.
+
 - **Breaking:** Chromium profiles now write HTTP/2 as Chromium does. The
   client preface, SETTINGS and WINDOW_UPDATE leave in one write, every later
   frame leaves in a write of its own, and an upload uses DATA frames of at
