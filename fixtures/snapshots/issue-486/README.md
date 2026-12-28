@@ -16,13 +16,17 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Brave 157 | 157.1.99.57 | Windows 11 25H2 10.0.26200.9711 x64, Brave 1.99.57 release archive, headless | [Complete](brave/157.1.99.57/windows-x64/) |
 | Brave 158 | 158.1.100.59 | Windows 11 25H2 10.0.26200.9711 x64, installed Brave 1.100.59, headless | [Complete](brave/158.1.100.59/windows-x64/) |
 | Edge 157 | 157.0.4341.60 | Hosted Windows Server 2025 Datacenter 10.0.26100.33828 x64, headless | [Complete](edge/157.0.4341.60/windows-x64/) |
+| Edge 157 | 157.0.4341.60 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, headed | [Complete](edge/157.0.4341.60/headed-windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Windows 11 25H2 10.0.26200.9711 x64, extracted signed Opera installer, headless | [Complete](opera/139.0.6053.38/windows-x64/) |
 
 The headless rows name `HeadlessChrome` in `User-Agent`. The catalog templates
 send the headed `Chrome` product instead, and the verifier expects it when a
 sample records `launch_mode=headless`. No other captured field differs between
-the headless Windows row and the headed macOS row of Chrome 158. These rows
-still need headed captures to replace them.
+the headless Windows row and the headed macOS row of Chrome 158. The headed
+Edge 157 row confirms this for Edge: its three samples match the headless ones
+on every startup layer and request field list once the product is replaced.
+[Headed Edge 157 capture](https://github.com/bywayhq/phantom/actions/runs/52379896213)
+The Chrome 157 and 158, Brave and Opera rows still need headed captures.
 
 The report-only macOS jobs compared all three samples against the retained
 Chrome 156.0.8078.48 baseline. The runner's ordinary Chrome 158 matched

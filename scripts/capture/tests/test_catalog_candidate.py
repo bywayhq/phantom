@@ -95,6 +95,22 @@ class CatalogCandidateTests(unittest.TestCase):
         )
         self.assertTrue(all(headless[name] for name in fields))
 
+    def test_headed_edge_samples_match_the_headless_row(self):
+        row = ROOT / "fixtures/snapshots/issue-486/edge/157.0.4341.60"
+        _, headless, browser = verify_catalog_candidate.read_catalog_samples(
+            "edge-157-windows", row / "windows-x64"
+        )
+        _, headed, _ = verify_catalog_candidate.read_catalog_samples(
+            "edge-157-windows", row / "headed-windows-x64"
+        )
+        self.assertEqual({s.values["launch_mode"] for s in headless}, {"headless"})
+        self.assertEqual({s.values["launch_mode"] for s in headed}, {"headful"})
+        for sample in headed:
+            differences = verify_catalog_candidate.compare(
+                sample.values, headless, browser
+            )
+            self.assertFalse(any(differences.values()), differences)
+
     def test_follow_up_observed_on_http2_is_verified(self):
         report = REPORT.parents[2] / "157.0.8103.78/release-macos-arm64/report.json"
         _, samples = catalog_candidate.plan(report)
