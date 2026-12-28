@@ -382,7 +382,7 @@ async fn dropping_negotiation_records_cancellation() -> TestResult {
 
 #[test]
 fn polling_direct_tunnel_without_tokio_returns_runtime_error() -> TestResult {
-    let mut future = Box::pin(socks5_tunnel_remote_dns(
+    let mut future = std::pin::pin!(socks5_tunnel_remote_dns(
         Dialer::default(),
         "127.0.0.1",
         9,

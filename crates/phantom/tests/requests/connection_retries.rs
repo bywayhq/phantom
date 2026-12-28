@@ -537,7 +537,7 @@ async fn negotiated_pre_selection_admission_is_bounded() -> TestResult {
             .await
             .map_err(|_| "server stopped before accepting setup")?;
 
-        let mut waiting = Box::pin(client.get(&url)?.send());
+        let mut waiting = std::pin::pin!(client.get(&url)?.send());
         assert_pending(waiting.as_mut(), "queued request left admission").await?;
         let error = match client.get(&url)?.send().await {
             Ok(_) => return Err("request exceeded pre-selection admission".into()),

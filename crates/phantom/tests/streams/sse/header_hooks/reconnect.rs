@@ -203,7 +203,7 @@ async fn cancelling_a_read_keeps_its_pending_reconnect_hook_and_committed_id() -
             assert!(!dropped.load(Ordering::SeqCst));
             assert_eq!(calls.load(Ordering::SeqCst), 2);
             {
-                let mut next = Box::pin(source.next_event());
+                let mut next = std::pin::pin!(source.next_event());
                 assert!(poll!(next.as_mut()).is_pending());
             }
             assert_eq!(calls.load(Ordering::SeqCst), 2);

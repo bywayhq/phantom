@@ -221,7 +221,8 @@ fn invalid_operations_cannot_enqueue_a_header_callback() -> Result<(), Failure> 
         uri: "http://127.0.0.1/".into(),
         headers: Vec::new(),
     });
-    let mut callback = Box::pin(global.invoke_callback(0, CallbackInvocation::Header(invocation)));
+    let mut callback =
+        std::pin::pin!(global.invoke_callback(0, CallbackInvocation::Header(invocation)));
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
     assert!(matches!(
         callback.as_mut().poll(&mut context),
