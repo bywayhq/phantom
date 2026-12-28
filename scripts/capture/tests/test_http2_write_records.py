@@ -226,7 +226,6 @@ def finished_run() -> Run:
 
 LAUNCH = Launch(
     mode="headful",
-    hostname=HOSTNAME,
     arguments="--flag https://server.phantom.test:<port>/start?run=<token>",
 )
 
@@ -334,21 +333,6 @@ class OptionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "operating_system"):
             records.validate_options(options(operating_system="macOS\n15"))
 
-    def test_launched_browsers_need_an_executable(self) -> None:
-        with self.assertRaisesRegex(ValueError, "browser-path"):
-            records.validate_options(options(browser_path=None))
-
-    def test_safari_is_headed_webdriver_on_ipv4_loopback_only(self) -> None:
-        records.validate_options(options(browser="safari", browser_path=None))
-        with self.assertRaisesRegex(ValueError, "headful"):
-            records.validate_options(
-                options(browser="safari", browser_path=None, headful=False)
-            )
-        with self.assertRaisesRegex(ValueError, "127.0.0.1"):
-            records.validate_options(
-                options(browser="safari", browser_path=None, listen="::1")
-            )
-
     def test_cli_reports_an_invalid_option_before_any_capture(self) -> None:
         stderr = io.StringIO()
         with (
@@ -414,20 +398,6 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(launch.mode, "headless")
         self.assertIn("network.dns.localDomains", launch.firefox_preferences)
         self.assertEqual(launch.profile_files, "cert_override.txt")
-
-    def test_safari_navigates_to_the_loopback_address(self) -> None:
-        plan, url, launch = records.browser_launch(
-            options(browser="safari", browser_path=None),
-            records.generate_certificate(),
-            4433,
-            "token",
-        )
-
-        self.assertIsNone(plan)
-        self.assertEqual(url, "https://127.0.0.1:4433/start?run=token")
-        self.assertEqual(launch.mode, "webdriver-headed")
-        self.assertEqual(launch.hostname, "127.0.0.1")
-        self.assertIn("acceptInsecureCerts=true", launch.arguments)
 
 
 def retained(path: Path) -> tuple[dict[str, str], dict[str, list[list[str]]]]:
@@ -578,7 +548,7 @@ class ScriptedClientTests(unittest.IsolatedAsyncioTestCase):
         """Stand in for the browser: read the port and token from the URL."""
         client = self.drive(writes)
 
-        def open_session(_args, _plan, url: str):
+        def open_session(_plan, url: str):
             parts = urlsplit(url)
             return client(parts.port, parse_qs(parts.query)["run"][0], None)
 

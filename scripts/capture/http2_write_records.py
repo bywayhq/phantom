@@ -74,8 +74,7 @@ FRAME_HEADER_BYTES = 9
 DATA = 0x0
 SETTLE_SECONDS = 0.5
 CLEANUP_SECONDS = 5.0
-SAFARI_ADDRESS = "127.0.0.1"
-BROWSERS = (*DESKTOP_CHROMIUM_BROWSERS, "firefox", "safari")
+BROWSERS = (*DESKTOP_CHROMIUM_BROWSERS, "firefox")
 
 
 def page(token: str) -> bytes:
@@ -531,7 +530,6 @@ class Launch:
     """How the browser was started, as the fixture records it."""
 
     mode: str
-    hostname: str
     arguments: str
     firefox_preferences: str = "none"
     profile_files: str = "none"
@@ -539,25 +537,8 @@ class Launch:
 
 def browser_launch(
     args: argparse.Namespace, certificate: Certificate, port: int, token: str
-) -> tuple[LaunchPlan | None, str, Launch]:
-    """Return the launch plan (None for Safari), the page URL, and its record."""
-    if args.browser == "safari":
-        # Safari takes no resolver or trust switches. Its WebDriver session
-        # accepts the certificate, which names another host, for an IP URL.
-        url = f"https://{SAFARI_ADDRESS}:{port}/start?run={token}"
-        return (
-            None,
-            url,
-            Launch(
-                mode="webdriver-headed",
-                hostname=SAFARI_ADDRESS,
-                arguments=(
-                    "safaridriver -p <port>; WebDriver navigate "
-                    f"https://{SAFARI_ADDRESS}:<port>/start?run=<token>; "
-                    "acceptInsecureCerts=true"
-                ),
-            ),
-        )
+) -> tuple[LaunchPlan, str, Launch]:
+    """Return the launch plan, the page URL, and the launch as recorded."""
     url = f"https://{HOSTNAME}:{port}/start?run={token}"
     if args.browser == "firefox":
         plan = LaunchPlan(
@@ -603,7 +584,6 @@ def browser_launch(
         url,
         Launch(
             mode=plan.launch_mode,
-            hostname=HOSTNAME,
             arguments=arguments,
             firefox_preferences=render_preferences(plan.firefox_preferences) or "none",
             profile_files=",".join(name for name, _ in plan.profile_files) or "none",
@@ -611,17 +591,8 @@ def browser_launch(
     )
 
 
-def browser_session(
-    args: argparse.Namespace, plan: LaunchPlan | None, url: str
-) -> AbstractAsyncContextManager:
+def browser_session(plan: LaunchPlan, url: str) -> AbstractAsyncContextManager:
     """Own one browser on `url` for the length of an `async with` block."""
-    if plan is None:
-        from .safari_webdriver import SafariSession
-
-        # The session fails unless Safari reports this version.
-        return SafariSession(
-            url, {"safari_version": args.client_version}, protocol="h2"
-        )
     return BrowserDriver(plan, url)
 
 
@@ -707,7 +678,7 @@ def fixture(args: argparse.Namespace, launch: Launch, runs: Sequence[Run]) -> st
         f"client={client}",
         f"client_version={args.client_version}",
         f"operating_system={args.operating_system}",
-        f"hostname={launch.hostname}",
+        f"hostname={HOSTNAME}",
         f"launch_mode={launch.mode}",
         f"launch_arguments={launch.arguments}",
         f"firefox_preferences={launch.firefox_preferences}",
@@ -744,7 +715,7 @@ async def capture(args: argparse.Namespace) -> None:
     def drive(port: int, token: str, certificate: Certificate):
         nonlocal launch
         plan, url, launch = browser_launch(args, certificate, port, token)
-        return browser_session(args, plan, url)
+        return browser_session(plan, url)
 
     runs = []
     for index in range(args.repeat):
@@ -772,19 +743,12 @@ def validate_options(args: argparse.Namespace) -> None:
         value = getattr(args, name)
         if value is not None:
             validate_metadata(name, value)
-    if args.browser == "safari":
-        if not args.headful:
-            raise ValueError("Safari WebDriver sessions are headed; pass --headful")
-        if args.listen != SAFARI_ADDRESS:
-            raise ValueError(f"a Safari capture listens on {SAFARI_ADDRESS}")
-    elif args.browser_path is None:
-        raise ValueError("--browser-path is required for a launched browser")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--browser", choices=BROWSERS, required=True)
-    parser.add_argument("--browser-path", type=Path)
+    parser.add_argument("--browser-path", type=Path, required=True)
     parser.add_argument("--headful", action="store_true")
     parser.add_argument("--client")
     parser.add_argument("--client-version", required=True)

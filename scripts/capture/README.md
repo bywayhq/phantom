@@ -1135,7 +1135,9 @@ uv run --no-project --python 3.12 --with h2==4.4.1 --with hpack==4.2.0 \
   --output-dir fixtures/http2/chrome/159.0.8154.113/macos-15.5-arm64
 ```
 
-`--browser` takes `chrome`, `edge`, `brave`, `opera`, `firefox`, or `safari`.
+`--browser` takes `chrome`, `edge`, `brave`, `opera`, or `firefox`. Safari
+is not supported yet: `safaridriver` needs **Allow remote automation**, a
+host setting the tool does not change.
 `--repeat` (3 by default, at most 16) sets the number of runs. Each run has
 its own listener, certificate, and browser launch with a fresh profile, and
 ends after `--run-timeout` seconds (30) if the browser has not requested
@@ -1145,7 +1147,6 @@ ends after `--run-timeout` seconds (30) if the browser has not requested
 | --- | --- |
 | Chromium | `--host-resolver-rules` maps `server.phantom.test` to the listener, and `--ignore-certificate-errors-spki-list` accepts the run's key only |
 | Firefox | `network.dns.localDomains` maps the name, and a `cert_override.txt` in the temporary profile accepts the run's certificate for that name and port |
-| Safari | A WebDriver session with `acceptInsecureCerts` opens `https://127.0.0.1:<port>`; see below |
 
 The tool writes one `format=phantom-http2-write-records-v1` fixture,
 `write-records.txt`, when every run completes. A failed run writes no
@@ -1196,14 +1197,6 @@ The listener binds a loopback address and port 0. A run accepts at most 32
 connections. Each connection permits 4,096 records and 4,096 frames, a TLS
 record body of 18,432 bytes, and a frame payload of 16,384 bytes. The body
 must arrive as exactly 100,000 bytes before `/done`.
-
-### Safari
-
-`--browser safari --headful` drives Safari through `safaridriver`, as the
-[Safari capture](SAFARI.md) does. It needs **Allow remote automation**
-enabled in Safari's developer settings and fails before navigation without
-it. The tool does not change that setting or any trust store. This path has
-not completed a capture: on the capture host the setting was off.
 
 ## Connection lifecycle
 
