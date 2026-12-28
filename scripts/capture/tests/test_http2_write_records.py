@@ -3,6 +3,7 @@ import asyncio
 import contextlib
 import io
 import os
+import re
 import socket
 import ssl
 import tempfile
@@ -17,6 +18,10 @@ from hpack import Encoder
 from scripts.capture import http2_write_records as records
 from scripts.capture.http2_session import CONNECTION_PREFACE, HOSTNAME
 from scripts.capture.http2_write_records import Connection, Frame, Launch, Run, WriteLog
+
+FIXTURES = Path(__file__).resolve().parents[3] / "fixtures/http2"
+CHROME_FIXTURE = FIXTURES / "chrome/159.0.8154.113/macos-15.5-arm64/write-records.txt"
+FIREFOX_FIXTURE = FIXTURES / "firefox/161.0.1/macos-15.5-arm64/write-records.txt"
 
 
 def frame(kind: int, flags: int, stream: int, payload: bytes) -> bytes:
@@ -423,6 +428,71 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(launch.mode, "webdriver-headed")
         self.assertEqual(launch.hostname, "127.0.0.1")
         self.assertIn("acceptInsecureCerts=true", launch.arguments)
+
+
+def retained(path: Path) -> tuple[dict[str, str], dict[str, list[list[str]]]]:
+    """Return a fixture's fields and, per connection, each record's part types."""
+    fields = dict(
+        line.split("=", 1) for line in path.read_text(encoding="ascii").splitlines()
+    )
+    connections: dict[str, list[list[str]]] = {}
+    for key, value in fields.items():
+        match = re.fullmatch(r"(run_\d+_connection_\d+)_record_\d+_part_(\d+)", key)
+        if match is None:
+            continue
+        parts = dict(item.split(":", 1) for item in value.split(","))
+        record_list = connections.setdefault(match[1], [])
+        if match[2] == "0":
+            record_list.append([])
+        record_list[-1].append(f"{parts['type']}:{parts['extent']}")
+    return fields, connections
+
+
+class RetainedFixtureTests(unittest.TestCase):
+    OPENING = ["PREFACE:whole", "SETTINGS:whole", "WINDOW_UPDATE:whole"]
+
+    def test_chrome_writes_one_opening_record_then_one_frame_per_record(self) -> None:
+        fields, connections = retained(CHROME_FIXTURE)
+
+        self.assertEqual(fields["format"], records.FORMAT)
+        self.assertEqual(fields["launch_mode"], "headful")
+        self.assertEqual(fields["repeat_count"], "3")
+        self.assertTrue(connections)
+        for record_list in connections.values():
+            self.assertEqual(record_list[0], self.OPENING)
+            for parts in record_list[1:]:
+                self.assertEqual(len(parts), 1)
+                self.assertTrue(parts[0].endswith(":whole"))
+        # A connection that already holds the server's SETTINGS sends six
+        # frames that each fill a 16,384-byte record, then the remainder.
+        self.assertEqual(
+            fields["run_1_upload_data_lengths"],
+            "16375,16375,16375,16375,16375,16375,1750",
+        )
+
+    def test_firefox_writes_each_headers_frame_with_a_window_update(self) -> None:
+        fields, connections = retained(FIREFOX_FIXTURE)
+
+        self.assertEqual(fields["launch_mode"], "headful")
+        self.assertEqual(len(connections), 3)
+        for record_list in connections.values():
+            self.assertEqual(record_list[0], self.OPENING)
+            self.assertEqual(record_list[1], ["SETTINGS:whole"])
+            for parts in record_list[2:]:
+                self.assertIn(
+                    parts, (["HEADERS:whole", "WINDOW_UPDATE:whole"], ["DATA:whole"])
+                )
+        lengths = {fields[f"run_{run}_upload_data_lengths"] for run in range(3)}
+        self.assertEqual(
+            lengths, {"1489,16000,14720,1296,16000,15472,544,16000,16000,16,208,2255"}
+        )
+
+    def test_fixtures_hold_no_request_token_or_certificate(self) -> None:
+        for path in (CHROME_FIXTURE, FIREFOX_FIXTURE):
+            text = path.read_text(encoding="ascii")
+            self.assertEqual(text.count("run=<token>"), text.count("run="))
+            self.assertNotIn("BEGIN", text)
+            self.assertNotRegex(text, r"spki-list=[A-Za-z0-9+/]")
 
 
 def headers(encoder: Encoder, stream: int, method: str, path: str, end: bool) -> bytes:
