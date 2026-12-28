@@ -411,6 +411,18 @@ jobs:
               --work-dir "$output/matrix-work" --results "$output/results.json"
           fi
 
+
+      - name: Record what the browser prints when a capture fails
+        if: failure()
+        shell: bash
+        run: |
+          # The capture tool does not keep the browser's own output.
+          profile="$(mktemp -d)"
+          timeout 25 xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+            /opt/google/chrome/google-chrome --user-data-dir="$profile" --no-first-run \
+            --enable-logging=stderr --v=0 about:blank \
+            > target/capture-drift/browser-diagnostic.log 2>&1 || true
+          tail -n 60 target/capture-drift/browser-diagnostic.log
       - name: Retain samples and provenance
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
