@@ -353,6 +353,13 @@ where
     }
 
     /// Advances the internal state of the connection.
+    /// Writes what the connection sends before any request: the buffered
+    /// preface, the initial SETTINGS frame and the opening WINDOW_UPDATE.
+    pub(crate) fn poll_opening(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
+        ready!(self.inner.streams.poll_complete(cx, &mut self.codec))?;
+        self.codec.flush(cx)
+    }
+
     pub fn poll(&mut self, cx: &mut Context) -> Poll<Result<(), Error>> {
         // XXX(eliza): cloning the span is unfortunately necessary here in
         // order to placate the borrow checker — `self` is mutably borrowed by

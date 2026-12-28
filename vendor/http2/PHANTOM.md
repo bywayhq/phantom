@@ -1057,7 +1057,11 @@ default, and the default writes are the upstream ones.
 
 `Builder::frame_writes(true)` buffers the client preface instead of writing
 it first. The preface, the initial SETTINGS frame and the WINDOW_UPDATE frames
-that precede the first other frame then leave in one write. Every later frame
+that precede the first other frame then leave in one write. The handshake
+sends that write before it returns, as the default handshake sends the
+preface, so the peer's SETTINGS are not held back until the first request.
+The connection is built in a plain function and waits on the heap during the
+write, which keeps the handshake future as small as the default one. Every later frame
 leaves in a write of its own, head and payload together; a DATA payload is
 copied into the write buffer instead of following its head in a second write.
 The buffer takes one frame when it is empty and more while they fit without

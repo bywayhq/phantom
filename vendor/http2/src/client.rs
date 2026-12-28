@@ -1743,11 +1743,26 @@ where
                 .into());
             }
         }
-        #[cfg(feature = "unstable")]
-        let initial_peer_settings = builder.initial_peer_settings.clone();
         if !builder.frame_writes {
             bind_connection(&mut io).await?;
+            return Self::connect(io, builder);
         }
+        // The peer answers the preface with its SETTINGS. Send the opening
+        // now, as the default writes send the preface, so those SETTINGS are
+        // not held back until the first request. The connection is built
+        // outside this future and waits on the heap, which keeps the future
+        // small.
+        let opening = Box::new(Self::connect(io, builder)?);
+        Self::send_opening(opening).await.map(|opening| *opening)
+    }
+
+    /// Builds the connection and buffers what it sends first.
+    fn connect(
+        io: T,
+        builder: Builder,
+    ) -> Result<(SendRequest<B>, Connection<T, B>), crate::Error> {
+        #[cfg(feature = "unstable")]
+        let initial_peer_settings = builder.initial_peer_settings.clone();
 
         // Create the codec
         let mut codec = Codec::new(io);
@@ -1818,8 +1833,18 @@ where
         if let Some(sz) = builder.initial_target_connection_window_size {
             connection.set_target_window_size(sz);
         }
-
         Ok((send_request, connection))
+    }
+
+    /// Writes the buffered preface, the initial SETTINGS frame and the opening
+    /// WINDOW_UPDATE of a connection that uses frame writes.
+    async fn send_opening(
+        mut opening: Box<(SendRequest<B>, Connection<T, B>)>,
+    ) -> Result<Box<(SendRequest<B>, Connection<T, B>)>, crate::Error> {
+        std::future::poll_fn(|cx| opening.1.inner.poll_opening(cx))
+            .await
+            .map_err(crate::Error::from_io)?;
+        Ok(opening)
     }
 
     /// Sets the target window size for the whole connection.
