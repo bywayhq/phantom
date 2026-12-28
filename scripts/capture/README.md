@@ -264,6 +264,7 @@ Android as an arm64 build only; run it on an arm64 emulator.
 | ClientHellos with Encrypted Client Hello from an HTTPS record | [`chrome_ech.py`](#encrypted-client-hello) | `fixtures/tls/` |
 | Several cookies on one request over HTTP/1.1, HTTP/2, and HTTP/3 | [`cookie_crumbs.py`](#cookie-crumbs) | `fixtures/cookies/` |
 | The PING a Chromium browser sends when it reuses an idle HTTP/2 connection | [`http2_preface_ping.py`](#http2-preface-ping) | `fixtures/http2/` |
+| How a browser groups HTTP/2 frames into TLS records during an upload | [`http2_write_records.py`](#http2-write-records) | `fixtures/http2/` |
 | How each connection ends (TLS `close_notify` or not), idle and unanswered PINGs, revalidation, and upload fields | [`http_lifecycle.py`](#connection-lifecycle) | `fixtures/lifecycle/` |
 | Whether a Chromium navigation starts again for an ALPS `ACCEPT_CH` hint, and where the hint goes | [`alps_accept_ch.py`](#alps-accept_ch-restart) | `fixtures/client-hints/` |
 | Socket options, connection attempts, and host lookups inside a Chromium browser on Windows | [`socket_hooks.py`](#socket-hooks) | `fixtures/socket-hooks/` |
@@ -1115,6 +1116,94 @@ Use finite positive waits within the page timer limit (2,147,483.647 seconds).
 The tool limits a run to 32 retained connections and 64 MiB of recorded
 decrypted input and output. Each connection permits 200 frames, with an
 inbound frame payload limit of 16 KiB.
+
+## HTTP/2 write records
+
+`http2_write_records.py` records how a browser groups HTTP/2 frames into TLS
+records. Each socket write becomes one or more TLS records, and a network
+observer sees every record's length, so the grouping is part of the wire
+fingerprint. The page uploads a 100,000-byte body with `fetch` to `/upload`,
+then requests `/done`. A run takes about two seconds.
+
+```sh
+uv run --no-project --python 3.12 --with h2==4.4.1 --with hpack==4.2.0 \
+  --with cryptography==50.0.1 python -m scripts.capture.http2_write_records \
+  --browser chrome \
+  --browser-path '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \
+  --headful --client-version 159.0.8154.113 \
+  --operating-system 'macOS 15.5 24F74 arm64' \
+  --output-dir fixtures/http2/chrome/159.0.8154.113/macos-15.5-arm64
+```
+
+`--browser` takes `chrome`, `edge`, `brave`, `opera`, `firefox`, or `safari`.
+`--repeat` (3 by default, at most 16) sets the number of runs. Each run has
+its own listener, certificate, and browser launch with a fresh profile, and
+ends after `--run-timeout` seconds (30) if the browser has not requested
+`/done`.
+
+| Browser | How it reaches and trusts the listener |
+| --- | --- |
+| Chromium | `--host-resolver-rules` maps `server.phantom.test` to the listener, and `--ignore-certificate-errors-spki-list` accepts the run's key only |
+| Firefox | `network.dns.localDomains` maps the name, and a `cert_override.txt` in the temporary profile accepts the run's certificate for that name and port |
+| Safari | A WebDriver session with `acceptInsecureCerts` opens `https://127.0.0.1:<port>`; see below |
+
+The tool writes one `format=phantom-http2-write-records-v1` fixture,
+`write-records.txt`, when every run completes. A failed run writes no
+fixture and prints the records it saw on standard error, with the TLS alerts
+of any handshakes the browser refused.
+
+### Read the fixture
+
+Each `run_<r>_connection_<c>_record_<n>` line is one TLS record from the
+client that carried application data, in arrival order:
+
+| Field | Meaning |
+| --- | --- |
+| `ms` | Time since the run's listener started |
+| `tls_record` | Length of the record on the wire, after its five-byte header. Under TLS 1.3 this is the plaintext, one content-type byte, and a 16-byte tag |
+| `plaintext` | Length of the decrypted HTTP/2 bytes |
+| `parts` | Number of `_part_<p>` lines that follow |
+
+Each `_part_<p>` line names the connection preface or one frame that has
+bytes in the record:
+
+| Field | Meaning |
+| --- | --- |
+| `type` | `PREFACE`, a frame type, or `INCOMPLETE` for a frame whose nine-byte header never finished arriving |
+| `flags`, `stream`, `length` | The frame header. `length` is the payload length of the whole frame |
+| `bytes` | Bytes of this record that belong to the preface or frame, header included |
+| `extent` | `whole` when the record holds all of it; `start`, `middle`, or `end` when it spans records |
+
+A record with one `whole` part is a frame written by itself. Several parts
+in one record are frames the browser wrote together. No frame payload is
+written.
+
+`run_<r>_upload_connection` and `run_<r>_upload_stream` identify the stream
+that carried the body, and `run_<r>_upload_data_lengths` lists the payload
+lengths of its DATA frames in order. Connections that negotiated `h2` are
+listed even when the browser wrote nothing on them.
+
+The `server_` lines record what the listener advertised. Its first SETTINGS
+frame sets `INITIAL_WINDOW_SIZE` to 16,777,216 and a WINDOW_UPDATE adds the
+same amount to the connection, so flow control does not pause the upload
+once the browser has read them. An upload that starts on a new connection
+before then is limited to the default 65,535-byte window, and the fixture
+shows a shorter DATA frame where the window ran out.
+
+### Limits
+
+The listener binds a loopback address and port 0. A run accepts at most 32
+connections. Each connection permits 4,096 records and 4,096 frames, a TLS
+record body of 18,432 bytes, and a frame payload of 16,384 bytes. The body
+must arrive as exactly 100,000 bytes before `/done`.
+
+### Safari
+
+`--browser safari --headful` drives Safari through `safaridriver`, as the
+[Safari capture](SAFARI.md) does. It needs **Allow remote automation**
+enabled in Safari's developer settings and fails before navigation without
+it. The tool does not change that setting or any trust store. This path has
+not completed a capture: on the capture host the setting was off.
 
 ## Connection lifecycle
 
