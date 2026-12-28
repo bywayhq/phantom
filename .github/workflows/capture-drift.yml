@@ -396,24 +396,27 @@ jobs:
           output=target/capture-drift
           exec > >(tee "$output/capture.log") 2>&1
           # The browser keeps its sandbox. Xvfb gives the headed window a display.
+          # Chrome keeps Unix sockets under its temporary directory, and a
+          # socket path is limited to about 108 bytes. Keep that path short.
+          work="$RUNNER_TEMP/m"
           display=(xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24")
           baseline=scripts/capture/baselines/chrome-linux-x64.json
           if [ -f "$baseline" ]; then
             "${display[@]}" python -m scripts.capture.probe \
               --baseline "$baseline" \
               --platform linux-x64 --output "$output/report.json" \
-              capture "$output/matrix.json" --work-dir "$output/matrix-work"
+              capture "$output/matrix.json" --work-dir "$work"
           else
             # No Linux baseline is retained yet, so there is nothing to compare.
             echo "::notice::No Linux x64 baseline; retaining the samples without a comparison"
             "${display[@]}" python -m scripts.capture.run_matrix "$output/matrix.json" \
               --jobs 1 --retries 0 \
-              --work-dir "$output/matrix-work" --results "$output/results.json"
+              --work-dir "$work" --results "$output/results.json"
           fi
 
 
-      - name: Try the capture under other session conditions when it fails
-        if: failure()
+      - name: Try the capture under other session conditions
+        if: always()
         shell: bash
         run: |
           # One run each, to tell apart a missing session bus, a keyring
@@ -434,8 +437,9 @@ jobs:
           try launcher "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/launcher
           try binary "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/chrome --output-dir target/capture-drift/diagnostic/binary
           try session-bus dbus-run-session -- "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/session-bus
-          try basic-store "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --browser-switch=--password-store=basic --output-dir target/capture-drift/diagnostic/basic-store
-          try headless "${snapshot[@]/--headful/}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/headless
+          long="$PWD/target/capture-drift/diagnostic/a-long-temporary-directory-for-the-socket-path-limit/tmp"
+          mkdir -p "$long"
+          try long-tmpdir env TMPDIR="$long" "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/long-tmpdir
       - name: Retain samples and provenance
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
