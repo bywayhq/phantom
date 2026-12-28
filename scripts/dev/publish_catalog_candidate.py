@@ -11,7 +11,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .catalog_candidate import CATALOG, document
+from .catalog_candidate import CATALOG, document, selector_platform
 
 FIXTURES = Path("fixtures/snapshots/catalog")
 GENERATED = Path("crates/phantom-profile/src/catalog")
@@ -93,6 +93,7 @@ def publish(directory, base, repository):
         digest = hashlib.sha256((directory / filename).read_bytes()).hexdigest()
         if verification[key_name]["sha256"] != digest:
             raise ValueError(f"{filename} digest differs from verification")
+    platform = selector_platform(plan["selector"])
     verification_path = retained / "verification.json"
     ref = f"refs/heads/{branch}"
     if run("git", *AUTH, "ls-remote", "--heads", "origin", ref):
@@ -128,7 +129,7 @@ def publish(directory, base, repository):
             else ""
         )
         (retained / "README.md").write_text(
-            f"# Chrome {plan['build']} on macOS arm64\n\n"
+            f"# Chrome {plan['build']} on {platform.label}\n\n"
             "The [probe report](report.json) identifies the browser executable, "
             "runner and sample digests. The [capture manifest](matrix.json) records "
             "the launch settings.\n\n"
@@ -153,7 +154,7 @@ def publish(directory, base, repository):
             "user.email=41898282+github-actions[bot]@users.noreply.github.com",
             "commit",
             "-m",
-            f"feat(profile): add observed Chrome {plan['build']} for macOS",
+            f"feat(profile): add observed Chrome {plan['build']} for {platform.name}",
         )
         run("git", *AUTH, "push", "origin", f"HEAD:{ref}")
         commit = run("git", "rev-parse", "HEAD")
@@ -192,7 +193,7 @@ def publish(directory, base, repository):
         "--body-file",
         str(body),
         "--title",
-        f"feat(profile): add Chrome {plan['build']} for macOS arm64",
+        f"feat(profile): add Chrome {plan['build']} for {platform.label}",
     )
 
 
