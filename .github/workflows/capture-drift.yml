@@ -384,6 +384,11 @@ jobs:
           )
           PY
 
+      - name: Let the browser sandbox create user namespaces
+        # Ubuntu 24.04 denies unprivileged user namespaces through AppArmor,
+        # and Chrome's sandbox needs them. The runner is disposable.
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Capture three headed samples on a virtual display
         shell: bash
         run: |
