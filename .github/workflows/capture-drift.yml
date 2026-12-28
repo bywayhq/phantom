@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/capture-drift.yml
+      - .github/workflows/catalog-candidate.yml
       - 'scripts/capture/**'
       - 'scripts/dev/profile_catalog/**'
       - 'scripts/dev/*catalog_candidate.py'
@@ -18,7 +19,14 @@ on:
       probe:
         description: Browser and runner for this attempt
         type: choice
-        options: [chrome, chrome-windows, edge-157, sweep, catalog-candidate]
+        options:
+          - chrome
+          - chrome-windows
+          - chrome-linux
+          - edge-157
+          - sweep
+          - catalog-candidate
+          - catalog-candidate-windows
         default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
@@ -203,6 +211,10 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.probe == 'chrome-windows') ||
       (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    outputs:
+      captured: ${{ steps.capture.outcome == 'success' }}
+      artifact: ${{ steps.evidence.outputs.artifact-id }}
+      version: ${{ steps.chrome.outputs.version }}
     name: Chrome wire probe (Windows x64)
     runs-on: windows-2025
     timeout-minutes: 20
@@ -222,6 +234,7 @@ jobs:
         run: python -m pip install --require-hashes -r scripts/requirements.txt
 
       - name: Identify installed Chrome and prepare capture
+        id: chrome
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -233,6 +246,7 @@ jobs:
           $revision = Get-ItemPropertyValue 'HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion' UBR
           $label = "$($os.Caption) $($os.Version).$revision x64"
           Write-Output "Google Chrome $version on $label"
+          "version=$version" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           # Catalog templates come from a headed browser.
           $manifest = [ordered]@{
             operating_system = $label
@@ -247,7 +261,20 @@ jobs:
           }
           $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$output/matrix.json" -Encoding utf8NoBOM
 
+      - name: Look up completed verification for this Chrome build
+        if: github.event_name == 'schedule'
+        id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/catalog-verification/verification.json
+          lookup-only: true
+          # The catalog job saves this key on a macOS runner.
+          enableCrossOsArchive: true
+          key: chrome-windows-x64-v1-${{ steps.chrome.outputs.version }}
+
       - name: Capture three samples for this Chrome build
+        id: capture
+        if: steps.seen.outputs.cache-hit != 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -260,10 +287,130 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Chrome probe exited $LASTEXITCODE" }
 
       - name: Retain probe report and raw samples
+        id: evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chrome-probe-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/capture-drift/
+          if-no-files-found: warn
+          retention-days: 14
+
+  chrome-linux:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'chrome-linux') ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    name: Chrome wire capture (Linux x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Identify installed Chrome and prepare capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/capture-drift
+          [ "$(uname -m)" = x86_64 ]
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import platform
+          import re
+          import subprocess
+          from pathlib import Path
+
+          # The package's launcher sets the release channel and then runs the
+          # binary beside it. Launch Chrome the way the package does.
+          launcher = Path("/opt/google/chrome/google-chrome")
+          binary = launcher.with_name("chrome")
+          version_output = subprocess.check_output(
+              [str(launcher), "--version"], text=True
+          ).strip()
+          match = re.fullmatch(r"Google Chrome ([0-9]+(?:\.[0-9]+){3})", version_output)
+          if match is None:
+              raise SystemExit(f"unexpected Chrome version output: {version_output!r}")
+          version = match.group(1)
+          release = platform.freedesktop_os_release()["PRETTY_NAME"]
+          label = f"{release} x86_64"
+          print(f"Google Chrome {version} on {label}")
+          output = Path("target/capture-drift")
+          manifest = {
+              "operating_system": label,
+              "repeat": 3,
+              "browsers": {"chrome": {"path": str(launcher), "version": version}},
+              "captures": [{
+                  "tool": "snapshot",
+                  "browsers": ["chrome"],
+                  # The probe resolves a relative directory against this
+                  # manifest and the matrix runner against the working directory.
+                  "output_dir": str((output / "samples").resolve()),
+                  # Catalog templates come from a headed browser.
+                  "args": ["--headful", "--allow-partial", "--run-timeout", "30"],
+              }],
+          }
+          (output / "matrix.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          provenance = {
+              "source_sha": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "image_os": os.environ.get("ImageOS"),
+              "image_version": os.environ.get("ImageVersion"),
+              "operating_system": label,
+              "display": "Xvfb",
+              "browser_build": version,
+              "browser_launcher": str(launcher),
+              "browser_launcher_sha256": hashlib.sha256(launcher.read_bytes()).hexdigest(),
+              "browser_binary": str(binary),
+              "browser_binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+          }
+          (output / "provenance.json").write_text(
+              json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+
+      - name: Capture three headed samples on a virtual display
+        shell: bash
+        run: |
+          set -euo pipefail
+          output=target/capture-drift
+          exec > >(tee "$output/capture.log") 2>&1
+          # The browser keeps its sandbox. Xvfb gives the headed window a display.
+          display=(xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24")
+          baseline=scripts/capture/baselines/chrome-linux-x64.json
+          if [ -f "$baseline" ]; then
+            "${display[@]}" python -m scripts.capture.probe \
+              --baseline "$baseline" \
+              --platform linux-x64 --output "$output/report.json" \
+              capture "$output/matrix.json" --work-dir "$output/matrix-work"
+          else
+            # No Linux baseline is retained yet, so there is nothing to compare.
+            echo "::notice::No Linux x64 baseline; retaining the samples without a comparison"
+            "${display[@]}" python -m scripts.capture.run_matrix "$output/matrix.json" \
+              --jobs 1 --retries 0 \
+              --work-dir "$output/matrix-work" --results "$output/results.json"
+          fi
+
+      - name: Retain samples and provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chrome-capture-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/capture-drift/
           if-no-files-found: warn
           retention-days: 14
@@ -391,79 +538,29 @@ jobs:
       always() && !cancelled() &&
       ((needs.chrome.result == 'success' && needs.chrome.outputs.captured == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate'))
-    name: Generate and verify Chrome catalog candidate
-    runs-on: macos-latest
-    timeout-minutes: 40
-    env:
-      CARGO_INCREMENTAL: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-          architecture: arm64
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: inputs.probe != 'catalog-candidate'
-        with:
-          artifact-ids: ${{ needs.chrome.outputs.artifact }}
-          path: target/catalog-source
-      - name: Resolve the proposed Chrome row
-        id: plan
-        env:
-          PROBE: ${{ inputs.probe }}
-        run: |
-          set -euo pipefail
-          python -m pip install --require-hashes -r scripts/requirements.txt
-          source=target/catalog-source/report.json
-          if [ "$PROBE" = catalog-candidate ]; then
-            source=fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/report.json
-          fi
-          echo "CATALOG_REPORT=$source" >> "$GITHUB_ENV"
-          mkdir -p target/catalog-verification
-          python -m scripts.dev.catalog_candidate "$source" --apply | tee target/catalog-verification/plan.json
-          python - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
-          from pathlib import Path
+    name: Chrome catalog candidate (macOS arm64)
+    uses: ./.github/workflows/catalog-candidate.yml
+    with:
+      platform: macos-arm64
+      artifact: ${{ needs.chrome.outputs.artifact }}
+      retained-report: fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/report.json
+      verified-key: chrome-macos-arm64-v2-${{ needs.chrome.outputs.version }}
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
 
-          plan = json.loads(Path("target/catalog-verification/plan.json").read_bytes())
-          print(f"action={plan['action']}")
-          PY
-          python scripts/dev/generate_profiles.py
-          python scripts/dev/generate_profiles.py --check
-      - name: Install and compare candidate against the controlled peer
-        run: |
-          set -euo pipefail
-          python -m pip install 'maturin==1.15.0'
-          scripts/dev/with-cargo-lock.sh python -m maturin build --locked --profile dev \
-            --manifest-path bindings/python/Cargo.toml --out target/catalog-wheels
-          python -m pip install --no-deps target/catalog-wheels/*.whl
-          python -m scripts.dev.verify_catalog_candidate "$CATALOG_REPORT" target/catalog-verification
-      - name: Retain the candidate plan and wire comparison
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: catalog-candidate-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/catalog-verification/
-          if-no-files-found: warn
-      - name: Publish a draft for human review
-        if: >-
-          steps.plan.outputs.action == 'add' &&
-          github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
-        env:
-          GH_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
-          BASE_BRANCH: ${{ github.event.repository.default_branch }}
-          REPOSITORY: ${{ github.repository }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Candidate passed, but PHANTOM_CATALOG_PR_TOKEN is unavailable"
-            exit 1
-          fi
-          python -m scripts.dev.publish_catalog_candidate target/catalog-verification "$BASE_BRANCH" "$REPOSITORY"
-      - name: Remember verified Chrome build
-        if: github.event_name == 'schedule'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/catalog-verification/verification.json
-          key: chrome-macos-arm64-v2-${{ needs.chrome.outputs.version }}
+  catalog-windows:
+    needs: chrome-windows
+    if: >-
+      always() && !cancelled() &&
+      ((needs.chrome-windows.result == 'success' && needs.chrome-windows.outputs.captured == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate-windows'))
+    name: Chrome catalog candidate (Windows x64)
+    uses: ./.github/workflows/catalog-candidate.yml
+    with:
+      platform: windows-x64
+      artifact: ${{ needs.chrome-windows.outputs.artifact }}
+      retained-report: fixtures/snapshots/issue-486/chrome/159.0.8154.59/windows-x64/report.json
+      verified-key: chrome-windows-x64-v1-${{ needs.chrome-windows.outputs.version }}
+      cross-os-cache: true
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
