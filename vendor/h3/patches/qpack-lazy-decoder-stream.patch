@@ -1,8 +1,8 @@
 diff --git a/h3/src/client/builder.rs b/h3/src/client/builder.rs
-index e461d5a..c37bde3 100644
+index 3ee009a..f9972de 100644
 --- a/h3/src/client/builder.rs
 +++ b/h3/src/client/builder.rs
-@@ -145,6 +145,15 @@ impl Builder {
+@@ -160,6 +160,15 @@ impl Builder {
          self
      }
  
@@ -18,7 +18,7 @@ index e461d5a..c37bde3 100644
      /// Create a new HTTP/3 client from a `quic` connection
      pub async fn build<C, O, B>(
          &mut self,
-@@ -214,6 +223,14 @@ mod tests {
+@@ -229,6 +238,14 @@ mod tests {
          assert!(builder.config.dynamic_qpack);
      }
  
@@ -34,7 +34,7 @@ index e461d5a..c37bde3 100644
          let settings = configured_settings(builder);
          let mut bytes = Vec::new();
 diff --git a/h3/src/config.rs b/h3/src/config.rs
-index 07da7f0..7b9119a 100644
+index c74b127..6cd245b 100644
 --- a/h3/src/config.rs
 +++ b/h3/src/config.rs
 @@ -29,6 +29,9 @@ pub struct Config {
@@ -47,23 +47,23 @@ index 07da7f0..7b9119a 100644
      #[cfg(test)]
      pub(crate) send_settings: bool,
  
-@@ -113,6 +116,7 @@ impl TryFrom<Config> for frame::Settings {
-         let Config {
+@@ -117,6 +120,7 @@ impl TryFrom<Config> for frame::Settings {
              send_grease,
+             max_buffered_extension_streams: _,
              dynamic_qpack: _,
 +            defer_qpack_decoder_stream: _,
              #[cfg(test)]
                  send_settings: _,
              settings:
-@@ -228,6 +232,7 @@ impl Default for Config {
-         Self {
+@@ -233,6 +237,7 @@ impl Default for Config {
              send_grease: true,
+             max_buffered_extension_streams: usize::MAX,
              dynamic_qpack: false,
 +            defer_qpack_decoder_stream: false,
              #[cfg(test)]
              send_settings: true,
              settings: Default::default(),
-@@ -253,6 +258,11 @@ mod tests {
+@@ -258,6 +263,11 @@ mod tests {
          assert!(!Config::default().dynamic_qpack);
      }
  
@@ -76,7 +76,7 @@ index 07da7f0..7b9119a 100644
      fn maximum_qpack_settings_round_trip_through_frame_view() {
          let mut config = Config {
 diff --git a/h3/src/connection.rs b/h3/src/connection.rs
-index 6491379..7539536 100644
+index 6b39946..8e215c8 100644
 --- a/h3/src/connection.rs
 +++ b/h3/src/connection.rs
 @@ -27,6 +27,7 @@ use crate::{
@@ -191,7 +191,7 @@ index 6491379..7539536 100644
              decoder_sending: BytesMut::new(),
              outbound,
              outbound_sender,
-@@ -745,12 +789,14 @@ where
+@@ -752,12 +796,14 @@ where
                  return Poll::Ready(Err(self.closed_qpack_stream("decoder")));
              };
  
@@ -212,7 +212,7 @@ index 6491379..7539536 100644
              match result {
                  Poll::Ready(Err(error)) => {
                      return Poll::Ready(Err(self.handle_qpack_stream_error("decoder", error)));
-@@ -1607,6 +1653,7 @@ mod qpack_runtime_tests {
+@@ -1601,6 +1647,7 @@ mod qpack_runtime_tests {
      struct PartialSend {
          written: Vec<u8>,
          write_zero: bool,
@@ -220,7 +220,7 @@ index 6491379..7539536 100644
      }
  
      impl SendStream<Bytes> for PartialSend {
-@@ -1641,10 +1688,9 @@ mod qpack_runtime_tests {
+@@ -1635,10 +1682,9 @@ mod qpack_runtime_tests {
              if self.write_zero {
                  return Poll::Ready(Ok(0));
              }
@@ -234,7 +234,7 @@ index 6491379..7539536 100644
          }
  
          fn poll_stopped(
-@@ -1661,7 +1707,13 @@ mod qpack_runtime_tests {
+@@ -1655,7 +1701,13 @@ mod qpack_runtime_tests {
          let mut feedback = BytesMut::from(&b"feedback"[..]);
          let mut cx = Context::from_waker(noop_waker_ref());
  
@@ -249,7 +249,7 @@ index 6491379..7539536 100644
          assert!(feedback.is_empty());
          assert_eq!(send.written, b"feedback");
      }
-@@ -1675,11 +1727,65 @@ mod qpack_runtime_tests {
+@@ -1669,11 +1721,65 @@ mod qpack_runtime_tests {
          let mut feedback = BytesMut::from(&b"feedback"[..]);
          let mut cx = Context::from_waker(noop_waker_ref());
  

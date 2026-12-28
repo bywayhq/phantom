@@ -1,12 +1,12 @@
 [package]
 name = "phantom-h3-quinn"
-version = "0.0.10-phantom.21"
+version = "0.0.12-phantom.1"
 rust-version = "1.88"
 authors = ["Jean-Christophe BEGUE <jc.begue@pm.me>"]
 edition = "2021"
 repository = "https://github.com/bywayhq/phantom"
 readme = "README.md"
-description = "Phantom fork of h3-quinn 0.0.10; not a general-purpose replacement"
+description = "Phantom fork of h3-quinn 0.0.12; not a general-purpose replacement"
 keywords = ["http3", "quic", "h3"]
 categories = ["network-programming", "web-programming"]
 license = "MIT"
@@ -18,18 +18,18 @@ exclude = [
 
 [package.metadata.phantom]
 upstream-package = "h3-quinn"
-upstream-version = "0.0.10"
-upstream-source = "https://codeload.github.com/hyperium/h3/tar.gz/1f3d5295833ad454343f25d55633fb6bee1027b2"
+upstream-version = "0.0.12"
+upstream-source = "https://codeload.github.com/hyperium/h3/tar.gz/059daa9706a43fed7d2d940b5c64403d0a19eb03"
 
 [dependencies]
-h3 = { package = "phantom-h3", version = "=0.0.8-phantom.21", path = "../h3" }
+h3 = { package = "phantom-h3", version = "=0.0.9-phantom.1", path = "../h3" }
 bytes = "1"
 quinn = { package = "phantom-quinn", version = "=0.11.12-phantom.7", path = "../../quinn", default-features = false, features = [
     "futures-io",
 ] }
 tokio-util = { version = "0.7.9" }
 futures-util = { version = "0.3.28", default-features = false }
-h3-datagram = { package = "phantom-h3-datagram", version = "=0.0.2-phantom.21", path = "../h3-datagram", optional = true }
+h3-datagram = { package = "phantom-h3-datagram", version = "=0.0.3-phantom.1", path = "../h3-datagram", optional = true }
 tracing = { version = "0.1.40", optional = true }
 
 [features]

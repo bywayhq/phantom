@@ -13,13 +13,13 @@ recorded below. The `h3` and `h3-quinn` packages are the dependency boundary
 used by Phantom; the other workspace packages remain so the upstream manifests
 and focused package tests work without packaging rewrites.
 
-- Upstream commit: `1f3d5295833ad454343f25d55633fb6bee1027b2`
+- Upstream commit: `059daa9706a43fed7d2d940b5c64403d0a19eb03`
 - Upstream repository: <https://github.com/hyperium/h3>
 - Source archive:
-  <https://codeload.github.com/hyperium/h3/tar.gz/1f3d5295833ad454343f25d55633fb6bee1027b2>
+  <https://codeload.github.com/hyperium/h3/tar.gz/059daa9706a43fed7d2d940b5c64403d0a19eb03>
 - Complete source archive SHA-256:
-  `a30747c0c9f35a57c03c17619e7231eb7f94a4629f3644228219280850d57183`
-- Package versions: `h3 0.0.8`, `h3-quinn 0.0.10`
+  `de0fad8ce73b26db1b920268273183532320406675b6445bfb7ca82c11f833e7`
+- Package versions: `h3 0.0.9`, `h3-datagram 0.0.3`, `h3-quinn 0.0.12`
 - The upstream MIT license remains in `LICENSE`.
 
 ## QPACK string encoding
@@ -42,9 +42,9 @@ engine minimum or proof that every isolated core feature needs Rust 1.88.
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
-renames the package (`h3` becomes `phantom-h3` at `0.0.8-phantom.21`,
-`h3-datagram` becomes `phantom-h3-datagram` at `0.0.2-phantom.21`, `h3-quinn`
-becomes `phantom-h3-quinn` at `0.0.10-phantom.21`), keeps the upstream library
+renames the package (`h3` becomes `phantom-h3` at `0.0.9-phantom.1`,
+`h3-datagram` becomes `phantom-h3-datagram` at `0.0.3-phantom.1`, `h3-quinn`
+becomes `phantom-h3-quinn` at `0.0.12-phantom.1`), keeps the upstream library
 name so source, tests, and examples are unchanged, and points the repository
 metadata at Phantom. It removes the upstream documentation link, keeps Cargo's
 reserved archive files out of the packaged crate, and records the upstream
@@ -61,13 +61,14 @@ Phantom depends on this package only through the renamed package with an exact
 version and a path, so the stock package cannot be selected in its place and no
 root `[patch]` table is required. When refreshing, regenerate this patch after
 the source patches. Increase the `-phantom.N` suffix whenever the fork's
-content changes without an upstream version change, and update the exact pins
-in the root `Cargo.toml` and in every renamed dependent.
+content changes without an upstream version change, restart it at `.1` when
+the upstream version changes, and update the exact pins in the root
+`Cargo.toml` and in every renamed dependent.
 
 ## Why this patch exists
 
-The current identity pins the Quinn forks at `0.11.12-phantom.6` and
-`0.11.18-phantom.6`.
+The current identity pins the Quinn forks at `0.11.12-phantom.7` and
+`0.11.18-phantom.7`.
 
 Upstream builds the outbound SETTINGS frame from individual builder fields in
 library-defined order. It also generates its own GREASE entry and always emits
@@ -136,10 +137,12 @@ remains the default for other profiles.
 
 ## Exact frame payload lengths
 
-`patches/frame-payload-length.patch` rejects a complete frame payload whose
-inner identifier is truncated. CANCEL_PUSH, GOAWAY and MAX_PUSH_ID also
-reject bytes after their single identifier. These failures produce
-`H3_FRAME_ERROR` before the decoded frame reaches its caller.
+Upstream rejects a complete frame payload whose inner identifier is
+truncated. CANCEL_PUSH, GOAWAY and MAX_PUSH_ID also reject bytes after their
+single identifier. These failures produce `H3_FRAME_ERROR` before the decoded
+frame reaches its caller. The fork made this change before upstream did.
+Since upstream commit `059daa9`, `patches/frame-payload-length.patch` holds
+only its regression tests.
 
 A fragmented outer frame still waits for its remaining bytes. All legal
 variable-length identifier encodings remain accepted. PUSH_PROMISE retains
@@ -150,31 +153,47 @@ checks the local error and the peer's connection-close code.
 
 ## Receive-frame buffering
 
-`patches/receive-bounds.patch` skips unknown frame payloads incrementally.
-The decoder retains their remaining length as a full QUIC varint, discards
-completed chunks, and preserves any following frame bytes. A partial skip
-survives cancellation; EOF during the payload remains `H3_FRAME_ERROR`.
-Unknown frames before the first SETTINGS still cause `H3_MISSING_SETTINGS`.
+Upstream bounds the work of its frame decoder. The fork made its own decoder
+changes before upstream did and dropped them at upstream commit `059daa9`, so
+`patches/receive-bounds.patch` holds only regression tests. Upstream's
+decoder:
 
-Known frames that need a complete payload are limited to 1 MiB, checked from
-the declaration before accumulating payload chunks. A larger declaration
-returns `H3_EXCESSIVE_LOAD`. DATA stays streaming. Request HEADERS retain
-their existing QPACK reservations and connection limits. Forbidden HTTP/2
-frame types fail from their header with `H3_FRAME_UNEXPECTED`.
+- skips unknown frame payloads incrementally. It retains their remaining
+  length as a full QUIC varint, discards completed chunks, and preserves any
+  following frame bytes. A partial skip survives cancellation; EOF during the
+  payload remains `H3_FRAME_ERROR`;
+- fails a control stream whose first frame is not SETTINGS, an unknown frame
+  included, with `H3_MISSING_SETTINGS` from the frame header;
+- limits a complete HEADERS or PUSH_PROMISE payload to 1 MiB and a SETTINGS
+  payload to 64 KiB, checked from the declaration before accumulating payload
+  chunks. A larger declaration returns `H3_EXCESSIVE_LOAD`. DATA stays
+  streaming;
+- fails forbidden HTTP/2 frame types from their header with
+  `H3_FRAME_UNEXPECTED`;
+- yields after 64 decoder steps or 256 KiB of discarded payload in one poll,
+  waking itself to continue; and
+- charges each ignored frame's declared length, when its header arrives, to a
+  budget that all streams of the connection share: 16 MiB and 4096 frames per
+  second. A frame over the budget closes the connection with
+  `H3_EXCESSIVE_LOAD`.
 
-Unknown payload discards take at most 64 KiB per decoder step. The reader
-accounts for received and consumed bytes and yields after its 64 KiB work
-budget, waking itself to continue. A single transport chunk or a complete
-bounded known frame can exceed that budget. At a yield, an unknown skip
-can retain the unprocessed part of one transport chunk; it does not retain
-previous chunks. This is a decoder bound, not a bound on an arbitrary
-transport implementation's chunk allocation.
+Three of these limits differ from the fork's earlier ones. The fork limited a
+SETTINGS payload to 1 MiB, yielded after 64 KiB of work per poll, and had no
+connection budget for ignored frames, so it skipped an unknown frame of any
+declared length.
+
+`patches/qpack-dynamic-client.patch` changes that decoder in one way: it
+returns to the frame stream after each unknown frame. The stream can then
+reserve QPACK capacity for a following HEADERS frame before the frame is
+decoded. Request HEADERS retain their existing QPACK reservations and
+connection limits.
 
 Tests measure retained bytes with a paused receive stream, preserve GOAWAY
-after a fragmented 2 MiB unknown payload, and cover fragmented full-width
-lengths, truncated payloads, cancellation, fairness and the inclusive known
-payload limit. QUIC peer tests check the next frame and connection error
-codes without sending oversized known payloads.
+after a fragmented 2 MiB unknown payload, and cover cancellation, forbidden
+frames, the inclusive HEADERS payload limit, and an unknown payload that the
+discard budget splits just before bytes that resemble a HEADERS declaration.
+QUIC peer tests check the next frame and connection error codes without
+sending oversized known payloads.
 
 ## Ordered request fields
 
@@ -261,7 +280,9 @@ compatible values or increase limits; reductions and conflicts close with
 `H3_SETTINGS_ERROR`.
 Malformed payloads, forbidden frames, multiple SETTINGS frames, and invalid or
 repeated settings fail before HTTP/3 opens streams. Local ordered SETTINGS
-remain independent and unchanged.
+remain independent and unchanged. Upstream's frame decoder consumes only the
+header of an unknown frame, so the application-settings parser skips the
+declared payload itself and rejects a payload that ends inside it.
 
 `patches/application-settings.patch` contains the engine and regression-test
 delta for this seam.
@@ -465,11 +486,13 @@ regression-test delta for this seam.
 
 ## Buffered writes and graceful FIN
 
-`buffered-write-finish.patch` backports upstream
-[`14a14224242862de31e780a7907fe8839b893fd6`](https://github.com/hyperium/h3/commit/14a14224242862de31e780a7907fe8839b893fd6).
-A new frame first drains bytes retained by a cancelled write. The Quinn
-adapter also drains queued bytes before sending FIN. Neither change rolls
-back bytes already written or changes explicit stream resets.
+Upstream commit
+[`14a14224242862de31e780a7907fe8839b893fd6`](https://github.com/hyperium/h3/commit/14a14224242862de31e780a7907fe8839b893fd6)
+is part of the vendored snapshot. A new frame first drains bytes retained by a
+cancelled write. The Quinn adapter also drains queued bytes before sending
+FIN. Neither change rolls back bytes already written or changes explicit
+stream resets. The fork carried this commit as `buffered-write-finish.patch`
+until upstream commit `059daa9` included it.
 
 `buffered-write-tests.patch` covers cancellation before and after byte
 progress, typed readiness errors, literal queued frame bytes before FIN, and
@@ -522,8 +545,9 @@ with `--locked` so dependency resolution remains reproducible.
 
 ## Received field validation
 
-`received-field-validation.patch` rejects duplicate pseudo-headers, pseudo-headers
-in the wrong request or response context, and connection-specific fields.
+`received-field-validation.patch` rejects pseudo-headers in the wrong request
+or response context and connection-specific fields. Upstream rejects
+duplicate pseudo-headers; the patch keeps its regression tests for them.
 TE is accepted only in request headers with the trailers value. These checks
 apply to decoded peer field sections under RFC 9114 sections 4.2 and 4.3.
 Failures follow the existing `H3_MESSAGE_ERROR` stream-error path. Ordinary
@@ -540,8 +564,8 @@ only that response stream, and successful ordered trailers on an active sibling.
    isolated directory. Verify its SHA-256 before extracting it:
 
    ```sh
-   h3_revision=1f3d5295833ad454343f25d55633fb6bee1027b2
-   expected_checksum=a30747c0c9f35a57c03c17619e7231eb7f94a4629f3644228219280850d57183
+   h3_revision=059daa9706a43fed7d2d940b5c64403d0a19eb03
+   expected_checksum=de0fad8ce73b26db1b920268273183532320406675b6445bfb7ca82c11f833e7
    refresh_dir=$(mktemp -d "${TMPDIR:-/tmp}/phantom-h3.XXXXXX")
    archive="$refresh_dir/h3-$h3_revision.tar.gz"
 
@@ -600,12 +624,15 @@ cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 proto::headers::te
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 header_too_big_server_error
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 peer_field_section_limit
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 tests::socket
-cargo clippy --manifest-path vendor/h3/Cargo.toml --workspace --all-targets --all-features -- -D warnings
+cargo clippy --manifest-path vendor/h3/Cargo.toml --workspace --all-targets --all-features -- -D warnings -A clippy::items_after_test_module -A clippy::needless_range_loop
 cargo check --manifest-path vendor/h3/Cargo.toml -p phantom-h3-quinn --all-features
 cargo check --manifest-path vendor/h3/Cargo.toml -p h3-webtransport --all-features
 ```
 
 The integration checkout owns workspace-wide checks and lockfile verification.
+
+Clippy allows `items_after_test_module` because upstream's
+`h3-quinn/src/lib.rs` defines its test module before later items.
 
 `peer-field-section-tests.patch` corrects two upstream server tests that
 installed simulated peer limits before receiving real client SETTINGS.

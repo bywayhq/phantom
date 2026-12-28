@@ -93,7 +93,7 @@ index 2569399..7852565 100644
 +pub use connection::{Connection, PeerSettings, SendRequest};
  pub use stream::RequestStream;
 diff --git a/h3/src/connection.rs b/h3/src/connection.rs
-index 6b9d5c5..fa5eca1 100644
+index 0421d00..86b4439 100644
 --- a/h3/src/connection.rs
 +++ b/h3/src/connection.rs
 @@ -74,6 +74,12 @@ fn reconcile_peer_settings(
@@ -118,36 +118,36 @@ index 6b9d5c5..fa5eca1 100644
              outbound.mark_ready();
          }
 diff --git a/h3/src/shared_state.rs b/h3/src/shared_state.rs
-index a183af5..a852254 100644
+index 2a17f3d..f837db4 100644
 --- a/h3/src/shared_state.rs
 +++ b/h3/src/shared_state.rs
-@@ -3,6 +3,7 @@
- use std::sync::{atomic::AtomicBool, OnceLock, RwLock};
+@@ -6,6 +6,7 @@ use std::{
+ };
  
  use futures_util::task::AtomicWaker;
 +use tokio::sync::watch;
  
  use crate::{config::Settings, error::internal_error::ErrorOrigin};
  
-@@ -17,6 +18,9 @@ pub struct SharedState {
-     closing: AtomicBool,
+@@ -21,6 +22,9 @@ pub struct SharedState {
      /// Waker for the connection
      waker: AtomicWaker,
+     ignored_frames: Mutex<Option<IgnoredFrames>>,
 +    /// Becomes true once peer SETTINGS are known, from ALPS or the control
 +    /// stream. Connection errors also notify receivers so waiters observe them.
 +    peer_settings_ready: watch::Sender<bool>,
  }
  
  impl Default for SharedState {
-@@ -26,6 +30,7 @@ impl Default for SharedState {
-             connection_error: OnceLock::new(),
+@@ -31,6 +35,7 @@ impl Default for SharedState {
              closing: AtomicBool::new(false),
              waker: AtomicWaker::new(),
+             ignored_frames: Mutex::new(None),
 +            peer_settings_ready: watch::channel(false).0,
          }
      }
  }
-@@ -52,8 +57,12 @@ pub trait ConnectionState {
+@@ -103,8 +108,12 @@ pub trait ConnectionState {
          let err = self
              .shared_state()
              .connection_error
@@ -162,7 +162,7 @@ index a183af5..a852254 100644
      }
  
      /// set the connection error and wake the connection
-@@ -101,4 +110,14 @@ pub trait ConnectionState {
+@@ -152,6 +161,16 @@ pub trait ConnectionState {
      fn waker(&self) -> &AtomicWaker {
          &self.shared_state().waker
      }
@@ -177,13 +177,15 @@ index a183af5..a852254 100644
 +        self.shared_state().peer_settings_ready.subscribe()
 +    }
  }
+ 
+ #[cfg(test)]
 diff --git a/h3/src/tests/connection.rs b/h3/src/tests/connection.rs
-index 8aa3db7..929f1f8 100644
+index 565beb6..c9b788b 100644
 --- a/h3/src/tests/connection.rs
 +++ b/h3/src/tests/connection.rs
-@@ -1966,3 +1966,155 @@ where
-         .unwrap();
-     stream.finish().await.unwrap();
+@@ -2118,3 +2118,155 @@ async fn check_buffered_extension_stream_limit(limit: usize) {
+     .await
+     .expect("extension stream limit test timed out");
  }
 +
 +#[tokio::test]

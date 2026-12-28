@@ -1,6 +1,9 @@
 //! This module represents the shared state of the h3 connection
 
-use std::sync::{atomic::AtomicBool, OnceLock, RwLock};
+use std::{
+    sync::{atomic::AtomicBool, Mutex, OnceLock, RwLock},
+    time::{Duration, Instant},
+};
 
 use futures_util::task::AtomicWaker;
 use tokio::sync::watch;
@@ -18,6 +21,7 @@ pub struct SharedState {
     closing: AtomicBool,
     /// Waker for the connection
     waker: AtomicWaker,
+    ignored_frames: Mutex<Option<IgnoredFrames>>,
     /// Becomes true once peer SETTINGS are known, from ALPS or the control
     /// stream. Connection errors also notify receivers so waiters observe them.
     peer_settings_ready: watch::Sender<bool>,
@@ -30,8 +34,55 @@ impl Default for SharedState {
             connection_error: OnceLock::new(),
             closing: AtomicBool::new(false),
             waker: AtomicWaker::new(),
+            ignored_frames: Mutex::new(None),
             peer_settings_ready: watch::channel(false).0,
         }
+    }
+}
+
+#[derive(Debug)]
+struct IgnoredFrames {
+    start: Instant,
+    bytes: u64,
+    frames: u32,
+}
+
+impl SharedState {
+    /// Charge the advertised payload when its header arrives, across all frame streams.
+    /// Counting frames also limits the cost of processing empty frames.
+    pub(crate) fn allow_ignored_frame(&self, len: u64) -> bool {
+        let mut window = self.ignored_frames.lock().unwrap();
+        IgnoredFrames::allow(&mut window, len, Instant::now())
+    }
+}
+
+impl IgnoredFrames {
+    fn allow(window: &mut Option<Self>, len: u64, now: Instant) -> bool {
+        //= https://www.rfc-editor.org/rfc/rfc9114#section-10.5
+        //# Implementations SHOULD track the use of these features and set limits on their use.
+        const WINDOW: Duration = Duration::from_secs(1);
+        const MAX_BYTES: u64 = 16 * 1024 * 1024;
+        const MAX_FRAMES: u32 = 4096;
+
+        let usage = window.get_or_insert(IgnoredFrames {
+            start: now,
+            bytes: 0,
+            frames: 0,
+        });
+        if now.duration_since(usage.start) >= WINDOW {
+            *usage = IgnoredFrames {
+                start: now,
+                bytes: 0,
+                frames: 0,
+            };
+        }
+
+        if len > MAX_BYTES - usage.bytes || usage.frames == MAX_FRAMES {
+            return false;
+        }
+        usage.bytes += len;
+        usage.frames += 1;
+        true
     }
 }
 
@@ -119,5 +170,33 @@ pub trait ConnectionState {
     /// Subscribes to the peer-SETTINGS readiness signal
     fn subscribe_peer_settings_ready(&self) -> watch::Receiver<bool> {
         self.shared_state().peer_settings_ready.subscribe()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_frames_exhaust_budget_until_next_window() {
+        //= https://www.rfc-editor.org/rfc/rfc9114#section-10.5
+        //= type=test
+        //# Implementations SHOULD track the use of these features and set limits on their use.
+        let mut window = None;
+        let start = Instant::now();
+
+        // Exhaust the count without consuming any of the byte budget.
+        for _ in 0..4096 {
+            assert!(IgnoredFrames::allow(&mut window, 0, start));
+        }
+
+        let before_reset = start + Duration::from_millis(999);
+        assert!(!IgnoredFrames::allow(&mut window, 0, before_reset));
+
+        let next_window = start + Duration::from_secs(1);
+        for _ in 0..4096 {
+            assert!(IgnoredFrames::allow(&mut window, 0, next_window));
+        }
+        assert!(!IgnoredFrames::allow(&mut window, 0, next_window));
     }
 }

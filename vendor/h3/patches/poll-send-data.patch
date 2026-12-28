@@ -31,10 +31,10 @@ index 5912329..957419e 100644
      ///
      /// The code can be [`Code::H3_NO_ERROR`].
 diff --git a/h3/src/connection.rs b/h3/src/connection.rs
-index fa5eca1..7337ee1 100644
+index 86b4439..7bc7c7a 100644
 --- a/h3/src/connection.rs
 +++ b/h3/src/connection.rs
-@@ -1635,6 +1635,31 @@ where
+@@ -1623,6 +1623,31 @@ where
          Ok(())
      }
  
@@ -67,12 +67,12 @@ index fa5eca1..7337ee1 100644
      #[cfg_attr(feature = "tracing", instrument(skip_all, level = "trace"))]
      pub async fn send_trailers(&mut self, trailers: HeaderMap) -> Result<(), StreamError> {
 diff --git a/h3/src/tests/request.rs b/h3/src/tests/request.rs
-index bbb9d94..b3aec5f 100644
+index ab05d55..025590a 100644
 --- a/h3/src/tests/request.rs
 +++ b/h3/src/tests/request.rs
-@@ -1594,3 +1594,76 @@ where
-         assert_matches!(server_result_stream, Ok(()));
-     }
+@@ -1668,3 +1668,76 @@ async fn finish_after_cancelled_send_data_keeps_connection_open() {
+ 
+     tokio::join!(server_fut, client_fut);
  }
 +
 +#[tokio::test]

@@ -9,46 +9,46 @@ index 16446da..6c13df0 100644
  version = "0.0.0"
  publish = false
 diff --git a/h3-datagram/Cargo.toml b/h3-datagram/Cargo.toml
-index a2cdbf1..26682b3 100644
+index 2483e67..d3fa304 100644
 --- a/h3-datagram/Cargo.toml
 +++ b/h3-datagram/Cargo.toml
 @@ -1,4 +1,5 @@
  [package]
 +rust-version = "1.88"
  name = "h3-datagram"
- version = "0.0.2"
+ version = "0.0.3"
  edition = "2021"
 diff --git a/h3-quinn/Cargo.toml b/h3-quinn/Cargo.toml
-index bbb8914..89bcd26 100644
+index ace9121..52559d9 100644
 --- a/h3-quinn/Cargo.toml
 +++ b/h3-quinn/Cargo.toml
 @@ -1,7 +1,7 @@
  [package]
  name = "h3-quinn"
- version = "0.0.10"
+ version = "0.0.12"
 -rust-version = "1.74"
 +rust-version = "1.88"
  authors = ["Jean-Christophe BEGUE <jc.begue@pm.me>"]
  edition = "2021"
  documentation = "https://docs.rs/h3-quinn"
 diff --git a/h3-webtransport/Cargo.toml b/h3-webtransport/Cargo.toml
-index 28009d6..d73e845 100644
+index 38b3a11..4b4e730 100644
 --- a/h3-webtransport/Cargo.toml
 +++ b/h3-webtransport/Cargo.toml
 @@ -1,4 +1,5 @@
  [package]
 +rust-version = "1.88"
  name = "h3-webtransport"
- version = "0.1.2"
+ version = "0.1.3"
  edition = "2021"
 diff --git a/h3/Cargo.toml b/h3/Cargo.toml
-index c6767a4..d074363 100644
+index 2df36e5..f905082 100644
 --- a/h3/Cargo.toml
 +++ b/h3/Cargo.toml
 @@ -1,7 +1,7 @@
  [package]
  name = "h3"
- version = "0.0.8"
+ version = "0.0.9"
 -rust-version = "1.74"
 +rust-version = "1.88"
  authors = [
