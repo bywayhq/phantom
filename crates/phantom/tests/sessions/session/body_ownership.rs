@@ -166,13 +166,26 @@ async fn cancelled_controlled(control: Option<Control>) -> TestResult<()> {
             let mut reset = None;
             let mut later = None;
             while reset.is_none() || later.is_none() {
+                let accepting = later.is_none();
                 tokio::select! {
                     observed = poll_fn(|context| first_body.poll_reset(context)), if reset.is_none() => {
                         reset = Some(observed?);
                     }
-                    incoming = connection.accept(), if later.is_none() => {
-                        later = Some(incoming.ok_or("connection closed before later request")??);
-                    }
+                    // The reset can arrive in a later read than the request, so the
+                    // connection is read until both are held.
+                    incoming = poll_fn(|context| {
+                        if accepting {
+                            connection.poll_accept(context).map(Ok)
+                        } else {
+                            connection.poll_closed(context).map(Err)
+                        }
+                    }) => match incoming {
+                        Ok(request) => later = Some(request.ok_or("connection closed before later request")??),
+                        Err(closed) => {
+                            closed?;
+                            return Err("connection closed before the stream reset".into());
+                        }
+                    },
                 }
             }
 

@@ -376,6 +376,13 @@ pub struct Builder {
     /// Highest peer-stated MAX_CONCURRENT_STREAMS honored as the send limit.
     max_send_streams_cap: usize,
 
+    /// Whether the opening goes out in one write and each later frame in
+    /// a write of its own.
+    frame_writes: bool,
+
+    /// Largest DATA frame payload to send, below the peer's frame size.
+    max_send_data_frame_size: Option<usize>,
+
     /// Read-idle time after which a PING follows the next request frame.
     preface_ping: Option<Duration>,
 
@@ -778,6 +785,8 @@ impl Builder {
             initial_max_send_streams: usize::MAX,
             retain_initial_max_send_streams: false,
             max_send_streams_cap: usize::MAX,
+            frame_writes: false,
+            max_send_data_frame_size: None,
             preface_ping: None,
             preface_ping_timeout: None,
             idle_ping: None,
@@ -1153,6 +1162,31 @@ impl Builder {
     /// By default no such PING is sent.
     pub fn preface_ping(&mut self, idle: Duration) -> &mut Self {
         self.preface_ping = Some(idle);
+        self
+    }
+
+    /// Writes the connection opening in one piece and each later frame in a
+    /// write of its own.
+    ///
+    /// The opening is the client preface, the initial SETTINGS frame and the
+    /// WINDOW_UPDATE frames that precede the first other frame. After it,
+    /// every frame is handed to the transport by itself, head and payload
+    /// together, so a TLS transport puts a frame of at most 16,384 bytes in
+    /// one record.
+    ///
+    /// By default the preface is written first and by itself, and later
+    /// frames share writes as they are buffered.
+    pub fn frame_writes(&mut self, enabled: bool) -> &mut Self {
+        self.frame_writes = enabled;
+        self
+    }
+
+    /// Limits the payload of a DATA frame this client sends.
+    ///
+    /// The peer's SETTINGS_MAX_FRAME_SIZE still applies; the smaller of the
+    /// two bounds a frame. By default only the peer's setting does.
+    pub fn max_send_data_frame_size(&mut self, max: u32) -> &mut Self {
+        self.max_send_data_frame_size = Some(max as usize);
         self
     }
 
@@ -1671,14 +1705,16 @@ where
 
 // ===== impl Connection =====
 
+/// The bytes a client connection starts with.
+const PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+
 async fn bind_connection<T>(io: &mut T) -> Result<(), crate::Error>
 where
     T: AsyncRead + AsyncWrite + Unpin,
 {
     tracing::debug!("binding client connection");
 
-    let msg: &'static [u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
-    io.write_all(msg).await.map_err(crate::Error::from_io)?;
+    io.write_all(PREFACE).await.map_err(crate::Error::from_io)?;
 
     tracing::debug!("client connection bound");
 
@@ -1707,12 +1743,32 @@ where
                 .into());
             }
         }
+        if !builder.frame_writes {
+            bind_connection(&mut io).await?;
+            return Self::connect(io, builder);
+        }
+        // The peer answers the preface with its SETTINGS. Send the opening
+        // now, as the default writes send the preface, so those SETTINGS are
+        // not held back until the first request. The connection is built
+        // outside this future and waits on the heap, which keeps the future
+        // small.
+        let opening = Box::new(Self::connect(io, builder)?);
+        Self::send_opening(opening).await.map(|opening| *opening)
+    }
+
+    /// Builds the connection and buffers what it sends first.
+    fn connect(
+        io: T,
+        builder: Builder,
+    ) -> Result<(SendRequest<B>, Connection<T, B>), crate::Error> {
         #[cfg(feature = "unstable")]
         let initial_peer_settings = builder.initial_peer_settings.clone();
-        bind_connection(&mut io).await?;
 
         // Create the codec
         let mut codec = Codec::new(io);
+        if builder.frame_writes {
+            codec.frame_writes(PREFACE);
+        }
 
         // The profile decides which entries reach the dynamic table, so it is
         // adopted before the initial SETTINGS frame can be buffered.
@@ -1747,6 +1803,7 @@ where
                 idle_ping: builder.idle_ping.clone(),
                 initial_stream_window_target: builder.initial_stream_window_target,
                 max_send_buffer_size: builder.max_send_buffer_size,
+                max_send_data_frame_size: builder.max_send_data_frame_size,
                 reset_stream_duration: builder.reset_stream_duration,
                 reset_stream_max: builder.reset_stream_max,
                 remote_reset_stream_max: builder.pending_accept_reset_stream_max,
@@ -1776,8 +1833,18 @@ where
         if let Some(sz) = builder.initial_target_connection_window_size {
             connection.set_target_window_size(sz);
         }
-
         Ok((send_request, connection))
+    }
+
+    /// Writes the buffered preface, the initial SETTINGS frame and the opening
+    /// WINDOW_UPDATE of a connection that uses frame writes.
+    async fn send_opening(
+        mut opening: Box<(SendRequest<B>, Connection<T, B>)>,
+    ) -> Result<Box<(SendRequest<B>, Connection<T, B>)>, crate::Error> {
+        std::future::poll_fn(|cx| opening.1.inner.poll_opening(cx))
+            .await
+            .map_err(crate::Error::from_io)?;
+        Ok(opening)
     }
 
     /// Sets the target window size for the whole connection.

@@ -114,6 +114,8 @@ fn brave_154_http2_session_capture_matches_the_chromium_recipe()
         ping_failure_retries: 0,
         idle_ping_after: None,
         idle_ping_timeout: None,
+        // A frame capture does not record how frames were grouped into writes.
+        writes: crate::Http2Writes::Buffered,
         ..settings
     };
     for run in observed {

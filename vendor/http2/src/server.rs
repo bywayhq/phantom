@@ -1525,6 +1525,7 @@ where
                             preface_ping_timeout: None,
                             idle_ping: None,
                             max_send_buffer_size: self.builder.max_send_buffer_size,
+                            max_send_data_frame_size: None,
                             reset_stream_duration: self.builder.reset_stream_duration,
                             reset_stream_max: self.builder.reset_stream_max,
                             remote_reset_stream_max: self.builder.pending_accept_reset_stream_max,

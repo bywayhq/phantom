@@ -328,6 +328,20 @@ class Http2ComponentTests(unittest.TestCase):
         self.values["idle_timeout"] = {"kind": "Default", "duration": None}
         self.reject()
 
+    def test_writes_limit_range_and_variant_payload_are_checked(self):
+        for limit in (None, 1, 16_375, 0x00FF_FFFF):
+            self.values["writes"] = {"kind": "PerFrame", "data_payload_limit": limit}
+            self.resolve()
+        for limit in (0, 0x0100_0000, -1, "16375", True):
+            self.values["writes"] = {"kind": "PerFrame", "data_payload_limit": limit}
+            self.reject()
+        self.values["writes"] = {"kind": "Buffered", "data_payload_limit": None}
+        self.resolve()
+        self.values["writes"] = {"kind": "Buffered", "data_payload_limit": 16_375}
+        self.reject()
+        self.values["writes"] = {"kind": "Default", "data_payload_limit": None}
+        self.reject()
+
     def test_check_rejects_each_of_the_three_stale_outputs(self):
         outputs = (
             ("OUTPUT", generator.generate(generator.load())),

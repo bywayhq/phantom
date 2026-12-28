@@ -61,6 +61,9 @@ pub(super) struct Prioritize {
     /// The maximum amount of bytes a stream should buffer.
     max_buffer_size: usize,
 
+    /// Largest DATA frame payload to send, below the peer's frame size.
+    max_data_frame_size: Option<usize>,
+
     /// When a PING follows a request frame on a read-idle connection.
     preface_ping: Option<PrefacePing>,
 
@@ -112,6 +115,7 @@ impl Prioritize {
             opening_window_update: None,
             in_flight_data_frame: InFlightData::Nothing,
             max_buffer_size: config.local_max_buffer_size,
+            max_data_frame_size: config.local_max_data_frame_size,
             preface_ping: config
                 .preface_ping
                 .map(|idle| PrefacePing::new(idle, config.preface_ping_timeout.clone())),
@@ -590,7 +594,10 @@ impl Prioritize {
         self.reclaim_frame(buffer, store, dst);
 
         // The max frame length
-        let max_frame_len = dst.max_send_frame_size();
+        let max_frame_len = match self.max_data_frame_size {
+            Some(max) => cmp::min(dst.max_send_frame_size(), max),
+            None => dst.max_send_frame_size(),
+        };
 
         tracing::trace!("poll_complete");
 

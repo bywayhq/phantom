@@ -981,7 +981,13 @@ fn all_fifteen_http2_fields_change_policy_identity() -> TestResult {
         idle_timeout,
         phantom_profile::Http2IdleTimeout::ClosedOnTimer(Duration::from_secs(9999))
     );
-    assert_eq!(changed.len(), 15);
+    field!(
+        writes,
+        phantom_profile::Http2Writes::PerFrame {
+            data_payload_limit: Some(9999)
+        }
+    );
+    assert_eq!(changed.len(), 16);
     let encode = |settings| {
         profile::encode(
             &ClientProfile::new(chrome::v154_tcp_tls()).with_http2(settings),

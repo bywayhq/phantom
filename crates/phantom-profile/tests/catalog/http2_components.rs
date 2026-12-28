@@ -119,6 +119,9 @@ fn chromium_settings() -> Http2Settings {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: Http2IdleTimeout::Unlimited,
+        writes: phantom_profile::Http2Writes::PerFrame {
+            data_payload_limit: Some(16_375),
+        },
     }
 }
 
@@ -178,5 +181,6 @@ fn firefox_settings() -> Http2Settings {
         idle_ping_after: Some(Duration::from_secs(58)),
         idle_ping_timeout: Some(Duration::from_secs(8)),
         idle_timeout: Http2IdleTimeout::ClosedOnTimer(Duration::from_secs(170)),
+        writes: phantom_profile::Http2Writes::Buffered,
     }
 }

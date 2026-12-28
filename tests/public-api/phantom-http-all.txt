@@ -276,6 +276,7 @@ pub use phantom::profile::Http2StaticNameIndex
 pub use phantom::profile::Http2StreamSettings
 pub use phantom::profile::Http2TableSizeUpdates
 pub use phantom::profile::Http2UnindexedMatch
+pub use phantom::profile::Http2Writes
 pub use phantom::profile::Http3AltSvcValidation
 pub use phantom::profile::Http3AltUsed
 pub use phantom::profile::Http3AltUsedPort

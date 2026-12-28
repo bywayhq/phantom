@@ -30,6 +30,7 @@ fn settings() -> Http2Settings {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: Http2IdleTimeout::Unlimited,
+        writes: crate::Http2Writes::Buffered,
     }
 }
 
@@ -164,6 +165,35 @@ fn firefox_recipe_sends_an_idle_ping_and_chromium_none() {
         (chrome.idle_ping_after, chrome.idle_ping_timeout),
         (None, None)
     );
+}
+
+#[test]
+fn a_data_payload_limit_is_from_1_to_16777215_bytes() -> Result<(), Box<dyn std::error::Error>> {
+    let mut settings = settings();
+    assert_eq!(settings.writes, crate::Http2Writes::default());
+    for limit in [None, Some(1), Some(16_375), Some(0x00ff_ffff)] {
+        settings.writes = crate::Http2Writes::PerFrame {
+            data_payload_limit: limit,
+        };
+        settings.validate()?;
+    }
+    for limit in [0, 0x0100_0000, u32::MAX] {
+        settings.writes = crate::Http2Writes::PerFrame {
+            data_payload_limit: Some(limit),
+        };
+        assert_field(settings.validate(), "writes");
+    }
+    assert_eq!(
+        crate::browser::chrome::v154_http2().writes,
+        crate::Http2Writes::PerFrame {
+            data_payload_limit: Some(16_375)
+        }
+    );
+    assert_eq!(
+        crate::browser::firefox::v157_http2().writes,
+        crate::Http2Writes::Buffered
+    );
+    Ok(())
 }
 
 #[test]

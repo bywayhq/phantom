@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **Breaking:** Chromium profiles now write HTTP/2 as Chromium does. The
+  client preface, SETTINGS and WINDOW_UPDATE leave in one write, every later
+  frame leaves in a write of its own, and an upload uses DATA frames of at
+  most 16,375 bytes. Over TLS each of those writes is one record. Before,
+  the preface went alone, the frames after it shared a record, and each
+  16,384-byte DATA frame was split across two records. Firefox and Safari
+  profiles are unchanged.
+  Migrate: `Http2Settings` has a new `writes` field. Add
+  `writes: Http2Writes::Buffered` to keep the previous writes, or
+  `Http2Writes::PerFrame { data_payload_limit: Some(16_375) }` for
+  Chromium's. A profile document without `http2.writes` imports as
+  `Buffered`. Stored session tickets made with a Chromium profile are not
+  reused.
+
 - Update the vendored `wreq-proto` fork to upstream 0.2.6.
 
 - Add `Client::preconnect(uri)`, which opens the HTTP/2 or HTTP/1.1 connection

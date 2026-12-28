@@ -5,6 +5,7 @@ use crate::frame::{self, Frame, FrameSize};
 use crate::{hpack, tracing};
 
 use bytes::{Buf, BufMut, BytesMut};
+use std::collections::VecDeque;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -53,6 +54,23 @@ struct Encoder<B> {
 
     /// Min buffer required to attempt to write a frame
     min_buffer_capacity: usize,
+
+    /// Set when every frame goes out in a write of its own.
+    frame_writes: Option<FrameWrites>,
+}
+
+/// Where each write ends while frames go out in separate writes.
+///
+/// The opening is the exception: the client preface, the initial SETTINGS
+/// frame and the WINDOW_UPDATE frames before the first other frame share one
+/// write.
+#[derive(Debug)]
+struct FrameWrites {
+    /// Buffer offsets at which a write ends, in order.
+    ends: VecDeque<usize>,
+
+    /// Whether only the opening has been buffered so far.
+    opening: bool,
 }
 
 #[derive(Debug)]
@@ -100,6 +118,7 @@ where
                 max_frame_size: frame::DEFAULT_MAX_FRAME_SIZE,
                 chain_threshold,
                 min_buffer_capacity: chain_threshold + frame::HEADER_LEN,
+                frame_writes: None,
             },
         }
     }
@@ -139,6 +158,12 @@ where
                     Some(Next::Data(ref mut frame)) => {
                         tracing::trace!(queued_data_frame = true);
                         let mut buf = (&mut self.encoder.buf).chain(frame.payload_mut());
+                        ready!(poll_write_buf(Pin::new(&mut self.inner), cx, &mut buf))?
+                    }
+                    _ if self.encoder.frame_writes.is_some() => {
+                        tracing::trace!(queued_data_frame = false);
+                        let limit = self.encoder.next_write_len();
+                        let mut buf = (&mut self.encoder.buf).take(limit);
                         ready!(poll_write_buf(Pin::new(&mut self.inner), cx, &mut buf))?
                     }
                     _ => {
@@ -194,6 +219,9 @@ where
         // Clear internal buffer
         self.buf.set_position(0);
         self.buf.get_mut().clear();
+        if let Some(writes) = &mut self.frame_writes {
+            writes.ends.clear();
+        }
 
         // The data frame has been written, so unset it
         match self.next.take() {
@@ -220,6 +248,18 @@ where
         let _span = tracing::trace_span!("FramedWrite::buffer", frame = ?item);
 
         tracing::debug!(frame = ?item, "send");
+
+        if let Some(writes) = &mut self.frame_writes {
+            let opens = match item {
+                Frame::Settings(ref settings) => !settings.is_ack(),
+                Frame::WindowUpdate(_) => true,
+                _ => false,
+            };
+            if writes.opening && !opens {
+                writes.opening = false;
+                writes.ends.push_back(self.buf.get_ref().len());
+            }
+        }
 
         match item {
             Frame::Data(mut v) => {
@@ -297,10 +337,37 @@ where
             }
         }
 
+        if let Some(writes) = &mut self.frame_writes {
+            if !writes.opening {
+                writes.ends.push_back(self.buf.get_ref().len());
+            }
+        }
+
         Ok(())
     }
 
+    /// How much of the buffer the next write takes.
+    fn next_write_len(&mut self) -> usize {
+        let written = self.buf.position() as usize;
+        let buffered = self.buf.get_ref().len();
+        let end = self.frame_writes.as_mut().and_then(|writes| {
+            while writes.ends.front().is_some_and(|end| *end <= written) {
+                writes.ends.pop_front();
+            }
+            writes.ends.front().copied()
+        });
+        end.unwrap_or(buffered) - written
+    }
+
     fn has_capacity(&self) -> bool {
+        if self.frame_writes.is_some() {
+            // A whole frame is copied into the buffer. Take one when the
+            // buffer is empty, and more while they fit without growing it.
+            let frame = self.max_frame_size() + frame::HEADER_LEN;
+            return self.next.is_none()
+                && (self.buf.get_ref().is_empty()
+                    || self.buf.get_ref().capacity() - self.buf.get_ref().len() >= frame);
+        }
         self.next.is_none()
             && (self.buf.get_ref().capacity() - self.buf.get_ref().len()
                 >= self.min_buffer_capacity)
@@ -321,6 +388,28 @@ impl<B> Encoder<B> {
 }
 
 impl<T, B> FramedWrite<T, B> {
+    /// Buffers the client preface and writes every later frame by itself.
+    ///
+    /// The preface, the initial SETTINGS frame and the WINDOW_UPDATE frames
+    /// before the first other frame go out in one write. Each later frame is
+    /// one write, head and payload together. This must be called before any
+    /// frame is buffered.
+    pub fn frame_writes(&mut self, preface: &[u8]) {
+        let encoder = &mut self.encoder;
+        debug_assert!(encoder.buf.get_ref().is_empty());
+        // Hold a few whole frames, so payloads are never chained.
+        encoder
+            .buf
+            .get_mut()
+            .reserve(4 * (frame::DEFAULT_MAX_FRAME_SIZE as usize + frame::HEADER_LEN));
+        encoder.buf.get_mut().put_slice(preface);
+        encoder.chain_threshold = usize::MAX;
+        encoder.frame_writes = Some(FrameWrites {
+            ends: VecDeque::new(),
+            opening: true,
+        });
+    }
+
     /// Returns the max frame size that can be sent
     pub fn max_frame_size(&self) -> usize {
         self.encoder.max_frame_size()

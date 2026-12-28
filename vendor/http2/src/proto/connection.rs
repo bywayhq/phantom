@@ -97,6 +97,7 @@ pub(crate) struct Config {
     pub idle_ping: Option<(Duration, Option<Duration>, crate::client::PingTimer)>,
     pub initial_stream_window_target: Option<WindowSize>,
     pub max_send_buffer_size: usize,
+    pub max_send_data_frame_size: Option<usize>,
     pub reset_stream_duration: Duration,
     pub reset_stream_max: usize,
     pub remote_reset_stream_max: usize,
@@ -152,6 +153,7 @@ where
                     .unwrap_or(DEFAULT_INITIAL_WINDOW_SIZE),
                 preface_ping_timeout: config.preface_ping_timeout.clone(),
                 local_max_buffer_size: config.max_send_buffer_size,
+                local_max_data_frame_size: config.max_send_data_frame_size,
                 local_next_stream_id: config.next_stream_id,
                 local_push_enabled: config.settings.is_push_enabled().unwrap_or(true),
                 extended_connect_protocol_enabled: config
@@ -351,6 +353,13 @@ where
     }
 
     /// Advances the internal state of the connection.
+    /// Writes what the connection sends before any request: the buffered
+    /// preface, the initial SETTINGS frame and the opening WINDOW_UPDATE.
+    pub(crate) fn poll_opening(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
+        ready!(self.inner.streams.poll_complete(cx, &mut self.codec))?;
+        self.codec.flush(cx)
+    }
+
     pub fn poll(&mut self, cx: &mut Context) -> Poll<Result<(), Error>> {
         // XXX(eliza): cloning the span is unfortunately necessary here in
         // order to placate the borrow checker — `self` is mutably borrowed by

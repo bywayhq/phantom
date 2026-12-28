@@ -406,6 +406,10 @@
       "idle_timeout": {
         "kind": "Unlimited",
         "duration": null
+      },
+      "writes": {
+        "kind": "PerFrame",
+        "data_payload_limit": 16375
       }
     },
     "http3": {

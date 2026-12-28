@@ -103,6 +103,13 @@ impl<T, B> Codec<T, B> {
         self.framed_write().set_hpack_encoder_profile(profile)
     }
 
+    /// Buffers the client preface and writes every later frame by itself.
+    ///
+    /// This must be called before any frame is buffered.
+    pub fn frame_writes(&mut self, preface: &[u8]) {
+        self.framed_write().frame_writes(preface)
+    }
+
     /// Set the decoder header table size size.
     pub fn set_recv_header_table_size(&mut self, val: usize) {
         self.inner.set_header_table_size(val)

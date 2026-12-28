@@ -71,7 +71,8 @@ record!(
     ping_failure_retries,
     idle_ping_after,
     idle_ping_timeout,
-    idle_timeout
+    idle_timeout,
+    writes
 );
 
 impl Encode for Http2Setting {
@@ -99,6 +100,16 @@ impl Encode for Http2Setting {
             }
             _ => Err(super::super::json::unsupported(f)),
         }
+    }
+}
+impl Encode for Http2Writes {
+    fn encode(&self, e: &mut Encoder, f: &str) -> Result<Value> {
+        let (kind, limit) = match self {
+            Self::Buffered => ("Buffered", None),
+            Self::PerFrame { data_payload_limit } => ("PerFrame", *data_payload_limit),
+            _ => return Err(super::super::json::unsupported(f)),
+        };
+        object!(e, f, "kind" => kind, "data_payload_limit" => &limit)
     }
 }
 impl Encode for Http2IdleTimeout {

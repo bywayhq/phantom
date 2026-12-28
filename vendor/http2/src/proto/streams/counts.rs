@@ -423,6 +423,7 @@ mod tests {
                 local_initial_window_size: DEFAULT_INITIAL_WINDOW_SIZE,
                 preface_ping_timeout: None,
                 local_max_buffer_size: 0,
+                local_max_data_frame_size: None,
                 local_next_stream_id: 2.into(),
                 local_push_enabled: false,
                 extended_connect_protocol_enabled: false,

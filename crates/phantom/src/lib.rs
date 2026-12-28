@@ -192,7 +192,7 @@ pub mod profile {
         Http2Priority, Http2ProxyConnections, Http2PseudoHeader, Http2RejectedConnect,
         Http2RequestPriority, Http2SensitiveProxyAuthorization, Http2Setting, Http2Settings,
         Http2StaticNameIndex, Http2StreamSettings, Http2TableSizeUpdates, Http2UnindexedMatch,
-        Http3AltSvcValidation, Http3AltUsed, Http3AltUsedPort, Http3ClientSettings,
+        Http2Writes, Http3AltSvcValidation, Http3AltUsed, Http3AltUsedPort, Http3ClientSettings,
         Http3ConnectionReuse, Http3CookieCrumbs, Http3MisdirectedRequest, Http3PseudoHeader,
         Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding,
         Http3QpackStreamOrder, Http3RequestSettings, Http3Setting, Http3SettingOrder,

@@ -26,7 +26,7 @@ pub use http2::{
     Http2IdleTimeout, Http2IndexingLimit, Http2NameReference, Http2Priority, Http2PseudoHeader,
     Http2RequestPriority, Http2SensitiveProxyAuthorization, Http2Setting, Http2Settings,
     Http2StaticNameIndex, Http2StreamSettings, Http2TableSizeUpdates, Http2UnindexedMatch,
-    InvalidHttp2Settings,
+    Http2Writes, InvalidHttp2Settings,
 };
 pub use http3::{
     Http3AltSvcValidation, Http3AltUsed, Http3AltUsedPort, Http3ConnectionReuse, Http3CookieCrumbs,

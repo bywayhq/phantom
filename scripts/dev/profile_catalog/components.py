@@ -152,6 +152,7 @@ COMPONENT_FIELDS = {
         "idle_ping_after",
         "idle_ping_timeout",
         "idle_timeout",
+        "writes",
     ),
     "Http3Settings": (
         "connection_reuse",

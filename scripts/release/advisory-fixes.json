@@ -26,14 +26,14 @@
         "0.4.15"
       ],
       "files": {
-        "vendor/http2/src/client.rs": "ec2183f4d4fb4de0023d43196d00a35e3159eb54965347590bdd050a390b2657",
-        "vendor/http2/src/proto/connection.rs": "5726d03515e911797962cb624d8831aaceb03f6f5f7b7bea3f59e39d4904e51e",
+        "vendor/http2/src/client.rs": "a619bd887ef37846f69a982f1b6328587ec88c8aaedc5487f0cb2be38a4297f4",
+        "vendor/http2/src/proto/connection.rs": "afef47e8a3b538d3f383655dc0899a1d3c90827e61af72f5e8a07a30441af3f2",
         "vendor/http2/src/proto/mod.rs": "d92f71aa1238ea2d1e60d1d3d0262c4b9890189a533f23d2e22181764ab0c107",
-        "vendor/http2/src/proto/streams/counts.rs": "af84771a50d7c6c5927733cba66eb9a181e90ae192da8df4e61166a71f57f679",
-        "vendor/http2/src/proto/streams/mod.rs": "dba2b5599ac28ee352db89e6a1b81ab3ff53d6d61912340d206a9483d4a993b5",
+        "vendor/http2/src/proto/streams/counts.rs": "4735b9164c323a1010bb8a5c44aafd650aa592d641c0cb45bd1439c807a0dfce",
+        "vendor/http2/src/proto/streams/mod.rs": "038ba5e529265764d512d8e0937d5e5eb432d71273a464a97d8ec0bcaaf017d9",
         "vendor/http2/src/proto/streams/recv.rs": "4716a788dbd935087797dcdced4f66ade3e7f0a41a3b0cbd6423cd8789445daa",
         "vendor/http2/src/proto/streams/streams.rs": "86cb54c8c94020f2cb6f2f5eb6e04f9667db3a742cd8b3625d8315d5ba6b9f0a",
-        "vendor/http2/src/server.rs": "0a1ba28c2f399916dfc33a7ffcc49c4f25c800be1bf264a6bfe334c56a453b90"
+        "vendor/http2/src/server.rs": "233d5dd7bd1fc35d02ca4953727d0f22d6b4b4d4fd1328284e0cb4a87c0e6b05"
       },
       "patches": {
         "vendor/http2/patches/empty-data-frame-budget.patch": "5ce560d8ea8cd31a9b244477ec88ec7fabe5d6b9be6f43be373083666dd2e6fa"

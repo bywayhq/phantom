@@ -1,0 +1,583 @@
+diff --git a/src/client.rs b/src/client.rs
+index 589a3c46..7365a672 100644
+--- a/src/client.rs
++++ b/src/client.rs
+@@ -376,6 +376,13 @@ pub struct Builder {
+     /// Highest peer-stated MAX_CONCURRENT_STREAMS honored as the send limit.
+     max_send_streams_cap: usize,
+ 
++    /// Whether the opening goes out in one write and each later frame in
++    /// a write of its own.
++    frame_writes: bool,
++
++    /// Largest DATA frame payload to send, below the peer's frame size.
++    max_send_data_frame_size: Option<usize>,
++
+     /// Read-idle time after which a PING follows the next request frame.
+     preface_ping: Option<Duration>,
+ 
+@@ -778,6 +785,8 @@ impl Builder {
+             initial_max_send_streams: usize::MAX,
+             retain_initial_max_send_streams: false,
+             max_send_streams_cap: usize::MAX,
++            frame_writes: false,
++            max_send_data_frame_size: None,
+             preface_ping: None,
+             preface_ping_timeout: None,
+             idle_ping: None,
+@@ -1156,6 +1165,31 @@ impl Builder {
+         self
+     }
+ 
++    /// Writes the connection opening in one piece and each later frame in a
++    /// write of its own.
++    ///
++    /// The opening is the client preface, the initial SETTINGS frame and the
++    /// WINDOW_UPDATE frames that precede the first other frame. After it,
++    /// every frame is handed to the transport by itself, head and payload
++    /// together, so a TLS transport puts a frame of at most 16,384 bytes in
++    /// one record.
++    ///
++    /// By default the preface is written first and by itself, and later
++    /// frames share writes as they are buffered.
++    pub fn frame_writes(&mut self, enabled: bool) -> &mut Self {
++        self.frame_writes = enabled;
++        self
++    }
++
++    /// Limits the payload of a DATA frame this client sends.
++    ///
++    /// The peer's SETTINGS_MAX_FRAME_SIZE still applies; the smaller of the
++    /// two bounds a frame. By default only the peer's setting does.
++    pub fn max_send_data_frame_size(&mut self, max: u32) -> &mut Self {
++        self.max_send_data_frame_size = Some(max as usize);
++        self
++    }
++
+     /// Closes the connection when a preface PING is unanswered and nothing
+     /// has been read from the peer for `timeout`.
+     ///
+@@ -1671,14 +1705,16 @@ where
+ 
+ // ===== impl Connection =====
+ 
++/// The bytes a client connection starts with.
++const PREFACE: &[u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
++
+ async fn bind_connection<T>(io: &mut T) -> Result<(), crate::Error>
+ where
+     T: AsyncRead + AsyncWrite + Unpin,
+ {
+     tracing::debug!("binding client connection");
+ 
+-    let msg: &'static [u8] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
+-    io.write_all(msg).await.map_err(crate::Error::from_io)?;
++    io.write_all(PREFACE).await.map_err(crate::Error::from_io)?;
+ 
+     tracing::debug!("client connection bound");
+ 
+@@ -1707,12 +1743,32 @@ where
+                 .into());
+             }
+         }
++        if !builder.frame_writes {
++            bind_connection(&mut io).await?;
++            return Self::connect(io, builder);
++        }
++        // The peer answers the preface with its SETTINGS. Send the opening
++        // now, as the default writes send the preface, so those SETTINGS are
++        // not held back until the first request. The connection is built
++        // outside this future and waits on the heap, which keeps the future
++        // small.
++        let opening = Box::new(Self::connect(io, builder)?);
++        Self::send_opening(opening).await.map(|opening| *opening)
++    }
++
++    /// Builds the connection and buffers what it sends first.
++    fn connect(
++        io: T,
++        builder: Builder,
++    ) -> Result<(SendRequest<B>, Connection<T, B>), crate::Error> {
+         #[cfg(feature = "unstable")]
+         let initial_peer_settings = builder.initial_peer_settings.clone();
+-        bind_connection(&mut io).await?;
+ 
+         // Create the codec
+         let mut codec = Codec::new(io);
++        if builder.frame_writes {
++            codec.frame_writes(PREFACE);
++        }
+ 
+         // The profile decides which entries reach the dynamic table, so it is
+         // adopted before the initial SETTINGS frame can be buffered.
+@@ -1747,6 +1803,7 @@ where
+                 idle_ping: builder.idle_ping.clone(),
+                 initial_stream_window_target: builder.initial_stream_window_target,
+                 max_send_buffer_size: builder.max_send_buffer_size,
++                max_send_data_frame_size: builder.max_send_data_frame_size,
+                 reset_stream_duration: builder.reset_stream_duration,
+                 reset_stream_max: builder.reset_stream_max,
+                 remote_reset_stream_max: builder.pending_accept_reset_stream_max,
+@@ -1776,10 +1833,20 @@ where
+         if let Some(sz) = builder.initial_target_connection_window_size {
+             connection.set_target_window_size(sz);
+         }
+-
+         Ok((send_request, connection))
+     }
+ 
++    /// Writes the buffered preface, the initial SETTINGS frame and the opening
++    /// WINDOW_UPDATE of a connection that uses frame writes.
++    async fn send_opening(
++        mut opening: Box<(SendRequest<B>, Connection<T, B>)>,
++    ) -> Result<Box<(SendRequest<B>, Connection<T, B>)>, crate::Error> {
++        std::future::poll_fn(|cx| opening.1.inner.poll_opening(cx))
++            .await
++            .map_err(crate::Error::from_io)?;
++        Ok(opening)
++    }
++
+     /// Sets the target window size for the whole connection.
+     ///
+     /// If `size` is greater than the current value, then a `WINDOW_UPDATE`
+diff --git a/src/client/tests.rs b/src/client/tests.rs
+index 881d94d9..e18f823d 100644
+--- a/src/client/tests.rs
++++ b/src/client/tests.rs
+@@ -2593,3 +2593,5 @@ mod security_hardening;
+ 
+ #[cfg(feature = "unstable")]
+ mod completed_eof_reset;
++
++mod frame_writes;
+diff --git a/src/client/tests/frame_writes.rs b/src/client/tests/frame_writes.rs
+new file mode 100644
+index 00000000..1ad9bd71
+--- /dev/null
++++ b/src/client/tests/frame_writes.rs
+@@ -0,0 +1,148 @@
++use std::pin::Pin;
++use std::sync::{Arc, Mutex};
++use std::task::{Context, Poll};
++
++use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
++
++use super::*;
++
++/// Records the size of every write the client hands to the transport.
++struct Recorded {
++    inner: DuplexStream,
++    writes: Arc<Mutex<Vec<usize>>>,
++}
++
++impl AsyncRead for Recorded {
++    fn poll_read(
++        mut self: Pin<&mut Self>,
++        cx: &mut Context<'_>,
++        buf: &mut ReadBuf<'_>,
++    ) -> Poll<std::io::Result<()>> {
++        Pin::new(&mut self.inner).poll_read(cx, buf)
++    }
++}
++
++impl AsyncWrite for Recorded {
++    fn poll_write(
++        mut self: Pin<&mut Self>,
++        cx: &mut Context<'_>,
++        buf: &[u8],
++    ) -> Poll<std::io::Result<usize>> {
++        let written = Pin::new(&mut self.inner).poll_write(cx, buf);
++        if let Poll::Ready(Ok(len)) = written {
++            self.writes.lock().expect("writes poisoned").push(len);
++        }
++        written
++    }
++
++    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
++        Pin::new(&mut self.inner).poll_flush(cx)
++    }
++
++    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
++        Pin::new(&mut self.inner).poll_shutdown(cx)
++    }
++}
++
++const PREFACE_LEN: usize = 24;
++const HEAD_LEN: usize = 9;
++
++/// Uploads 40,000 bytes and returns the transport writes with the frames the
++/// peer read: the opening SETTINGS and WINDOW_UPDATE, then every later frame
++/// up to the end of the request.
++async fn upload(configure: impl FnOnce(&mut super::super::Builder)) -> (Vec<usize>, Vec<RawFrame>) {
++    // The transport holds every byte, so no write is cut short.
++    let (io, mut peer) = duplex(1 << 20);
++    let writes = Arc::new(Mutex::new(Vec::new()));
++    let io = Recorded {
++        inner: io,
++        writes: Arc::clone(&writes),
++    };
++    let mut builder = super::super::Builder::new();
++    builder.initial_connection_window_size(1 << 20);
++    configure(&mut builder);
++    let (mut sender, connection) = builder
++        .handshake::<_, Bytes>(io)
++        .await
++        .expect("client handshake failed");
++    let driver = tokio::spawn(connection);
++
++    read_client_preface(&mut peer).await;
++    let mut frames = vec![
++        read_raw_frame(&mut peer).await,
++        read_raw_frame(&mut peer).await,
++    ];
++    assert_eq!((frames[0].kind, frames[0].flags), (4, 0));
++    assert_eq!(frames[1].kind, 8);
++    // SETTINGS_INITIAL_WINDOW_SIZE and the connection window admit the body.
++    write_raw_frame(&mut peer, 4, 0, 0, &[0, 4, 0, 0x10, 0, 0]).await;
++    write_raw_frame(&mut peer, 8, 0, 0, &(1_u32 << 20).to_be_bytes()).await;
++    write_raw_frame(&mut peer, 4, 1, 0, &[]).await;
++
++    let request = Request::builder()
++        .method(Method::POST)
++        .uri("https://example.com/upload")
++        .body(())
++        .expect("request");
++    let (_response, mut send) = sender
++        .send_request(request, false)
++        .expect("request rejected");
++    send.send_data(Bytes::from(vec![0_u8; 40_000]), true)
++        .expect("body rejected");
++    loop {
++        let frame = read_raw_frame(&mut peer).await;
++        let last = frame.kind == 0 && frame.flags & 1 == 1;
++        frames.push(frame);
++        if last {
++            break;
++        }
++    }
++    let writes = writes.lock().expect("writes poisoned").clone();
++    driver.abort();
++    (writes, frames)
++}
++
++#[tokio::test]
++async fn frame_writes_send_the_opening_together_and_each_later_frame_alone() {
++    timeout(Duration::from_secs(5), async {
++        let (writes, frames) = upload(|builder| {
++            builder.frame_writes(true).max_send_data_frame_size(16_375);
++        })
++        .await;
++
++        let opening = PREFACE_LEN
++            + frames[..2]
++                .iter()
++                .map(|f| HEAD_LEN + f.payload.len())
++                .sum::<usize>();
++        let mut expected = vec![opening];
++        expected.extend(frames[2..].iter().map(|f| HEAD_LEN + f.payload.len()));
++        assert_eq!(writes, expected);
++
++        let data: Vec<usize> = frames
++            .iter()
++            .filter(|frame| frame.kind == 0)
++            .map(|frame| frame.payload.len())
++            .collect();
++        assert_eq!(data, [16_375, 16_375, 7_250]);
++    })
++    .await
++    .expect("frame writes test timed out");
++}
++
++#[tokio::test]
++async fn default_writes_keep_the_preface_alone_and_whole_data_frames() {
++    timeout(Duration::from_secs(5), async {
++        let (writes, frames) = upload(|_| {}).await;
++
++        assert_eq!(writes[0], PREFACE_LEN);
++        let data: Vec<usize> = frames
++            .iter()
++            .filter(|frame| frame.kind == 0)
++            .map(|frame| frame.payload.len())
++            .collect();
++        assert_eq!(data, [16_384, 16_384, 7_232]);
++    })
++    .await
++    .expect("default writes test timed out");
++}
+diff --git a/src/codec/framed_write.rs b/src/codec/framed_write.rs
+index 0a27cbcc..4e690fd5 100644
+--- a/src/codec/framed_write.rs
++++ b/src/codec/framed_write.rs
+@@ -5,6 +5,7 @@ use crate::frame::{self, Frame, FrameSize};
+ use crate::{hpack, tracing};
+ 
+ use bytes::{Buf, BufMut, BytesMut};
++use std::collections::VecDeque;
+ use std::pin::Pin;
+ use std::task::{Context, Poll};
+ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+@@ -53,6 +54,23 @@ struct Encoder<B> {
+ 
+     /// Min buffer required to attempt to write a frame
+     min_buffer_capacity: usize,
++
++    /// Set when every frame goes out in a write of its own.
++    frame_writes: Option<FrameWrites>,
++}
++
++/// Where each write ends while frames go out in separate writes.
++///
++/// The opening is the exception: the client preface, the initial SETTINGS
++/// frame and the WINDOW_UPDATE frames before the first other frame share one
++/// write.
++#[derive(Debug)]
++struct FrameWrites {
++    /// Buffer offsets at which a write ends, in order.
++    ends: VecDeque<usize>,
++
++    /// Whether only the opening has been buffered so far.
++    opening: bool,
+ }
+ 
+ #[derive(Debug)]
+@@ -100,6 +118,7 @@ where
+                 max_frame_size: frame::DEFAULT_MAX_FRAME_SIZE,
+                 chain_threshold,
+                 min_buffer_capacity: chain_threshold + frame::HEADER_LEN,
++                frame_writes: None,
+             },
+         }
+     }
+@@ -141,6 +160,12 @@ where
+                         let mut buf = (&mut self.encoder.buf).chain(frame.payload_mut());
+                         ready!(poll_write_buf(Pin::new(&mut self.inner), cx, &mut buf))?
+                     }
++                    _ if self.encoder.frame_writes.is_some() => {
++                        tracing::trace!(queued_data_frame = false);
++                        let limit = self.encoder.next_write_len();
++                        let mut buf = (&mut self.encoder.buf).take(limit);
++                        ready!(poll_write_buf(Pin::new(&mut self.inner), cx, &mut buf))?
++                    }
+                     _ => {
+                         tracing::trace!(queued_data_frame = false);
+                         ready!(poll_write_buf(
+@@ -194,6 +219,9 @@ where
+         // Clear internal buffer
+         self.buf.set_position(0);
+         self.buf.get_mut().clear();
++        if let Some(writes) = &mut self.frame_writes {
++            writes.ends.clear();
++        }
+ 
+         // The data frame has been written, so unset it
+         match self.next.take() {
+@@ -221,6 +249,18 @@ where
+ 
+         tracing::debug!(frame = ?item, "send");
+ 
++        if let Some(writes) = &mut self.frame_writes {
++            let opens = match item {
++                Frame::Settings(ref settings) => !settings.is_ack(),
++                Frame::WindowUpdate(_) => true,
++                _ => false,
++            };
++            if writes.opening && !opens {
++                writes.opening = false;
++                writes.ends.push_back(self.buf.get_ref().len());
++            }
++        }
++
+         match item {
+             Frame::Data(mut v) => {
+                 // Ensure that the payload is not greater than the max frame.
+@@ -297,10 +337,37 @@ where
+             }
+         }
+ 
++        if let Some(writes) = &mut self.frame_writes {
++            if !writes.opening {
++                writes.ends.push_back(self.buf.get_ref().len());
++            }
++        }
++
+         Ok(())
+     }
+ 
++    /// How much of the buffer the next write takes.
++    fn next_write_len(&mut self) -> usize {
++        let written = self.buf.position() as usize;
++        let buffered = self.buf.get_ref().len();
++        let end = self.frame_writes.as_mut().and_then(|writes| {
++            while writes.ends.front().is_some_and(|end| *end <= written) {
++                writes.ends.pop_front();
++            }
++            writes.ends.front().copied()
++        });
++        end.unwrap_or(buffered) - written
++    }
++
+     fn has_capacity(&self) -> bool {
++        if self.frame_writes.is_some() {
++            // A whole frame is copied into the buffer. Take one when the
++            // buffer is empty, and more while they fit without growing it.
++            let frame = self.max_frame_size() + frame::HEADER_LEN;
++            return self.next.is_none()
++                && (self.buf.get_ref().is_empty()
++                    || self.buf.get_ref().capacity() - self.buf.get_ref().len() >= frame);
++        }
+         self.next.is_none()
+             && (self.buf.get_ref().capacity() - self.buf.get_ref().len()
+                 >= self.min_buffer_capacity)
+@@ -321,6 +388,28 @@ impl<B> Encoder<B> {
+ }
+ 
+ impl<T, B> FramedWrite<T, B> {
++    /// Buffers the client preface and writes every later frame by itself.
++    ///
++    /// The preface, the initial SETTINGS frame and the WINDOW_UPDATE frames
++    /// before the first other frame go out in one write. Each later frame is
++    /// one write, head and payload together. This must be called before any
++    /// frame is buffered.
++    pub fn frame_writes(&mut self, preface: &[u8]) {
++        let encoder = &mut self.encoder;
++        debug_assert!(encoder.buf.get_ref().is_empty());
++        // Hold a few whole frames, so payloads are never chained.
++        encoder
++            .buf
++            .get_mut()
++            .reserve(4 * (frame::DEFAULT_MAX_FRAME_SIZE as usize + frame::HEADER_LEN));
++        encoder.buf.get_mut().put_slice(preface);
++        encoder.chain_threshold = usize::MAX;
++        encoder.frame_writes = Some(FrameWrites {
++            ends: VecDeque::new(),
++            opening: true,
++        });
++    }
++
+     /// Returns the max frame size that can be sent
+     pub fn max_frame_size(&self) -> usize {
+         self.encoder.max_frame_size()
+diff --git a/src/codec/mod.rs b/src/codec/mod.rs
+index 8c9f4288..cd376fe8 100644
+--- a/src/codec/mod.rs
++++ b/src/codec/mod.rs
+@@ -103,6 +103,13 @@ impl<T, B> Codec<T, B> {
+         self.framed_write().set_hpack_encoder_profile(profile)
+     }
+ 
++    /// Buffers the client preface and writes every later frame by itself.
++    ///
++    /// This must be called before any frame is buffered.
++    pub fn frame_writes(&mut self, preface: &[u8]) {
++        self.framed_write().frame_writes(preface)
++    }
++
+     /// Set the decoder header table size size.
+     pub fn set_recv_header_table_size(&mut self, val: usize) {
+         self.inner.set_header_table_size(val)
+diff --git a/src/proto/connection.rs b/src/proto/connection.rs
+index 96ff4d40..26c937b8 100644
+--- a/src/proto/connection.rs
++++ b/src/proto/connection.rs
+@@ -97,6 +97,7 @@ pub(crate) struct Config {
+     pub idle_ping: Option<(Duration, Option<Duration>, crate::client::PingTimer)>,
+     pub initial_stream_window_target: Option<WindowSize>,
+     pub max_send_buffer_size: usize,
++    pub max_send_data_frame_size: Option<usize>,
+     pub reset_stream_duration: Duration,
+     pub reset_stream_max: usize,
+     pub remote_reset_stream_max: usize,
+@@ -152,6 +153,7 @@ where
+                     .unwrap_or(DEFAULT_INITIAL_WINDOW_SIZE),
+                 preface_ping_timeout: config.preface_ping_timeout.clone(),
+                 local_max_buffer_size: config.max_send_buffer_size,
++                local_max_data_frame_size: config.max_send_data_frame_size,
+                 local_next_stream_id: config.next_stream_id,
+                 local_push_enabled: config.settings.is_push_enabled().unwrap_or(true),
+                 extended_connect_protocol_enabled: config
+@@ -351,6 +353,13 @@ where
+     }
+ 
+     /// Advances the internal state of the connection.
++    /// Writes what the connection sends before any request: the buffered
++    /// preface, the initial SETTINGS frame and the opening WINDOW_UPDATE.
++    pub(crate) fn poll_opening(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
++        ready!(self.inner.streams.poll_complete(cx, &mut self.codec))?;
++        self.codec.flush(cx)
++    }
++
+     pub fn poll(&mut self, cx: &mut Context) -> Poll<Result<(), Error>> {
+         // XXX(eliza): cloning the span is unfortunately necessary here in
+         // order to placate the borrow checker — `self` is mutably borrowed by
+diff --git a/src/proto/streams/counts.rs b/src/proto/streams/counts.rs
+index 001d66c4..4a1fe011 100644
+--- a/src/proto/streams/counts.rs
++++ b/src/proto/streams/counts.rs
+@@ -423,6 +423,7 @@ mod tests {
+                 local_initial_window_size: DEFAULT_INITIAL_WINDOW_SIZE,
+                 preface_ping_timeout: None,
+                 local_max_buffer_size: 0,
++                local_max_data_frame_size: None,
+                 local_next_stream_id: 2.into(),
+                 local_push_enabled: false,
+                 extended_connect_protocol_enabled: false,
+diff --git a/src/proto/streams/mod.rs b/src/proto/streams/mod.rs
+index f9396904..838e67ea 100644
+--- a/src/proto/streams/mod.rs
++++ b/src/proto/streams/mod.rs
+@@ -68,6 +68,9 @@ pub struct Config {
+     /// Max amount of DATA bytes to buffer per stream.
+     pub local_max_buffer_size: usize,
+ 
++    /// Largest DATA frame payload to send, below the peer's frame size.
++    pub local_max_data_frame_size: Option<usize>,
++
+     /// The stream ID to start the next local stream with
+     pub local_next_stream_id: StreamId,
+ 
+diff --git a/src/proto/streams/prioritize.rs b/src/proto/streams/prioritize.rs
+index f4105a0b..456b2c7c 100644
+--- a/src/proto/streams/prioritize.rs
++++ b/src/proto/streams/prioritize.rs
+@@ -61,6 +61,9 @@ pub(super) struct Prioritize {
+     /// The maximum amount of bytes a stream should buffer.
+     max_buffer_size: usize,
+ 
++    /// Largest DATA frame payload to send, below the peer's frame size.
++    max_data_frame_size: Option<usize>,
++
+     /// When a PING follows a request frame on a read-idle connection.
+     preface_ping: Option<PrefacePing>,
+ 
+@@ -112,6 +115,7 @@ impl Prioritize {
+             opening_window_update: None,
+             in_flight_data_frame: InFlightData::Nothing,
+             max_buffer_size: config.local_max_buffer_size,
++            max_data_frame_size: config.local_max_data_frame_size,
+             preface_ping: config
+                 .preface_ping
+                 .map(|idle| PrefacePing::new(idle, config.preface_ping_timeout.clone())),
+@@ -590,7 +594,10 @@ impl Prioritize {
+         self.reclaim_frame(buffer, store, dst);
+ 
+         // The max frame length
+-        let max_frame_len = dst.max_send_frame_size();
++        let max_frame_len = match self.max_data_frame_size {
++            Some(max) => cmp::min(dst.max_send_frame_size(), max),
++            None => dst.max_send_frame_size(),
++        };
+ 
+         tracing::trace!("poll_complete");
+ 
+diff --git a/src/server.rs b/src/server.rs
+index 6fe3378f..1f14ad0c 100644
+--- a/src/server.rs
++++ b/src/server.rs
+@@ -1525,6 +1525,7 @@ where
+                             preface_ping_timeout: None,
+                             idle_ping: None,
+                             max_send_buffer_size: self.builder.max_send_buffer_size,
++                            max_send_data_frame_size: None,
+                             reset_stream_duration: self.builder.reset_stream_duration,
+                             reset_stream_max: self.builder.reset_stream_max,
+                             remote_reset_stream_max: self.builder.pending_accept_reset_stream_max,
