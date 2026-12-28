@@ -38,6 +38,16 @@ installed browser's lists. The `chrome-157-windows`, `chrome-157-linux` and
 Chrome 157 was captured.
 [Headed Linux capture](https://github.com/bywayhq/phantom/actions/runs/52388881428)
 
+The Chrome 157 rows came from Chrome for Testing, which names only `Chromium`
+in `sec-ch-ua`. Their catalog rows name `Google Chrome` as well, in the order
+Chromium builds for major version 157: the greasey brand, the product, then
+`Chromium`. No installed Chrome 157 was captured. The order is the one the
+Brave 157 and Edge 157 captures here show, and Chromium derives it from the
+major version alone (`GenerateBrandVersionList` in
+`components/embedder_support/user_agent_utils.cc`); every brand list in the
+catalog follows that rule. Verifying a `chrome-157-*` selector against these
+samples therefore reports the two brand lists as differences.
+
 The report-only macOS jobs compared all three samples against the retained
 Chrome 156.0.8078.48 baseline. The runner's ordinary Chrome 158 matched
 the transport and request-order layers and changed the build and client

@@ -2082,7 +2082,7 @@
             "delivery": "Default",
             "value": {
               "kind": "Literal",
-              "value": "\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\""
+              "value": "\"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\""
             }
           },
           {
@@ -2154,7 +2154,7 @@
             "delivery": "AcceptCh",
             "value": {
               "kind": "Literal",
-              "value": "\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\""
+              "value": "\"Not-A.Brand\";v=\"99.0.0.0\", \"Google Chrome\";v=\"157.0.8103.78\", \"Chromium\";v=\"157.0.8103.78\""
             }
           },
           {
@@ -2179,7 +2179,7 @@
             "delivery": "Default",
             "value": {
               "kind": "Literal",
-              "value": "\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\""
+              "value": "\"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\""
             }
           },
           {
@@ -2251,7 +2251,7 @@
             "delivery": "AcceptCh",
             "value": {
               "kind": "Literal",
-              "value": "\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\""
+              "value": "\"Not-A.Brand\";v=\"99.0.0.0\", \"Google Chrome\";v=\"157.0.8103.78\", \"Chromium\";v=\"157.0.8103.78\""
             }
           },
           {
@@ -2373,7 +2373,7 @@
             "delivery": "Default",
             "value": {
               "kind": "Literal",
-              "value": "\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\""
+              "value": "\"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\""
             }
           },
           {
@@ -2445,7 +2445,7 @@
             "delivery": "AcceptCh",
             "value": {
               "kind": "Literal",
-              "value": "\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\""
+              "value": "\"Not-A.Brand\";v=\"99.0.0.0\", \"Google Chrome\";v=\"157.0.8103.78\", \"Chromium\";v=\"157.0.8103.78\""
             }
           },
           {
