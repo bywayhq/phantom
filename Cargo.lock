@@ -1430,15 +1430,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ordermap"
-version = "1.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6881983c52c2be976c49e2392997568cbc9a976c7d31462cb969fa058c3d486b"
-dependencies = [
- "indexmap",
-]
-
-[[package]]
 name = "page_size"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2318,12 +2309,12 @@ dependencies = [
 
 [[package]]
 name = "sfv"
-version = "0.17.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a2f5da0bc47d47695d52d9edddfc354dff81088534e3551f66b675bc4ad9baee"
+checksum = "890ef0e5532daf21fdaa3dbaf991417187f3a87ab69231fe69be942495746480"
 dependencies = [
- "base64 0.23.1",
- "ordermap",
+ "base64 0.22.1",
+ "indexmap",
  "ref-cast",
 ]
 
