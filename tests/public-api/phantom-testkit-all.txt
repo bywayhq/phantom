@@ -49,6 +49,10 @@ impl core::fmt::Debug for phantom_testkit::dns::DnsServer
 pub fn phantom_testkit::dns::DnsServer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 impl core::ops::drop::Drop for phantom_testkit::dns::DnsServer
 pub fn phantom_testkit::dns::DnsServer::drop(&mut self)
+pub mod phantom_testkit::fixtures
+pub const phantom_testkit::fixtures::CHROME_154_WINDOWS_HTTP1_ACCEPT: &str
+pub const phantom_testkit::fixtures::CHROME_154_WINDOWS_NAVIGATION: &str
+pub const phantom_testkit::fixtures::FIREFOX_157_WINDOWS_HTTP1_ACCEPT: &str
 pub mod phantom_testkit::future_size
 pub const phantom_testkit::future_size::FUTURE_BUDGET: usize
 pub const phantom_testkit::future_size::SETUP_FUTURE_BUDGET: usize
@@ -315,8 +319,12 @@ pub struct phantom_testkit::tcp::ReservedPort
 impl phantom_testkit::tcp::ReservedPort
 pub fn phantom_testkit::tcp::ReservedPort::address(&self) -> core::net::socket_addr::SocketAddr
 pub fn phantom_testkit::tcp::ReservedPort::bind() -> core::io::error::Result<Self>
+pub fn phantom_testkit::tcp::ReservedPort::bind_port(u16) -> core::io::error::Result<Self>
 pub fn phantom_testkit::tcp::ReservedPort::listen(self) -> core::io::error::Result<tokio::net::tcp::listener::TcpListener>
 pub mod phantom_testkit::tls
+pub use phantom_testkit::tls::ClientHelloDecodeError
+pub use phantom_testkit::tls::ClientHelloSummary
+pub use phantom_testkit::tls::is_grease
 #[non_exhaustive] pub enum phantom_testkit::tls::CaptureError
 pub phantom_testkit::tls::CaptureError::DeadlineExceeded
 pub phantom_testkit::tls::CaptureError::EmptyHandshakeFragment
@@ -343,39 +351,6 @@ impl core::error::Error for phantom_testkit::tls::CaptureError
 pub fn phantom_testkit::tls::CaptureError::source(&self) -> core::option::Option<&(dyn core::error::Error + 'static)>
 impl core::fmt::Display for phantom_testkit::tls::CaptureError
 pub fn phantom_testkit::tls::CaptureError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-#[non_exhaustive] pub enum phantom_testkit::tls::ClientHelloDecodeError
-pub phantom_testkit::tls::ClientHelloDecodeError::DuplicateExtension
-pub phantom_testkit::tls::ClientHelloDecodeError::DuplicateExtension::extension_type: u16
-pub phantom_testkit::tls::ClientHelloDecodeError::DuplicateServerNameType
-pub phantom_testkit::tls::ClientHelloDecodeError::DuplicateServerNameType::name_type: u8
-pub phantom_testkit::tls::ClientHelloDecodeError::EmptyAlpnProtocol
-pub phantom_testkit::tls::ClientHelloDecodeError::EmptyServerName
-pub phantom_testkit::tls::ClientHelloDecodeError::EmptyServerName::name_type: u8
-pub phantom_testkit::tls::ClientHelloDecodeError::InvalidVectorLength
-pub phantom_testkit::tls::ClientHelloDecodeError::InvalidVectorLength::element_width: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::InvalidVectorLength::field: &'static str
-pub phantom_testkit::tls::ClientHelloDecodeError::InvalidVectorLength::length: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::LengthOutOfRange
-pub phantom_testkit::tls::ClientHelloDecodeError::LengthOutOfRange::field: &'static str
-pub phantom_testkit::tls::ClientHelloDecodeError::LengthOutOfRange::length: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::LengthOutOfRange::maximum: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::LengthOutOfRange::minimum: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::TrailingClientHelloBytes
-pub phantom_testkit::tls::ClientHelloDecodeError::TrailingClientHelloBytes::count: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::TrailingExtensionBytes
-pub phantom_testkit::tls::ClientHelloDecodeError::TrailingExtensionBytes::count: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::TrailingExtensionBytes::extension_type: u16
-pub phantom_testkit::tls::ClientHelloDecodeError::TrailingHandshakeBytes
-pub phantom_testkit::tls::ClientHelloDecodeError::TrailingHandshakeBytes::count: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::Truncated
-pub phantom_testkit::tls::ClientHelloDecodeError::Truncated::field: &'static str
-pub phantom_testkit::tls::ClientHelloDecodeError::Truncated::needed: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::Truncated::remaining: usize
-pub phantom_testkit::tls::ClientHelloDecodeError::UnexpectedHandshakeType
-pub phantom_testkit::tls::ClientHelloDecodeError::UnexpectedHandshakeType::handshake_type: u8
-impl core::error::Error for phantom_testkit::tls::ClientHelloDecodeError
-impl core::fmt::Display for phantom_testkit::tls::ClientHelloDecodeError
-pub fn phantom_testkit::tls::ClientHelloDecodeError::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom_testkit::tls::CaptureLimits
 impl phantom_testkit::tls::CaptureLimits
 pub const fn phantom_testkit::tls::CaptureLimits::new(usize, usize, usize) -> Self
@@ -389,23 +364,7 @@ pub struct phantom_testkit::tls::ClientHelloCapture
 impl phantom_testkit::tls::ClientHelloCapture
 pub fn phantom_testkit::tls::ClientHelloCapture::handshake_bytes(&self) -> &[u8]
 pub fn phantom_testkit::tls::ClientHelloCapture::records(&self) -> &[phantom_testkit::tls::CapturedTlsRecord]
-pub fn phantom_testkit::tls::ClientHelloCapture::summary(&self) -> core::result::Result<phantom_testkit::tls::ClientHelloSummary, phantom_testkit::tls::ClientHelloDecodeError>
-pub struct phantom_testkit::tls::ClientHelloSummary
-impl phantom_testkit::tls::ClientHelloSummary
-pub fn phantom_testkit::tls::ClientHelloSummary::alpn_protocols(&self) -> &[alloc::vec::Vec<u8>]
-pub fn phantom_testkit::tls::ClientHelloSummary::cipher_suites(&self) -> &[u16]
-pub fn phantom_testkit::tls::ClientHelloSummary::ec_point_formats(&self) -> &[u8]
-pub fn phantom_testkit::tls::ClientHelloSummary::encrypted_client_hello(&self) -> core::option::Option<&[u8]>
-pub fn phantom_testkit::tls::ClientHelloSummary::extension_layout(&self) -> impl core::iter::traits::iterator::Iterator<Item = (u16, usize)> + '_
-pub fn phantom_testkit::tls::ClientHelloSummary::extension_types(&self) -> &[u16]
-pub fn phantom_testkit::tls::ClientHelloSummary::from_handshake_bytes(&[u8]) -> core::result::Result<Self, phantom_testkit::tls::ClientHelloDecodeError>
-pub fn phantom_testkit::tls::ClientHelloSummary::key_share_groups(&self) -> &[u16]
-pub fn phantom_testkit::tls::ClientHelloSummary::legacy_version(&self) -> u16
-pub fn phantom_testkit::tls::ClientHelloSummary::requested_trust_anchor_ids(&self) -> core::option::Option<&[alloc::vec::Vec<u8>]>
-pub fn phantom_testkit::tls::ClientHelloSummary::server_name(&self) -> core::option::Option<&[u8]>
-pub fn phantom_testkit::tls::ClientHelloSummary::signature_algorithms(&self) -> &[u16]
-pub fn phantom_testkit::tls::ClientHelloSummary::supported_groups(&self) -> &[u16]
-pub fn phantom_testkit::tls::ClientHelloSummary::supported_versions(&self) -> &[u16]
+pub fn phantom_testkit::tls::ClientHelloCapture::summary(&self) -> core::result::Result<phantom_profile::client_hello::ClientHelloSummary, phantom_profile::client_hello::ClientHelloDecodeError>
 pub struct phantom_testkit::tls::EchOuterExtension
 pub phantom_testkit::tls::EchOuterExtension::aead_id: u16
 pub phantom_testkit::tls::EchOuterExtension::config_id: u8
@@ -420,9 +379,11 @@ pub phantom_testkit::tls::EchTestKey::public_key: [u8; 32]
 pub const phantom_testkit::tls::TEST_ECH_KEYS: [phantom_testkit::tls::EchTestKey; 2]
 pub const phantom_testkit::tls::TLS_PLAINTEXT_FRAGMENT_LIMIT: usize
 pub async fn phantom_testkit::tls::capture_client_hello<R>(&mut R, tokio::time::instant::Instant, phantom_testkit::tls::CaptureLimits) -> core::result::Result<phantom_testkit::tls::ClientHelloCapture, phantom_testkit::tls::CaptureError> where R: tokio::io::async_read::AsyncRead + core::marker::Unpin
+pub fn phantom_testkit::tls::client_config_builder() -> core::result::Result<rustls::builder::ConfigBuilder<rustls::client::client_conn::ClientConfig, rustls::builder::WantsVerifier>, rustls::error::Error>
 pub fn phantom_testkit::tls::ech_config(u8, &phantom_testkit::tls::EchTestKey, &str) -> alloc::vec::Vec<u8>
 pub fn phantom_testkit::tls::ech_config_list(&[alloc::vec::Vec<u8>]) -> alloc::vec::Vec<u8>
-pub const fn phantom_testkit::tls::is_grease(u16) -> bool
+pub fn phantom_testkit::tls::peer_provider() -> rustls::crypto::CryptoProvider
+pub fn phantom_testkit::tls::server_config_builder() -> core::result::Result<rustls::builder::ConfigBuilder<rustls::server::server_conn::ServerConfig, rustls::builder::WantsVerifier>, rustls::error::Error>
 pub mod phantom_testkit::udp
 pub fn phantom_testkit::udp::bind(core::net::socket_addr::SocketAddr) -> core::io::error::Result<std::net::udp::UdpSocket>
 pub fn phantom_testkit::udp::bind_tokio(core::net::socket_addr::SocketAddr) -> core::io::error::Result<tokio::net::udp::UdpSocket>
