@@ -384,11 +384,6 @@ jobs:
           )
           PY
 
-      - name: Let the browser sandbox create user namespaces
-        # Ubuntu 24.04 denies unprivileged user namespaces through AppArmor,
-        # and Chrome's sandbox needs them. The runner is disposable.
-        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-
       - name: Capture three headed samples on a virtual display
         shell: bash
         run: |
@@ -413,33 +408,8 @@ jobs:
               --jobs 1 --retries 0 \
               --work-dir "$work" --results "$output/results.json"
           fi
+          cp -R "$work/logs" "$output/matrix-logs"
 
-
-      - name: Try the capture under other session conditions
-        if: always()
-        shell: bash
-        run: |
-          # One run each, to tell apart a missing session bus, a keyring
-          # prompt, and the launcher script. Diagnostic only.
-          set +e
-          version="$(/opt/google/chrome/google-chrome --version | awk '{print $NF}')"
-          display=(xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24")
-          try() {
-            label="$1"; shift
-            out="target/capture-drift/diagnostic/$label"
-            mkdir -p "$out"
-            "$@" > "$out/tool.log" 2>&1
-            echo "$label: exit=$? $(grep -h '^tcp_connection_count=' "$out"/snapshot-*.txt 2>/dev/null | tr '\n' ' ')"
-            tail -n 4 "$out/tool.log"
-          }
-          snapshot=(python -m scripts.capture.snapshot --browser chrome --client-version "$version"
-            --operating-system diagnostic --headful --allow-partial --repeat 1 --run-timeout 20)
-          try launcher "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/launcher
-          try binary "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/chrome --output-dir target/capture-drift/diagnostic/binary
-          try session-bus dbus-run-session -- "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/session-bus
-          long="$PWD/target/capture-drift/diagnostic/a-long-temporary-directory-for-the-socket-path-limit/tmp"
-          mkdir -p "$long"
-          try long-tmpdir env TMPDIR="$long" "${display[@]}" "${snapshot[@]}" --browser-path /opt/google/chrome/google-chrome --output-dir target/capture-drift/diagnostic/long-tmpdir
       - name: Retain samples and provenance
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
