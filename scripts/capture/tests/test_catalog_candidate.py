@@ -228,6 +228,92 @@ class CatalogCandidateTests(unittest.TestCase):
         )
         # Chrome for Testing omits the "Google Chrome" brand; the row does not.
         self.assertEqual(row["values"]["hints"], hints)
+    def headed_differences(self, selector, row, headless, headed):
+        row = ROOT / "fixtures/snapshots/issue-486" / row
+        _, retained, browser = verify_catalog_candidate.read_catalog_samples(
+            selector, row / headless
+        )
+        _, samples, _ = verify_catalog_candidate.read_catalog_samples(
+            selector, row / headed
+        )
+        self.assertEqual({s.values["launch_mode"] for s in retained}, {"headless"})
+        self.assertEqual({s.values["launch_mode"] for s in samples}, {"headful"})
+        return [
+            verify_catalog_candidate.compare(sample.values, retained, browser)
+            for sample in samples
+        ]
+
+    def test_headed_pinned_samples_match_their_headless_rows(self):
+        chrome = "chrome/157.0.8103.78"
+        for selector, row, headless, headed in (
+            (
+                "chrome-157-windows",
+                chrome,
+                "release-windows-x64",
+                "headed-release-windows-x64",
+            ),
+            ("chrome-157-linux", chrome, "linux-x64", "headed-linux-x64"),
+            (
+                "chrome-157-linux",
+                chrome,
+                "release-linux-x64",
+                "headed-release-linux-x64",
+            ),
+            (
+                "brave-157-windows",
+                "brave/157.1.99.57",
+                "windows-x64",
+                "headed-windows-x64",
+            ),
+            (
+                "brave-158-windows",
+                "brave/158.1.100.59",
+                "windows-x64",
+                "headed-windows-x64",
+            ),
+            (
+                "opera-139-windows",
+                "opera/139.0.6053.38",
+                "windows-x64",
+                "headed-windows-x64",
+            ),
+        ):
+            with self.subTest(selector=selector, headed=headed):
+                for differences in self.headed_differences(
+                    selector, row, headless, headed
+                ):
+                    self.assertFalse(any(differences.values()), differences)
+
+    def test_headed_chrome_for_testing_158_differs_from_stable_in_brands_only(self):
+        # Google publishes no archive of stable Chrome 158.0.8127.89. Chrome
+        # for Testing of the same build names no Google Chrome brand.
+        brands = {"sec-ch-ua", "sec-ch-ua-full-version-list"}
+        for differences in self.headed_differences(
+            "chrome-158-windows",
+            "chrome/158.0.8127.89",
+            "windows-x64",
+            "headed-cft-release-windows-x64",
+        ):
+            changed = {layer for layer, found in differences.items() if found}
+            self.assertEqual(
+                changed, {"h2_start_fields", "h3_next_fields", "h1_plain_fields"}
+            )
+            for layer in changed:
+                for difference in differences[layer]:
+                    expected, actual = difference["expected"], difference["actual"]
+                    self.assertEqual(
+                        [name for name, _ in expected], [name for name, _ in actual]
+                    )
+                    pairs = [
+                        (name, was, now)
+                        for (name, was), (_, now) in zip(expected, actual)
+                        if was != now
+                    ]
+                    self.assertLessEqual({name for name, _, _ in pairs}, brands)
+                    for _, was, now in pairs:
+                        self.assertIn("Google Chrome", was)
+                        self.assertNotIn("Google Chrome", now)
+                        self.assertIn('"Chromium";v="158', now)
 
     def test_follow_up_observed_on_http2_is_verified(self):
         report = REPORT.parents[2] / "157.0.8103.78/release-macos-arm64/report.json"
