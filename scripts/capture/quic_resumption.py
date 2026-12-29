@@ -43,7 +43,7 @@ from aioquic.h3.connection import (
     encode_frame,
 )
 from aioquic.h3.events import DataReceived, HeadersReceived
-from aioquic.quic.configuration import QuicConfiguration
+from aioquic.quic.configuration import SMALLEST_MAX_DATAGRAM_SIZE, QuicConfiguration
 from aioquic.quic.connection import QuicConnection
 from aioquic.quic.events import (
     ConnectionTerminated,
@@ -1244,7 +1244,12 @@ async def serving(
 ) -> AsyncIterator[tuple[RunRecord, int]]:
     """Serve one run on an ephemeral loopback UDP port."""
     run = RunRecord()
-    configuration = QuicConfiguration(is_client=False, alpn_protocols=H3_ALPN)
+    # Keep every datagram within 1200 bytes: no path MTU discovery.
+    configuration = QuicConfiguration(
+        is_client=False,
+        alpn_protocols=H3_ALPN,
+        max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+    )
     load_certificate(configuration, certificate)
     restore = install_hooks(scenario.accept_early_data)
     try:

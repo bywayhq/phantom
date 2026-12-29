@@ -19,7 +19,8 @@
 - Update the vendored `wreq-proto` fork to upstream 0.2.6.
 
 - Update QUIC tooling to aioquic 1.10.0. The capture and conformance tools
-  refuse other versions.
+  refuse other versions. Capture servers keep every datagram within 1,200
+  bytes, as they did before aioquic added path MTU discovery.
 - Fix `chrome_http3.py`, which failed every QUIC handshake since aioquic
   1.9.
 

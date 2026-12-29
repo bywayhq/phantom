@@ -17,7 +17,7 @@ import aioquic
 from aioquic.asyncio import QuicConnectionProtocol, serve
 from aioquic.h3.connection import H3_ALPN, H3Connection, Setting
 from aioquic.h3.events import HeadersReceived
-from aioquic.quic.configuration import QuicConfiguration
+from aioquic.quic.configuration import SMALLEST_MAX_DATAGRAM_SIZE, QuicConfiguration
 from aioquic.quic.connection import QuicConnection
 from aioquic.quic.events import (
     HandshakeCompleted,
@@ -497,7 +497,12 @@ async def run(args: argparse.Namespace) -> CaptureResult:
         metadata=args,
         packet_capture=packet_capture,
     )
-    configuration = QuicConfiguration(is_client=False, alpn_protocols=H3_ALPN)
+    # Keep every datagram within 1200 bytes: no path MTU discovery.
+    configuration = QuicConfiguration(
+        is_client=False,
+        alpn_protocols=H3_ALPN,
+        max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+    )
     configuration.load_cert_chain(args.certificate, args.private_key)
     if packet_capture is not None:
         configuration.secrets_log_file = packet_capture

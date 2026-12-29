@@ -452,7 +452,10 @@ class H3ReconnectServer(MultiplexedServer):
         from aioquic.buffer import Buffer, BufferReadError
         from aioquic.h3.connection import H3Connection
         from aioquic.h3.events import DataReceived, HeadersReceived
-        from aioquic.quic.configuration import QuicConfiguration
+        from aioquic.quic.configuration import (
+            SMALLEST_MAX_DATAGRAM_SIZE,
+            QuicConfiguration,
+        )
         from aioquic.quic.events import (
             ConnectionTerminated,
             ProtocolNegotiated,
@@ -608,7 +611,12 @@ class H3ReconnectServer(MultiplexedServer):
                 if not retired.done():
                     retired.set_result(None)
 
-        config = QuicConfiguration(is_client=False, alpn_protocols=["h3"])
+        # Keep every datagram within 1200 bytes: no path MTU discovery.
+        config = QuicConfiguration(
+            is_client=False,
+            alpn_protocols=["h3"],
+            max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+        )
         load_certificate(config, self.certificate)
 
         async def open_at(host, port):

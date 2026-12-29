@@ -1313,7 +1313,12 @@ class BlackholeProtocol(asyncio.DatagramProtocol):
 
 def quic_configuration(mode: str, certificate: Certificate) -> QuicConfiguration:
     alpn = [UNSUPPORTED_ALPN] if mode == "bad-alpn" else H3_ALPN
-    configuration = QuicConfiguration(is_client=False, alpn_protocols=alpn)
+    # Keep every datagram within 1200 bytes: no path MTU discovery.
+    configuration = QuicConfiguration(
+        is_client=False,
+        alpn_protocols=alpn,
+        max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+    )
     chosen = (
         generate_certificate(WRONG_HOSTNAME)
         if mode == "bad-certificate"

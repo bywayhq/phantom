@@ -15,7 +15,7 @@ from aioquic.asyncio import QuicConnectionProtocol
 from aioquic.asyncio.server import QuicServer
 from aioquic.h3.connection import H3Connection, Setting
 from aioquic.h3.events import DataReceived, HeadersReceived
-from aioquic.quic.configuration import QuicConfiguration
+from aioquic.quic.configuration import SMALLEST_MAX_DATAGRAM_SIZE, QuicConfiguration
 from aioquic.quic.events import (
     ConnectionTerminated,
     ProtocolNegotiated,
@@ -576,7 +576,12 @@ async def capture(args) -> None:
         raise ValueError("aioquic 1.10.0 is required")
     certificate = generate_certificate()
     run = lifecycle.Run("resources", secrets.token_hex(8), round(args.idle * 1000))
-    configuration = QuicConfiguration(is_client=False, alpn_protocols=["h3"])
+    # Keep every datagram within 1200 bytes: no path MTU discovery.
+    configuration = QuicConfiguration(
+        is_client=False,
+        alpn_protocols=["h3"],
+        max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+    )
     load_certificate(configuration, certificate)
     owner = ResourceServer(run, configuration)
     primary = None
