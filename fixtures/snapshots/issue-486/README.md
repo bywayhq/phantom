@@ -41,6 +41,10 @@ layer and differs only in those brand lists, so `chrome-158-linux` sends the
 installed browser's lists.
 [Headed Linux capture](https://github.com/bywayhq/phantom/actions/runs/52388881428)
 
+The three headed Linux samples are also the pinned Linux x64 probe baseline,
+`scripts/capture/baselines/chrome-linux-x64.json`. They agree with each other
+on every probe layer.
+
 The Chrome 157 rows came from Chrome for Testing, which names only `Chromium`
 in `sec-ch-ua`. Their catalog rows name `Google Chrome` as well, in the order
 Chromium builds for major version 157: the greasey brand, the product, then
