@@ -24,6 +24,7 @@ on:
           - chrome-windows
           - chrome-linux
           - edge-157
+          - pinned-headed
           - sweep
           - catalog-candidate
           - catalog-candidate-windows
@@ -507,6 +508,276 @@ jobs:
         with:
           name: edge-157-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/edge-157-capture/
+          if-no-files-found: warn
+          retention-days: 14
+
+  pinned-windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe == 'pinned-headed'
+    name: Headed ${{ matrix.row }} capture (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each package comes from its vendor's own host. `directory` takes the
+        # browser's default launch and `release_directory` the launch with the
+        # compiled-in testing field trials disabled, which only Chrome for
+        # Testing needs.
+        include:
+          - row: chrome-157-cft
+            browser: chrome
+            build: 157.0.8103.78
+            url: https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/win64/chrome-win64.zip
+            sha256: 5f6ec40206407112702e163bf694d07f9fdc8ccbd346c70ce61fa62f716493f9
+            executable: chrome-win64/chrome.exe
+            directory: headed-windows-x64
+            release_directory: headed-release-windows-x64
+          # Google publishes no archive of stable Chrome 158.0.8127.89, so this
+          # is Chrome for Testing and names only Chromium in its brand list.
+          - row: chrome-158-cft
+            browser: chrome
+            build: 158.0.8127.89
+            url: https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.89/win64/chrome-win64.zip
+            sha256: 46ba0f1b9995253062a8e381034ce6556d652a4e0a2bc7c0de9ea346967036fa
+            executable: chrome-win64/chrome.exe
+            directory: ""
+            release_directory: headed-cft-release-windows-x64
+          - row: brave-157
+            browser: brave
+            build: 157.1.99.57
+            url: https://github.com/brave/brave-browser/releases/download/v1.99.57/brave-v1.99.57-win32-x64.zip
+            sha256: 42ba3a5445f717b429fb3fe457e7e531cd1c208f06a2dc9315b1fa31c09bc8b9
+            executable: brave.exe
+            directory: headed-windows-x64
+            release_directory: ""
+          - row: brave-158
+            browser: brave
+            build: 158.1.100.59
+            url: https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-v1.100.59-win32-x64.zip
+            sha256: 902781a8defb5331a15fdc2bdc062af00302bd90047171e7377d07208830d44e
+            executable: brave.exe
+            directory: headed-windows-x64
+            release_directory: ""
+          # Opera's installer is a self-extracting archive. The capture runs
+          # the browser it holds without installing it.
+          - row: opera-139
+            browser: opera
+            build: 139.0.6053.38
+            url: https://get.opera.com/pub/opera/desktop/139.0.6053.38/win/Opera_139.0.6053.38_Setup_x64.exe
+            sha256: febc5fc0fa0b3342e3bddf1460e9961b09f339f6a5992bc3995452e279e8e8cd
+            executable: opera.exe
+            directory: headed-windows-x64
+            release_directory: ""
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Stage the pinned build and capture three headed samples
+        shell: pwsh
+        env:
+          BROWSER: ${{ matrix.browser }}
+          BROWSER_BUILD: ${{ matrix.build }}
+          BROWSER_EXECUTABLE: ${{ matrix.executable }}
+          PACKAGE_URL: ${{ matrix.url }}
+          PACKAGE_SHA256: ${{ matrix.sha256 }}
+          CAPTURE_DIRECTORY: ${{ matrix.directory }}
+          RELEASE_DIRECTORY: ${{ matrix.release_directory }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = (New-Item -ItemType Directory -Force target/headed-pinned).FullName
+          $stage = (New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'p')).FullName
+          $package = Join-Path $stage ([IO.Path]::GetFileName(([uri]$env:PACKAGE_URL).AbsolutePath))
+          curl.exe --fail --silent --show-error --location --max-time 300 --output $package $env:PACKAGE_URL
+          if ($LASTEXITCODE -ne 0) { throw "Package download exited $LASTEXITCODE" }
+          $hash = (Get-FileHash -LiteralPath $package).Hash.ToLowerInvariant()
+          if ($hash -ne $env:PACKAGE_SHA256) { throw "Package SHA-256 is $hash" }
+          $packageSignature = Get-AuthenticodeSignature -LiteralPath $package
+          $root = Join-Path $stage 'b'
+          7z x -y "-o$root" $package > "$output/extract.log"
+          if ($LASTEXITCODE -ne 0) { throw "Package extraction exited $LASTEXITCODE" }
+          $browser = Join-Path $root $env:BROWSER_EXECUTABLE
+          $build = (Get-Item -LiteralPath $browser).VersionInfo.ProductVersion
+          if ($build -ne $env:BROWSER_BUILD) { throw "Unexpected staged build $build" }
+          $browserHash = (Get-FileHash -LiteralPath $browser).Hash.ToLowerInvariant()
+          $browserSignature = Get-AuthenticodeSignature -LiteralPath $browser
+          $os = Get-CimInstance Win32_OperatingSystem
+          $revision = Get-ItemPropertyValue 'HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion' UBR
+          $label = "$($os.Caption) $($os.Version).$revision x64"
+          Write-Output "$env:BROWSER $build on $label"
+          $captures = @()
+          if ($env:CAPTURE_DIRECTORY) { $captures += @{ directory = $env:CAPTURE_DIRECTORY; trials = 'default' } }
+          if ($env:RELEASE_DIRECTORY) { $captures += @{ directory = $env:RELEASE_DIRECTORY; trials = 'disabled' } }
+          $failed = @()
+          foreach ($capture in $captures) {
+            $samples = (New-Item -ItemType Directory -Force (Join-Path $output $capture.directory)).FullName
+            $arguments = @(
+              '-m', 'scripts.capture.snapshot', '--browser', $env:BROWSER, '--browser-path', $browser,
+              '--client-version', $build, '--operating-system', $label, '--headful',
+              '--repeat', '3', '--run-timeout', '20', '--output-dir', $samples
+            )
+            if ($capture.trials -eq 'disabled') { $arguments += '--disable-field-trial-config' }
+            python @arguments 2>&1 | Tee-Object -FilePath "$output/$($capture.directory).log"
+            $exit = $LASTEXITCODE
+            if ($exit -ne 0) { $failed += "$($capture.directory) exited $exit" }
+            [ordered]@{
+              source_sha = $env:GITHUB_SHA
+              run_id = $env:GITHUB_RUN_ID
+              run_attempt = $env:GITHUB_RUN_ATTEMPT
+              image_os = $env:ImageOS
+              image_version = $env:ImageVersion
+              operating_system = $label
+              package_url = $env:PACKAGE_URL
+              package_sha256 = $hash
+              package_signature = "$($packageSignature.Status)"
+              package_signer = $packageSignature.SignerCertificate.Subject
+              browser_build = $build
+              browser_executable = $env:BROWSER_EXECUTABLE
+              browser_sha256 = $browserHash
+              browser_signature = "$($browserSignature.Status)"
+              browser_signer = $browserSignature.SignerCertificate.Subject
+              testing_field_trials = $capture.trials
+              capture_exit = $exit
+            } | ConvertTo-Json | Set-Content -LiteralPath "$samples/provenance.json" -Encoding utf8
+          }
+          if ((Get-FileHash -LiteralPath $browser).Hash.ToLowerInvariant() -ne $browserHash) {
+            throw 'The browser changed during capture'
+          }
+          if ($failed) { throw ($failed -join '; ') }
+
+      - name: Retain samples and provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: headed-${{ matrix.row }}-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/headed-pinned/
+          if-no-files-found: warn
+          retention-days: 14
+
+  pinned-linux:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe == 'pinned-headed'
+    name: Headed chrome-157-cft capture (Linux x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Stage the pinned build and capture three headed samples
+        shell: bash
+        env:
+          BROWSER_BUILD: 157.0.8103.78
+          PACKAGE_URL: https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/linux64/chrome-linux64.zip
+          PACKAGE_SHA256: 9223832977a13db3646201b1341c1f9cf08afa3ceae92540116d7b0c062364fb
+        run: |
+          set -euo pipefail
+          export CAPTURE_OUTPUT=target/headed-pinned
+          mkdir -p "$CAPTURE_OUTPUT"
+          [ "$(uname -m)" = x86_64 ]
+          stage="$RUNNER_TEMP/c"
+          mkdir "$stage"
+          curl --fail --silent --show-error --location --max-time 300 "$PACKAGE_URL" -o "$stage/chrome.zip"
+          printf '%s  %s\n' "$PACKAGE_SHA256" "$stage/chrome.zip" | sha256sum --check -
+          unzip -q "$stage/chrome.zip" -d "$stage"
+          export BROWSER_BINARY="$stage/chrome-linux64/chrome"
+          # Ubuntu 24.04 lets a program create user namespaces, which Chrome's
+          # sandbox needs, only when an AppArmor profile allows it. The image
+          # ships such a profile for /opt/google/chrome/chrome. Give the staged
+          # binary the same one instead of lifting the restriction for the host.
+          sudo tee /etc/apparmor.d/phantom-chrome-for-testing > /dev/null <<EOF
+          abi <abi/4.0>,
+          include <tunables/global>
+
+          profile phantom-chrome-for-testing $BROWSER_BINARY flags=(unconfined) {
+            userns,
+          }
+          EOF
+          sudo apparmor_parser --replace /etc/apparmor.d/phantom-chrome-for-testing
+          version_output="$("$BROWSER_BINARY" --version)"
+          echo "$version_output"
+          [ "$version_output" = "Google Chrome for Testing $BROWSER_BUILD " ] ||
+            [ "$version_output" = "Google Chrome for Testing $BROWSER_BUILD" ]
+          CAPTURE_LABEL="$(. /etc/os-release && printf '%s' "$PRETTY_NAME") x86_64"
+          export CAPTURE_LABEL
+          failed=0
+          for directory in headed-linux-x64 headed-release-linux-x64; do
+            switches=()
+            export TESTING_FIELD_TRIALS=default
+            if [ "$directory" = headed-release-linux-x64 ]; then
+              switches=(--disable-field-trial-config)
+              TESTING_FIELD_TRIALS=disabled
+            fi
+            export CAPTURE_DIRECTORY="$directory" CAPTURE_EXIT=0
+            # The browser keeps its sandbox. Xvfb gives the headed window a
+            # display. TMPDIR stays unset: Chrome keeps Unix sockets under its
+            # temporary directory, and a socket path is limited to about 108
+            # bytes, which /tmp fits.
+            xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+              python -m scripts.capture.snapshot --browser chrome --browser-path "$BROWSER_BINARY" \
+              --client-version "$BROWSER_BUILD" --operating-system "$CAPTURE_LABEL" --headful \
+              --repeat 3 --run-timeout 20 "${switches[@]}" \
+              --output-dir "$CAPTURE_OUTPUT/$directory" 2>&1 |
+              tee "$CAPTURE_OUTPUT/$directory.log" || CAPTURE_EXIT=$?
+            [ "$CAPTURE_EXIT" = 0 ] || failed=1
+            mkdir -p "$CAPTURE_OUTPUT/$directory"
+            python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          env = os.environ
+          binary = Path(env["BROWSER_BINARY"])
+          provenance = {
+              "source_sha": env["GITHUB_SHA"],
+              "run_id": env["GITHUB_RUN_ID"],
+              "run_attempt": env["GITHUB_RUN_ATTEMPT"],
+              "image_os": env.get("ImageOS"),
+              "image_version": env.get("ImageVersion"),
+              "operating_system": env["CAPTURE_LABEL"],
+              "display": "Xvfb",
+              "sandbox": "user namespaces, allowed by an AppArmor profile for the binary",
+              "package_url": env["PACKAGE_URL"],
+              "package_sha256": env["PACKAGE_SHA256"],
+              "browser_build": env["BROWSER_BUILD"],
+              "browser_executable": "chrome-linux64/chrome",
+              "browser_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+              "testing_field_trials": env["TESTING_FIELD_TRIALS"],
+              "capture_exit": int(env["CAPTURE_EXIT"]),
+          }
+          path = Path(env["CAPTURE_OUTPUT"], env["CAPTURE_DIRECTORY"], "provenance.json")
+          path.write_text(json.dumps(provenance, indent=2) + "\n", encoding="utf-8")
+          PY
+          done
+          exit "$failed"
+
+      - name: Retain samples and provenance
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: headed-chrome-157-cft-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/headed-pinned/
           if-no-files-found: warn
           retention-days: 14
 
