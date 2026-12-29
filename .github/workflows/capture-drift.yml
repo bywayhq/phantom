@@ -530,7 +530,9 @@ jobs:
             url: https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/win64/chrome-win64.zip
             sha256: 5f6ec40206407112702e163bf694d07f9fdc8ccbd346c70ce61fa62f716493f9
             executable: chrome-win64/chrome.exe
-            directory: headed-windows-x64
+            # With its testing field trials, this build opened no connection
+            # in a headed launch on the hosted runner, in two attempts.
+            directory: ""
             release_directory: headed-release-windows-x64
           # Google publishes no archive of stable Chrome 158.0.8127.89, so this
           # is Chrome for Testing and names only Chromium in its brand list.
