@@ -383,6 +383,10 @@ pub struct Builder {
     /// Largest DATA frame payload to send, below the peer's frame size.
     max_send_data_frame_size: Option<usize>,
 
+    /// Whether a request's opening WINDOW_UPDATE shares the write of its
+    /// HEADERS frame while frames go out in separate writes.
+    join_stream_window_update: bool,
+
     /// Read-idle time after which a PING follows the next request frame.
     preface_ping: Option<Duration>,
 
@@ -787,6 +791,7 @@ impl Builder {
             max_send_streams_cap: usize::MAX,
             frame_writes: false,
             max_send_data_frame_size: None,
+            join_stream_window_update: false,
             preface_ping: None,
             preface_ping_timeout: None,
             idle_ping: None,
@@ -1187,6 +1192,21 @@ impl Builder {
     /// two bounds a frame. By default only the peer's setting does.
     pub fn max_send_data_frame_size(&mut self, max: u32) -> &mut Self {
         self.max_send_data_frame_size = Some(max as usize);
+        self
+    }
+
+    /// Writes a request's HEADERS frame and the WINDOW_UPDATE that
+    /// [`initial_stream_window_target`](Self::initial_stream_window_target)
+    /// sends after it in one write.
+    ///
+    /// This refines [`frame_writes`](Self::frame_writes) and does nothing
+    /// without it. A header block that needs CONTINUATION frames, or a PING
+    /// between the two frames, leaves each frame in a write of its own.
+    ///
+    /// By default the WINDOW_UPDATE is a write of its own, as every frame
+    /// after the opening is.
+    pub fn join_stream_window_update(&mut self, enabled: bool) -> &mut Self {
+        self.join_stream_window_update = enabled;
         self
     }
 
@@ -1768,6 +1788,9 @@ where
         let mut codec = Codec::new(io);
         if builder.frame_writes {
             codec.frame_writes(PREFACE);
+            if builder.join_stream_window_update {
+                codec.join_stream_window_update();
+            }
         }
 
         // The profile decides which entries reach the dynamic table, so it is

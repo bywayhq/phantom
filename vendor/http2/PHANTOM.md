@@ -17,7 +17,7 @@ This directory is the complete crates.io source for `http2` version `0.5.20`.
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
-renames the package (`http2` becomes `phantom-http2` at `0.5.20-phantom.26`),
+renames the package (`http2` becomes `phantom-http2` at `0.5.20-phantom.27`),
 keeps the upstream library name so source, tests, and examples are unchanged,
 and points the repository metadata at Phantom. It removes the upstream
 documentation link, keeps Cargo's reserved archive files out of the packaged
@@ -1052,8 +1052,9 @@ This does not reorder activation, delay stream IDs or send later reprioritizatio
 
 ## Frame writes
 
-`frame-writes.patch` adds two client builder options. Both are off by
-default, and the default writes are the upstream ones.
+`frame-writes.patch` and `joined-stream-window-update.patch` add three client
+builder options. All are off by default, and the default writes are the
+upstream ones.
 
 `Builder::frame_writes(true)` buffers the client preface instead of writing
 it first. The preface, the initial SETTINGS frame and the WINDOW_UPDATE frames
@@ -1079,6 +1080,51 @@ Chrome 159.0.8154.113 on macOS arm64 read 70 bytes of opening, then one frame
 per record, with a 100,000-byte upload in six DATA frames of 16,375 bytes and
 one of 1,750. `client::tests::frame_writes` checks the same boundaries against
 a transport that records each write.
+
+`joined-stream-window-update.patch` adds
+`Builder::join_stream_window_update(true)`, which refines `frame_writes` and
+does nothing without it. It is off by default. The WINDOW_UPDATE that
+`initial_stream_window_target` sends after a request's HEADERS frame then
+shares that frame's write instead of leaving in a write of its own. The frame
+writer recognizes it as a WINDOW_UPDATE for the stream whose complete HEADERS
+frame is the last frame buffered, and does not flush that HEADERS frame to
+make room while the update may still follow. It is a separate patch because
+`frame-writes.patch` is the write model measured for Chromium, and this is a
+second, opt-in model on top of it.
+
+Firefox writes this way. A stream builds its HEADERS frame and the
+WINDOW_UPDATE for its own receive window in one buffer and passes the buffer
+on in one piece
+([`Http2StreamBase.cpp:540-584`](https://github.com/mozilla-firefox/firefox/blob/64cfaf34e56f4c82eea77d032ec592c083b5b161/netwerk/protocol/http/Http2StreamBase.cpp#L540-L584)),
+and `TransmitFrame` in the same file adds a DATA payload to its buffered
+frame head "to form a single TLS Application Data Record". A DATA payload is
+the smallest of the body bytes available, the `network.http.http2.chunk-size`
+preference (16,000 by default), `Http2Session::kMaxFrameData` (16,384) and
+the two send windows. A loopback TLS peer that logged every record of headed
+Firefox 161.0.1 on macOS arm64 read 70 bytes of opening, the SETTINGS
+acknowledgment alone, each request as one record holding HEADERS and the
+WINDOW_UPDATE for its stream, and each DATA frame as one record of at most
+16,000 payload bytes
+(`fixtures/http2/firefox/161.0.1/macos-15.5-arm64/write-records.txt`).
+
+This option does not reproduce the rest of what Firefox does:
+
+- Firefox ends a DATA frame where the body bytes it has read so far end. The
+  capture's 100,000-byte upload left as frames of 1,489, 16,000, 14,720,
+  1,296, 16,000, 15,472, 544, 16,000, 16,000, 16, 208 and 2,255 bytes in all
+  three runs. Those sizes come from how the page's body reached the socket
+  thread, not from a framing rule, so the fork sends full frames of the
+  configured limit and a remainder.
+- A header block that needs CONTINUATION frames leaves each of its frames in
+  a write of its own, and the WINDOW_UPDATE in another. Firefox builds the
+  whole block and the update in one buffer. No capture covers this case.
+- A preface PING between HEADERS and the WINDOW_UPDATE keeps all three frames
+  in separate writes.
+
+`client::tests::frame_writes` checks the joined write for one request, for 24
+requests queued together that overflow the write buffer, for a request with
+no WINDOW_UPDATE, and that `frame_writes` alone keeps the update in a write
+of its own.
 
 ## Refreshing the vendor copy
 

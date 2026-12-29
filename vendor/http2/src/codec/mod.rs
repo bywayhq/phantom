@@ -110,6 +110,13 @@ impl<T, B> Codec<T, B> {
         self.framed_write().frame_writes(preface)
     }
 
+    /// Writes a stream's WINDOW_UPDATE with the HEADERS frame it follows.
+    ///
+    /// This must follow `frame_writes`.
+    pub fn join_stream_window_update(&mut self) {
+        self.framed_write().join_stream_window_update()
+    }
+
     /// Set the decoder header table size size.
     pub fn set_recv_header_table_size(&mut self, val: usize) {
         self.inner.set_header_table_size(val)

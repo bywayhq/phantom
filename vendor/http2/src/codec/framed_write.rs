@@ -71,6 +71,14 @@ struct FrameWrites {
 
     /// Whether only the opening has been buffered so far.
     opening: bool,
+
+    /// Whether a stream's WINDOW_UPDATE shares the write of the HEADERS
+    /// frame it follows.
+    join_stream_window_update: bool,
+
+    /// The stream whose complete header block is the last frame buffered,
+    /// while its write can still take that stream's WINDOW_UPDATE.
+    joinable: Option<frame::StreamId>,
 }
 
 #[derive(Debug)]
@@ -221,6 +229,7 @@ where
         self.buf.get_mut().clear();
         if let Some(writes) = &mut self.frame_writes {
             writes.ends.clear();
+            writes.joinable = None;
         }
 
         // The data frame has been written, so unset it
@@ -259,6 +268,21 @@ where
                 writes.opening = false;
                 writes.ends.push_back(self.buf.get_ref().len());
             }
+            // A WINDOW_UPDATE for the stream whose HEADERS frame ends the
+            // buffer extends that frame's write instead of starting one.
+            let joins = match item {
+                Frame::WindowUpdate(ref update) => writes.joinable == Some(update.stream_id()),
+                _ => false,
+            };
+            if joins && writes.ends.back() == Some(&self.buf.get_ref().len()) {
+                writes.ends.pop_back();
+            }
+            writes.joinable = match item {
+                Frame::Headers(ref headers) if writes.join_stream_window_update => {
+                    Some(headers.stream_id())
+                }
+                _ => None,
+            };
         }
 
         match item {
@@ -341,6 +365,10 @@ where
             if !writes.opening {
                 writes.ends.push_back(self.buf.get_ref().len());
             }
+            // CONTINUATION frames are encoded after this write.
+            if self.next.is_some() {
+                writes.joinable = None;
+            }
         }
 
         Ok(())
@@ -364,8 +392,15 @@ where
             // A whole frame is copied into the buffer. Take one when the
             // buffer is empty, and more while they fit without growing it.
             let frame = self.max_frame_size() + frame::HEADER_LEN;
+            let joinable = self
+                .frame_writes
+                .as_ref()
+                .is_some_and(|writes| writes.joinable.is_some());
+            // A WINDOW_UPDATE may still join the HEADERS frame that ends the
+            // buffer, so that frame is not flushed to make room.
             return self.next.is_none()
-                && (self.buf.get_ref().is_empty()
+                && (joinable
+                    || self.buf.get_ref().is_empty()
                     || self.buf.get_ref().capacity() - self.buf.get_ref().len() >= frame);
         }
         self.next.is_none()
@@ -407,7 +442,19 @@ impl<T, B> FramedWrite<T, B> {
         encoder.frame_writes = Some(FrameWrites {
             ends: VecDeque::new(),
             opening: true,
+            join_stream_window_update: false,
+            joinable: None,
         });
+    }
+
+    /// Writes a stream's WINDOW_UPDATE with the HEADERS frame it follows.
+    ///
+    /// This must follow `frame_writes`.
+    pub fn join_stream_window_update(&mut self) {
+        debug_assert!(self.encoder.frame_writes.is_some());
+        if let Some(writes) = &mut self.encoder.frame_writes {
+            writes.join_stream_window_update = true;
+        }
     }
 
     /// Returns the max frame size that can be sent
