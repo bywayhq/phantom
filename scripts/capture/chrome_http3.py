@@ -9,6 +9,7 @@ import json
 import platform
 import sys
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,7 +25,8 @@ from aioquic.quic.events import (
     QuicEvent,
     StreamDataReceived,
 )
-from aioquic.tls import CipherSuite
+from aioquic.quic.packet import QuicTransportParameters
+from aioquic.tls import CipherSuite, ExtensionType
 
 from .browser_failures import CleanupFailures
 from .fixture_file import write_atomically, write_text_fixture
@@ -436,12 +438,19 @@ def record_bound_port(metadata: argparse.Namespace, port: int) -> None:
 def patch_transport_parameter_capture() -> None:
     original = QuicConnection._parse_transport_parameters
 
+    # aioquic passes the peer's TLS extensions, and stores the parameters this
+    # returns.
     def capture(
-        self: QuicConnection, data: bytes, from_session_ticket: bool = False
-    ) -> None:
+        self: QuicConnection,
+        extensions: Iterable[tuple[int, bytes]],
+        from_session_ticket: bool = False,
+    ) -> QuicTransportParameters:
+        extensions = tuple(extensions)
         if not self._is_client and not from_session_ticket:
-            self._phantom_transport_parameters = bytes(data)
-        original(self, data, from_session_ticket)
+            data = dict(extensions).get(ExtensionType.QUIC_TRANSPORT_PARAMETERS)
+            if data is not None:
+                self._phantom_transport_parameters = bytes(data)
+        return original(self, extensions, from_session_ticket)
 
     QuicConnection._parse_transport_parameters = capture
 

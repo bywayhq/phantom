@@ -2,15 +2,25 @@ import argparse
 import asyncio
 import hashlib
 import re
+import ssl
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pylsqpack
+from aioquic.buffer import Buffer
 from aioquic.quic.configuration import QuicConfiguration
 from aioquic.quic.connection import QuicConnection
-from aioquic.quic.events import StreamDataReceived
+from aioquic.quic.events import ProtocolNegotiated, StreamDataReceived
+from aioquic.quic.packet import pull_quic_header, pull_quic_transport_parameters
 
-from scripts.capture.chrome_http3 import Capture, CaptureProtocol, record_bound_port
+from scripts.capture.chrome_http3 import (
+    Capture,
+    CaptureProtocol,
+    patch_transport_parameter_capture,
+    record_bound_port,
+)
+from scripts.capture.http2_session import generate_certificate
 from scripts.capture.http3_wire import (
     CONTROL_STREAM,
     HEADERS_FRAME,
@@ -26,6 +36,7 @@ from scripts.capture.http3_wire import (
     pull_varint,
     push_varint,
 )
+from scripts.capture.quic_resumption import load_certificate
 from scripts.capture.quic_summary import SymbolicSpan
 
 FIXTURE_PATH = Path(
@@ -216,6 +227,47 @@ class ListenPortTests(unittest.TestCase):
             metadata.launch_arguments,
             "--origin-to-force-quic-on=server.phantom.test:54321 "
             "--host-resolver-rules=MAP server.phantom.test:54321 127.0.0.1:54321",
+        )
+
+
+class TransportParameterCaptureTests(unittest.TestCase):
+    def test_server_handshake_keeps_the_client_parameter_bytes(self) -> None:
+        server_configuration = QuicConfiguration(is_client=False, alpn_protocols=["h3"])
+        load_certificate(server_configuration, generate_certificate())
+        client = QuicConnection(
+            configuration=QuicConfiguration(
+                is_client=True,
+                alpn_protocols=["h3"],
+                server_name="localhost",
+                verify_mode=ssl.CERT_NONE,
+            )
+        )
+        client.connect(("127.0.0.1", 443), now=0.0)
+        datagrams = [data for data, _ in client.datagrams_to_send(now=0.0)]
+        header = pull_quic_header(Buffer(data=datagrams[0]), host_cid_length=8)
+        with patch.object(
+            QuicConnection,
+            "_parse_transport_parameters",
+            QuicConnection._parse_transport_parameters,
+        ):
+            patch_transport_parameter_capture()
+            server = QuicConnection(
+                configuration=server_configuration,
+                original_destination_connection_id=header.destination_cid,
+            )
+            for data in datagrams:
+                server.receive_datagram(data, ("127.0.0.1", 50000), now=0.0)
+        events = []
+        while (event := server.next_event()) is not None:
+            events.append(event)
+        # The server only negotiates once it has stored the parsed parameters.
+        self.assertTrue(any(isinstance(event, ProtocolNegotiated) for event in events))
+        raw = server._phantom_transport_parameters
+        self.assertIsInstance(raw, bytes)
+        parameters = pull_quic_transport_parameters(Buffer(data=raw))
+        self.assertEqual(parameters.initial_source_connection_id, client.host_cid)
+        self.assertEqual(
+            server._remote_max_idle_timeout, parameters.max_idle_timeout / 1000
         )
 
 
