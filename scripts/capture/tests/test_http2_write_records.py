@@ -690,7 +690,12 @@ class ScriptedClientTests(unittest.IsolatedAsyncioTestCase):
             await records.capture_run("127.0.0.1", 0.5, self.drive())
 
         self.assertIn("partial_h2_connections=0\n", stderr.getvalue())
-        self.assertRegex(stderr.getvalue(), "tls_handshake_failures=[A-Z0-9_]*ALERT")
+        # The server reads the client's alert, or on Windows a reset that
+        # overtakes it. Either names the handshake the client ended.
+        self.assertRegex(
+            stderr.getvalue(),
+            "tls_handshake_failures=([A-Z0-9_]*ALERT|Connection[A-Za-z]+Error)",
+        )
 
     async def test_connection_without_h2_is_not_recorded(self) -> None:
         def http1_then_h2(port: int, writes: list[bytes], closed) -> None:

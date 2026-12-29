@@ -392,6 +392,11 @@ async def serve(run: Run, context: ssl.SSLContext, reader, writer) -> None:
         # with an alert. The run then times out and reports these.
         run.handshake_failures.append(error.reason or type(error).__name__)
         return
+    except PEER_DISCONNECT as error:
+        # On Windows the client's close can reset the connection before its
+        # alert is read. It is still a handshake that the client ended.
+        run.handshake_failures.append(type(error).__name__)
+        return
     if channel.tls.selected_alpn_protocol() != "h2":
         return
     if len(run.connections) >= MAX_CONNECTIONS:
