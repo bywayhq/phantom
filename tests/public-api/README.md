@@ -4,7 +4,7 @@ Review library exports in these generated files. The containing Git commit
 records each snapshot update.
 
 Generated with `cargo-public-api` 0.52.0 and `nightly-2026-09-01`, on
-`x86_64-pc-windows-msvc`. `-sss` omits blanket, auto-trait, and derived
+`aarch64-apple-darwin`. `-sss` omits blanket, auto-trait, and derived
 implementations. These files therefore do not prove `Send` or `Sync`.
 
 ```sh
@@ -25,15 +25,16 @@ The paired system resolver constructor depends on the target:
 | macOS | `phantom_net::dns::chromium_macos_resolvers` |
 
 Generate on each native target to include its constructor. The checked-in
-inventory uses the Windows name.
+inventory uses the Windows name: it was generated on macOS and
+`chromium_macos_resolvers` was renamed in the output.
 
 | Package | All-feature lines | Interface |
 | --- | ---: | --- |
-| `phantom-http` | 1,574 | Application client, ordered requests, responses, state, custom profile authoring |
-| `phantom-net` | 1,796 | Protocol connections, routes, resolvers, transport errors |
-| `phantom-profile` | 1,166 | Browser recipes and typed settings |
+| `phantom-http` | 1,640 | Application client, ordered requests, responses, state, custom profile authoring |
+| `phantom-net` | 1,811 | Protocol connections, routes, resolvers, transport errors |
+| `phantom-profile` | 1,193 | Browser recipes and typed settings |
 | `phantom-quic-btls` | 306 | Quinn crypto provider, handshake state, ticket transfer, typed errors |
-| `phantom-testkit` | 428 | Wire inspection and loopback test tools |
+| `phantom-testkit` | 389 | Wire inspection and loopback test tools |
 
 The QUIC snapshots confirm the nine retired packet-crypto exports are
 absent in all four feature rows. Its intended public dependencies are

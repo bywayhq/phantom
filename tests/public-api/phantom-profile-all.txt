@@ -18,6 +18,8 @@ pub fn phantom_profile::browser::brave::v154_windows() -> phantom_profile::Clien
 pub fn phantom_profile::browser::brave::v154_windows_client_hints() -> phantom_profile::ClientHintSettings
 pub fn phantom_profile::browser::brave::v154_windows_fetch_no_store_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::brave::v154_windows_navigation_template() -> phantom_profile::RequestTemplate
+pub fn phantom_profile::browser::brave::v157_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::brave::v158_windows() -> phantom_profile::ClientProfile
 pub mod phantom_profile::browser::chrome
 pub fn phantom_profile::browser::chrome::v154_android() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::chrome::v154_android_client_hints() -> phantom_profile::ClientHintSettings
@@ -61,6 +63,15 @@ pub fn phantom_profile::browser::chrome::v156_linux() -> phantom_profile::Client
 pub fn phantom_profile::browser::chrome::v156_macos() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::chrome::v156_macos_intel() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::chrome::v156_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v157_linux() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v157_macos() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v157_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v158_linux() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v158_macos() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v158_macos_b0x8127x88() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v158_macos_b0x8127x89() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v158_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v159_macos() -> phantom_profile::ClientProfile
 pub mod phantom_profile::browser::edge
 pub fn phantom_profile::browser::edge::v153_android() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::edge::v153_android_client_hints() -> phantom_profile::ClientHintSettings
@@ -91,6 +102,7 @@ pub fn phantom_profile::browser::edge::v154_windows() -> phantom_profile::Client
 pub fn phantom_profile::browser::edge::v154_windows_client_hints() -> phantom_profile::ClientHintSettings
 pub fn phantom_profile::browser::edge::v154_windows_fetch_no_store_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::edge::v154_windows_navigation_template() -> phantom_profile::RequestTemplate
+pub fn phantom_profile::browser::edge::v157_windows() -> phantom_profile::ClientProfile
 pub mod phantom_profile::browser::firefox
 pub fn phantom_profile::browser::firefox::v156_android() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::firefox::v156_android_tcp() -> phantom_profile::TcpSettings
@@ -130,6 +142,7 @@ pub fn phantom_profile::browser::opera::v136_windows() -> phantom_profile::Clien
 pub fn phantom_profile::browser::opera::v136_windows_client_hints() -> phantom_profile::ClientHintSettings
 pub fn phantom_profile::browser::opera::v136_windows_fetch_no_store_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::opera::v136_windows_navigation_template() -> phantom_profile::RequestTemplate
+pub fn phantom_profile::browser::opera::v139_windows() -> phantom_profile::ClientProfile
 pub mod phantom_profile::catalog
 #[non_exhaustive] pub enum phantom_profile::catalog::Browser
 pub phantom_profile::catalog::Browser::Brave
@@ -228,6 +241,7 @@ pub fn phantom_profile::catalog::ProfileDefinition::instantiate_browser(&self) -
 pub const fn phantom_profile::catalog::ProfileDefinition::layers(&self) -> &'static [phantom_profile::catalog::LayerEvidence]
 pub const fn phantom_profile::catalog::ProfileDefinition::metadata(&self) -> &phantom_profile::catalog::ProfileMetadata
 pub fn phantom_profile::catalog::ProfileDefinition::request_template(&self, phantom_profile::catalog::RequestTemplateKind) -> core::result::Result<phantom_profile::RequestTemplate, phantom_profile::catalog::CatalogError>
+pub fn phantom_profile::catalog::ProfileDefinition::request_template_kinds(&self) -> impl core::iter::traits::exact_size::ExactSizeIterator<Item = phantom_profile::catalog::RequestTemplateKind> + '_
 pub const fn phantom_profile::catalog::ProfileDefinition::selector(&self) -> &'static str
 pub struct phantom_profile::catalog::ProfileId(_)
 impl phantom_profile::catalog::ProfileId
@@ -662,6 +676,9 @@ pub phantom_profile::SignatureScheme::RsaPkcs1Sha512
 pub phantom_profile::SignatureScheme::RsaPssRsaeSha256
 pub phantom_profile::SignatureScheme::RsaPssRsaeSha384
 pub phantom_profile::SignatureScheme::RsaPssRsaeSha512
+pub enum phantom_profile::SocketOptionPolicy
+pub phantom_profile::SocketOptionPolicy::BestEffort
+pub phantom_profile::SocketOptionPolicy::Required
 #[non_exhaustive] pub enum phantom_profile::SocksProxyDnsFeedback
 pub phantom_profile::SocksProxyDnsFeedback::AllConnectFailures
 pub phantom_profile::SocksProxyDnsFeedback::InitialConnectFailures
@@ -782,6 +799,7 @@ pub fn phantom_profile::ClientHintSettings::new(alloc::vec::Vec<phantom_profile:
 pub fn phantom_profile::ClientHintSettings::validate(&self) -> core::result::Result<(), phantom_profile::InvalidClientHintSettings>
 pub struct phantom_profile::ClientProfile
 impl phantom_profile::ClientProfile
+pub fn phantom_profile::ClientProfile::browser(&str) -> core::result::Result<Self, phantom_profile::catalog::CatalogError>
 pub fn phantom_profile::ClientProfile::client_hints(&self) -> core::option::Option<&phantom_profile::ClientHintSettings>
 pub fn phantom_profile::ClientProfile::cookie_placement(&self) -> &phantom_profile::CookiePlacement
 pub fn phantom_profile::ClientProfile::dns_cache(&self) -> core::option::Option<&phantom_profile::DnsCacheSettings>
@@ -791,9 +809,12 @@ pub fn phantom_profile::ClientProfile::http2(&self) -> core::option::Option<&pha
 pub fn phantom_profile::ClientProfile::http3(&self) -> core::option::Option<&phantom_profile::Http3ClientSettings>
 pub fn phantom_profile::ClientProfile::new(phantom_profile::TlsSettings) -> Self
 pub fn phantom_profile::ClientProfile::proxy_connect(&self) -> core::option::Option<&phantom_profile::ProxyConnectTemplate>
+pub const fn phantom_profile::ClientProfile::request_context_profile(&self) -> core::option::Option<phantom_profile::catalog::ProfileId>
+pub fn phantom_profile::ClientProfile::request_contexts(&self) -> impl core::iter::traits::iterator::Iterator<Item = (phantom_profile::catalog::RequestTemplateKind, alloc::sync::Arc<phantom_profile::RequestTemplate>)> + '_
 pub fn phantom_profile::ClientProfile::request_template(&self) -> core::option::Option<&phantom_profile::RequestTemplate>
 pub fn phantom_profile::ClientProfile::tcp(&self) -> core::option::Option<&phantom_profile::TcpSettings>
 pub fn phantom_profile::ClientProfile::tls(&self) -> &phantom_profile::TlsSettings
+pub fn phantom_profile::ClientProfile::tls_mut(&mut self) -> &mut phantom_profile::TlsSettings
 pub fn phantom_profile::ClientProfile::udp(&self) -> core::option::Option<&phantom_profile::UdpSettings>
 pub fn phantom_profile::ClientProfile::websocket(&self) -> core::option::Option<&phantom_profile::WebSocketSettings>
 pub fn phantom_profile::ClientProfile::with_client_hints(self, phantom_profile::ClientHintSettings) -> Self
@@ -803,11 +824,15 @@ pub fn phantom_profile::ClientProfile::with_http1(self, phantom_profile::Http1Se
 pub fn phantom_profile::ClientProfile::with_http2(self, phantom_profile::Http2Settings) -> Self
 pub fn phantom_profile::ClientProfile::with_http3(self, phantom_profile::Http3ClientSettings) -> Self
 pub fn phantom_profile::ClientProfile::with_proxy_connect(self, phantom_profile::ProxyConnectTemplate) -> Self
+pub fn phantom_profile::ClientProfile::with_request_contexts(self, impl core::iter::traits::collect::IntoIterator<Item = (phantom_profile::catalog::RequestTemplateKind, phantom_profile::RequestTemplate)>) -> Self
 pub fn phantom_profile::ClientProfile::with_request_template(self, phantom_profile::RequestTemplate) -> Self
 pub fn phantom_profile::ClientProfile::with_tcp(self, phantom_profile::TcpSettings) -> Self
 pub fn phantom_profile::ClientProfile::with_udp(self, phantom_profile::UdpSettings) -> Self
 pub fn phantom_profile::ClientProfile::with_websocket(self, phantom_profile::WebSocketSettings) -> Self
 pub fn phantom_profile::ClientProfile::without_request_template(self) -> Self
+impl core::cmp::Eq for phantom_profile::ClientProfile
+impl core::cmp::PartialEq for phantom_profile::ClientProfile
+pub fn phantom_profile::ClientProfile::eq(&self, &Self) -> bool
 pub struct phantom_profile::CookiePlacement
 impl phantom_profile::CookiePlacement
 pub fn phantom_profile::CookiePlacement::before(&self) -> &[alloc::boxed::Box<str>]
@@ -1069,6 +1094,7 @@ pub struct phantom_profile::TcpSettings
 pub phantom_profile::TcpSettings::address_selection: phantom_profile::TcpAddressSelection
 pub phantom_profile::TcpSettings::keepalive: phantom_profile::TcpKeepalivePolicy
 pub phantom_profile::TcpSettings::nodelay: bool
+pub phantom_profile::TcpSettings::option_policy: phantom_profile::SocketOptionPolicy
 pub phantom_profile::TcpSettings::port_randomization: core::option::Option<phantom_profile::TcpPortRandomization>
 pub phantom_profile::TcpSettings::send_buffer_size: core::option::Option<core::num::nonzero::NonZeroU32>
 impl phantom_profile::TcpSettings
@@ -1133,6 +1159,7 @@ impl core::convert::TryFrom<alloc::vec::Vec<phantom_profile::TrustAnchorOrder>> 
 pub type phantom_profile::TrustAnchorOrders::Error = phantom_profile::InvalidTlsSettings
 pub fn phantom_profile::TrustAnchorOrders::try_from(alloc::vec::Vec<phantom_profile::TrustAnchorOrder>) -> core::result::Result<Self, Self::Error>
 pub struct phantom_profile::UdpSettings
+pub phantom_profile::UdpSettings::option_policy: phantom_profile::SocketOptionPolicy
 pub phantom_profile::UdpSettings::port_randomization: bool
 pub struct phantom_profile::UnknownCipherSuite
 impl phantom_profile::UnknownCipherSuite

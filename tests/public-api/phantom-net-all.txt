@@ -378,6 +378,9 @@ pub phantom_net::http1::Http1UpgradeOutcome::Rejected(http::response::Response<p
 pub phantom_net::http1::Http1UpgradeOutcome::Upgraded(http::response::Response<phantom_net::http1::Http1Upgrade>)
 impl core::fmt::Debug for phantom_net::http1::Http1UpgradeOutcome
 pub fn phantom_net::http1::Http1UpgradeOutcome::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+#[non_exhaustive] pub enum phantom_net::http1::Http1WriteStrategy
+pub phantom_net::http1::Http1WriteStrategy::Automatic
+pub phantom_net::http1::Http1WriteStrategy::Queued
 pub struct phantom_net::http1::Http1Body
 impl core::fmt::Debug for phantom_net::http1::Http1Body
 pub fn phantom_net::http1::Http1Body::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -392,6 +395,7 @@ pub fn phantom_net::http1::Http1Body::size_hint(&self) -> http_body::size_hint::
 pub struct phantom_net::http1::Http1Connection
 impl phantom_net::http1::Http1Connection
 pub async fn phantom_net::http1::Http1Connection::connect<T>(T) -> core::result::Result<Self, phantom_net::http1::Http1Error> where T: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
+pub async fn phantom_net::http1::Http1Connection::connect_with_write_strategy<T>(T, phantom_net::http1::Http1WriteStrategy) -> core::result::Result<Self, phantom_net::http1::Http1Error> where T: tokio::io::async_read::AsyncRead + tokio::io::async_write::AsyncWrite + core::marker::Unpin + core::marker::Send + 'static
 pub fn phantom_net::http1::Http1Connection::early_data_alpn_changed(&self) -> bool
 pub async fn phantom_net::http1::Http1Connection::early_data_answered(&self)
 pub fn phantom_net::http1::Http1Connection::early_data_failure(&self) -> core::option::Option<phantom_net::http1::Http1TlsError>
@@ -459,6 +463,7 @@ pub fn phantom_net::http1::Http1TlsConnector::with_session_ticket_cache(&self, &
 pub fn phantom_net::http1::Http1TlsConnector::with_source_binding(self, phantom_net::SourceBinding) -> Self
 pub fn phantom_net::http1::Http1TlsConnector::with_tcp_connector(self, phantom_net::TcpConnector) -> Self
 pub fn phantom_net::http1::Http1TlsConnector::with_tcp_settings(self, &phantom_profile::tcp::TcpSettings) -> Self
+pub fn phantom_net::http1::Http1TlsConnector::with_write_strategy(self, phantom_net::http1::Http1WriteStrategy) -> Self
 pub struct phantom_net::http1::Http1Upgrade
 impl core::fmt::Debug for phantom_net::http1::Http1Upgrade
 pub fn phantom_net::http1::Http1Upgrade::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -561,6 +566,7 @@ pub fn phantom_net::http1_or_2::Http1Or2TlsConnector::source_binding(&self) -> c
 pub fn phantom_net::http1_or_2::Http1Or2TlsConnector::tcp_settings(&self) -> core::option::Option<&phantom_profile::tcp::TcpSettings>
 pub fn phantom_net::http1_or_2::Http1Or2TlsConnector::with_client_certificate(self, &phantom_net::ClientCertificate) -> Self
 pub fn phantom_net::http1_or_2::Http1Or2TlsConnector::with_host_resolver(self, phantom_net::host_resolver::HostResolver) -> Self
+pub fn phantom_net::http1_or_2::Http1Or2TlsConnector::with_http1_write_strategy(self, phantom_net::http1::Http1WriteStrategy) -> Self
 pub fn phantom_net::http1_or_2::Http1Or2TlsConnector::with_isolated_session_cache(&self) -> Self
 pub fn phantom_net::http1_or_2::Http1Or2TlsConnector::with_proxy_credential_cache(self, phantom_net::proxy::ProxyCredentialCache) -> Self
 pub fn phantom_net::http1_or_2::Http1Or2TlsConnector::with_session_ticket_cache(&self, &phantom_net::SessionTicketCacheOwner) -> core::result::Result<Self, phantom_net::TlsError>
@@ -1264,6 +1270,7 @@ pub fn phantom_net::proxy::HttpsProxyConnector::refresh_connections(&self)
 pub fn phantom_net::proxy::HttpsProxyConnector::session_ticket_cache(&self) -> core::option::Option<phantom_net::SessionTicketCache>
 pub fn phantom_net::proxy::HttpsProxyConnector::source_binding(&self) -> core::option::Option<&phantom_net::SourceBinding>
 pub fn phantom_net::proxy::HttpsProxyConnector::tcp_settings(&self) -> core::option::Option<&phantom_profile::tcp::TcpSettings>
+pub fn phantom_net::proxy::HttpsProxyConnector::with_client_certificate(self, &phantom_net::ClientCertificate) -> Self
 pub fn phantom_net::proxy::HttpsProxyConnector::with_host_resolver(self, phantom_net::host_resolver::HostResolver) -> Self
 pub fn phantom_net::proxy::HttpsProxyConnector::with_http2_proxy_pool(self, phantom_net::proxy::Http2ProxyPool) -> Self
 pub fn phantom_net::proxy::HttpsProxyConnector::with_http2_rejected_connect(self, phantom_profile::proxy_connect::Http2RejectedConnect) -> Self
@@ -1362,6 +1369,7 @@ pub fn phantom_net::request::InvalidOriginForm::fmt(&self, &mut core::fmt::Forma
 pub struct phantom_net::request::OriginForm(_)
 impl phantom_net::request::OriginForm
 pub fn phantom_net::request::OriginForm::as_str(&self) -> &str
+pub fn phantom_net::request::OriginForm::from_uri(&http::uri::Uri) -> core::result::Result<Self, phantom_net::request::InvalidOriginForm>
 pub fn phantom_net::request::OriginForm::parse(&str) -> core::result::Result<Self, phantom_net::request::InvalidOriginForm>
 pub struct phantom_net::request::RequestBody
 impl phantom_net::request::RequestBody
@@ -1436,6 +1444,7 @@ pub phantom_net::route::DirectTlsSetup::Ech(phantom_net::route::EchLookup<'a>)
 pub phantom_net::route::DirectTlsSetup::EchKeepingSlower
 pub phantom_net::route::DirectTlsSetup::EchKeepingSlower::family: &'a crate::tcp::AddressFamilyMemory
 pub phantom_net::route::DirectTlsSetup::EchKeepingSlower::lookup: phantom_net::route::EchLookup<'a>
+pub phantom_net::route::DirectTlsSetup::EchRetry(&'a phantom_net::route::EchRetry)
 pub phantom_net::route::DirectTlsSetup::KeepSlower(&'a crate::tcp::AddressFamilyMemory)
 impl core::fmt::Debug for phantom_net::route::DirectTlsSetup<'_>
 pub fn phantom_net::route::DirectTlsSetup<'_>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
@@ -1506,6 +1515,9 @@ pub fn phantom_net::route::ConnectedStream::poll_flush(core::pin::Pin<&mut Self>
 pub fn phantom_net::route::ConnectedStream::poll_shutdown(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>) -> core::task::poll::Poll<core::io::error::Result<()>>
 pub fn phantom_net::route::ConnectedStream::poll_write(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>, &[u8]) -> core::task::poll::Poll<core::io::error::Result<usize>>
 pub fn phantom_net::route::ConnectedStream::poll_write_vectored(core::pin::Pin<&mut Self>, &mut core::task::wake::Context<'_>, &[core::io::io_slice::IoSlice<'_>]) -> core::task::poll::Poll<core::io::error::Result<usize>>
+pub struct phantom_net::route::EchRetry(_)
+impl core::fmt::Debug for phantom_net::route::EchRetry
+pub fn phantom_net::route::EchRetry::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom_net::route::Endpoint<'a>
 pub phantom_net::route::Endpoint::host: &'a str
 pub phantom_net::route::Endpoint::port: u16
@@ -1597,6 +1609,7 @@ pub fn phantom_net::DestinationDenied::fmt(&self, &mut core::fmt::Formatter<'_>)
 pub struct phantom_net::DestinationPolicy(_)
 impl phantom_net::DestinationPolicy
 pub fn phantom_net::DestinationPolicy::from_fn(impl core::ops::function::Fn(core::net::socket_addr::SocketAddr) -> bool + core::marker::Send + core::marker::Sync + 'static) -> Self
+pub fn phantom_net::DestinationPolicy::public_only() -> Self
 impl core::fmt::Debug for phantom_net::DestinationPolicy
 pub fn phantom_net::DestinationPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom_net::FrozenSessionTicketCache<'a>
@@ -1715,6 +1728,7 @@ pub fn phantom_net::SourceBinding::with_interface(self, impl core::convert::Into
 pub struct phantom_net::TcpConnector(_)
 impl phantom_net::TcpConnector
 pub fn phantom_net::TcpConnector::from_fn<F, Fut>(F) -> Self where F: core::ops::function::Fn(phantom_net::ConnectTarget) -> Fut + core::marker::Send + core::marker::Sync + 'static, Fut: core::future::future::Future<Output = core::io::error::Result<phantom_net::route::ConnectedStream>> + core::marker::Send + 'static
+pub fn phantom_net::TcpConnector::unix_socket(impl core::convert::Into<std::path::PathBuf>) -> Self
 impl core::fmt::Debug for phantom_net::TcpConnector
 pub fn phantom_net::TcpConnector::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom_net::TcpSessionExportRecord
@@ -1756,6 +1770,7 @@ pub fn phantom_net::TlsConnectionInfo::fmt(&self, &mut core::fmt::Formatter<'_>)
 pub struct phantom_net::TlsError
 impl phantom_net::TlsError
 pub const fn phantom_net::TlsError::ech_failure(&self) -> core::option::Option<phantom_net::EchFailure>
+pub fn phantom_net::TlsError::ech_retry(&self) -> core::option::Option<&phantom_net::route::EchRetry>
 pub fn phantom_net::TlsError::kind(&self) -> phantom_net::TlsErrorKind
 impl core::convert::From<phantom_net::TlsError> for phantom_net::http1::Http1TlsError
 pub fn phantom_net::http1::Http1TlsError::from(phantom_net::TlsError) -> Self
