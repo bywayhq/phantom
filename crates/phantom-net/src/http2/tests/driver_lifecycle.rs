@@ -145,7 +145,7 @@ async fn cross_thread_body_poll_uses_originating_dispatcher() -> TestResult<()> 
             std::thread::spawn(move || {
                 let dispatch = Dispatch::new(thread_subscriber);
                 dispatcher::with_default(&dispatch, || {
-                    let mut body = Box::pin(body);
+                    let mut body = std::pin::pin!(body);
                     let mut context = Context::from_waker(Waker::noop());
                     let _ = body.as_mut().poll_frame(&mut context);
                 });
@@ -201,7 +201,7 @@ async fn cancelled_response_head_records_outcome_once() -> TestResult<()> {
 fn polling_outside_tokio_returns_runtime_unavailable() -> TestResult<()> {
     let (client, _server) = duplex(64);
     let settings = v154_http2();
-    let mut request = Box::pin(send_once(client, {
+    let mut request = std::pin::pin!(send_once(client, {
         let settings = settings.clone();
         let method = http::Method::GET;
         let authority = "example.test";

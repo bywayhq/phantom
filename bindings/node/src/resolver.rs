@@ -527,10 +527,10 @@ mod tests {
         owner
             .subscribe(move || available.swap(false, Ordering::AcqRel))
             .map_err(io::Error::other)?;
-        let mut active = Box::pin(Arc::clone(&owner).resolve("claimed.test".into()));
+        let mut active = std::pin::pin!(Arc::clone(&owner).resolve("claimed.test".into()));
         poll_pending(active.as_mut());
         let claimed = owner.take().ok_or_else(|| io::Error::other("no lookup"))?;
-        let mut queued = Box::pin(Arc::clone(&owner).resolve("queued.test".into()));
+        let mut queued = std::pin::pin!(Arc::clone(&owner).resolve("queued.test".into()));
 
         let mut context = Context::from_waker(Waker::noop());
         for result in [

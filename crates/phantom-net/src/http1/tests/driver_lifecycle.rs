@@ -374,7 +374,7 @@ impl AsyncWrite for PanicReadStream {
 #[test]
 fn polling_outside_tokio_returns_runtime_unavailable() -> TestResult {
     let (client, _server) = duplex(64);
-    let mut request = Box::pin(send_once(client, {
+    let mut request = std::pin::pin!(send_once(client, {
         let method = http::Method::GET;
         let target = target()?;
         let headers = vec![host()];

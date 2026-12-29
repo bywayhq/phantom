@@ -235,8 +235,9 @@ fn logical_error_phase_resumes_after_actual_host_handback() -> Result<(), Failur
         };
         drop(request);
 
-        let mut error =
-            Box::pin(global.logical_hook(operation, invocation(4, Some(Failure::new("timeout")))));
+        let mut error = std::pin::pin!(
+            global.logical_hook(operation, invocation(4, Some(Failure::new("timeout"))))
+        );
         assert!(error.as_mut().poll(&mut context).is_pending());
         global.reply_callback(operation, ticket, 2, CallbackReply::Logical)?;
         assert!(error.as_mut().poll(&mut context).is_pending());

@@ -151,7 +151,7 @@ fn change_before_wait_is_observed_without_a_notification_permit() -> TestResult 
     let wake = Arc::new(WakeCount::default());
     let waker = Waker::from(wake);
     let mut context = Context::from_waker(&waker);
-    let mut changed = Box::pin(dirty.changed_since(before));
+    let mut changed = std::pin::pin!(dirty.changed_since(before));
     assert_eq!(
         changed.as_mut().poll(&mut context),
         Poll::Ready(Ok(dirty.observed()?))
@@ -167,7 +167,7 @@ fn installed_waiter_wakes_for_change_and_repeated_waits_do_not_lose_edges() -> T
     let mut context = Context::from_waker(&waker);
     for _ in 0..3 {
         let previous = dirty.observed()?;
-        let mut changed = Box::pin(dirty.changed_since(previous));
+        let mut changed = std::pin::pin!(dirty.changed_since(previous));
         assert!(changed.as_mut().poll(&mut context).is_pending());
         let before = wake.0.load(Ordering::Relaxed);
         dirty.mark();
@@ -187,7 +187,7 @@ fn terminal_worker_failure_wakes_waiters_and_overrides_pending_dirty_generation(
     let wake = Arc::new(WakeCount::default());
     let waker = Waker::from(Arc::clone(&wake));
     let mut context = Context::from_waker(&waker);
-    let mut changed = Box::pin(dirty.changed_since(previous));
+    let mut changed = std::pin::pin!(dirty.changed_since(previous));
     assert!(changed.as_mut().poll(&mut context).is_pending());
     dirty.mark();
     let error = WatchError::native("RegNotifyChangeKeyValue", 5);
@@ -204,7 +204,7 @@ fn orderly_shutdown_wakes_waiters_and_does_not_offer_a_new_valid_snapshot() -> T
     let previous = dirty.observed()?;
     let waker = Waker::from(Arc::new(WakeCount::default()));
     let mut context = Context::from_waker(&waker);
-    let mut changed = Box::pin(dirty.changed_since(previous));
+    let mut changed = std::pin::pin!(dirty.changed_since(previous));
     assert!(changed.as_mut().poll(&mut context).is_pending());
     dirty.finish(Ok(()))?;
     assert!(matches!(
@@ -343,7 +343,7 @@ fn tokens_from_another_owner_cannot_validate_a_new_owner_with_the_same_counter()
     assert_ne!(previous, second.observed()?);
     let waker = Waker::from(Arc::new(WakeCount::default()));
     let mut context = Context::from_waker(&waker);
-    let mut changed = Box::pin(second.changed_since(previous));
+    let mut changed = std::pin::pin!(second.changed_since(previous));
     assert!(matches!(
         changed.as_mut().poll(&mut context),
         Poll::Ready(Err(WatchError {
@@ -443,7 +443,7 @@ fn terminal_before_blocked_cancel(unwind: bool) -> TestResult {
         assert_eq!(dirty.observed(), Err(expected));
         let waker = Waker::from(Arc::new(WakeCount::default()));
         let mut context = Context::from_waker(&waker);
-        let mut changed = Box::pin(dirty.changed_since(previous));
+        let mut changed = std::pin::pin!(dirty.changed_since(previous));
         assert_eq!(
             changed.as_mut().poll(&mut context),
             Poll::Ready(Err(expected))

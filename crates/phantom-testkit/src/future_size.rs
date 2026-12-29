@@ -13,9 +13,9 @@
 //! operation, such as one that traces a whole connection setup, takes it as
 //! `Pin<&mut F>`, which the caller makes with `std::pin::pin!`.
 //!
-//! A future over [`FUTURE_BUDGET`](crate::future_size::FUTURE_BUDGET), or a
+//! A future over [`FUTURE_BUDGET`], or a
 //! setup future over
-//! [`SETUP_FUTURE_BUDGET`](crate::future_size::SETUP_FUTURE_BUDGET), should
+//! [`SETUP_FUTURE_BUDGET`], should
 //! box a cold or large branch (`Box::pin`) instead of holding it inline.
 
 /// The largest future, in bytes, that a function on a request path may

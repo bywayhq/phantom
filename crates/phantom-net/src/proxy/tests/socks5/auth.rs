@@ -177,7 +177,7 @@ async fn invalid_authentication_fails_before_stream_or_proxy_io() -> TestResult 
 
 #[test]
 fn invalid_authentication_precedes_local_dns_and_runtime_checks() -> TestResult {
-    let mut future = Box::pin(socks5_tunnel_local_dns(
+    let mut future = std::pin::pin!(socks5_tunnel_local_dns(
         Dialer::default(),
         "proxy.invalid",
         1080,

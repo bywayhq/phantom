@@ -106,7 +106,7 @@ async fn cancelling_a_waiting_warmup_releases_its_connect_turn() -> TestResult {
     assert!(poll_once(warmup.as_mut()).is_none());
     drop(warmup);
     drop(turn);
-    let mut next = Box::pin(entry.connect_turn(location));
+    let mut next = std::pin::pin!(entry.connect_turn(location));
     let next = poll_once(next.as_mut()).ok_or("cancelled warmup retained the connect turn")?;
     drop(next);
     assert!(entry.lock_slots().connections.is_empty());

@@ -341,8 +341,12 @@ case "${1:-}" in
       vendor/quinn-proto/src/tests/quic_v2.rs \
       vendor/quinn-proto/src/transport_parameters.rs \
       vendor/quinn-proto/src/transport_parameters/tests.rs
+    # Clippy 1.101 added these two lints after the vendored release; they
+    # fire in the unmodified upstream layout.
     cargo clippy --manifest-path vendor/quinn-proto/Cargo.toml \
-      --all-targets --locked -- -D warnings
+      --all-targets --locked -- -D warnings \
+      -A clippy::items_after_test_module \
+      -A clippy::extend_with_drain
     cargo check --manifest-path vendor/quinn-proto/Cargo.toml \
       --no-default-features --locked
     cargo test --manifest-path vendor/quinn-proto/Cargo.toml \
@@ -370,7 +374,8 @@ case "${1:-}" in
     cargo clippy --manifest-path vendor/h3/Cargo.toml \
       --workspace --all-targets --all-features --locked -- \
       -D warnings \
-      -A clippy::needless_range_loop
+      -A clippy::needless_range_loop \
+      -A clippy::items_after_test_module
     cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 \
       --locked client::builder::tests
     cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 \
