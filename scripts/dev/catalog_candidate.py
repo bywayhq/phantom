@@ -48,7 +48,9 @@ class Platform:
 
     @property
     def base_selector(self):
-        # The row whose build each pinned baseline records.
+        # A new row takes its components and templates from this one. The row
+        # of the build each pinned baseline records composes the same
+        # components for every layer in REUSE.
         return f"chrome-156-{self.slug}"
 
     def release(self, operating_system):
@@ -58,6 +60,9 @@ class Platform:
             return None
         if self.slug == "macos":
             return f"macos-{match[1]}-arm64"
+        if self.slug == "linux":
+            # Name the distribution release, as the authored Linux rows do.
+            return f"ubuntu-{match[1]}"
         # A hosted runner is Windows Server. Record that release, as the hosted
         # Edge row does, and never the Windows 11 release sharing its kernel.
         return f"windows-{match[1].lower().replace(' ', '-')}-{match[2]}"
@@ -88,6 +93,17 @@ PLATFORMS = {
                 r"(?:Microsoft )?Windows (Server [0-9]{4}|[0-9]{2}) [A-Za-z0-9]+ "
                 r"10\.0\.([0-9]{5})(?:\.[0-9]+)? x64"
             ),
+        ),
+        Platform(
+            key="linux-x64",
+            name="Linux",
+            machine="x86_64",
+            slug="linux",
+            catalog="Linux",
+            architecture="x86_64",
+            # PRETTY_NAME from os-release on a hosted Ubuntu runner, such as
+            # "Ubuntu 24.04.5 LTS", then the machine.
+            operating_system=(r"Ubuntu ([0-9]{2}\.[0-9]{2}(?:\.[0-9]+)?) LTS x86_64"),
         ),
     )
 }
