@@ -1,5 +1,5 @@
 diff --git a/h3/src/client/stream.rs b/h3/src/client/stream.rs
-index 37e4b7d10..ccc5b6559 100644
+index 37e4b7d..ccc5b65 100644
 --- a/h3/src/client/stream.rs
 +++ b/h3/src/client/stream.rs
 @@ -176,7 +176,7 @@ where
@@ -21,12 +21,12 @@ index 37e4b7d10..ccc5b6559 100644
                          code: Code::H3_MESSAGE_ERROR,
                          reason: "Received malformed header".to_string(),
 diff --git a/h3/src/proto/headers.rs b/h3/src/proto/headers.rs
-index fbd89bc5c..17c7daee6 100644
+index 1605757..5add476 100644
 --- a/h3/src/proto/headers.rs
 +++ b/h3/src/proto/headers.rs
 @@ -129,6 +129,12 @@ impl Header {
      }
-
+ 
      pub fn into_request_parts(self) -> Result<RequestParts, HeaderError> {
 +        if self.pseudo.status.is_some() {
 +            return Err(HeaderError::InvalidHeaderName(
@@ -35,7 +35,7 @@ index fbd89bc5c..17c7daee6 100644
 +        }
 +
          let mut uri = Uri::builder();
-
+ 
          if let Some(path) = self.pseudo.path {
 @@ -178,6 +184,20 @@ impl Header {
      pub fn into_response_parts(
@@ -69,32 +69,9 @@ index fbd89bc5c..17c7daee6 100644
          let ordered = self.ordered_fields.take().map(OrderedHeaders::new);
          Ok((self.into_fields(), ordered))
      }
-@@ -333,6 +357,22 @@ impl TryFrom<Vec<HeaderField>> for Header {
-
-         for field in headers.into_iter() {
-             let (name, value, sensitive) = field.into_parts();
-+            let duplicate = match name.as_ref() {
-+                b":method" => pseudo.method.is_some(),
-+                b":scheme" => pseudo.scheme.is_some(),
-+                b":authority" => pseudo.authority.is_some(),
-+                b":path" => pseudo.path.is_some(),
-+                b":status" => pseudo.status.is_some(),
-+                b":protocol" => pseudo.protocol.is_some(),
-+                _ => false,
-+            };
-+            if duplicate {
-+                return Err(HeaderError::InvalidHeaderName(format!(
-+                    "duplicate pseudo-header {}",
-+                    String::from_utf8_lossy(&name)
-+                )));
-+            }
-+
-             match Field::parse(name, value)? {
-                 //= https://www.rfc-editor.org/rfc/rfc9114#section-4.3
-                 //# Any request or response that contains a
-@@ -427,6 +467,20 @@ impl Field {
+@@ -448,6 +472,20 @@ impl Field {
          //# treated as malformed.
-
+ 
          if name[0] != b':' {
 +            if matches!(
 +                name,
@@ -113,7 +90,7 @@ index fbd89bc5c..17c7daee6 100644
              return Ok(Field::Header((
                  HeaderName::from_lowercase(name).map_err(|_| HeaderError::invalid_name(name))?,
                  HeaderValue::from_bytes(value.as_ref())
-@@ -1233,4 +1287,178 @@ mod tests {
+@@ -1324,4 +1362,178 @@ mod tests {
              Err(HeaderError::PseudoAfterRegularField)
          );
      }
@@ -293,13 +270,13 @@ index fbd89bc5c..17c7daee6 100644
 +    }
  }
 diff --git a/h3/src/tests/received_trailers.rs b/h3/src/tests/received_trailers.rs
-index fdd218a37..d1ec15478 100644
+index fdd218a..d1ec154 100644
 --- a/h3/src/tests/received_trailers.rs
 +++ b/h3/src/tests/received_trailers.rs
 @@ -315,6 +315,46 @@ async fn decoded_trailer_limit_is_inclusive_and_does_not_publish_a_prefix() {
      .await;
  }
-
+ 
 +#[tokio::test]
 +async fn malformed_response_fields_reset_only_the_affected_stream() {
 +    bounded(async {

@@ -1,8 +1,8 @@
 diff --git a/h3/src/client/builder.rs b/h3/src/client/builder.rs
-index 96a5610..3b78711 100644
+index 0215912..d70ef79 100644
 --- a/h3/src/client/builder.rs
 +++ b/h3/src/client/builder.rs
-@@ -152,9 +152,11 @@ impl Builder {
+@@ -167,9 +167,11 @@ impl Builder {
          let conn_state = Arc::new(shared);
  
          let inner = ConnectionInner::new(quic, conn_state.clone(), self.config).await?;
@@ -15,7 +15,7 @@ index 96a5610..3b78711 100644
              sender_count: Arc::new(AtomicUsize::new(1)),
              send_grease_frame: self.config.send_grease,
 diff --git a/h3/src/client/connection.rs b/h3/src/client/connection.rs
-index 362a61d..542dd9e 100644
+index 5099a99..542dd9e 100644
 --- a/h3/src/client/connection.rs
 +++ b/h3/src/client/connection.rs
 @@ -113,6 +113,7 @@ where
@@ -44,7 +44,7 @@ index 362a61d..542dd9e 100644
 +
          let request_stream = RequestStream {
              inner: connection::RequestStream::new(
--                FrameStream::new(BufRecvStream::new(stream)),
+-                FrameStream::with_shared(BufRecvStream::new(stream), self.conn_state.clone()),
 +                frame_stream,
                  self.max_field_section_size,
                  self.conn_state.clone(),
@@ -262,7 +262,7 @@ index b1a9641..ca58ce4 100644
      }
  }
 diff --git a/h3/src/connection.rs b/h3/src/connection.rs
-index f241da2..3352ad2 100644
+index f2e8c5b..cb4e355 100644
 --- a/h3/src/connection.rs
 +++ b/h3/src/connection.rs
 @@ -10,7 +10,6 @@ use futures_util::{future, ready};
@@ -342,7 +342,7 @@ index f241da2..3352ad2 100644
      fn opened_critical_stream(
          conn: &mut C,
          name: &str,
-@@ -629,17 +641,25 @@ where
+@@ -636,17 +648,25 @@ where
              let allowed =
                  (MAX_QPACK_STREAM_BYTES_PER_POLL - encoder_processed).min(bytes.remaining());
              let mut limited = bytes.take(allowed);
@@ -379,7 +379,7 @@ index f241da2..3352ad2 100644
              }
              encoder_processed += allowed;
              if !self
-@@ -651,14 +671,6 @@ where
+@@ -658,14 +678,6 @@ where
              {
                  self.qpack_streams.encoder_pending = None;
              }
@@ -394,7 +394,7 @@ index f241da2..3352ad2 100644
          }
  
          let mut decoder_processed = 0;
-@@ -710,12 +722,21 @@ where
+@@ -717,12 +729,21 @@ where
              cx.waker().wake_by_ref();
          }
  
@@ -418,7 +418,7 @@ index f241da2..3352ad2 100644
                  Poll::Ready(Err(error)) => {
                      return Poll::Ready(Err(self.handle_qpack_stream_error("decoder", error)));
                  }
-@@ -860,6 +881,11 @@ where
+@@ -867,6 +888,11 @@ where
                      ),
                  )));
              }
@@ -430,7 +430,7 @@ index f241da2..3352ad2 100644
              Err(FrameStreamError::Proto(frame_error)) => {
                  return Poll::Ready(Err(self.handle_connection_error(
                      InternalConnectionError::got_frame_error(frame_error),
-@@ -1144,6 +1170,64 @@ impl<S, B> RequestStream<S, B>
+@@ -1138,6 +1164,64 @@ impl<S, B> RequestStream<S, B>
  where
      S: quic::RecvStream,
  {
@@ -495,7 +495,7 @@ index f241da2..3352ad2 100644
      /// Receive some of the request/response body.
      #[cfg_attr(feature = "tracing", instrument(skip_all, level = "trace"))]
      pub fn poll_recv_data(
-@@ -1153,11 +1237,15 @@ where
+@@ -1147,11 +1231,15 @@ where
          if !self.stream.has_data() {
              match ready!(self.stream.poll_next(cx)) {
                  Err(frame_stream_error) => {
@@ -513,7 +513,7 @@ index f241da2..3352ad2 100644
                  Ok(Some(Frame::Headers(encoded))) => {
                      self.trailers = Some(encoded);
                      // Received trailers, no more data expected
-@@ -1198,9 +1286,11 @@ where
+@@ -1192,9 +1280,11 @@ where
              };
          }
  
@@ -528,7 +528,7 @@ index f241da2..3352ad2 100644
      }
  
      /// Poll receive trailers.
-@@ -1209,16 +1299,20 @@ where
+@@ -1203,16 +1293,20 @@ where
          &mut self,
          cx: &mut Context<'_>,
      ) -> Poll<Result<Option<HeaderMap>, StreamError>> {
@@ -552,7 +552,7 @@ index f241da2..3352ad2 100644
                  Ok(Some(Frame::Headers(encoded))) => encoded,
                  Ok(Some(other_frame)) => {
                      //= https://www.rfc-editor.org/rfc/rfc9114#section-4.1
-@@ -1262,9 +1356,10 @@ where
+@@ -1256,9 +1350,10 @@ where
  
              match self.stream.poll_next(cx) {
                  Poll::Ready(Err(frame_stream_error)) => {
@@ -564,7 +564,7 @@ index f241da2..3352ad2 100644
                  }
                  Poll::Ready(Ok(Some(trailing_frame))) => {
                      // Received a known frame after trailers -> fail.
-@@ -1285,45 +1380,32 @@ where
+@@ -1279,45 +1374,32 @@ where
              }
          }
  
@@ -680,39 +680,29 @@ index 93193e2..081a940 100644
      }
  }
 diff --git a/h3/src/frame.rs b/h3/src/frame.rs
-index f9efc57..7b1bced 100644
+index 214be9c..a6ed02d 100644
 --- a/h3/src/frame.rs
 +++ b/h3/src/frame.rs
-@@ -1,4 +1,7 @@
--use std::task::{Context, Poll};
-+use std::{
-+    sync::{Arc, Weak},
-+    task::{Context, Poll},
-+};
- 
- use bytes::Buf;
- 
-@@ -8,8 +11,13 @@ use tracing::trace;
+@@ -11,9 +11,13 @@ use tracing::trace;
  use crate::error::Code;
- use crate::proto::frame::SettingsError;
+ use crate::proto::frame::{FrameType, SettingsError};
  use crate::proto::push::InvalidPushId;
 +use crate::qpack::{
 +    DecoderState, ReadAheadLease as QpackReadAheadLease, RequestGuard as QpackRequestGuard,
 +    RuntimeError as QpackRuntimeError, Section as QpackSection,
 +};
  use crate::quic::{InvalidStreamId, StreamErrorIncoming};
+ use crate::shared_state::SharedState;
 -use crate::stream::{BufRecvStream, WriteBuf};
-+use crate::shared_state::SharedState;
 +use crate::stream::{BoundedRead, BufRecvStream, WriteBuf};
  use crate::{
      buf::BufList,
      proto::{
-@@ -25,17 +33,54 @@ pub struct FrameStream<S, B> {
-     // Already read data from the stream
-     decoder: FrameDecoder,
-     remaining_data: usize,
+@@ -31,8 +35,17 @@ pub struct FrameStream<S, B> {
+     // None denotes a payload that runs until the stream ends.
+     remaining_data: Option<u64>,
+     shared: Arc<SharedState>,
 +    qpack_decoder: Option<Arc<DecoderState>>,
-+    shared: Weak<SharedState>,
 +    header_section: Option<QpackSection>,
 +    request_guard: Option<QpackRequestGuard>,
 +    read_ahead: Option<QpackReadAheadLease>,
@@ -725,16 +715,20 @@ index f9efc57..7b1bced 100644
 +
  impl<S, B> FrameStream<S, B> {
      pub fn new(stream: BufRecvStream<S, B>) -> Self {
-         Self {
-             stream,
+         Self::with_shared(stream, Arc::default())
+@@ -44,6 +57,10 @@ impl<S, B> FrameStream<S, B> {
              decoder: FrameDecoder::default(),
-             remaining_data: 0,
+             remaining_data: Some(0),
+             shared,
 +            qpack_decoder: None,
-+            shared: Weak::new(),
 +            header_section: None,
 +            request_guard: None,
 +            read_ahead: None,
          }
+     }
+ 
+@@ -51,6 +68,28 @@ impl<S, B> FrameStream<S, B> {
+         self.shared = shared;
      }
  
 +    pub(crate) fn new_request(
@@ -750,9 +744,9 @@ index f9efc57..7b1bced 100644
 +        Ok(Self {
 +            stream,
 +            decoder: FrameDecoder::default(),
-+            remaining_data: 0,
++            remaining_data: Some(0),
++            shared: Arc::clone(shared),
 +            qpack_decoder: Some(qpack_decoder),
-+            shared: Arc::downgrade(shared),
 +            header_section: None,
 +            request_guard: Some(request_guard),
 +            read_ahead: None,
@@ -762,18 +756,19 @@ index f9efc57..7b1bced 100644
      /// Unwraps the Framed streamer and returns the underlying stream **without** data loss for
      /// partially received/read frames.
      pub fn into_inner(self) -> BufRecvStream<S, B> {
-@@ -64,12 +109,42 @@ where
-         &mut self,
+@@ -87,6 +126,7 @@ where
          cx: &mut Context<'_>,
+         require_settings: bool,
      ) -> Poll<Result<Option<Frame<PayloadLen>>, FrameStreamError>> {
 +        self.release_drained_read_ahead();
-         assert!(
-             self.remaining_data == 0,
-             "There is still data to read, please call poll_data() until it returns None."
-         );
- 
-         loop {
-+            if self.header_section.is_none() {
+         if matches!(self.remaining_data, Some(1..)) && self.is_eos() {
+             return Poll::Ready(Err(FrameStreamError::UnexpectedEnd));
+         }
+@@ -99,6 +139,36 @@ where
+         let mut steps = 64;
+         let mut skip_bytes = 256 * 1024;
+         while steps > 0 && skip_bytes > 0 {
++            if self.header_section.is_none() && self.decoder.skip_remaining == 0 {
 +                if let Some(qpack_decoder) = self.qpack_decoder.as_ref() {
 +                    let header_len = {
 +                        let mut cursor = self.stream.buf_mut().cursor();
@@ -784,7 +779,7 @@ index f9efc57..7b1bced 100644
 +                            self.header_section = Some(
 +                                qpack_decoder
 +                                    .reserve(
-+                                        self.shared.clone(),
++                                        Arc::downgrade(&self.shared),
 +                                        self.stream.recv_id().into_inner(),
 +                                        encoded_bytes,
 +                                    )
@@ -792,41 +787,46 @@ index f9efc57..7b1bced 100644
 +                            );
 +                        }
 +                        Ok(None) | Err(frame::FrameError::Incomplete(_)) => {}
-+                        Err(frame::FrameError::ExcessiveLoad(size)) => {
-+                            return Poll::Ready(Err(FrameStreamError::ExcessiveLoad(format!(
-+                                "frame payload length {size} is not representable"
-+                            ))));
++                        Err(frame::FrameError::ExcessiveLoad) => {
++                            return Poll::Ready(Err(FrameStreamError::Proto(
++                                FrameProtocolError::ExcessiveLoad,
++                            )));
 +                        }
 +                        Err(_) => {}
 +                    }
 +                }
 +            }
 +
-             match self.decoder.decode(self.stream.buf_mut())? {
-                 Some(Frame::Data(PayloadLen(len))) => {
-                     self.remaining_data = len;
-@@ -83,7 +158,11 @@ where
++            let buffered = self.stream.buf().remaining();
+             match self.decoder.decode(
+                 self.stream.buf_mut(),
+                 &self.shared,
+@@ -119,8 +189,15 @@ where
                  None => {}
              }
  
--            match self.try_recv(cx)? {
-+            if self.decoder.expected.is_none() && self.stream.buf().has_remaining() {
++            // The decoder returns after each unknown frame so that a following
++            // HEADERS section is reserved above before it is decoded.
++            let buffered_now = self.stream.buf().remaining();
++            if buffered_now != 0 && buffered_now < buffered {
 +                continue;
 +            }
 +
+             steps -= 1;
+-            match self.try_recv(cx)? {
 +            match self.try_recv_frame(cx)? {
                  // Received a chunk but the frame is incomplete, poll until we get `Pending`.
                  Poll::Ready(false) => continue,
                  Poll::Pending => return Poll::Pending,
-@@ -118,6 +197,7 @@ where
-             Poll::Pending => false,
-         };
-         let data = self.stream.buf_mut().take_chunk(self.remaining_data);
+@@ -163,6 +240,7 @@ where
+                 .and_then(|len| usize::try_from(len).ok())
+                 .unwrap_or(usize::MAX),
+         );
 +        self.release_drained_read_ahead();
  
-         match (data, end) {
-             (None, true) => Poll::Ready(Ok(None)),
-@@ -138,6 +218,7 @@ where
+         match (data, end, self.remaining_data) {
+             (None, true, None) => Poll::Ready(Ok(None)),
+@@ -187,6 +265,7 @@ where
      /// Stops the underlying stream with the provided error code
      pub(crate) fn stop_sending(&mut self, error_code: Code) {
          self.stream.stop_sending(error_code.into());
@@ -834,8 +834,8 @@ index f9efc57..7b1bced 100644
      }
  
      pub(crate) fn has_data(&self) -> bool {
-@@ -148,6 +229,94 @@ where
-         self.stream.is_eos() && !self.stream.buf().has_remaining()
+@@ -199,6 +278,94 @@ where
+             && !self.stream.buf().has_remaining()
      }
  
 +    pub(crate) fn take_header_section(&mut self) -> Option<QpackSection> {
@@ -929,7 +929,7 @@ index f9efc57..7b1bced 100644
      fn try_recv(&mut self, cx: &mut Context<'_>) -> Poll<Result<bool, FrameStreamError>> {
          if self.stream.is_eos() {
              return Poll::Ready(Ok(true));
-@@ -159,6 +328,35 @@ where
+@@ -210,6 +377,35 @@ where
          }
      }
  
@@ -965,12 +965,11 @@ index f9efc57..7b1bced 100644
      pub fn id(&self) -> StreamId {
          self.stream.recv_id()
      }
-@@ -202,11 +400,21 @@ where
-                 stream: send,
+@@ -254,12 +450,20 @@ where
                  decoder: FrameDecoder::default(),
-                 remaining_data: 0,
+                 remaining_data: Some(0),
+                 shared: self.shared.clone(),
 +                qpack_decoder: None,
-+                shared: Weak::new(),
 +                header_section: None,
 +                request_guard: None,
 +                read_ahead: None,
@@ -979,153 +978,37 @@ index f9efc57..7b1bced 100644
                  stream: recv,
                  decoder: self.decoder,
                  remaining_data: self.remaining_data,
+                 shared: self.shared,
 +                qpack_decoder: self.qpack_decoder,
-+                shared: self.shared,
 +                header_section: self.header_section,
 +                request_guard: self.request_guard,
 +                read_ahead: self.read_ahead,
              },
          )
      }
-@@ -222,77 +430,70 @@ impl FrameDecoder {
-         &mut self,
-         src: &mut BufList<B>,
-     ) -> Result<Option<Frame<PayloadLen>>, FrameStreamError> {
--        // Decode in a loop since we ignore unknown frames, and there may be
--        // other frames already in our BufList.
--        loop {
--            if !src.has_remaining() {
-+        // Unknown frames return control to `FrameStream` so it can reserve a
-+        // following HEADERS section before decoding it.
-+        if !src.has_remaining() {
-+            return Ok(None);
-+        }
-+
-+        if let Some(min) = self.expected {
-+            if src.remaining() < min {
-                 return Ok(None);
+@@ -292,6 +496,11 @@ impl FrameDecoder {
+                 src.advance(len as usize);
+                 self.skip_remaining -= len;
+                 *skip_bytes -= len as usize;
++                if self.skip_remaining == 0 {
++                    // Let `FrameStream` reserve a following HEADERS section
++                    // before it is decoded.
++                    return Ok(None);
++                }
+                 continue;
              }
-+        }
  
--            if let Some(min) = self.expected {
--                if src.remaining() < min {
--                    return Ok(None);
--                }
--            }
-+        let (pos, decoded) = {
-+            let mut cur = src.cursor();
-+            let decoded = Frame::decode(&mut cur);
-+            (cur.position(), decoded)
-+        };
- 
--            let (pos, decoded) = {
--                let mut cur = src.cursor();
--                let decoded = Frame::decode(&mut cur);
--                (cur.position(), decoded)
--            };
--
--            match decoded {
--                Err(frame::FrameError::UnknownFrame(_ty)) => {
--                    //= https://www.rfc-editor.org/rfc/rfc9114#section-4.1
--                    //# Frames of unknown types (Section 9), including reserved frames
--                    //# (Section 7.2.8) MAY be sent on a request or push stream before,
--                    //# after, or interleaved with other frames described in this section.
--                    //= https://www.rfc-editor.org/rfc/rfc9114#section-7.2.8
--                    //# Endpoints MUST
--                    //# NOT consider these frames to have any meaning upon receipt.
--                    #[cfg(feature = "tracing")]
--                    trace!("ignore unknown frame type {:#x}", _ty);
--
--                    src.advance(pos);
--                    self.expected = None;
--                    continue;
--                }
--                Err(frame::FrameError::Incomplete(min)) => {
--                    self.expected = Some(min);
--                    return Ok(None);
--                }
--                Ok(frame) => {
--                    src.advance(pos);
--                    self.expected = None;
--                    return Ok(Some(frame));
--                }
--                // -------------- Map the error Values --------------
--                Err(frame::FrameError::InvalidStreamId(e)) => {
--                    return Err(FrameStreamError::Proto(
--                        FrameProtocolError::InvalidStreamId(e),
--                    ));
--                }
--                Err(frame::FrameError::InvalidPushId(e)) => {
--                    return Err(FrameStreamError::Proto(FrameProtocolError::InvalidPushId(
--                        e,
--                    )));
--                }
--                Err(frame::FrameError::Settings(e)) => {
--                    return Err(FrameStreamError::Proto(FrameProtocolError::Settings(e)));
--                }
--                Err(frame::FrameError::UnsupportedFrame(ty)) => {
--                    return Err(FrameStreamError::Proto(FrameProtocolError::ForbiddenFrame(
--                        ty,
--                    )));
--                }
--                Err(frame::FrameError::InvalidFrameValue) => {
--                    return Err(FrameStreamError::Proto(
--                        FrameProtocolError::InvalidFrameValue,
--                    ));
--                }
--                Err(frame::FrameError::Malformed) => {
--                    return Err(FrameStreamError::Proto(FrameProtocolError::Malformed));
--                }
-+        match decoded {
-+            Err(frame::FrameError::UnknownFrame(_ty)) => {
-+                //= https://www.rfc-editor.org/rfc/rfc9114#section-4.1
-+                //# Frames of unknown types (Section 9), including reserved frames
-+                //# (Section 7.2.8) MAY be sent on a request or push stream before,
-+                //# after, or interleaved with other frames described in this section.
-+                //= https://www.rfc-editor.org/rfc/rfc9114#section-7.2.8
-+                //# Endpoints MUST
-+                //# NOT consider these frames to have any meaning upon receipt.
-+                #[cfg(feature = "tracing")]
-+                trace!("ignore unknown frame type {:#x}", _ty);
-+
-+                src.advance(pos);
-+                self.expected = None;
-+                Ok(None)
-+            }
-+            Err(frame::FrameError::Incomplete(min)) => {
-+                self.expected = Some(min);
-+                Ok(None)
-+            }
-+            Ok(frame) => {
-+                src.advance(pos);
-+                self.expected = None;
-+                Ok(Some(frame))
-+            }
-+            // -------------- Map the error Values --------------
-+            Err(frame::FrameError::InvalidStreamId(e)) => Err(FrameStreamError::Proto(
-+                FrameProtocolError::InvalidStreamId(e),
-+            )),
-+            Err(frame::FrameError::InvalidPushId(e)) => Err(FrameStreamError::Proto(
-+                FrameProtocolError::InvalidPushId(e),
-+            )),
-+            Err(frame::FrameError::Settings(e)) => {
-+                Err(FrameStreamError::Proto(FrameProtocolError::Settings(e)))
-+            }
-+            Err(frame::FrameError::UnsupportedFrame(ty)) => Err(FrameStreamError::Proto(
-+                FrameProtocolError::ForbiddenFrame(ty),
-+            )),
-+            Err(frame::FrameError::InvalidFrameValue) => Err(FrameStreamError::Proto(
-+                FrameProtocolError::InvalidFrameValue,
-+            )),
-+            Err(frame::FrameError::ExcessiveLoad(size)) => Err(FrameStreamError::ExcessiveLoad(
-+                format!("frame payload length {size} is not representable"),
-+            )),
-+            Err(frame::FrameError::Malformed) => {
-+                Err(FrameStreamError::Proto(FrameProtocolError::Malformed))
-             }
-         }
-     }
-@@ -304,6 +505,7 @@ pub enum FrameStreamError {
+@@ -344,6 +553,9 @@ impl FrameDecoder {
+                     src.advance(pos);
+                     self.expected = None;
+                     self.skip_remaining = len;
++                    if len == 0 {
++                        return Ok(None);
++                    }
+                 }
+                 Err(frame::FrameError::ExcessiveLoad) => {
+                     return Err(FrameStreamError::Proto(FrameProtocolError::ExcessiveLoad));
+@@ -396,6 +608,7 @@ pub enum FrameStreamError {
      Proto(FrameProtocolError),
      Quic(StreamErrorIncoming),
      UnexpectedEnd,
@@ -1133,7 +1016,7 @@ index f9efc57..7b1bced 100644
  }
  
  #[derive(Debug, PartialEq)]
-@@ -317,13 +519,17 @@ pub enum FrameProtocolError {
+@@ -411,13 +624,17 @@ pub enum FrameProtocolError {
      InvalidPushId(InvalidPushId),
  }
  
@@ -1152,7 +1035,7 @@ index f9efc57..7b1bced 100644
      use std::{cell::Cell, collections::VecDeque, rc::Rc};
  
      use crate::proto::{coding::Encode, frame::FrameType, varint::VarInt};
-@@ -480,6 +686,67 @@ mod tests {
+@@ -593,6 +810,67 @@ mod tests {
          );
      }
  
@@ -1220,7 +1103,7 @@ index f9efc57..7b1bced 100644
      #[tokio::test]
      async fn poll_next_incomplete_frame() {
          let mut recv = FakeRecv::default();
-@@ -665,7 +932,7 @@ mod tests {
+@@ -965,7 +1243,7 @@ mod tests {
          }
  
          fn recv_id(&self) -> StreamId {
@@ -1230,69 +1113,10 @@ index f9efc57..7b1bced 100644
      }
  
 diff --git a/h3/src/proto/frame.rs b/h3/src/proto/frame.rs
-index 1679447..ddea75e 100644
+index fa79a5a..50c0a22 100644
 --- a/h3/src/proto/frame.rs
 +++ b/h3/src/proto/frame.rs
-@@ -21,6 +21,7 @@ pub enum FrameError {
-     UnsupportedFrame(u64), // Known frames that should generate an error
-     UnknownFrame(u64),     // Unknown frames that should be ignored
-     InvalidFrameValue,
-+    ExcessiveLoad(u64),
-     Incomplete(usize),
-     Settings(SettingsError),
-     InvalidStreamId(InvalidStreamId),
-@@ -36,6 +37,9 @@ impl fmt::Display for FrameError {
-             FrameError::UnsupportedFrame(c) => write!(f, "frame 0x{:x} is not allowed h3", c),
-             FrameError::UnknownFrame(c) => write!(f, "frame 0x{:x} ignored", c),
-             FrameError::InvalidFrameValue => write!(f, "frame value is invalid"),
-+            FrameError::ExcessiveLoad(size) => {
-+                write!(f, "frame payload length {size} exceeds local limits")
-+            }
-             FrameError::Incomplete(x) => write!(f, "internal error: frame incomplete {}", x),
-             FrameError::Settings(x) => write!(f, "invalid settings: {}", x),
-             FrameError::InvalidStreamId(x) => write!(f, "{}", x),
-@@ -96,22 +100,26 @@ impl Frame<PayloadLen> {
-         let len = buf
-             .get_var()
-             .map_err(|_| FrameError::Incomplete(remaining + 1))?;
-+        let payload_len = usize::try_from(len).map_err(|_| FrameError::ExcessiveLoad(len))?;
- 
-         if ty == FrameType::DATA {
--            return Ok(Frame::Data((len as usize).into()));
-+            return Ok(Frame::Data(payload_len.into()));
-         }
- 
--        if buf.remaining() < len as usize {
--            return Err(FrameError::Incomplete(2 + len as usize));
-+        if buf.remaining() < payload_len {
-+            let minimum = payload_len
-+                .checked_add(2)
-+                .ok_or(FrameError::ExcessiveLoad(len))?;
-+            return Err(FrameError::Incomplete(minimum));
-         }
- 
--        let mut payload = buf.take(len as usize);
-+        let mut payload = buf.take(payload_len);
- 
-         #[cfg(feature = "tracing")]
-         trace!("frame ty: {:?}", ty);
- 
-         let frame = match ty {
--            FrameType::HEADERS => Ok(Frame::Headers(payload.copy_to_bytes(len as usize))),
-+            FrameType::HEADERS => Ok(Frame::Headers(payload.copy_to_bytes(payload_len))),
-             FrameType::SETTINGS => Ok(Frame::Settings(Settings::decode(&mut payload)?)),
-             FrameType::CANCEL_PUSH => Ok(Frame::CancelPush(payload.get_var()?.try_into()?)),
-             FrameType::PUSH_PROMISE => Ok(Frame::PushPromise(PushPromise::decode(&mut payload)?)),
-@@ -127,7 +135,7 @@ impl Frame<PayloadLen> {
-             | FrameType::H2_CONTINUATION => Err(FrameError::UnsupportedFrame(ty.0)),
-             FrameType::WEBTRANSPORT_BI_STREAM | FrameType::DATA => unreachable!(),
-             _ => {
--                buf.advance(len as usize);
-+                buf.advance(payload_len);
-                 //= https://www.rfc-editor.org/rfc/rfc9114#section-7.2.8
-                 //# Endpoints MUST
-                 //# NOT consider these frames to have any meaning upon receipt.
-@@ -146,6 +154,19 @@ impl Frame<PayloadLen> {
+@@ -185,6 +185,19 @@ impl Frame<PayloadLen> {
          }
          frame
      }
@@ -1306,7 +1130,7 @@ index 1679447..ddea75e 100644
 +        let len = buf
 +            .get_var()
 +            .map_err(|_| FrameError::Incomplete(remaining + 1))?;
-+        let len = usize::try_from(len).map_err(|_| FrameError::ExcessiveLoad(len))?;
++        let len = usize::try_from(len).map_err(|_| FrameError::ExcessiveLoad)?;
 +        Ok((ty == FrameType::HEADERS).then_some(len))
 +    }
  }
@@ -2351,10 +2175,10 @@ index 0000000..206d328
 +    assert_eq!(inner.feedback, BytesMut::new());
 +}
 diff --git a/h3/src/stream.rs b/h3/src/stream.rs
-index b06d4a5..fe07cb0 100644
+index cc2573f..5ea2b42 100644
 --- a/h3/src/stream.rs
 +++ b/h3/src/stream.rs
-@@ -465,6 +465,30 @@ impl<B, S: RecvStream> BufRecvStream<S, B> {
+@@ -471,6 +471,30 @@ impl<B, S: RecvStream> BufRecvStream<S, B> {
          }
      }
  
@@ -2385,7 +2209,7 @@ index b06d4a5..fe07cb0 100644
      /// Returns the currently buffered data, allowing it to be partially read
      #[inline]
      pub(crate) fn buf_mut(&mut self) -> &mut BufList<Bytes> {
-@@ -493,6 +517,12 @@ impl<B, S: RecvStream> BufRecvStream<S, B> {
+@@ -499,6 +523,12 @@ impl<B, S: RecvStream> BufRecvStream<S, B> {
      }
  }
  
@@ -2398,7 +2222,7 @@ index b06d4a5..fe07cb0 100644
  impl<S: RecvStream, B> RecvStream for BufRecvStream<S, B> {
      type Buf = Bytes;
  
-@@ -729,9 +759,42 @@ fn convert_to_std_io_error(error: StreamErrorIncoming) -> std::io::Error {
+@@ -735,9 +765,42 @@ fn convert_to_std_io_error(error: StreamErrorIncoming) -> std::io::Error {
  #[cfg(test)]
  mod tests {
      use crate::proto::coding::BufExt;
@@ -2442,7 +2266,7 @@ index b06d4a5..fe07cb0 100644
      fn write_wt_uni_header() {
          let mut w = WriteBuf::<Bytes>::from(UniStreamHeader::WebTransportUni(
 diff --git a/h3/src/tests/connection.rs b/h3/src/tests/connection.rs
-index 6fb6d1c..c10d0fe 100644
+index 06ace1c..401f6fb 100644
 --- a/h3/src/tests/connection.rs
 +++ b/h3/src/tests/connection.rs
 @@ -535,6 +535,572 @@ async fn qpack_encoder_insert_emits_decoder_feedback() {

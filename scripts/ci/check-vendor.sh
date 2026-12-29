@@ -201,18 +201,18 @@ check_h3_patch_replay() {
   local listed_patches stored_patches
   staging=$(mktemp -d "${TMPDIR:-/tmp}/phantom-h3-replay.XXXXXX")
   trap 'rm -rf "$staging"' RETURN
-  archive="$staging/h3-1f3d5295833ad454343f25d55633fb6bee1027b2.tar.gz"
+  archive="$staging/h3-059daa9706a43fed7d2d940b5c64403d0a19eb03.tar.gz"
   curl --fail --location --silent --show-error --retry 3 \
     --output "$archive" \
-    https://codeload.github.com/hyperium/h3/tar.gz/1f3d5295833ad454343f25d55633fb6bee1027b2
+    https://codeload.github.com/hyperium/h3/tar.gz/059daa9706a43fed7d2d940b5c64403d0a19eb03
   if command -v shasum >/dev/null 2>&1; then
     actual_checksum=$(shasum -a 256 "$archive" | awk '{print $1}')
   else
     actual_checksum=$(sha256sum "$archive" | awk '{print $1}')
   fi
-  [[ "$actual_checksum" == a30747c0c9f35a57c03c17619e7231eb7f94a4629f3644228219280850d57183 ]]
+  [[ "$actual_checksum" == de0fad8ce73b26db1b920268273183532320406675b6445bfb7ca82c11f833e7 ]]
   tar -xzf "$archive" -C "$staging"
-  candidate="$staging/h3-1f3d5295833ad454343f25d55633fb6bee1027b2"
+  candidate="$staging/h3-059daa9706a43fed7d2d940b5c64403d0a19eb03"
   listed_patches=$(LC_ALL=C sort vendor/h3/patches/series)
   stored_patches=$(find vendor/h3/patches -maxdepth 1 -type f \
     -name '*.patch' -exec basename {} \; | LC_ALL=C sort)

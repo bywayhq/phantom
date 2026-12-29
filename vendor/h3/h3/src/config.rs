@@ -84,6 +84,9 @@ pub struct Config {
     /// HTTP/3 Settings
     pub settings: Settings,
 
+    /// Maximum number of extension streams buffered awaiting a consumer.
+    pub(crate) max_buffered_extension_streams: usize,
+
     /// An exact, caller-supplied SETTINGS frame.
     pub(crate) ordered_settings: Option<frame::Settings>,
 
@@ -168,6 +171,7 @@ impl TryFrom<Config> for frame::Settings {
 
         let Config {
             send_grease,
+            max_buffered_extension_streams: _,
             dynamic_qpack: _,
             defer_qpack_decoder_stream: _,
             qpack_decoder_stream_first: _,
@@ -291,6 +295,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             send_grease: true,
+            max_buffered_extension_streams: usize::MAX,
             dynamic_qpack: false,
             defer_qpack_decoder_stream: false,
             qpack_decoder_stream_first: false,

@@ -1,8 +1,8 @@
 diff --git a/h3/src/client/builder.rs b/h3/src/client/builder.rs
-index d0e3f2c0..7768cd53 100644
+index 1db54bc..47004cd 100644
 --- a/h3/src/client/builder.rs
 +++ b/h3/src/client/builder.rs
-@@ -57,6 +57,37 @@ impl std::error::Error for ApplicationSettingsError {
+@@ -57,6 +57,46 @@ impl std::error::Error for ApplicationSettingsError {
      }
  }
  
@@ -24,10 +24,19 @@ index d0e3f2c0..7768cd53 100644
 +            Ok(_) | Err(frame::FrameError::UnsupportedFrame(_)) => {
 +                return Err(ApplicationSettingsError::ForbiddenFrame);
 +            }
-+            Err(frame::FrameError::UnknownFrame(0x4d | 0xf0700 | 0xf0701)) => {
++            Err(frame::FrameError::UnknownFrame {
++                ty: 0x4d | 0xf0700 | 0xf0701,
++                ..
++            }) => {
 +                return Err(ApplicationSettingsError::ForbiddenFrame);
 +            }
-+            Err(frame::FrameError::UnknownFrame(_)) => {}
++            Err(frame::FrameError::UnknownFrame { len, .. }) => {
++                // The decoder consumes only an unknown frame's header.
++                match usize::try_from(len) {
++                    Ok(len) if len <= payload.remaining() => payload.advance(len),
++                    _ => return Err(ApplicationSettingsError::Malformed),
++                }
++            }
 +            Err(frame::FrameError::Settings(error)) => {
 +                return Err(ApplicationSettingsError::Settings(error));
 +            }
@@ -40,7 +49,7 @@ index d0e3f2c0..7768cd53 100644
  /// Start building a new HTTP/3 client
  pub fn builder() -> Builder {
      Builder::new()
-@@ -169,33 +200,7 @@ impl Builder {
+@@ -184,42 +224,7 @@ impl Builder {
          &mut self,
          payload: &[u8],
      ) -> Result<&mut Self, ApplicationSettingsError> {
@@ -60,10 +69,19 @@ index d0e3f2c0..7768cd53 100644
 -                Ok(_) | Err(frame::FrameError::UnsupportedFrame(_)) => {
 -                    return Err(ApplicationSettingsError::ForbiddenFrame);
 -                }
--                Err(frame::FrameError::UnknownFrame(0x4d | 0xf0700 | 0xf0701)) => {
+-                Err(frame::FrameError::UnknownFrame {
+-                    ty: 0x4d | 0xf0700 | 0xf0701,
+-                    ..
+-                }) => {
 -                    return Err(ApplicationSettingsError::ForbiddenFrame);
 -                }
--                Err(frame::FrameError::UnknownFrame(_)) => {}
+-                Err(frame::FrameError::UnknownFrame { len, .. }) => {
+-                    // The decoder consumes only an unknown frame's header.
+-                    match usize::try_from(len) {
+-                        Ok(len) if len <= payload.remaining() => payload.advance(len),
+-                        _ => return Err(ApplicationSettingsError::Malformed),
+-                    }
+-                }
 -                Err(frame::FrameError::Settings(error)) => {
 -                    return Err(ApplicationSettingsError::Settings(error));
 -                }
@@ -76,7 +94,7 @@ index d0e3f2c0..7768cd53 100644
      }
  
 diff --git a/h3/src/client/connection.rs b/h3/src/client/connection.rs
-index 4c130008..52abe8b7 100644
+index 4c13000..52abe8b 100644
 --- a/h3/src/client/connection.rs
 +++ b/h3/src/client/connection.rs
 @@ -558,6 +558,36 @@ where
@@ -117,7 +135,7 @@ index 4c130008..52abe8b7 100644
      #[cfg_attr(feature = "tracing", instrument(skip_all, level = "trace"))]
      pub async fn wait_idle(&mut self) -> ConnectionError
 diff --git a/h3/src/connection.rs b/h3/src/connection.rs
-index 7337ee13..d878abea 100644
+index 7bc7c7a..20e64c1 100644
 --- a/h3/src/connection.rs
 +++ b/h3/src/connection.rs
 @@ -237,6 +237,8 @@ where
@@ -175,7 +193,7 @@ index 7337ee13..d878abea 100644
      pub(crate) fn qpack_decoder(&self) -> Arc<qpack::DecoderState> {
          Arc::clone(&self.qpack_streams.decoder)
      }
-@@ -1125,6 +1159,7 @@ where
+@@ -1126,6 +1160,7 @@ where
                  if let Err(error) = self.apply_peer_settings(semantic_settings) {
                      return Poll::Ready(Err(error));
                  }
@@ -184,7 +202,7 @@ index 7337ee13..d878abea 100644
                  Frame::Settings(settings)
              }
 diff --git a/h3/src/tests/connection.rs b/h3/src/tests/connection.rs
-index 929f1f85..501035c9 100644
+index c9b788b..29c39d1 100644
 --- a/h3/src/tests/connection.rs
 +++ b/h3/src/tests/connection.rs
 @@ -1668,6 +1668,154 @@ async fn conflicting_wire_settings_after_peer_application_settings_are_rejected(

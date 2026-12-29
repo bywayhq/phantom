@@ -40,10 +40,10 @@ index 542dd9e..90543fa 100644
  
          //= https://www.rfc-editor.org/rfc/rfc9114#section-4.1
 diff --git a/h3/src/error/error.rs b/h3/src/error/error.rs
-index 91313f9..ac1958f 100644
+index 2ece1a7..57cd4e0 100644
 --- a/h3/src/error/error.rs
 +++ b/h3/src/error/error.rs
-@@ -120,6 +120,12 @@ pub enum StreamError {
+@@ -125,6 +125,12 @@ pub enum StreamError {
          /// The maximum size of the header block
          max_size: u64,
      },
@@ -56,7 +56,7 @@ index 91313f9..ac1958f 100644
      /// Received a GoAway frame from the remote
      ///
      /// Stream operations cannot be performed
-@@ -190,6 +196,7 @@ impl std::fmt::Display for StreamError {
+@@ -195,6 +201,7 @@ impl std::fmt::Display for StreamError {
                  "Header too big: actual size: {}, max size: {}",
                  actual_size, max_size
              ),
@@ -170,7 +170,7 @@ index e9d28c1..36a0643 100644
  ///
  /// See: <https://www.rfc-editor.org/rfc/rfc8441#section-4>
 diff --git a/h3/src/proto/headers.rs b/h3/src/proto/headers.rs
-index d84ed0e..732b572 100644
+index f0ad69e..1594910 100644
 --- a/h3/src/proto/headers.rs
 +++ b/h3/src/proto/headers.rs
 @@ -11,13 +11,18 @@ use http::{
@@ -207,7 +207,7 @@ index d84ed0e..732b572 100644
 +        {
 +            return Err(HeaderError::ContradictedOrderedHeaders);
 +        }
-         match (uri.authority(), fields.get("host")) {
+         match (uri.authority(), single_host(&fields)?) {
 -            (None, None) => Err(HeaderError::MissingAuthority),
 -            (Some(a), Some(h)) if a.as_str() != h => Err(HeaderError::ContradictedAuthority),
 -            _ => Ok(Self {
@@ -219,7 +219,7 @@ index d84ed0e..732b572 100644
 +                return Err(HeaderError::ContradictedAuthority);
 +            }
 +            _ => {}
-         }
++        }
 +        let pseudo_order = ext.remove::<RequestPseudoHeaderOrder>();
 +        let pseudo = Pseudo::request(method, uri, ext);
 +        if pseudo_order
@@ -227,7 +227,7 @@ index d84ed0e..732b572 100644
 +            .is_some_and(|order| !pseudo.agrees_with(order.as_slice()))
 +        {
 +            return Err(HeaderError::InvalidPseudoHeaderOrder);
-+        }
+         }
 +
 +        Ok(Self {
 +            pseudo,
@@ -327,7 +327,7 @@ index d84ed0e..732b572 100644
          for (new_header_name, header_value) in self.fields.by_ref() {
              if let Some(new) = new_header_name {
                  self.last_header_name = Some(new);
-@@ -223,7 +287,7 @@ impl TryFrom<Vec<HeaderField>> for Header {
+@@ -224,7 +288,7 @@ impl TryFrom<Vec<HeaderField>> for Header {
                  | Field::Protocol(_)
                      if regular_field_seen =>
                  {
@@ -335,8 +335,8 @@ index d84ed0e..732b572 100644
 +                    return Err(HeaderError::PseudoAfterRegularField);
                  }
                  Field::Method(m) => {
-                     pseudo.method = Some(m);
-@@ -256,7 +320,12 @@ impl TryFrom<Vec<HeaderField>> for Header {
+                     set_pseudo(&mut pseudo.method, m, ":method")?;
+@@ -259,7 +323,12 @@ impl TryFrom<Vec<HeaderField>> for Header {
              }
          }
  
@@ -350,7 +350,7 @@ index d84ed0e..732b572 100644
      }
  }
  
-@@ -454,6 +523,33 @@ impl Pseudo {
+@@ -475,6 +544,33 @@ impl Pseudo {
      fn len(&self) -> usize {
          self.len
      }
@@ -384,19 +384,19 @@ index d84ed0e..732b572 100644
  }
  
  #[derive(Debug)]
-@@ -465,6 +561,8 @@ pub enum HeaderError {
+@@ -487,6 +583,8 @@ pub enum HeaderError {
      MissingStatus,
      MissingAuthority,
      ContradictedAuthority,
 +    ContradictedOrderedHeaders,
 +    InvalidPseudoHeaderOrder,
      PseudoAfterRegularField,
- }
- 
-@@ -503,6 +601,12 @@ impl fmt::Display for HeaderError {
-             HeaderError::ContradictedAuthority => {
-                 write!(f, "uri and authority field are in contradiction")
+     DuplicatePseudoHeader(&'static str),
+     DuplicateHost,
+@@ -532,6 +630,12 @@ impl fmt::Display for HeaderError {
+                 write!(f, "duplicate pseudo-header field: {}", name)
              }
+             HeaderError::DuplicateHost => write!(f, "multiple host header fields"),
 +            HeaderError::ContradictedOrderedHeaders => {
 +                write!(f, "ordered fields disagree with semantic headers")
 +            }
@@ -406,7 +406,7 @@ index d84ed0e..732b572 100644
              HeaderError::PseudoAfterRegularField => {
                  write!(
                      f,
-@@ -517,6 +621,178 @@ impl fmt::Display for HeaderError {
+@@ -546,6 +650,178 @@ impl fmt::Display for HeaderError {
  mod tests {
      use super::*;
      use assert_matches::assert_matches;
@@ -584,4 +584,4 @@ index d84ed0e..732b572 100644
 +    }
  
      #[test]
-     fn request_has_no_authority_nor_host() {
+     fn rejects_too_many_header_fields() {

@@ -1,8 +1,8 @@
 diff --git a/h3/src/client/builder.rs b/h3/src/client/builder.rs
-index f0e5f477..c39e5035 100644
+index 15400c5..4d172f8 100644
 --- a/h3/src/client/builder.rs
 +++ b/h3/src/client/builder.rs
-@@ -266,6 +266,32 @@ impl Builder {
+@@ -290,6 +290,32 @@ impl Builder {
          self
      }
  
@@ -35,7 +35,7 @@ index f0e5f477..c39e5035 100644
      /// Create a new HTTP/3 client from a `quic` connection
      pub async fn build<C, O, B>(
          &mut self,
-@@ -343,6 +369,16 @@ mod tests {
+@@ -367,6 +393,16 @@ mod tests {
          assert!(builder.config.defer_qpack_decoder_stream);
      }
  
@@ -53,7 +53,7 @@ index f0e5f477..c39e5035 100644
          let settings = configured_settings(builder);
          let mut bytes = Vec::new();
 diff --git a/h3/src/client/outbound_qpack.rs b/h3/src/client/outbound_qpack.rs
-index 6091958e..bf4361be 100644
+index 6091958..bf4361b 100644
 --- a/h3/src/client/outbound_qpack.rs
 +++ b/h3/src/client/outbound_qpack.rs
 @@ -30,6 +30,7 @@ pub(crate) fn channel() -> (Driver, Sender) {
@@ -233,7 +233,7 @@ index 6091958e..bf4361be 100644
      #[test]
      fn peer_blocked_stream_limit_is_clamped() {
 diff --git a/h3/src/config.rs b/h3/src/config.rs
-index f4768d84..a8ec05dd 100644
+index 4ad01a5..133a818 100644
 --- a/h3/src/config.rs
 +++ b/h3/src/config.rs
 @@ -32,6 +32,13 @@ pub struct Config {
@@ -250,8 +250,8 @@ index f4768d84..a8ec05dd 100644
      #[cfg(test)]
      pub(crate) send_settings: bool,
  
-@@ -124,6 +131,8 @@ impl TryFrom<Config> for frame::Settings {
-             send_grease,
+@@ -128,6 +135,8 @@ impl TryFrom<Config> for frame::Settings {
+             max_buffered_extension_streams: _,
              dynamic_qpack: _,
              defer_qpack_decoder_stream: _,
 +            qpack_decoder_stream_first: _,
@@ -259,8 +259,8 @@ index f4768d84..a8ec05dd 100644
              #[cfg(test)]
                  send_settings: _,
              settings:
-@@ -242,6 +251,8 @@ impl Default for Config {
-             send_grease: true,
+@@ -247,6 +256,8 @@ impl Default for Config {
+             max_buffered_extension_streams: usize::MAX,
              dynamic_qpack: false,
              defer_qpack_decoder_stream: false,
 +            qpack_decoder_stream_first: false,
@@ -268,7 +268,7 @@ index f4768d84..a8ec05dd 100644
              #[cfg(test)]
              send_settings: true,
              settings: Default::default(),
-@@ -274,6 +285,13 @@ mod tests {
+@@ -279,6 +290,13 @@ mod tests {
          assert!(!Config::default().defer_qpack_decoder_stream);
      }
  
@@ -283,7 +283,7 @@ index f4768d84..a8ec05dd 100644
      fn maximum_qpack_settings_round_trip_through_frame_view() {
          let mut config = Config {
 diff --git a/h3/src/connection.rs b/h3/src/connection.rs
-index f545176e..752a7e03 100644
+index e7676e0..ef4800a 100644
 --- a/h3/src/connection.rs
 +++ b/h3/src/connection.rs
 @@ -402,6 +402,9 @@ where
@@ -351,7 +351,7 @@ index f545176e..752a7e03 100644
          } else {
              (None, None)
 diff --git a/h3/src/tests/qpack_request.rs b/h3/src/tests/qpack_request.rs
-index 6c7d9b2b..e1d937db 100644
+index 6c7d9b2..e1d937d 100644
 --- a/h3/src/tests/qpack_request.rs
 +++ b/h3/src/tests/qpack_request.rs
 @@ -274,6 +274,78 @@ async fn dynamic_request_uses_remembered_settings_before_any_peer_settings() {

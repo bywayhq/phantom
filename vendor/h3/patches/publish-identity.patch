@@ -1,15 +1,15 @@
 diff --git a/examples/Cargo.toml b/examples/Cargo.toml
-index 6c13df0..1f7b0f1 100644
+index 6c13df0..d25ae50 100644
 --- a/examples/Cargo.toml
 +++ b/examples/Cargo.toml
-@@ -11,11 +11,11 @@
+@@ -11,11 +11,11 @@ edition = "2021"
  anyhow = "1.0"
  bytes = "1"
  futures = "0.3"
 -h3 = { path = "../h3", features = ["tracing"] }
 -h3-quinn = { path = "../h3-quinn", features = ["tracing", "datagram"] }
-+h3 = { package = "phantom-h3", version = "=0.0.8-phantom.21", path = "../h3", features = ["tracing"] }
-+h3-quinn = { package = "phantom-h3-quinn", version = "=0.0.10-phantom.21", path = "../h3-quinn", features = ["tracing", "datagram"] }
++h3 = { package = "phantom-h3", version = "=0.0.9-phantom.1", path = "../h3", features = ["tracing"] }
++h3-quinn = { package = "phantom-h3-quinn", version = "=0.0.12-phantom.1", path = "../h3-quinn", features = ["tracing", "datagram"] }
  h3-webtransport = { path = "../h3-webtransport" }
  http = "1"
 -quinn = { version = "0.11", default-features = false, features = [
@@ -17,33 +17,33 @@ index 6c13df0..1f7b0f1 100644
      "runtime-tokio",
      "rustls",
      "ring",
-@@ -40,7 +40,7 @@
+@@ -40,7 +40,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
  octets = "0.3.0"
  
  tracing-tree = { version = "0.4" }
 -h3-datagram = { path = "../h3-datagram" }
-+h3-datagram = { package = "phantom-h3-datagram", version = "=0.0.2-phantom.21", path = "../h3-datagram" }
++h3-datagram = { package = "phantom-h3-datagram", version = "=0.0.3-phantom.1", path = "../h3-datagram" }
  
  [features]
  tree = []
 diff --git a/h3-datagram/Cargo.toml b/h3-datagram/Cargo.toml
-index 26682b3..0f7cff3 100644
+index d3fa304..9d1cf31 100644
 --- a/h3-datagram/Cargo.toml
 +++ b/h3-datagram/Cargo.toml
 @@ -1,15 +1,24 @@
  [package]
  rust-version = "1.88"
 -name = "h3-datagram"
--version = "0.0.2"
+-version = "0.0.3"
 +name = "phantom-h3-datagram"
-+version = "0.0.2-phantom.21"
++version = "0.0.3-phantom.1"
  edition = "2021"
 -documentation = "https://docs.rs/h3-datagram"
 -repository = "https://github.com/hyperium/h3"
 +repository = "https://github.com/bywayhq/phantom"
  readme = "readme.md"
 -description = "rfc9297 extension for the h3 crate"
-+description = "Phantom fork of h3-datagram 0.0.2; not a general-purpose replacement"
++description = "Phantom fork of h3-datagram 0.0.3; not a general-purpose replacement"
  keywords = ["http3", "quic", "rfc9297"]
  categories = ["network-programming", "web-programming"]
  license = "MIT"
@@ -55,33 +55,33 @@ index 26682b3..0f7cff3 100644
 +
 +[package.metadata.phantom]
 +upstream-package = "h3-datagram"
-+upstream-version = "0.0.2"
-+upstream-source = "https://codeload.github.com/hyperium/h3/tar.gz/1f3d5295833ad454343f25d55633fb6bee1027b2"
++upstream-version = "0.0.3"
++upstream-source = "https://codeload.github.com/hyperium/h3/tar.gz/059daa9706a43fed7d2d940b5c64403d0a19eb03"
  
  
  [dependencies]
-@@ -21,6 +30,10 @@
+@@ -21,6 +30,10 @@ tracing = { version = "0.1.40", optional = true }
  tracing = ["dep:tracing"]
  
  [dependencies.h3]
--version = "0.0.8"
+-version = "0.0.9"
 +package = "phantom-h3"
-+version = "=0.0.8-phantom.21"
++version = "=0.0.9-phantom.1"
  path = "../h3"
  features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"]
 +
 +[lib]
 +name = "h3_datagram"
 diff --git a/h3-quinn/Cargo.toml b/h3-quinn/Cargo.toml
-index 89bcd26..991dee3 100644
+index 52559d9..038f97c 100644
 --- a/h3-quinn/Cargo.toml
 +++ b/h3-quinn/Cargo.toml
 @@ -1,28 +1,40 @@
  [package]
 -name = "h3-quinn"
--version = "0.0.10"
+-version = "0.0.12"
 +name = "phantom-h3-quinn"
-+version = "0.0.10-phantom.21"
++version = "0.0.12-phantom.1"
  rust-version = "1.88"
  authors = ["Jean-Christophe BEGUE <jc.begue@pm.me>"]
  edition = "2021"
@@ -90,7 +90,7 @@ index 89bcd26..991dee3 100644
 +repository = "https://github.com/bywayhq/phantom"
  readme = "README.md"
 -description = "QUIC transport implementation based on Quinn."
-+description = "Phantom fork of h3-quinn 0.0.10; not a general-purpose replacement"
++description = "Phantom fork of h3-quinn 0.0.12; not a general-purpose replacement"
  keywords = ["http3", "quic", "h3"]
  categories = ["network-programming", "web-programming"]
  license = "MIT"
@@ -102,12 +102,12 @@ index 89bcd26..991dee3 100644
 +
 +[package.metadata.phantom]
 +upstream-package = "h3-quinn"
-+upstream-version = "0.0.10"
-+upstream-source = "https://codeload.github.com/hyperium/h3/tar.gz/1f3d5295833ad454343f25d55633fb6bee1027b2"
++upstream-version = "0.0.12"
++upstream-source = "https://codeload.github.com/hyperium/h3/tar.gz/059daa9706a43fed7d2d940b5c64403d0a19eb03"
  
  [dependencies]
--h3 = { version = "0.0.8", path = "../h3" }
-+h3 = { package = "phantom-h3", version = "=0.0.8-phantom.21", path = "../h3" }
+-h3 = { version = "0.0.9", path = "../h3" }
++h3 = { package = "phantom-h3", version = "=0.0.9-phantom.1", path = "../h3" }
  bytes = "1"
 -quinn = { version = "0.11.7", default-features = false, features = [
 +quinn = { package = "phantom-quinn", version = "=0.11.12-phantom.7", path = "../../quinn", default-features = false, features = [
@@ -115,8 +115,8 @@ index 89bcd26..991dee3 100644
  ] }
  tokio-util = { version = "0.7.9" }
  futures-util = { version = "0.3.28", default-features = false }
--h3-datagram = {version = "0.0.2", path = "../h3-datagram", optional = true }
-+h3-datagram = { package = "phantom-h3-datagram", version = "=0.0.2-phantom.21", path = "../h3-datagram", optional = true }
+-h3-datagram = {version = "0.0.3", path = "../h3-datagram", optional = true }
++h3-datagram = { package = "phantom-h3-datagram", version = "=0.0.3-phantom.1", path = "../h3-datagram", optional = true }
  tracing = { version = "0.1.40", optional = true }
  
  [features]
@@ -126,36 +126,36 @@ index 89bcd26..991dee3 100644
 +[lib]
 +name = "h3_quinn"
 diff --git a/h3-webtransport/Cargo.toml b/h3-webtransport/Cargo.toml
-index d73e845..f8bb3ad 100644
+index 4b4e730..6fe271e 100644
 --- a/h3-webtransport/Cargo.toml
 +++ b/h3-webtransport/Cargo.toml
-@@ -20,9 +20,10 @@
+@@ -20,9 +20,10 @@ http = "1"
  pin-project-lite = { version = "0.2", default-features = false }
  tracing = "0.1.37"
  tokio = { version = "1.28", default-features = false }
--h3-datagram = { version = "0.0.2", path = "../h3-datagram" }
-+h3-datagram = { package = "phantom-h3-datagram", version = "=0.0.2-phantom.21", path = "../h3-datagram" }
+-h3-datagram = { version = "0.0.3", path = "../h3-datagram" }
++h3-datagram = { package = "phantom-h3-datagram", version = "=0.0.3-phantom.1", path = "../h3-datagram" }
  
  [dependencies.h3]
--version = "0.0.8"
+-version = "0.0.9"
 +package = "phantom-h3"
-+version = "=0.0.8-phantom.21"
++version = "=0.0.9-phantom.1"
  path = "../h3"
  features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"]
 diff --git a/h3/Cargo.toml b/h3/Cargo.toml
-index d074363..3250c10 100644
+index f905082..4f81bd0 100644
 --- a/h3/Cargo.toml
 +++ b/h3/Cargo.toml
 @@ -1,6 +1,6 @@
  [package]
 -name = "h3"
--version = "0.0.8"
+-version = "0.0.9"
 +name = "phantom-h3"
-+version = "0.0.8-phantom.21"
++version = "0.0.9-phantom.1"
  rust-version = "1.88"
  authors = [
      "Sean McArthur <sean@seanmonstar.com>",
-@@ -8,16 +8,25 @@
+@@ -8,16 +8,25 @@ authors = [
  ]
  license = "MIT"
  edition = "2021"
@@ -164,7 +164,7 @@ index d074363..3250c10 100644
 +repository = "https://github.com/bywayhq/phantom"
  readme = "../README.md"
 -description = "An async HTTP/3 implementation."
-+description = "Phantom fork of h3 0.0.8; not a general-purpose replacement"
++description = "Phantom fork of h3 0.0.9; not a general-purpose replacement"
  keywords = ["http3", "quic", "h3"]
  categories = [
      "network-programming",
@@ -179,12 +179,12 @@ index d074363..3250c10 100644
 +
 +[package.metadata.phantom]
 +upstream-package = "h3"
-+upstream-version = "0.0.8"
-+upstream-source = "https://codeload.github.com/hyperium/h3/tar.gz/1f3d5295833ad454343f25d55633fb6bee1027b2"
++upstream-version = "0.0.9"
++upstream-source = "https://codeload.github.com/hyperium/h3/tar.gz/059daa9706a43fed7d2d940b5c64403d0a19eb03"
  
  [features]
  i-implement-a-third-party-backend-and-opt-into-breaking-changes = []
-@@ -36,12 +45,12 @@
+@@ -36,12 +45,12 @@ fastrand = "2.0.1"
  assert_matches = "1.5.0"
  futures-util = { version = "0.3", default-features = false, features = ["io"] }
  proptest = "1"
@@ -199,7 +199,7 @@ index d074363..3250c10 100644
  rcgen = "0.14"
  rustls = { version = "0.23", default-features = false, features = ["logging", "ring", "std"] }
  tokio = { version = "1", features = ["rt", "macros", "io-util", "io-std"] }
-@@ -54,4 +63,7 @@
+@@ -54,4 +63,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = [
  ] }
  futures = { version = "0.3.28" }
  tokio-util = { version = "0.7.9" }

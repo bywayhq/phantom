@@ -75,10 +75,19 @@ pub(crate) fn decode_application_settings(
             Ok(_) | Err(frame::FrameError::UnsupportedFrame(_)) => {
                 return Err(ApplicationSettingsError::ForbiddenFrame);
             }
-            Err(frame::FrameError::UnknownFrame(0x4d | 0xf0700 | 0xf0701)) => {
+            Err(frame::FrameError::UnknownFrame {
+                ty: 0x4d | 0xf0700 | 0xf0701,
+                ..
+            }) => {
                 return Err(ApplicationSettingsError::ForbiddenFrame);
             }
-            Err(frame::FrameError::UnknownFrame(_)) => {}
+            Err(frame::FrameError::UnknownFrame { len, .. }) => {
+                // The decoder consumes only an unknown frame's header.
+                match usize::try_from(len) {
+                    Ok(len) if len <= payload.remaining() => payload.advance(len),
+                    _ => return Err(ApplicationSettingsError::Malformed),
+                }
+            }
             Err(frame::FrameError::Settings(error)) => {
                 return Err(ApplicationSettingsError::Settings(error));
             }
@@ -148,6 +157,21 @@ impl Builder {
     #[cfg(test)]
     pub fn send_settings(&mut self, value: bool) -> &mut Self {
         self.config.send_settings = value;
+        self
+    }
+
+    /// Limits accepted extension streams buffered while waiting to be claimed by a consumer.
+    ///
+    /// The limit is shared across the connection and currently applies to WebTransport
+    /// unidirectional streams. Claimed streams no longer count towards this limit.
+    /// Excess streams are rejected using the extension's error code.
+    ///
+    /// Defaults to `usize::MAX`, effectively unlimited. Configure a finite limit when
+    /// enabling extensions that buffer incoming streams. A value of zero disables
+    /// buffering. This is a local resource limit and is not advertised to the peer
+    /// in HTTP/3 SETTINGS.
+    pub fn max_buffered_extension_streams(&mut self, value: usize) -> &mut Self {
+        self.config.max_buffered_extension_streams = value;
         self
     }
 

@@ -11,8 +11,118 @@ index f91a340..ac9a9ec 100644
      };
  
      // In the following block, we want to take ownership of `send_request`:
+diff --git a/h3-quinn/src/lib.rs b/h3-quinn/src/lib.rs
+index 4e0f926..5494a5e 100644
+--- a/h3-quinn/src/lib.rs
++++ b/h3-quinn/src/lib.rs
+@@ -33,6 +33,10 @@ use tracing::instrument;
+ #[cfg(feature = "datagram")]
+ pub mod datagram;
+ 
++type StoppedFuture = Pin<
++    Box<dyn Future<Output = Result<Option<VarInt>, quinn::StoppedError>> + Send + Sync + 'static>,
++>;
++
+ /// BoxStream with Sync trait
+ type BoxStreamSync<'a, T> = Pin<Box<dyn Stream<Item = T> + Sync + Send + 'a>>;
+ 
+@@ -361,6 +365,13 @@ where
+     ) -> Poll<Result<usize, StreamErrorIncoming>> {
+         self.send.poll_send(cx, buf)
+     }
++
++    fn poll_stopped(
++        &mut self,
++        cx: &mut task::Context<'_>,
++    ) -> Poll<Result<Option<u64>, StreamErrorIncoming>> {
++        self.send.poll_stopped(cx)
++    }
+ }
+ 
+ impl<B> quic::Is0rtt for BidiStream<B>
+@@ -497,6 +508,7 @@ fn convert_write_error_to_stream_error(error: quinn::WriteError) -> StreamErrorI
+ pub struct SendStream<B: Buf> {
+     stream: quinn::SendStream,
+     writing: Option<WriteBuf<B>>,
++    stopped: Option<StoppedFuture>,
+ }
+ 
+ impl<B> SendStream<B>
+@@ -507,6 +519,7 @@ where
+         Self {
+             stream,
+             writing: None,
++            stopped: None,
+         }
+     }
+ }
+@@ -600,4 +613,32 @@ where
+             Err(err) => Poll::Ready(Err(convert_write_error_to_stream_error(err))),
+         }
+     }
++
++    fn poll_stopped(
++        &mut self,
++        cx: &mut task::Context<'_>,
++    ) -> Poll<Result<Option<u64>, StreamErrorIncoming>> {
++        if self.stopped.is_none() {
++            self.stopped = Some(Box::pin(self.stream.stopped()));
++        }
++
++        match self
++            .stopped
++            .as_mut()
++            .expect("stopped future is initialized")
++            .as_mut()
++            .poll(cx)
++        {
++            Poll::Ready(Ok(code)) => Poll::Ready(Ok(code.map(VarInt::into_inner))),
++            Poll::Ready(Err(quinn::StoppedError::ConnectionLost(error))) => {
++                Poll::Ready(Err(StreamErrorIncoming::ConnectionErrorIncoming {
++                    connection_error: convert_connection_error(error),
++                }))
++            }
++            Poll::Ready(Err(error @ quinn::StoppedError::ZeroRttRejected)) => {
++                Poll::Ready(Err(StreamErrorIncoming::Unknown(Box::new(error))))
++            }
++            Poll::Pending => Poll::Pending,
++        }
++    }
+ }
+diff --git a/h3-webtransport/src/stream.rs b/h3-webtransport/src/stream.rs
+index b3b3d29..8e47d3f 100644
+--- a/h3-webtransport/src/stream.rs
++++ b/h3-webtransport/src/stream.rs
+@@ -109,6 +109,13 @@ where
+     ) -> Poll<Result<usize, StreamErrorIncoming>> {
+         self.stream.poll_send(cx, buf)
+     }
++
++    fn poll_stopped(
++        &mut self,
++        cx: &mut std::task::Context<'_>,
++    ) -> Poll<Result<Option<u64>, StreamErrorIncoming>> {
++        self.stream.poll_stopped(cx)
++    }
+ }
+ 
+ impl<S, B> quic::SendStream<B> for SendStream<S, B>
+@@ -270,6 +277,13 @@ where
+     ) -> Poll<Result<usize, StreamErrorIncoming>> {
+         self.stream.poll_send(cx, buf)
+     }
++
++    fn poll_stopped(
++        &mut self,
++        cx: &mut std::task::Context<'_>,
++    ) -> Poll<Result<Option<u64>, StreamErrorIncoming>> {
++        self.stream.poll_stopped(cx)
++    }
+ }
+ 
+ impl<S: quic::RecvStream, B> quic::RecvStream for BidiStream<S, B> {
 diff --git a/h3/src/client/builder.rs b/h3/src/client/builder.rs
-index c61509a..96a5610 100644
+index 5cbf15c..0215912 100644
 --- a/h3/src/client/builder.rs
 +++ b/h3/src/client/builder.rs
 @@ -29,6 +29,7 @@ pub async fn new<C, O>(
@@ -31,7 +141,7 @@ index c61509a..96a5610 100644
  /// #   O: quic::OpenStreams<B>,
  /// #   B: bytes::Buf,
  /// # {
-@@ -110,7 +112,11 @@ impl Builder {
+@@ -125,7 +127,11 @@ impl Builder {
      /// invalid values for settings with constrained domains.
      pub fn ordered_settings(&mut self, entries: &[(u64, u64)]) -> Result<&mut Self, SettingsError> {
          let settings = frame::Settings::from_ordered(entries)?;
@@ -44,7 +154,7 @@ index c61509a..96a5610 100644
          self.config.ordered_settings = Some(settings);
          Ok(self)
      }
-@@ -136,6 +142,7 @@ impl Builder {
+@@ -151,6 +157,7 @@ impl Builder {
      ) -> Result<(Connection<C, B>, SendRequest<O, B>), ConnectionError>
      where
          C: quic::Connection<B, OpenStreams = O>,
@@ -52,7 +162,7 @@ index c61509a..96a5610 100644
          O: quic::OpenStreams<B>,
          B: Buf,
      {
-@@ -257,8 +264,8 @@ mod tests {
+@@ -272,8 +279,8 @@ mod tests {
              Some(SettingsError::InvalidSettingId(out_of_range))
          );
          assert_eq!(
@@ -64,7 +174,7 @@ index c61509a..96a5610 100644
          assert_eq!(
              builder.ordered_settings(&[(0x7, out_of_range)]).err(),
 diff --git a/h3/src/client/connection.rs b/h3/src/client/connection.rs
-index 82b800e..362a61d 100644
+index fa08c22..5099a99 100644
 --- a/h3/src/client/connection.rs
 +++ b/h3/src/client/connection.rs
 @@ -293,6 +293,7 @@ where
@@ -110,7 +220,7 @@ index 82b800e..362a61d 100644
              match result {
                  //= https://www.rfc-editor.org/rfc/rfc9114#section-7.2.4.2
 diff --git a/h3/src/config.rs b/h3/src/config.rs
-index cb55580..0ac48ad 100644
+index fee4db8..dcc8df1 100644
 --- a/h3/src/config.rs
 +++ b/h3/src/config.rs
 @@ -2,6 +2,20 @@ use std::convert::TryFrom;
@@ -134,7 +244,7 @@ index cb55580..0ac48ad 100644
  /// Configures the HTTP/3 connection
  #[derive(Debug, Clone, Copy)]
  #[non_exhaustive]
-@@ -135,6 +149,7 @@ impl TryFrom<Config> for frame::Settings {
+@@ -139,6 +153,7 @@ impl TryFrom<Config> for frame::Settings {
          }
  
          if qpack_max_table_capacity != 0 {
@@ -142,7 +252,7 @@ index cb55580..0ac48ad 100644
              settings.insert(
                  frame::SettingId::QPACK_MAX_TABLE_CAPACITY,
                  qpack_max_table_capacity,
-@@ -230,15 +245,17 @@ mod tests {
+@@ -235,15 +250,17 @@ mod tests {
  
      #[test]
      fn maximum_qpack_settings_round_trip_through_frame_view() {
@@ -164,7 +274,7 @@ index cb55580..0ac48ad 100644
          );
          assert_eq!(
              frame.get(frame::SettingId::QPACK_MAX_BLOCKED_STREAMS),
-@@ -246,12 +263,19 @@ mod tests {
+@@ -251,12 +268,19 @@ mod tests {
          );
  
          let settings = Settings::from(&frame);
@@ -186,7 +296,7 @@ index cb55580..0ac48ad 100644
          config.settings.qpack_max_table_capacity = 1 << 62;
          assert_eq!(
 diff --git a/h3/src/connection.rs b/h3/src/connection.rs
-index 44302f1..f241da2 100644
+index 23b0a6a..f2e8c5b 100644
 --- a/h3/src/connection.rs
 +++ b/h3/src/connection.rs
 @@ -10,6 +10,9 @@ use futures_util::{future, ready};
@@ -396,8 +506,8 @@ index 44302f1..f241da2 100644
      /// Send GOAWAY with specified max_id, iff max_id is smaller than the previous one.
      #[cfg_attr(feature = "tracing", instrument(skip_all, level = "trace"))]
      pub async fn shutdown<T>(
-@@ -444,16 +538,16 @@ where
-                     }
+@@ -445,16 +539,16 @@ where
+                     s.set_shared(self.shared.clone());
                      self.control_recv = Some(s);
                  }
 -                enc @ AcceptedRecvStream::Encoder(_) => {
@@ -417,7 +527,7 @@ index 44302f1..f241da2 100644
                          return Err(self.handle_connection_error(InternalConnectionError::new(
                              Code::H3_STREAM_CREATION_ERROR,
                              "got two decoder streams".to_string(),
-@@ -504,6 +598,207 @@ where
+@@ -511,6 +605,207 @@ where
          Ok(())
      }
  
@@ -625,7 +735,7 @@ index 44302f1..f241da2 100644
      /// Waits for the control stream to be received and reads subsequent frames.
      #[cfg_attr(feature = "tracing", instrument(skip_all, level = "trace"))]
      pub fn poll_control(
-@@ -1157,3 +1452,90 @@ where
+@@ -1151,3 +1446,90 @@ where
          )
      }
  }
@@ -717,10 +827,10 @@ index 44302f1..f241da2 100644
 +    }
 +}
 diff --git a/h3/src/proto/frame.rs b/h3/src/proto/frame.rs
-index 8343dc4..1679447 100644
+index 0708f6d..fa79a5a 100644
 --- a/h3/src/proto/frame.rs
 +++ b/h3/src/proto/frame.rs
-@@ -468,7 +468,6 @@ setting_identifiers! {
+@@ -507,7 +507,6 @@ setting_identifiers! {
  }
  
  const SETTINGS_LEN: usize = 8;
@@ -728,7 +838,7 @@ index 8343dc4..1679447 100644
  #[derive(Clone, Copy, Debug, PartialEq)]
  pub struct Settings {
      entries: [(SettingId, u64); SETTINGS_LEN],
-@@ -735,11 +734,17 @@ mod tests {
+@@ -823,11 +822,17 @@ mod tests {
  
      #[test]
      fn qpack_setting_values_are_preserved_while_parsing() {
@@ -1088,10 +1198,10 @@ index 2e33747..9f83c10 100644
  mod dynamic;
  mod field;
 diff --git a/h3/src/quic.rs b/h3/src/quic.rs
-index 923b46f..2dcbfd0 100644
+index 2165387..d1603d9 100644
 --- a/h3/src/quic.rs
 +++ b/h3/src/quic.rs
-@@ -197,6 +197,12 @@ pub trait SendStreamUnframed<B: Buf>: SendStream<B> {
+@@ -211,6 +211,12 @@ pub trait SendStreamUnframed<B: Buf>: SendStream<B> {
          cx: &mut task::Context<'_>,
          buf: &mut D,
      ) -> Poll<Result<usize, StreamErrorIncoming>>;
@@ -1105,10 +1215,10 @@ index 923b46f..2dcbfd0 100644
  
  /// A trait describing the "receive" actions of a QUIC stream.
 diff --git a/h3/src/stream.rs b/h3/src/stream.rs
-index db90f94..b06d4a5 100644
+index a3a823f..cc2573f 100644
 --- a/h3/src/stream.rs
 +++ b/h3/src/stream.rs
-@@ -567,6 +567,13 @@ where
+@@ -573,6 +573,13 @@ where
      ) -> Poll<Result<usize, StreamErrorIncoming>> {
          self.stream.poll_send(cx, buf)
      }
@@ -1123,7 +1233,7 @@ index db90f94..b06d4a5 100644
  
  impl<S, B> BidiStream<B> for BufRecvStream<S, B>
 diff --git a/h3/src/tests/connection.rs b/h3/src/tests/connection.rs
-index aa273fb..6fb6d1c 100644
+index 371943b..06ace1c 100644
 --- a/h3/src/tests/connection.rs
 +++ b/h3/src/tests/connection.rs
 @@ -220,7 +220,7 @@ async fn client_close_only_on_last_sender_drop() {
@@ -1379,7 +1489,7 @@ index aa273fb..6fb6d1c 100644
          assert_matches!(err,
          quinn::ConnectionError::ApplicationClosed(quinn::ApplicationClose { error_code, .. })
 diff --git a/h3/src/tests/request.rs b/h3/src/tests/request.rs
-index e150ec6..bbb9d94 100644
+index 158db7b..ab05d55 100644
 --- a/h3/src/tests/request.rs
 +++ b/h3/src/tests/request.rs
 @@ -436,8 +436,10 @@ async fn header_too_big_client_error() {
@@ -1454,113 +1564,3 @@ index e150ec6..bbb9d94 100644
              };
              Result::<(), ConnectionError>::Ok(())
          };
-diff --git a/h3-quinn/src/lib.rs b/h3-quinn/src/lib.rs
-index b2a6a5b..c952a80 100644
---- a/h3-quinn/src/lib.rs
-+++ b/h3-quinn/src/lib.rs
-@@ -33,6 +33,10 @@ use tracing::instrument;
- #[cfg(feature = "datagram")]
- pub mod datagram;
- 
-+type StoppedFuture = Pin<
-+    Box<dyn Future<Output = Result<Option<VarInt>, quinn::StoppedError>> + Send + Sync + 'static>,
-+>;
-+
- /// BoxStream with Sync trait
- type BoxStreamSync<'a, T> = Pin<Box<dyn Stream<Item = T> + Sync + Send + 'a>>;
- 
-@@ -336,6 +340,13 @@ where
-     ) -> Poll<Result<usize, StreamErrorIncoming>> {
-         self.send.poll_send(cx, buf)
-     }
-+
-+    fn poll_stopped(
-+        &mut self,
-+        cx: &mut task::Context<'_>,
-+    ) -> Poll<Result<Option<u64>, StreamErrorIncoming>> {
-+        self.send.poll_stopped(cx)
-+    }
- }
- 
- impl<B> quic::Is0rtt for BidiStream<B>
-@@ -472,6 +483,7 @@ fn convert_write_error_to_stream_error(error: quinn::WriteError) -> StreamErrorI
- pub struct SendStream<B: Buf> {
-     stream: quinn::SendStream,
-     writing: Option<WriteBuf<B>>,
-+    stopped: Option<StoppedFuture>,
- }
- 
- impl<B> SendStream<B>
-@@ -482,6 +494,7 @@ where
-         Self {
-             stream,
-             writing: None,
-+            stopped: None,
-         }
-     }
- }
-@@ -575,4 +588,32 @@ where
-             Err(err) => Poll::Ready(Err(convert_write_error_to_stream_error(err))),
-         }
-     }
-+
-+    fn poll_stopped(
-+        &mut self,
-+        cx: &mut task::Context<'_>,
-+    ) -> Poll<Result<Option<u64>, StreamErrorIncoming>> {
-+        if self.stopped.is_none() {
-+            self.stopped = Some(Box::pin(self.stream.stopped()));
-+        }
-+
-+        match self
-+            .stopped
-+            .as_mut()
-+            .expect("stopped future is initialized")
-+            .as_mut()
-+            .poll(cx)
-+        {
-+            Poll::Ready(Ok(code)) => Poll::Ready(Ok(code.map(VarInt::into_inner))),
-+            Poll::Ready(Err(quinn::StoppedError::ConnectionLost(error))) => {
-+                Poll::Ready(Err(StreamErrorIncoming::ConnectionErrorIncoming {
-+                    connection_error: convert_connection_error(error),
-+                }))
-+            }
-+            Poll::Ready(Err(error @ quinn::StoppedError::ZeroRttRejected)) => {
-+                Poll::Ready(Err(StreamErrorIncoming::Unknown(Box::new(error))))
-+            }
-+            Poll::Pending => Poll::Pending,
-+        }
-+    }
- }
-diff --git a/h3-webtransport/src/stream.rs b/h3-webtransport/src/stream.rs
-index b3b3d29..8e47d3f 100644
---- a/h3-webtransport/src/stream.rs
-+++ b/h3-webtransport/src/stream.rs
-@@ -109,6 +109,13 @@ where
-     ) -> Poll<Result<usize, StreamErrorIncoming>> {
-         self.stream.poll_send(cx, buf)
-     }
-+
-+    fn poll_stopped(
-+        &mut self,
-+        cx: &mut std::task::Context<'_>,
-+    ) -> Poll<Result<Option<u64>, StreamErrorIncoming>> {
-+        self.stream.poll_stopped(cx)
-+    }
- }
- 
- impl<S, B> quic::SendStream<B> for SendStream<S, B>
-@@ -270,6 +277,13 @@ where
-     ) -> Poll<Result<usize, StreamErrorIncoming>> {
-         self.stream.poll_send(cx, buf)
-     }
-+
-+    fn poll_stopped(
-+        &mut self,
-+        cx: &mut std::task::Context<'_>,
-+    ) -> Poll<Result<Option<u64>, StreamErrorIncoming>> {
-+        self.stream.poll_stopped(cx)
-+    }
- }
- 
- impl<S: quic::RecvStream, B> quic::RecvStream for BidiStream<S, B> {

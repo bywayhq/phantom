@@ -1,12 +1,11 @@
 diff --git a/h3/src/proto/headers.rs b/h3/src/proto/headers.rs
+index 7ad4d10..7b46575 100644
 --- a/h3/src/proto/headers.rs
 +++ b/h3/src/proto/headers.rs
-@@ -23,6 +23,21 @@
-     pseudo_order: Option<Vec<RequestPseudoHeader>>,
-     fields: HeaderMap,
+@@ -25,6 +25,21 @@ pub struct Header {
      ordered_fields: Option<Vec<(HeaderName, HeaderValue)>>,
-+}
-+
+ }
+ 
 +/// Decoded request semantics and the retained ordinary-field sequence.
 +#[derive(Debug)]
 +pub struct RequestParts {
@@ -20,24 +19,26 @@ diff --git a/h3/src/proto/headers.rs b/h3/src/proto/headers.rs
 +    pub headers: HeaderMap,
 +    /// Ordinary headers in decoded order, including an empty sequence.
 +    pub ordered_headers: Option<OrderedHeaders>,
- }
-
++}
++
  #[allow(clippy::len_without_is_empty)]
-@@ -113,9 +128,7 @@
+ impl Header {
+     /// Creates a new `Header` frame data suitable for sending a request
+@@ -113,9 +128,7 @@ impl Header {
          })
      }
-
+ 
 -    pub fn into_request_parts(
 -        self,
 -    ) -> Result<(Method, Uri, Option<Protocol>, HeaderMap), HeaderError> {
 +    pub fn into_request_parts(self) -> Result<RequestParts, HeaderError> {
          let mut uri = Uri::builder();
-
+ 
          if let Some(path) = self.pseudo.path {
-@@ -149,16 +162,17 @@
+@@ -149,16 +162,17 @@ impl Header {
              (Some(_), Some(h)) => uri = uri.authority(h.as_bytes()),
          }
-
+ 
 -        Ok((
 -            self.pseudo.method.ok_or(HeaderError::MissingMethod)?,
 +        Ok(RequestParts {
@@ -56,12 +57,13 @@ diff --git a/h3/src/proto/headers.rs b/h3/src/proto/headers.rs
 +            ordered_headers: self.ordered_fields.map(OrderedHeaders::new),
 +        })
      }
-
+ 
      pub fn into_response_parts(
-@@ -1070,6 +1084,90 @@
+@@ -1160,6 +1174,90 @@ mod tests {
+         assert!(ordered.sensitive);
      }
-
-     #[test]
+ 
++    #[test]
 +    fn decoded_request_retains_order_sensitivity_and_semantics(
 +    ) -> Result<(), Box<dyn std::error::Error>> {
 +        let decoded = Header::try_from(vec![
@@ -145,14 +147,14 @@ diff --git a/h3/src/proto/headers.rs b/h3/src/proto/headers.rs
 +        Ok(())
 +    }
 +
-+    #[test]
+     #[test]
      fn decoded_response_retains_global_field_order_and_duplicates() {
          let decoded = Header::try_from(vec![
-             HeaderField::new(":status", "200"),
 diff --git a/h3/src/server/request.rs b/h3/src/server/request.rs
+index 0159992..a0ec5c9 100644
 --- a/h3/src/server/request.rs
 +++ b/h3/src/server/request.rs
-@@ -17,7 +17,7 @@
+@@ -16,7 +16,7 @@ use crate::{
      frame::{FrameStream, FrameStreamError},
      proto::{
          frame::{Frame, PayloadLen},
@@ -160,8 +162,8 @@ diff --git a/h3/src/server/request.rs b/h3/src/server/request.rs
 +        headers::{Header, RequestParts},
      },
      qpack,
-     quic::{self, SendStream, StreamId},
-@@ -225,7 +225,13 @@
+     quic::{self, SendStream},
+@@ -225,7 +225,13 @@ where
              },
              Err(err) => Err(err),
          };
@@ -176,7 +178,7 @@ diff --git a/h3/src/server/request.rs b/h3/src/server/request.rs
              Ok(parts) => parts,
              Err(err) => {
                  //= https://www.rfc-editor.org/rfc/rfc9114#section-4.1.2
-@@ -248,10 +254,16 @@
+@@ -248,10 +254,16 @@ where
          *req.method_mut() = method;
          *req.uri_mut() = uri;
          *req.headers_mut() = headers;

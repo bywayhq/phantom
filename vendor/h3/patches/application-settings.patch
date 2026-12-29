@@ -1,5 +1,5 @@
 diff --git a/h3/src/client/builder.rs b/h3/src/client/builder.rs
-index c37bde3..d0e3f2c 100644
+index f9972de..1db54bc 100644
 --- a/h3/src/client/builder.rs
 +++ b/h3/src/client/builder.rs
 @@ -1,6 +1,8 @@
@@ -55,7 +55,7 @@ index c37bde3..d0e3f2c 100644
  /// Start building a new HTTP/3 client
  pub fn builder() -> Builder {
      Builder::new()
-@@ -121,6 +160,45 @@ impl Builder {
+@@ -136,6 +175,54 @@ impl Builder {
          Ok(self)
      }
  
@@ -84,10 +84,19 @@ index c37bde3..d0e3f2c 100644
 +                Ok(_) | Err(frame::FrameError::UnsupportedFrame(_)) => {
 +                    return Err(ApplicationSettingsError::ForbiddenFrame);
 +                }
-+                Err(frame::FrameError::UnknownFrame(0x4d | 0xf0700 | 0xf0701)) => {
++                Err(frame::FrameError::UnknownFrame {
++                    ty: 0x4d | 0xf0700 | 0xf0701,
++                    ..
++                }) => {
 +                    return Err(ApplicationSettingsError::ForbiddenFrame);
 +                }
-+                Err(frame::FrameError::UnknownFrame(_)) => {}
++                Err(frame::FrameError::UnknownFrame { len, .. }) => {
++                    // The decoder consumes only an unknown frame's header.
++                    match usize::try_from(len) {
++                        Ok(len) if len <= payload.remaining() => payload.advance(len),
++                        _ => return Err(ApplicationSettingsError::Malformed),
++                    }
++                }
 +                Err(frame::FrameError::Settings(error)) => {
 +                    return Err(ApplicationSettingsError::Settings(error));
 +                }
@@ -101,7 +110,7 @@ index c37bde3..d0e3f2c 100644
      /// Indicates that the client supports HTTP/3 datagrams
      ///
      /// See: <https://www.rfc-editor.org/rfc/rfc9297#section-2.1.1>
-@@ -277,6 +355,78 @@ mod tests {
+@@ -292,6 +379,78 @@ mod tests {
          );
      }
  
@@ -306,10 +315,10 @@ index c470149..6091958 100644
      async fn publication_drop_is_observable() {
          let (published, publication) = oneshot::channel();
 diff --git a/h3/src/config.rs b/h3/src/config.rs
-index 7b9119a..8f30de9 100644
+index 6cd245b..46abc9b 100644
 --- a/h3/src/config.rs
 +++ b/h3/src/config.rs
-@@ -40,6 +40,9 @@ pub struct Config {
+@@ -43,6 +43,9 @@ pub struct Config {
  
      /// An exact, caller-supplied SETTINGS frame.
      pub(crate) ordered_settings: Option<frame::Settings>,
@@ -319,7 +328,7 @@ index 7b9119a..8f30de9 100644
  }
  
  /// HTTP/3 Settings
-@@ -130,6 +133,7 @@ impl TryFrom<Config> for frame::Settings {
+@@ -134,6 +137,7 @@ impl TryFrom<Config> for frame::Settings {
                      max_webtransport_sessions,
                  },
              ordered_settings: _,
@@ -327,7 +336,7 @@ index 7b9119a..8f30de9 100644
          } = value;
  
          if send_grease {
-@@ -237,6 +241,7 @@ impl Default for Config {
+@@ -242,6 +246,7 @@ impl Default for Config {
              send_settings: true,
              settings: Default::default(),
              ordered_settings: None,
@@ -336,7 +345,7 @@ index 7b9119a..8f30de9 100644
      }
  }
 diff --git a/h3/src/connection.rs b/h3/src/connection.rs
-index 7539536..94e932a 100644
+index 8e215c8..bf37d8f 100644
 --- a/h3/src/connection.rs
 +++ b/h3/src/connection.rs
 @@ -40,6 +40,57 @@ use crate::{
@@ -458,7 +467,7 @@ index 7539536..94e932a 100644
      pub(crate) fn qpack_decoder(&self) -> Arc<qpack::DecoderState> {
          Arc::clone(&self.qpack_streams.decoder)
      }
-@@ -915,18 +1001,31 @@ where
+@@ -922,18 +1008,25 @@ where
          // check if a connection error occurred on a stream
          let _ = self.poll_connection_error(cx)?;
  
@@ -468,7 +477,7 @@ index 7539536..94e932a 100644
              self.poll_accept_recv(cx)?;
              if let Some(v) = &mut self.control_recv {
 -                v
-+                let next = v.poll_next(cx);
++                let next = v.poll_next_frame(cx, !self.got_peer_settings);
 +                (next, v.take_ignored_unknown())
              } else {
                  // Try later
@@ -476,16 +485,10 @@ index 7539536..94e932a 100644
              }
          };
  
--        let res = match ready!(recv.poll_next(cx)) {
+-        let res = match ready!(recv.poll_next_frame(cx, !self.got_peer_settings)) {
 +        if ignored_unknown {
-+            if !self.got_peer_settings {
-+                return Poll::Ready(Err(self.handle_connection_error(
-+                    InternalConnectionError::new(
-+                        Code::H3_MISSING_SETTINGS,
-+                        "received an unknown frame before settings".to_string(),
-+                    ),
-+                )));
-+            }
++            // The decoder rejects an unknown frame that precedes SETTINGS, so
++            // an ignored one always follows known peer settings.
 +            self.got_peer_control_frame = true;
 +        }
 +
@@ -493,7 +496,7 @@ index 7539536..94e932a 100644
              Err(FrameStreamError::Quic(StreamErrorIncoming::ConnectionErrorIncoming {
                  connection_error,
              })) => return Poll::Ready(Err(self.handle_connection_error(connection_error))),
-@@ -991,36 +1090,7 @@ where
+@@ -998,36 +1091,7 @@ where
                  )));
              }
              Ok(Some(Frame::Settings(settings))) => {
@@ -531,7 +534,7 @@ index 7539536..94e932a 100644
                      //= https://www.rfc-editor.org/rfc/rfc9114#section-7.2.4
                      //# If an endpoint receives a second SETTINGS
                      //# frame on the control stream, the endpoint MUST respond with a
-@@ -1032,6 +1102,24 @@ where
+@@ -1039,6 +1103,24 @@ where
                          ),
                      )));
                  }
@@ -554,9 +557,9 @@ index 7539536..94e932a 100644
 +                cx.waker().wake_by_ref();
 +                Frame::Settings(settings)
              }
-             Ok(Some(frame)) if !self.got_peer_settings => {
-                 // We received a frame before the settings frame
-@@ -1077,6 +1165,7 @@ where
+             Ok(Some(
+                 frame @ Frame::Goaway(_)
+@@ -1071,6 +1153,7 @@ where
                  )));
              }
          };
@@ -565,11 +568,11 @@ index 7539536..94e932a 100644
          if self.send_grease_stream_flag {
              //= https://www.rfc-editor.org/rfc/rfc9114#section-6.2.3
 diff --git a/h3/src/frame.rs b/h3/src/frame.rs
-index 7b1bced..fb581b8 100644
+index a6ed02d..faf14b5 100644
 --- a/h3/src/frame.rs
 +++ b/h3/src/frame.rs
-@@ -225,6 +225,10 @@ where
-         self.remaining_data != 0
+@@ -272,6 +272,10 @@ where
+         self.remaining_data != Some(0)
      }
  
 +    pub(crate) fn take_ignored_unknown(&mut self) -> bool {
@@ -577,27 +580,27 @@ index 7b1bced..fb581b8 100644
 +    }
 +
      pub(crate) fn is_eos(&self) -> bool {
-         self.stream.is_eos() && !self.stream.buf().has_remaining()
-     }
-@@ -423,6 +427,7 @@ where
- #[derive(Default)]
+         self.stream.is_eos()
+             && self.decoder.skip_remaining == 0
+@@ -473,6 +477,7 @@ where
  pub struct FrameDecoder {
      expected: Option<usize>,
+     skip_remaining: u64,
 +    ignored_unknown: bool,
  }
  
  impl FrameDecoder {
-@@ -462,6 +467,7 @@ impl FrameDecoder {
+@@ -552,6 +557,7 @@ impl FrameDecoder {
  
-                 src.advance(pos);
-                 self.expected = None;
-+                self.ignored_unknown = true;
-                 Ok(None)
-             }
-             Err(frame::FrameError::Incomplete(min)) => {
-@@ -497,6 +503,10 @@ impl FrameDecoder {
-             }
+                     src.advance(pos);
+                     self.expected = None;
++                    self.ignored_unknown = true;
+                     self.skip_remaining = len;
+                     if len == 0 {
+                         return Ok(None);
+@@ -600,6 +606,10 @@ impl FrameDecoder {
          }
+         Ok(None)
      }
 +
 +    fn take_ignored_unknown(&mut self) -> bool {
@@ -607,7 +610,7 @@ index 7b1bced..fb581b8 100644
  
  #[derive(Debug)]
 diff --git a/h3/src/proto/frame.rs b/h3/src/proto/frame.rs
-index ddea75e..8cdd10b 100644
+index 50c0a22..2b35ece 100644
 --- a/h3/src/proto/frame.rs
 +++ b/h3/src/proto/frame.rs
 @@ -1,5 +1,6 @@
@@ -617,7 +620,7 @@ index ddea75e..8cdd10b 100644
      convert::TryInto,
      fmt::{self, Debug},
  };
-@@ -567,6 +568,7 @@ impl Settings {
+@@ -598,6 +599,7 @@ impl Settings {
  
      pub(super) fn decode<T: Buf>(buf: &mut T) -> Result<Settings, SettingsError> {
          let mut settings = Settings::default();
@@ -625,7 +628,7 @@ index ddea75e..8cdd10b 100644
          while buf.has_remaining() {
              if buf.remaining() < 2 {
                  // remains less than 2 * minimum-size varint
-@@ -576,6 +578,10 @@ impl Settings {
+@@ -607,6 +609,10 @@ impl Settings {
              let identifier = SettingId::decode(buf).map_err(|_| SettingsError::Malformed)?;
              let value = buf.get_var().map_err(|_| SettingsError::Malformed)?;
  
@@ -637,21 +640,20 @@ index ddea75e..8cdd10b 100644
                  //= https://www.rfc-editor.org/rfc/rfc9114#section-7.2.4.1
                  //# Setting identifiers that were defined in [HTTP/2] where there is no
 diff --git a/h3/src/shared_state.rs b/h3/src/shared_state.rs
-index 2b8f08c..a183af5 100644
+index 1d5db9d..2a17f3d 100644
 --- a/h3/src/shared_state.rs
 +++ b/h3/src/shared_state.rs
-@@ -1,9 +1,6 @@
+@@ -1,8 +1,7 @@
  //! This module represents the shared state of the h3 connection
  
--use std::{
+ use std::{
 -    borrow::Cow,
--    sync::{atomic::AtomicBool, OnceLock},
--};
-+use std::sync::{atomic::AtomicBool, OnceLock, RwLock};
+-    sync::{atomic::AtomicBool, Mutex, OnceLock},
++    sync::{atomic::AtomicBool, Mutex, OnceLock, RwLock},
+     time::{Duration, Instant},
+ };
  
- use futures_util::task::AtomicWaker;
- 
-@@ -13,7 +10,7 @@ use crate::{config::Settings, error::internal_error::ErrorOrigin};
+@@ -14,7 +13,7 @@ use crate::{config::Settings, error::internal_error::ErrorOrigin};
  /// This struct represents the shared state of the h3 connection and the stream structs
  pub struct SharedState {
      /// The settings, sent by the peer
@@ -660,7 +662,7 @@ index 2b8f08c..a183af5 100644
      /// The connection error
      connection_error: OnceLock<ErrorOrigin>,
      /// The connection is closing
-@@ -25,7 +22,7 @@ pub struct SharedState {
+@@ -27,7 +26,7 @@ pub struct SharedState {
  impl Default for SharedState {
      fn default() -> Self {
          Self {
@@ -669,7 +671,7 @@ index 2b8f08c..a183af5 100644
              connection_error: OnceLock::new(),
              closing: AtomicBool::new(false),
              waker: AtomicWaker::new(),
-@@ -67,17 +64,17 @@ pub trait ConnectionState {
+@@ -116,17 +115,17 @@ pub trait ConnectionState {
      }
  
      /// Get the settings
@@ -692,7 +694,7 @@ index 2b8f08c..a183af5 100644
      }
      /// Set the connection to closing
      fn set_closing(&self) {
-@@ -93,7 +90,11 @@ pub trait ConnectionState {
+@@ -142,7 +141,11 @@ pub trait ConnectionState {
      }
      /// Set the settings
      fn set_settings(&self, settings: Settings) {
@@ -706,7 +708,7 @@ index 2b8f08c..a183af5 100644
  
      /// Returns the waker for the connection
 diff --git a/h3/src/tests/connection.rs b/h3/src/tests/connection.rs
-index c10d0fe..8aa3db7 100644
+index 401f6fb..565beb6 100644
 --- a/h3/src/tests/connection.rs
 +++ b/h3/src/tests/connection.rs
 @@ -1466,6 +1466,208 @@ async fn goaway_from_server_not_request_id() {

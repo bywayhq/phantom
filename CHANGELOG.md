@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Update the vendored `h3` fork to upstream commit `059daa9` (`h3` 0.0.9,
+  `h3-datagram` 0.0.3, `h3-quinn` 0.0.12). An HTTP/3 connection now closes
+  with `H3_EXCESSIVE_LOAD` when its peer sends frames of unknown type that
+  declare more than 16 MiB, or more than 4096 such frames, within one second,
+  or a SETTINGS frame larger than 64 KiB. An HTTP/3 request with more than
+  one `Host` field fails before it is sent.
+
 - Fix `sec-ch-ua` and `sec-ch-ua-full-version-list` of the `chrome-157-windows`,
   `chrome-157-linux` and `chrome-157-macos` profiles. They named only
   `Chromium`, as Chrome for Testing does; they now also name `Google Chrome`.
