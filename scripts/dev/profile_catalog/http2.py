@@ -196,7 +196,11 @@ def validate_http2_values(values):
             raise DeclarationError("closed idle timeout must be in 1..=65535 seconds")
     writes = values["writes"]
     keys(writes, ("kind", "data_payload_limit"), "HTTP/2 writes")
-    kind = choice(writes["kind"], ("Buffered", "PerFrame"), "HTTP/2 writes")
+    kind = choice(
+        writes["kind"],
+        ("Buffered", "PerFrame", "HeadersWithWindowUpdate"),
+        "HTTP/2 writes",
+    )
     if writes["data_payload_limit"] is not None:
         if kind == "Buffered":
             raise DeclarationError("Buffered writes have no DATA payload limit")
@@ -259,5 +263,5 @@ def rust_http2_value(field, value):
         if value["kind"] == "Buffered":
             return "crate::Http2Writes::Buffered"
         limit = rust_option(value["data_payload_limit"], str)
-        return f"crate::Http2Writes::PerFrame {{ data_payload_limit: {limit} }}"
+        return f"crate::Http2Writes::{value['kind']} {{ data_payload_limit: {limit} }}"
     return rust_option(value, rust_duration)

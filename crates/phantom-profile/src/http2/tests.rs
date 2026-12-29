@@ -189,10 +189,33 @@ fn a_data_payload_limit_is_from_1_to_16777215_bytes() -> Result<(), Box<dyn std:
             data_payload_limit: Some(16_375)
         }
     );
+    Ok(())
+}
+
+#[test]
+fn firefox_recipe_joins_the_stream_window_update_and_limits_data_to_16000_bytes()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut settings = crate::browser::firefox::v157_http2();
     assert_eq!(
-        crate::browser::firefox::v157_http2().writes,
-        crate::Http2Writes::Buffered
+        settings.writes,
+        crate::Http2Writes::HeadersWithWindowUpdate {
+            data_payload_limit: Some(16_000)
+        }
     );
+    // The WINDOW_UPDATE that shares the HEADERS write is the one this sends.
+    assert_eq!(settings.initial_stream_window_target, Some(12_582_912));
+    for limit in [None, Some(1), Some(0x00ff_ffff)] {
+        settings.writes = crate::Http2Writes::HeadersWithWindowUpdate {
+            data_payload_limit: limit,
+        };
+        settings.validate()?;
+    }
+    for limit in [0, 0x0100_0000, u32::MAX] {
+        settings.writes = crate::Http2Writes::HeadersWithWindowUpdate {
+            data_payload_limit: Some(limit),
+        };
+        assert_field(settings.validate(), "writes");
+    }
     Ok(())
 }
 

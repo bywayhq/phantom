@@ -479,6 +479,8 @@ pub phantom_profile::Http2UnindexedMatch::Index
 pub phantom_profile::Http2UnindexedMatch::Literal
 #[non_exhaustive] pub enum phantom_profile::Http2Writes
 pub phantom_profile::Http2Writes::Buffered
+pub phantom_profile::Http2Writes::HeadersWithWindowUpdate
+pub phantom_profile::Http2Writes::HeadersWithWindowUpdate::data_payload_limit: core::option::Option<u32>
 pub phantom_profile::Http2Writes::PerFrame
 pub phantom_profile::Http2Writes::PerFrame::data_payload_limit: core::option::Option<u32>
 #[non_exhaustive] pub enum phantom_profile::Http3AltSvcValidation

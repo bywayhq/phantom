@@ -84,7 +84,7 @@
         "idle_ping_after": { "seconds": 58, "nanoseconds": 0 },
         "idle_ping_timeout": { "seconds": 8, "nanoseconds": 0 },
         "idle_timeout": { "kind": "ClosedOnTimer", "duration": { "seconds": 170, "nanoseconds": 0 } },
-        "writes": { "kind": "Buffered", "data_payload_limit": null }
+        "writes": { "kind": "HeadersWithWindowUpdate", "data_payload_limit": 16000 }
       }
     },
     {

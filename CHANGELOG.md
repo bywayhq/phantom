@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Firefox profiles now write HTTP/2 closer to how Firefox does. The client
+  preface, SETTINGS and WINDOW_UPDATE leave in one write. A request's
+  HEADERS frame and the WINDOW_UPDATE for its stream leave in one write.
+  Every other frame leaves in a write of its own, and an upload uses DATA
+  frames of at most 16,000 bytes. Over TLS each of those writes is one
+  record. Before, the preface went alone, the frames after it shared a
+  record, and each 16,384-byte DATA frame was split across two records.
+  Firefox also ends a DATA frame where the body bytes it has read so far
+  end, so its uploads hold shorter frames that these profiles do not send,
+  and a header block that needs CONTINUATION frames is still written one
+  frame at a time.
+  `Http2Writes` gains the variant `HeadersWithWindowUpdate
+  { data_payload_limit }` for this, and the Firefox catalog component uses
+  it with 16,000. The enum is `#[non_exhaustive]`, so this is not a breaking
+  change. A profile document may name the new kind in `http2.writes`; a
+  document without `http2.writes` still imports as `Buffered`. Stored
+  session tickets made with a Firefox profile are not reused.
+
 - Update the vendored `h3` fork to upstream commit `059daa9` (`h3` 0.0.9,
   `h3-datagram` 0.0.3, `h3-quinn` 0.0.12). An HTTP/3 connection now closes
   with `H3_EXCESSIVE_LOAD` when its peer sends frames of unknown type that

@@ -335,12 +335,46 @@ class Http2ComponentTests(unittest.TestCase):
         for limit in (0, 0x0100_0000, -1, "16375", True):
             self.values["writes"] = {"kind": "PerFrame", "data_payload_limit": limit}
             self.reject()
+        for limit in (None, 1, 16_000, 0x00FF_FFFF):
+            self.values["writes"] = {
+                "kind": "HeadersWithWindowUpdate",
+                "data_payload_limit": limit,
+            }
+            self.resolve()
+        for limit in (0, 0x0100_0000):
+            self.values["writes"] = {
+                "kind": "HeadersWithWindowUpdate",
+                "data_payload_limit": limit,
+            }
+            self.reject()
         self.values["writes"] = {"kind": "Buffered", "data_payload_limit": None}
         self.resolve()
         self.values["writes"] = {"kind": "Buffered", "data_payload_limit": 16_375}
         self.reject()
         self.values["writes"] = {"kind": "Default", "data_payload_limit": None}
         self.reject()
+
+    def test_writes_render_each_variant(self):
+        self.assertEqual(
+            http2.rust_http2_value(
+                "writes", {"kind": "Buffered", "data_payload_limit": None}
+            ),
+            "crate::Http2Writes::Buffered",
+        )
+        self.assertEqual(
+            http2.rust_http2_value(
+                "writes", {"kind": "PerFrame", "data_payload_limit": 16_375}
+            ),
+            "crate::Http2Writes::PerFrame { data_payload_limit: Some(16375) }",
+        )
+        self.assertEqual(
+            http2.rust_http2_value(
+                "writes",
+                {"kind": "HeadersWithWindowUpdate", "data_payload_limit": 16_000},
+            ),
+            "crate::Http2Writes::HeadersWithWindowUpdate "
+            "{ data_payload_limit: Some(16000) }",
+        )
 
     def test_check_rejects_each_of_the_three_stale_outputs(self):
         outputs = (
