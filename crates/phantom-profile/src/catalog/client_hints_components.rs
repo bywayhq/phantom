@@ -103,7 +103,7 @@ pub(crate) fn chrome_linux_156_client_hints() -> crate::ClientHintSettings {
 #[rustfmt::skip]
 pub(crate) fn chrome_linux_157_client_hints() -> crate::ClientHintSettings {
     crate::ClientHintSettings::new(vec![
-        crate::ClientHint::new("sec-ch-ua", "\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua", "\"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"", crate::ClientHintDelivery::Default),
         crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
         crate::ClientHint::new("sec-ch-ua-full-version", "\"157.0.8103.78\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-arch", "\"x86\"", crate::ClientHintDelivery::AcceptCh),
@@ -112,7 +112,7 @@ pub(crate) fn chrome_linux_157_client_hints() -> crate::ClientHintSettings {
         crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
-        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Not-A.Brand\";v=\"99.0.0.0\", \"Google Chrome\";v=\"157.0.8103.78\", \"Chromium\";v=\"157.0.8103.78\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
     ])
 }
@@ -171,7 +171,7 @@ pub(crate) fn chrome_macos_156_client_hints() -> crate::ClientHintSettings {
 #[rustfmt::skip]
 pub(crate) fn chrome_macos_157_client_hints() -> crate::ClientHintSettings {
     crate::ClientHintSettings::new(vec![
-        crate::ClientHint::new("sec-ch-ua", "\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua", "\"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"", crate::ClientHintDelivery::Default),
         crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
         crate::ClientHint::new("sec-ch-ua-full-version", "\"157.0.8103.78\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-arch", "\"arm\"", crate::ClientHintDelivery::AcceptCh),
@@ -180,7 +180,7 @@ pub(crate) fn chrome_macos_157_client_hints() -> crate::ClientHintSettings {
         crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
-        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Not-A.Brand\";v=\"99.0.0.0\", \"Google Chrome\";v=\"157.0.8103.78\", \"Chromium\";v=\"157.0.8103.78\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
     ])
 }
@@ -307,7 +307,7 @@ pub(crate) fn chrome_windows_156_client_hints() -> crate::ClientHintSettings {
 #[rustfmt::skip]
 pub(crate) fn chrome_windows_157_client_hints() -> crate::ClientHintSettings {
     crate::ClientHintSettings::new(vec![
-        crate::ClientHint::new("sec-ch-ua", "\"Chromium\";v=\"157\", \"Not-A.Brand\";v=\"99\"", crate::ClientHintDelivery::Default),
+        crate::ClientHint::new("sec-ch-ua", "\"Not-A.Brand\";v=\"99\", \"Google Chrome\";v=\"157\", \"Chromium\";v=\"157\"", crate::ClientHintDelivery::Default),
         crate::ClientHint::new("sec-ch-ua-mobile", "?0", crate::ClientHintDelivery::Default),
         crate::ClientHint::new("sec-ch-ua-full-version", "\"157.0.8103.78\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-arch", "\"x86\"", crate::ClientHintDelivery::AcceptCh),
@@ -316,7 +316,7 @@ pub(crate) fn chrome_windows_157_client_hints() -> crate::ClientHintSettings {
         crate::ClientHint::new("sec-ch-ua-model", "\"\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-bitness", "\"64\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-wow64", "?0", crate::ClientHintDelivery::AcceptCh),
-        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Chromium\";v=\"157.0.8103.78\", \"Not-A.Brand\";v=\"99.0.0.0\"", crate::ClientHintDelivery::AcceptCh),
+        crate::ClientHint::new("sec-ch-ua-full-version-list", "\"Not-A.Brand\";v=\"99.0.0.0\", \"Google Chrome\";v=\"157.0.8103.78\", \"Chromium\";v=\"157.0.8103.78\"", crate::ClientHintDelivery::AcceptCh),
         crate::ClientHint::new("sec-ch-ua-form-factors", "\"Desktop\"", crate::ClientHintDelivery::AcceptCh),
     ])
 }

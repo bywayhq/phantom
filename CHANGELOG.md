@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix `sec-ch-ua` and `sec-ch-ua-full-version-list` of the `chrome-157-windows`,
+  `chrome-157-linux` and `chrome-157-macos` profiles. They named only
+  `Chromium`, as Chrome for Testing does; they now also name `Google Chrome`.
+
 - Fix `sec-ch-ua` and `sec-ch-ua-full-version-list` of the `chrome-158-linux`
   profile. They named only `Chromium`, as Chrome for Testing does; they now
   also name `Google Chrome`, as installed Chrome 158.0.8127.88 does.
