@@ -228,6 +228,7 @@ class CatalogCandidateTests(unittest.TestCase):
         )
         # Chrome for Testing omits the "Google Chrome" brand; the row does not.
         self.assertEqual(row["values"]["hints"], hints)
+
     def headed_differences(self, selector, row, headless, headed):
         row = ROOT / "fixtures/snapshots/issue-486" / row
         _, retained, browser = verify_catalog_candidate.read_catalog_samples(
@@ -306,7 +307,7 @@ class CatalogCandidateTests(unittest.TestCase):
                     )
                     pairs = [
                         (name, was, now)
-                        for (name, was), (_, now) in zip(expected, actual)
+                        for (name, was), (_, now) in zip(expected, actual, strict=True)
                         if was != now
                     ]
                     self.assertLessEqual({name for name, _, _ in pairs}, brands)
