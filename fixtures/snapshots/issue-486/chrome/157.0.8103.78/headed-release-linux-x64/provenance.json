@@ -1,0 +1,17 @@
+{
+  "source_sha": "c9736a72811198e49f35b11814e1f96a9cf231f5",
+  "run_id": "52449661638",
+  "run_attempt": "1",
+  "image_os": "ubuntu24",
+  "image_version": "20261129.29.1",
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "display": "Xvfb",
+  "sandbox": "user namespaces, allowed by an AppArmor profile for the binary",
+  "package_url": "https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/linux64/chrome-linux64.zip",
+  "package_sha256": "9223832977a13db3646201b1341c1f9cf08afa3ceae92540116d7b0c062364fb",
+  "browser_build": "157.0.8103.78",
+  "browser_executable": "chrome-linux64/chrome",
+  "browser_sha256": "f60cb86024464df9740504a1584b605c2b3cf107625ff11e1da22c875c1627e8",
+  "testing_field_trials": "disabled",
+  "capture_exit": 0
+}

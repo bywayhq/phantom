@@ -103,6 +103,17 @@ For a manual run, select `chrome_build` to use the installed browser or a
 pinned Chrome for Testing ZIP. The `edge-157` input attempts the pinned Edge
 capture on a disposable Windows runner and retains the installer log and
 provenance alongside the samples.
+The `pinned-headed` input stages pinned builds from their vendors' hosts on
+disposable runners, checks each package's SHA-256, and captures three headed
+samples of each: Chrome for Testing 157.0.8103.78 on Windows and Linux,
+Chrome for Testing 158.0.8127.89, Brave 1.99.57 and 1.100.59, and Opera
+139.0.6053.38 on Windows. Chrome for Testing is captured with
+`--disable-field-trial-config`, and on Linux also with its compiled-in
+testing field trials. The Linux job runs on an Xvfb display and
+gives the staged binary the AppArmor profile that the runner image ships for
+installed Chrome, so the sandbox can create user namespaces. Each artifact,
+`headed-<row>-<platform>-<run>-<attempt>`, holds one directory per capture
+with the samples and a `provenance.json`, and the capture logs.
 The `chrome-windows` input, and the weekly schedule, probe the Windows
 runner's installed Chrome against the Windows baseline and attach the same
 artifact. The hosted Chrome and Edge captures run headed.

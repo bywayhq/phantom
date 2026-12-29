@@ -9,17 +9,22 @@ Use the raw snapshots as inputs when authoring catalog components.
 | --- | --- | --- | --- |
 | Chrome 157 | 157.0.8103.78 | Windows 11 25H2 10.0.26200.9711 x64, Chrome for Testing, headless | [Complete](chrome/157.0.8103.78/windows-x64/) |
 | Chrome 158 | 158.0.8127.89 | Windows 11 25H2 10.0.26200.9711 x64, installed stable Chrome, headless | [Complete](chrome/158.0.8127.89/windows-x64/) |
+| Chrome 158 | 158.0.8127.89 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, Chrome for Testing with testing trials disabled, headed | [Complete](chrome/158.0.8127.89/headed-cft-release-windows-x64/) |
 | Chrome 157 | 157.0.8103.78 | Debian 12 x86_64 in Docker Desktop, Chrome for Testing, headless | [Complete](chrome/157.0.8103.78/linux-x64/) |
+| Chrome 157 | 157.0.8103.78 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, Chrome for Testing, headed | [Complete](chrome/157.0.8103.78/headed-linux-x64/) |
 | Chrome 158 | 158.0.8127.88 | Debian 12 x86_64 in Docker Desktop, Chrome for Testing, headless | [Complete](chrome/158.0.8127.88/linux-x64/) |
 | Chrome 158 | 158.0.8127.88 | Hosted Ubuntu 24.04.5 x86_64, installed stable Chrome under Xvfb, headed | [Complete](chrome/158.0.8127.88/headed-linux-x64/) |
 | Chrome 157 | 157.0.8103.78 | Hosted macOS 26.7.2 arm64, Chrome for Testing, headed | [Complete](chrome/157.0.8103.78/macos-arm64/) |
 | Chrome 158 | 158.0.8127.37 | Hosted macOS 26.7.2 arm64, installed Chrome, headed | [Complete](chrome/158.0.8127.37/macos-arm64/) |
 | Chrome 159 | 159.0.8154.59 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, installed Chrome, headed | [Complete](chrome/159.0.8154.59/windows-x64/) |
 | Brave 157 | 157.1.99.57 | Windows 11 25H2 10.0.26200.9711 x64, Brave 1.99.57 release archive, headless | [Complete](brave/157.1.99.57/windows-x64/) |
+| Brave 157 | 157.1.99.57 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, Brave 1.99.57 release archive, headed | [Complete](brave/157.1.99.57/headed-windows-x64/) |
 | Brave 158 | 158.1.100.59 | Windows 11 25H2 10.0.26200.9711 x64, installed Brave 1.100.59, headless | [Complete](brave/158.1.100.59/windows-x64/) |
+| Brave 158 | 158.1.100.59 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, Brave 1.100.59 release archive, headed | [Complete](brave/158.1.100.59/headed-windows-x64/) |
 | Edge 157 | 157.0.4341.60 | Hosted Windows Server 2025 Datacenter 10.0.26100.33828 x64, headless | [Complete](edge/157.0.4341.60/windows-x64/) |
 | Edge 157 | 157.0.4341.60 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, headed | [Complete](edge/157.0.4341.60/headed-windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Windows 11 25H2 10.0.26200.9711 x64, extracted signed Opera installer, headless | [Complete](opera/139.0.6053.38/windows-x64/) |
+| Opera 139 | 139.0.6053.38 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, extracted signed Opera installer, headed | [Complete](opera/139.0.6053.38/headed-windows-x64/) |
 
 The headless rows name `HeadlessChrome` in `User-Agent`. The catalog templates
 send the headed `Chrome` product instead, and the verifier expects it when a
@@ -28,15 +33,12 @@ the headless Windows row and the headed macOS row of Chrome 158. The headed
 Edge 157 row confirms this for Edge: its three samples match the headless ones
 on every startup layer and request field list once the product is replaced.
 [Headed Edge 157 capture](https://github.com/bywayhq/phantom/actions/runs/52379896213)
-The Chrome 157 and 158, Brave and Opera rows still need headed captures.
 
 Chrome for Testing names only `Chromium` in `sec-ch-ua`. Installed Chrome also
 names `Google Chrome`. The headed Linux row of installed Chrome 158.0.8127.88
 matches the release-configuration Chrome for Testing samples on every startup
 layer and differs only in those brand lists, so `chrome-158-linux` sends the
-installed browser's lists. The `chrome-157-windows`, `chrome-157-linux` and
-`chrome-157-macos` rows still send the Chrome for Testing lists: no installed
-Chrome 157 was captured.
+installed browser's lists.
 [Headed Linux capture](https://github.com/bywayhq/phantom/actions/runs/52388881428)
 
 The Chrome 157 rows came from Chrome for Testing, which names only `Chromium`
@@ -48,6 +50,27 @@ major version alone (`GenerateBrandVersionList` in
 `components/embedder_support/user_agent_utils.cc`); every brand list in the
 catalog follows that rule. Verifying a `chrome-157-*` selector against these
 samples therefore reports the two brand lists as differences.
+
+The hosted `pinned-headed` job staged the same builds from their vendors'
+hosts and captured them headed. The Chrome for Testing 157, Brave 157,
+Brave 158 and Opera 139 samples match their headless rows on every startup
+layer and request field list once the product is replaced. Each headed
+directory has a `provenance.json` with the package URL and SHA-256, the
+browser executable's SHA-256 and the runner image.
+[Headed pinned capture](https://github.com/bywayhq/phantom/actions/runs/52449661638)
+
+Google publishes no archive of stable Chrome 158.0.8127.89, so the headed
+Chrome 158 row is Chrome for Testing of that build. It matches the headless
+stable row on every startup layer and in the order of every request field
+list. Only `sec-ch-ua` and `sec-ch-ua-full-version-list` differ, because
+Chrome for Testing names no `Google Chrome` brand. The stable build's headed
+behavior on Windows is still unobserved.
+
+Headed Chrome for Testing 157 with its testing field trials opened no
+connection on the hosted Windows runner in two attempts, so Windows has a
+headed set only for the release configuration below. The headless
+[Windows row with testing trials](chrome/157.0.8103.78/windows-x64/) has no
+headed counterpart.
 
 The report-only macOS jobs compared all three samples against the retained
 Chrome 156.0.8078.48 baseline. The runner's ordinary Chrome 158 matched
@@ -68,9 +91,9 @@ retained above. [Chromium field trial testing configuration](https://chromium.go
 
 | Catalog selector | Release configuration evidence |
 | --- | --- |
-| `chrome-157-windows` | [Windows captures](chrome/157.0.8103.78/release-windows-x64/) |
+| `chrome-157-windows` | [Windows captures](chrome/157.0.8103.78/release-windows-x64/), [headed](chrome/157.0.8103.78/headed-release-windows-x64/) |
 | `chrome-157-macos` | [macOS arm64 captures](chrome/157.0.8103.78/release-macos-arm64/) |
-| `chrome-157-linux` | [Linux captures](chrome/157.0.8103.78/release-linux-x64/) |
+| `chrome-157-linux` | [Linux captures](chrome/157.0.8103.78/release-linux-x64/), [headed](chrome/157.0.8103.78/headed-release-linux-x64/) |
 | `chrome-158-linux` | [Linux captures](chrome/158.0.8127.88/release-linux-x64/) |
 
 In the release-configuration macOS Chrome 157 run, all three samples match
@@ -147,4 +170,5 @@ Browser packages came from the vendor archives.
 [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/)
 [Brave 1.99.57](https://github.com/brave/brave-browser/releases/tag/v1.99.57)
 [Opera 139 changelog](https://blogs.opera.com/desktop/changelog-for-139/)
+[Opera 139.0.6053.38 installers](https://get.opera.com/pub/opera/desktop/139.0.6053.38/win/)
 [Microsoft Edge enterprise releases](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-relnote-stable-channel)

@@ -1,0 +1,19 @@
+{
+  "source_sha": "c9736a72811198e49f35b11814e1f96a9cf231f5",
+  "run_id": "52449661638",
+  "run_attempt": "1",
+  "image_os": "win25-vs2026",
+  "image_version": "20261213.340.1",
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "package_url": "https://github.com/brave/brave-browser/releases/download/v1.100.59/brave-v1.100.59-win32-x64.zip",
+  "package_sha256": "902781a8defb5331a15fdc2bdc062af00302bd90047171e7377d07208830d44e",
+  "package_signature": "UnknownError",
+  "package_signer": null,
+  "browser_build": "158.1.100.59",
+  "browser_executable": "brave.exe",
+  "browser_sha256": "95ce944a84a2502f8037f3fcd82c155b35e22eff48153795ea8002d85f9d9a10",
+  "browser_signature": "Valid",
+  "browser_signer": "CN=\"Brave Software, Inc.\", O=\"Brave Software, Inc.\", L=San Francisco, S=California, C=US",
+  "testing_field_trials": "default",
+  "capture_exit": 0
+}

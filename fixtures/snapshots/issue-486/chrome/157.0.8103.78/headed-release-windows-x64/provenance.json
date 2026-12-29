@@ -1,0 +1,19 @@
+{
+  "source_sha": "c9736a72811198e49f35b11814e1f96a9cf231f5",
+  "run_id": "52449661638",
+  "run_attempt": "1",
+  "image_os": "win25-vs2026",
+  "image_version": "20261213.340.1",
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "package_url": "https://storage.googleapis.com/chrome-for-testing-public/157.0.8103.78/win64/chrome-win64.zip",
+  "package_sha256": "5f6ec40206407112702e163bf694d07f9fdc8ccbd346c70ce61fa62f716493f9",
+  "package_signature": "UnknownError",
+  "package_signer": null,
+  "browser_build": "157.0.8103.78",
+  "browser_executable": "chrome-win64/chrome.exe",
+  "browser_sha256": "9196f87743c5a0baae3589c226ad72941bf6f0eb7669cec548ae1c80b4461c33",
+  "browser_signature": "NotSigned",
+  "browser_signer": null,
+  "testing_field_trials": "disabled",
+  "capture_exit": 0
+}
