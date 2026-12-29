@@ -152,5 +152,42 @@ class ProbeTests(unittest.TestCase):
         )
 
 
+class LinuxBaselineTests(unittest.TestCase):
+    def test_retained_headed_linux_samples_match_the_linux_baseline(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+            baseline, evidence = probe.read_baseline(
+                ROOT / "scripts/capture/baselines/chrome-linux-x64.json",
+                "linux-x64",
+                output,
+            )
+            samples = [
+                probe.read_sample(path, "chrome")
+                for path in sorted(
+                    (
+                        ROOT
+                        / "fixtures/snapshots/issue-486/chrome/158.0.8127.88"
+                        / "headed-linux-x64"
+                    ).glob("snapshot-*.txt")
+                )
+            ]
+            report = probe.build_report(
+                baseline, evidence, samples, mode="replay", output_dir=output
+            )
+        self.assertEqual(len(samples), 3)
+        self.assertEqual({s.values["launch_mode"] for s in samples}, {"headful"})
+        self.assertEqual(report["platform"], "linux-x64")
+        self.assertEqual(
+            {name: layer["status"] for name, layer in report["layers"].items()},
+            dict.fromkeys(("browser_version", *snapshot_compare.LAYERS), "match"),
+        )
+        with self.assertRaisesRegex(ValueError, "baseline platform"):
+            probe.read_baseline(
+                ROOT / "scripts/capture/baselines/chrome-windows-x64.json",
+                "linux-x64",
+                output,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

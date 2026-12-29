@@ -1,0 +1,9 @@
+{
+  "format": "phantom-probe-baseline-v1",
+  "browser": "chrome",
+  "browser_build": "158.0.8127.88",
+  "platform": "linux-x64",
+  "snapshots": [
+    "../../../fixtures/snapshots/issue-486/chrome/158.0.8127.88/headed-linux-x64/snapshot-1.txt"
+  ]
+}
