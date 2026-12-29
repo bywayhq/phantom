@@ -16,7 +16,6 @@ from aioquic.asyncio.server import QuicServer
 from aioquic.h3.connection import H3Connection
 from aioquic.h3.events import DatagramReceived, DataReceived, HeadersReceived
 from aioquic.quic.configuration import QuicConfiguration
-from aioquic.quic.connection import get_transport_parameters
 from aioquic.quic.events import (
     ConnectionTerminated,
     ProtocolNegotiated,
@@ -211,6 +210,18 @@ class DatagramH3(H3Connection):
         return True
 
 
+class FixedPathServer(QuicServer):
+    """Send MAX_OUTER_PACKET datagrams from the first packet of a connection.
+
+    Path MTU discovery would start each connection at 1200 bytes, too small for
+    a tunnelled 1200-byte QUIC packet, and the relay drops what does not fit.
+    """
+
+    def connection_made(self, transport):
+        super().connection_made(transport)
+        self._path_mtu_discovery = False
+
+
 class H3Relay(QuicConnectionProtocol):
     def __init__(self, *args, stats, challenge, **kwargs):
         super().__init__(*args, **kwargs)
@@ -220,18 +231,20 @@ class H3Relay(QuicConnectionProtocol):
         self.flows = {}
         self.tasks = set()
         self.connection_id = None
-        # aioquic validates max_udp_payload_size but does not retain/apply it.
+        # aioquic validates max_udp_payload_size but only applies it to path
+        # MTU discovery, which this peer does not use.
         # Install before the server receives its first handshake datagram.
         parse_parameters = self._quic._parse_transport_parameters
 
         def apply_parameters(extensions, from_session_ticket=False):
-            extensions = tuple(extensions)
-            parse_parameters(extensions, from_session_ticket=from_session_ticket)
-            parameters = get_transport_parameters(extensions)
+            parameters = parse_parameters(
+                extensions, from_session_ticket=from_session_ticket
+            )
             if parameters.max_udp_payload_size is not None:
                 self._quic._max_datagram_size = min(
                     self._quic._max_datagram_size, parameters.max_udp_payload_size
                 )
+            return parameters
 
         self._quic._parse_transport_parameters = apply_parameters
 
@@ -481,7 +494,11 @@ async def h2_connection(reader, writer, stats, challenge):
 
 
 async def run(args):
-    for package, version in (("aioquic", "1.9.2"), ("h2", "4.4.1"), ("hpack", "4.2.0")):
+    for package, version in (
+        ("aioquic", "1.10.0"),
+        ("h2", "4.4.1"),
+        ("hpack", "4.2.0"),
+    ):
         if importlib.metadata.version(package) != version:
             raise ValueError(f"peer requires {package}=={version}")
     certificate = x509.load_der_x509_certificate(
@@ -517,7 +534,7 @@ async def run(args):
 
         async def bind(host, port):
             return await asyncio.get_running_loop().create_datagram_endpoint(
-                lambda: QuicServer(
+                lambda: FixedPathServer(
                     configuration=configuration,
                     create_protocol=lambda *a, **kw: H3Relay(
                         *a, stats=stats, challenge=args.challenge, **kw
@@ -545,7 +562,7 @@ async def run(args):
             {
                 "port": address[1],
                 "leg": args.leg,
-                "aioquic": "1.9.2",
+                "aioquic": "1.10.0",
                 "h2": "4.4.1",
                 "hpack": "4.2.0",
             }

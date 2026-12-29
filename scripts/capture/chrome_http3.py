@@ -9,6 +9,7 @@ import json
 import platform
 import sys
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -16,7 +17,7 @@ import aioquic
 from aioquic.asyncio import QuicConnectionProtocol, serve
 from aioquic.h3.connection import H3_ALPN, H3Connection, Setting
 from aioquic.h3.events import HeadersReceived
-from aioquic.quic.configuration import QuicConfiguration
+from aioquic.quic.configuration import SMALLEST_MAX_DATAGRAM_SIZE, QuicConfiguration
 from aioquic.quic.connection import QuicConnection
 from aioquic.quic.events import (
     HandshakeCompleted,
@@ -24,7 +25,8 @@ from aioquic.quic.events import (
     QuicEvent,
     StreamDataReceived,
 )
-from aioquic.tls import CipherSuite
+from aioquic.quic.packet import QuicTransportParameters
+from aioquic.tls import CipherSuite, ExtensionType
 
 from .browser_failures import CleanupFailures
 from .fixture_file import write_atomically, write_text_fixture
@@ -49,7 +51,7 @@ from .quic_packet_diff import QuicPacketAnalysis, QuicPacketCapture
 from .quic_summary import SymbolicSpan
 from .reserved_ports import open_past_reserved_ports
 
-SUPPORTED_AIOQUIC = "1.9.2"
+SUPPORTED_AIOQUIC = "1.10.0"
 MAX_STREAM_CAPTURE = 256 * 1024
 MAX_CAPTURE_STREAMS = 128
 MAX_CAPTURE_STREAM_BYTES = 1024 * 1024
@@ -436,12 +438,19 @@ def record_bound_port(metadata: argparse.Namespace, port: int) -> None:
 def patch_transport_parameter_capture() -> None:
     original = QuicConnection._parse_transport_parameters
 
+    # aioquic passes the peer's TLS extensions, and stores the parameters this
+    # returns.
     def capture(
-        self: QuicConnection, data: bytes, from_session_ticket: bool = False
-    ) -> None:
+        self: QuicConnection,
+        extensions: Iterable[tuple[int, bytes]],
+        from_session_ticket: bool = False,
+    ) -> QuicTransportParameters:
+        extensions = tuple(extensions)
         if not self._is_client and not from_session_ticket:
-            self._phantom_transport_parameters = bytes(data)
-        original(self, data, from_session_ticket)
+            data = dict(extensions).get(ExtensionType.QUIC_TRANSPORT_PARAMETERS)
+            if data is not None:
+                self._phantom_transport_parameters = bytes(data)
+        return original(self, extensions, from_session_ticket)
 
     QuicConnection._parse_transport_parameters = capture
 
@@ -488,7 +497,12 @@ async def run(args: argparse.Namespace) -> CaptureResult:
         metadata=args,
         packet_capture=packet_capture,
     )
-    configuration = QuicConfiguration(is_client=False, alpn_protocols=H3_ALPN)
+    # Keep every datagram within 1200 bytes: no path MTU discovery.
+    configuration = QuicConfiguration(
+        is_client=False,
+        alpn_protocols=H3_ALPN,
+        max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+    )
     configuration.load_cert_chain(args.certificate, args.private_key)
     if packet_capture is not None:
         configuration.secrets_log_file = packet_capture

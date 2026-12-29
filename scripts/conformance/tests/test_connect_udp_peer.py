@@ -1,6 +1,11 @@
+import asyncio
+import ssl
+import tempfile
 import unittest
+from pathlib import Path
 
-from aioquic.buffer import Buffer
+from aioquic.asyncio import QuicConnectionProtocol
+from aioquic.buffer import BufferWriter
 from aioquic.h3.connection import (
     FrameType,
     Setting,
@@ -21,16 +26,20 @@ from aioquic.quic.packet import (
 from aioquic.quic.packet_builder import QuicPacketBuilder, QuicPacketBuilderStop
 from aioquic.tls import Epoch, ExtensionType
 
+from scripts.capture.reserved_ports import open_past_reserved_ports
 from scripts.conformance.connect_udp_peer import (
     MAX_OUTER_PACKET,
     MAX_UDP,
     Capsules,
     DatagramH3,
+    FixedPathServer,
     H3Relay,
+    Statistics,
     decode,
     target,
     varint,
 )
+from scripts.conformance.loopback_tls import generate_loopback_certificate
 
 
 class CapsuleTests(unittest.TestCase):
@@ -209,7 +218,7 @@ class DatagramTests(unittest.TestCase):
 
 class ReceiveLimitTests(unittest.IsolatedAsyncioTestCase):
     def parameters(self, quic, limit):
-        buffer = Buffer(capacity=256)
+        buffer = BufferWriter()
         push_quic_transport_parameters(
             buffer,
             QuicTransportParameters(
@@ -219,7 +228,7 @@ class ReceiveLimitTests(unittest.IsolatedAsyncioTestCase):
                 max_datagram_frame_size=64,
             ),
         )
-        return [(ExtensionType.QUIC_TRANSPORT_PARAMETERS, buffer.data)]
+        return [(ExtensionType.QUIC_TRANSPORT_PARAMETERS, bytes(buffer))]
 
     async def test_actual_transport_parameters_lower_path_without_bypassing_validation(
         self,
@@ -231,15 +240,75 @@ class ReceiveLimitTests(unittest.IsolatedAsyncioTestCase):
         )
         quic.connect(("127.0.0.1", 443), now=0)
         relay = H3Relay(quic, stats=None, challenge=False)
-        quic._parse_transport_parameters(self.parameters(quic, 1200))
+        # aioquic stores the parameters which the hook returns.
+        parsed = quic._parse_transport_parameters(self.parameters(quic, 1200))
         self.assertEqual(quic._max_datagram_size, 1200)
-        self.assertEqual(quic._remote_max_datagram_frame_size, 64)
+        self.assertEqual(parsed.max_datagram_frame_size, 64)
         quic._parse_transport_parameters(self.parameters(quic, 65527))
         self.assertEqual(quic._max_datagram_size, 1200)
         with self.assertRaises(QuicConnectionError):
             quic._parse_transport_parameters(self.parameters(quic, 1199))
         self.assertEqual(quic._max_datagram_size, 1200)
         self.assertEqual(relay.flows, {})
+
+    async def test_served_connection_uses_the_peer_path_from_its_first_packet(self):
+        loop = asyncio.get_running_loop()
+        configuration = QuicConfiguration(
+            is_client=False,
+            alpn_protocols=["h3"],
+            max_datagram_frame_size=65536,
+            max_datagram_size=MAX_OUTER_PACKET,
+        )
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        certificate = generate_loopback_certificate(Path(directory.name))
+        configuration.load_cert_chain(
+            certificate.certificate_pem, certificate.private_key_pem
+        )
+        stats = Statistics(Path(directory.name) / "stats.json")
+        relays = []
+
+        def relay(*args, **kwargs):
+            relays.append(H3Relay(*args, stats=stats, challenge=False, **kwargs))
+            return relays[-1]
+
+        async def bind_server(host, port):
+            return await loop.create_datagram_endpoint(
+                lambda: FixedPathServer(
+                    configuration=configuration, create_protocol=relay
+                ),
+                local_addr=(host, port),
+            )
+
+        async def bind_client(host, port):
+            return await loop.create_datagram_endpoint(
+                lambda: QuicConnectionProtocol(
+                    QuicConnection(
+                        configuration=QuicConfiguration(
+                            is_client=True,
+                            alpn_protocols=["h3"],
+                            max_datagram_frame_size=65536,
+                            server_name="localhost",
+                            verify_mode=ssl.CERT_NONE,
+                        )
+                    )
+                ),
+                local_addr=(host, port),
+            )
+
+        server, endpoint = await open_past_reserved_ports(bind_server, "127.0.0.1", 0)
+        self.addCleanup(server.close)
+        self.addCleanup(endpoint.close)
+        transport, client = await open_past_reserved_ports(bind_client, "127.0.0.1", 0)
+        self.addCleanup(transport.close)
+        client.connect(server.get_extra_info("sockname"))
+        await asyncio.wait_for(client.wait_connected(), 5)
+        (served,) = relays
+        self.assertEqual((stats.connections, stats.failures), (1, []))
+        self.assertEqual(served._quic._max_datagram_size, MAX_OUTER_PACKET)
+        self.assertEqual(served._quic._remote_max_datagram_frame_size, 65536)
+        client.close()
+        await asyncio.wait_for(client.wait_closed(), 5)
 
 
 if __name__ == "__main__":

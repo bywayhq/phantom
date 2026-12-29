@@ -9,7 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
-from aioquic.buffer import Buffer
+from aioquic.buffer import BufferWriter
 from aioquic.quic.configuration import QuicConfiguration
 from aioquic.quic.connection import QuicConnection
 from aioquic.quic.crypto import CryptoError, CryptoPair
@@ -44,7 +44,7 @@ def initial(
 ) -> bytes:
     # Controlled small packets keep native encryption's sample and buffer in bounds.
     payload += bytes(32)
-    header = Buffer(capacity=128)
+    header = BufferWriter()
     header.push_uint8(encode_long_header_first_byte(version, QuicPacketType.INITIAL, 0))
     header.push_uint32(version)
     header.push_uint8(len(cid))
@@ -56,7 +56,7 @@ def initial(
     crypto = CryptoPair()
     try:
         crypto.setup_initial(cid=cid, is_client=True, version=version)
-        return crypto.send.encrypt_packet(header.data, payload, number)
+        return crypto.send.encrypt_packet(bytes(header), payload, number)
     finally:
         crypto.teardown()
 
@@ -160,7 +160,7 @@ class ClientHelloFromInitialsTest(unittest.TestCase):
         self,
     ) -> None:
         for token, remainder in ((b"", 17), (bytes(1500), 20)):
-            header = Buffer(capacity=2048)
+            header = BufferWriter()
             header.push_uint8(0xC0)
             header.push_uint32(1)
             header.push_uint8(8)
@@ -169,7 +169,7 @@ class ClientHelloFromInitialsTest(unittest.TestCase):
             header.push_uint_var(len(token))
             header.push_bytes(token)
             header.push_uint_var(remainder)
-            packet = header.data + bytes(remainder)
+            packet = bytes(header) + bytes(remainder)
             with (
                 self.subTest(token_bytes=len(token), remainder=remainder),
                 patch(

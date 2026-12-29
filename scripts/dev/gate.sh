@@ -441,7 +441,7 @@ dev_tests() {
     python -m unittest discover -s scripts/dev/tests -p 'test_*.py'
 }
 capture_tests() {
-  run_step capture-tests - "${capture_python[@]}" --with aioquic==1.9.2 --with h2==4.4.1 \
+  run_step capture-tests - "${capture_python[@]}" --with aioquic==1.10.0 --with h2==4.4.1 \
     --with hpack==4.2.0 python -m unittest discover -s scripts/capture/tests -p 'test_*.py'
 }
 chain_python() {
@@ -449,7 +449,7 @@ chain_python() {
   run_step ruff-check - "${ruff[@]}" check "${paths[@]}"
   run_step ruff-format - "${ruff[@]}" format --check "${paths[@]}"
   [[ $defer_timing_tests == true ]] || capture_tests
-  run_step conformance-tests - "${capture_python[@]}" --with aioquic==1.9.2 \
+  run_step conformance-tests - "${capture_python[@]}" --with aioquic==1.10.0 \
     python -m unittest discover -s scripts/conformance/tests -p 'test_*.py'
   run_step docs-tests - "${python[@]}" \
     python -m unittest discover -s scripts/docs/tests -p 'test_*.py'

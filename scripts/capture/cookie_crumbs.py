@@ -53,7 +53,7 @@ from .http2_session import (
 from .http3_wire import pull_varint
 
 FORMAT = "phantom-cookie-crumbs-v1"
-SUPPORTED = {"h2": "4.4.1", "hpack": "4.2.0", "aioquic": "1.9.2"}
+SUPPORTED = {"h2": "4.4.1", "hpack": "4.2.0", "aioquic": "1.10.0"}
 # Set in this order by `/start`. Firefox's HTTP/2 compressor sends a crumb
 # shorter than 20 bytes as a never-indexed literal and indexes a longer one,
 # so `pc` (19 bytes) and `pd` (20 bytes) straddle that boundary.
@@ -747,7 +747,7 @@ async def serving_http3(
     from aioquic.asyncio.server import QuicServer
     from aioquic.h3.connection import H3_ALPN, MAX_FIELD_SECTION_SIZE, H3Connection
     from aioquic.h3.events import HeadersReceived
-    from aioquic.quic.configuration import QuicConfiguration
+    from aioquic.quic.configuration import SMALLEST_MAX_DATAGRAM_SIZE, QuicConfiguration
     from aioquic.quic.events import ProtocolNegotiated, StreamDataReceived
     from pylsqpack import Decoder
 
@@ -993,7 +993,12 @@ async def serving_http3(
                 self.http.send_data(event.stream_id, body, end_stream=True)
             self.transmit()
 
-    configuration = QuicConfiguration(is_client=False, alpn_protocols=H3_ALPN)
+    # Keep every datagram within 1200 bytes: no path MTU discovery.
+    configuration = QuicConfiguration(
+        is_client=False,
+        alpn_protocols=H3_ALPN,
+        max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+    )
     load_certificate(configuration, certificate)
 
     def protocol_factory():

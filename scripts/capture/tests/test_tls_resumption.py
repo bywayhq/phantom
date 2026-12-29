@@ -259,9 +259,9 @@ class TicketTests(unittest.TestCase):
         expected = tls.KeySchedule(tls.CipherSuite.AES_128_GCM_SHA256)
         expected.update_hash(end_of_early_data)
         verify_data = expected.finished_verify_data(bytes(32))
-        finished = tls.Buffer(capacity=64)
+        finished = tls.BufferWriter()
         tls.push_finished(finished, tls.Finished(verify_data=verify_data))
-        expected.update_hash(finished.data)
+        expected.update_hash(bytes(finished))
 
         context.end_of_early_data(end_of_early_data)
 

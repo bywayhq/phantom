@@ -89,7 +89,7 @@ from .quic_resumption import QUIC_TRANSPORT_PARAMETERS, parse_client_hello
 # The Initial datagram lines were added within version 1; see the module
 # docstring.
 FORMAT = "phantom-snapshot-v1"
-SUPPORTED = {"h2": "4.4.1", "hpack": "4.2.0", "aioquic": "1.9.2"}
+SUPPORTED = {"h2": "4.4.1", "hpack": "4.2.0", "aioquic": "1.10.0"}
 HOST = "127.0.0.1"
 BROWSERS = (*DESKTOP_CHROMIUM_BROWSERS, "firefox", *ANDROID_BROWSERS)
 # QUIC rejects a certificate from an unknown root unless
@@ -1197,7 +1197,7 @@ async def serving(
 ):
     """Serve one run: TLS and QUIC on one port number, plaintext on another."""
     from aioquic.h3.connection import H3_ALPN
-    from aioquic.quic.configuration import QuicConfiguration
+    from aioquic.quic.configuration import SMALLEST_MAX_DATAGRAM_SIZE, QuicConfiguration
 
     from .quic_resumption import install_hooks, load_certificate
 
@@ -1218,7 +1218,12 @@ async def serving(
             token, tcp.getsockname()[1], plain.getsockname()[1], observation
         )
         listeners = TcpListeners(run, certificate)
-        configuration = QuicConfiguration(is_client=False, alpn_protocols=H3_ALPN)
+        # Keep every datagram within 1200 bytes: no path MTU discovery.
+        configuration = QuicConfiguration(
+            is_client=False,
+            alpn_protocols=H3_ALPN,
+            max_datagram_size=SMALLEST_MAX_DATAGRAM_SIZE,
+        )
         load_certificate(configuration, certificate)
         restore = install_hooks(accept_early_data=True)
         await listeners.start(tcp, plain)

@@ -378,11 +378,13 @@ class LoopbackTests(unittest.TestCase):
             lines,
         )
         self.assertIn("run_0_connection_1_unidirectional_streams=2,6,10", lines)
+        # A resuming aioquic client sends the streams it opened before the
+        # handshake as 0-RTT data.
         self.assertTrue(
             any(
                 line.startswith(
                     "run_0_connection_1_unidirectional_stream_10="
-                    "type:0x03,space:1rtt,first_frame_bytes:1,first_ms:"
+                    "type:0x03,space:0rtt,first_frame_bytes:1,first_ms:"
                 )
                 for line in lines
             )

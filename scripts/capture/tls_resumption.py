@@ -32,7 +32,7 @@ from pathlib import Path
 
 import aioquic
 from aioquic import tls
-from aioquic.buffer import Buffer
+from aioquic.buffer import Buffer, BufferWriter
 from cryptography import x509
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import serialization
@@ -476,9 +476,9 @@ def issue_ticket(
         ticket=os.urandom(64),
         max_early_data_size=MAX_EARLY_DATA_SIZE if early_data else None,
     )
-    buf = Buffer(capacity=512)
+    buf = BufferWriter()
     tls.push_new_session_ticket(buf, message)
-    return buf.data, context._build_session_ticket(message, [])
+    return bytes(buf), context._build_session_ticket(message, [])
 
 
 def psk_identities(shape: ClientHelloShape) -> tuple[bytes, ...]:
@@ -725,12 +725,12 @@ class Connection:
         self.record.resumed = context.session_resumed
         self.record.early_data_accepted = context.early_data_accepted
         self.record.alpn = context.alpn_negotiated
-        out = plaintext_records(CONTENT_HANDSHAKE, output[tls.Epoch.INITIAL].data)
+        out = plaintext_records(CONTENT_HANDSHAKE, bytes(output[tls.Epoch.INITIAL]))
         # Middlebox compatibility mode (RFC 8446 appendix D.4).
         if context.legacy_session_id:
             out += plaintext_records(CONTENT_CHANGE_CIPHER_SPEC, b"\x01")
         self.encrypt = self.keys[(tls.Direction.ENCRYPT, tls.Epoch.HANDSHAKE)]
-        out += self.encrypt.seal(CONTENT_HANDSHAKE, output[tls.Epoch.HANDSHAKE].data)
+        out += self.encrypt.seal(CONTENT_HANDSHAKE, bytes(output[tls.Epoch.HANDSHAKE]))
         self.encrypt = self.keys[(tls.Direction.ENCRYPT, tls.Epoch.ONE_RTT)]
         if context.early_data_accepted:
             self.decrypt = self.keys[(tls.Direction.DECRYPT, tls.Epoch.ZERO_RTT)]
@@ -739,9 +739,9 @@ class Connection:
             self.decrypt = self.keys[(tls.Direction.DECRYPT, tls.Epoch.HANDSHAKE)]
         self.writer.write(out)
 
-    def handle_handshake(self, data: bytes) -> dict[tls.Epoch, Buffer]:
+    def handle_handshake(self, data: bytes) -> dict[tls.Epoch, BufferWriter]:
         assert self.context is not None
-        output = {epoch: Buffer(capacity=65536) for epoch in tls.Epoch}
+        output = {epoch: BufferWriter() for epoch in tls.Epoch}
         try:
             self.context.handle_message(data, output)
         except tls.Alert as error:
