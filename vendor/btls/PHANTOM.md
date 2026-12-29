@@ -34,6 +34,28 @@ size limit, and delegated-credential patches.
 - BoringSSL submodule commit: `f1f2556a5dfa59e147d9d47279cc3f7f8a18b433`
 - Upstream package license remains in `LICENSE`.
 
+
+## Held at this revision
+
+The fork stays on upstream `129887582a538b8f4dcf371d15c953335312ca37` on
+purpose. Reviewed on 2026-12-28 against upstream
+`f384cdda1d5234816c02035a7b8ebd2de26617f2`:
+
+- Upstream moves the BoringSSL submodule from `f1f2556a5dfa` to `427ec40cc8ed`
+  and reworks its native patches. The wrapper at that commit needs 13 native
+  symbols that the vendored `btls-sys` does not have, so `btls`, `btls-sys`
+  and `tokio-btls` have to move together.
+- `btls-sys` and `tokio-btls` are staged from the `bywayhq/btls` dependency
+  fork, which has no branch on the new upstream. That rebase comes first.
+- None of the 27 wrapper patches applies. Upstream now has its own ALPS,
+  TLS 1.3 cipher list, ECH GREASE, record size limit and delegated credential
+  code, with different interfaces from the patches that add them here, and it
+  seals and opens records in place in `tokio-btls`.
+
+A refresh therefore changes the code behind the ClientHello and the record
+layer, and every TLS and QUIC fingerprint fixture has to be proven again. The
+upstream freshness check reports `btls` as behind until then.
+
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
