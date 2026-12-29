@@ -75,6 +75,9 @@ jobs:
           python -m scripts.capture.probe --baseline scripts/capture/baselines/chrome-windows-x64.json \
             --platform windows-x64 --output target/capture-replay/windows.json replay \
             fixtures/snapshots/issue-486/chrome/158.0.8127.89/windows-x64/snapshot-*.txt
+          python -m scripts.capture.probe --baseline scripts/capture/baselines/chrome-linux-x64.json \
+            --platform linux-x64 --output target/capture-replay/linux.json replay \
+            fixtures/snapshots/issue-486/chrome/158.0.8127.88/headed-linux-x64/snapshot-*.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -301,7 +304,11 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.probe == 'chrome-linux') ||
       (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
-    name: Chrome wire capture (Linux x64)
+    outputs:
+      captured: ${{ steps.capture.outcome == 'success' }}
+      artifact: ${{ steps.evidence.outputs.artifact-id }}
+      version: ${{ steps.chrome.outputs.version }}
+    name: Chrome wire probe (Linux x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -320,10 +327,16 @@ jobs:
         run: python -m pip install --require-hashes -r scripts/requirements.txt
 
       - name: Identify installed Chrome and prepare capture
+        id: chrome
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p target/capture-drift
+          # Chrome keeps Unix sockets under its temporary directory, and a
+          # socket path is limited to about 108 bytes. The checkout is too
+          # deep for that, so the report, its manifest, logs and samples all
+          # go under one short directory. A catalog candidate reads every
+          # one of them from beside the report.
+          mkdir -p "$RUNNER_TEMP/c"
           [ "$(uname -m)" = x86_64 ]
           python - <<'PY'
           import hashlib
@@ -348,7 +361,9 @@ jobs:
           release = platform.freedesktop_os_release()["PRETTY_NAME"]
           label = f"{release} x86_64"
           print(f"Google Chrome {version} on {label}")
-          output = Path("target/capture-drift")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
+              print(f"version={version}", file=outputs)
+          output = Path(os.environ["RUNNER_TEMP"], "c")
           manifest = {
               "operating_system": label,
               "repeat": 3,
@@ -356,9 +371,7 @@ jobs:
               "captures": [{
                   "tool": "snapshot",
                   "browsers": ["chrome"],
-                  # The probe resolves a relative directory against this
-                  # manifest and the matrix runner against the working directory.
-                  "output_dir": str((output / "samples").resolve()),
+                  "output_dir": "samples",
                   # Catalog templates come from a headed browser.
                   "args": ["--headful", "--allow-partial", "--run-timeout", "30"],
               }],
@@ -385,38 +398,40 @@ jobs:
           )
           PY
 
+      - name: Look up completed verification for this Chrome build
+        if: github.event_name == 'schedule'
+        id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/catalog-verification/verification.json
+          lookup-only: true
+          key: chrome-linux-x64-v1-${{ steps.chrome.outputs.version }}
+
       - name: Capture three headed samples on a virtual display
+        id: capture
+        if: steps.seen.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
-          output=target/capture-drift
-          exec > >(tee "$output/capture.log") 2>&1
+          output="$RUNNER_TEMP/c"
+          work="$output/m"
+          # Leave the logs in the artifact, and none of the browser's files.
+          trap 'rm -rf "$work/tmp"' EXIT
+          exec > >(tee "$output/probe.log") 2>&1
           # The browser keeps its sandbox. Xvfb gives the headed window a display.
-          # Chrome keeps Unix sockets under its temporary directory, and a
-          # socket path is limited to about 108 bytes. Keep that path short.
-          work="$RUNNER_TEMP/m"
-          display=(xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24")
-          baseline=scripts/capture/baselines/chrome-linux-x64.json
-          if [ -f "$baseline" ]; then
-            "${display[@]}" python -m scripts.capture.probe \
-              --baseline "$baseline" \
-              --platform linux-x64 --output "$output/report.json" \
-              capture "$output/matrix.json" --work-dir "$work"
-          else
-            # No Linux baseline is retained yet, so there is nothing to compare.
-            echo "::notice::No Linux x64 baseline; retaining the samples without a comparison"
-            "${display[@]}" python -m scripts.capture.run_matrix "$output/matrix.json" \
-              --jobs 1 --retries 0 \
-              --work-dir "$work" --results "$output/results.json"
-          fi
-          cp -R "$work/logs" "$output/matrix-logs"
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+            python -m scripts.capture.probe \
+            --baseline scripts/capture/baselines/chrome-linux-x64.json \
+            --platform linux-x64 --output "$output/report.json" \
+            capture "$output/matrix.json" --work-dir "$work"
 
-      - name: Retain samples and provenance
+      - name: Retain probe report and raw samples
+        id: evidence
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: chrome-capture-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
-          path: target/capture-drift/
+          name: chrome-probe-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/c/
           if-no-files-found: warn
           retention-days: 14
 
@@ -839,5 +854,20 @@ jobs:
       retained-report: fixtures/snapshots/issue-486/chrome/159.0.8154.59/windows-x64/report.json
       verified-key: chrome-windows-x64-v1-${{ needs.chrome-windows.outputs.version }}
       cross-os-cache: true
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+
+  catalog-linux:
+    needs: chrome-linux
+    # No hosted Linux probe report is retained, so this job has no replay input.
+    if: >-
+      always() && !cancelled() &&
+      needs.chrome-linux.result == 'success' && needs.chrome-linux.outputs.captured == 'true'
+    name: Chrome catalog candidate (Linux x64)
+    uses: ./.github/workflows/catalog-candidate.yml
+    with:
+      platform: linux-x64
+      artifact: ${{ needs.chrome-linux.outputs.artifact }}
+      verified-key: chrome-linux-x64-v1-${{ needs.chrome-linux.outputs.version }}
     secrets:
       PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}

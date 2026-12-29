@@ -16,7 +16,7 @@ on:
       retained-report:
         description: Retained probe report to replay when there is no artifact
         type: string
-        required: true
+        default: ""
       verified-key:
         description: Cache key that records a completed verification of this build
         type: string
@@ -67,6 +67,10 @@ jobs:
           source=target/catalog-source/report.json
           if [ -z "$ARTIFACT" ]; then
             source="$RETAINED_REPORT"
+          fi
+          if [ -z "$source" ]; then
+            echo "::error::No probe artifact and no retained report to plan from"
+            exit 1
           fi
           echo "CATALOG_REPORT=$source" >> "$GITHUB_ENV"
           mkdir -p target/catalog-verification
