@@ -280,7 +280,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-http2"
-version = "0.5.20-phantom.26"
+version = "0.5.20-phantom.27"
 dependencies = [
  "atomic-waker",
  "bytes",

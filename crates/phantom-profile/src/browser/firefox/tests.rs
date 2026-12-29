@@ -228,6 +228,8 @@ fn firefox_157_http2_recipe_matches_windows_session_capture()
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: Http2IdleTimeout::Unlimited,
+        // A frame capture does not record how frames were grouped into writes.
+        writes: crate::Http2Writes::Buffered,
         ..settings
     };
     let observed = capture.navigation_settings()?;
@@ -270,6 +272,8 @@ fn firefox_157_macos_http2_session_capture_matches_the_recipe()
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: Http2IdleTimeout::Unlimited,
+        // A frame capture does not record how frames were grouped into writes.
+        writes: crate::Http2Writes::Buffered,
         ..settings
     };
     let observed = capture.navigation_settings()?;

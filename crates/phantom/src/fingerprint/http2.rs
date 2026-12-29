@@ -335,6 +335,9 @@ fn writes(v: &Value) -> Result<Http2Writes> {
         "PerFrame" => Ok(Http2Writes::PerFrame {
             data_payload_limit: limit.optional(|v| v.integer("http2.writes.data_payload_limit"))?,
         }),
+        "HeadersWithWindowUpdate" => Ok(Http2Writes::HeadersWithWindowUpdate {
+            data_payload_limit: limit.optional(|v| v.integer("http2.writes.data_payload_limit"))?,
+        }),
         _ => Err(json::unsupported("http2.writes.kind")),
     }
 }

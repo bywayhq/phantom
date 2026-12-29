@@ -63,7 +63,7 @@ pub(crate) fn firefox_157_http2() -> crate::Http2Settings {
         idle_ping_after: Some(std::time::Duration::new(58, 0)),
         idle_ping_timeout: Some(std::time::Duration::new(8, 0)),
         idle_timeout: crate::Http2IdleTimeout::ClosedOnTimer(std::time::Duration::new(170, 0)),
-        writes: crate::Http2Writes::Buffered,
+        writes: crate::Http2Writes::HeadersWithWindowUpdate { data_payload_limit: Some(16000) },
     }
 }
 

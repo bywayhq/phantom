@@ -43,4 +43,5 @@ completed-eof-reset-tests.patch
 completed-eof-reset.patch
 completed-eof-goaway-control.patch
 frame-writes.patch
+joined-stream-window-update.patch
 publish-identity.patch

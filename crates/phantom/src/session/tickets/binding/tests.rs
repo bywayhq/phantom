@@ -995,7 +995,25 @@ fn all_fifteen_http2_fields_change_policy_identity() -> TestResult {
             None,
         )
     };
+    // The two writes that send each frame by itself differ only in where
+    // the stream WINDOW_UPDATE goes.
+    let mut per_frame = base.clone();
+    per_frame.writes = phantom_profile::Http2Writes::PerFrame {
+        data_payload_limit: Some(16_000),
+    };
+    let mut joined = base.clone();
+    joined.writes = phantom_profile::Http2Writes::HeadersWithWindowUpdate {
+        data_payload_limit: Some(16_000),
+    };
+    let mut unlimited = base.clone();
+    unlimited.writes = phantom_profile::Http2Writes::HeadersWithWindowUpdate {
+        data_payload_limit: None,
+    };
+    let (per_frame, joined, unlimited) = (encode(per_frame)?, encode(joined)?, encode(unlimited)?);
+    assert!(per_frame != joined);
+    assert!(joined != unlimited);
     let base = encode(base)?;
+    assert!(base != joined);
     for value in changed {
         assert!(base != encode(value)?);
     }

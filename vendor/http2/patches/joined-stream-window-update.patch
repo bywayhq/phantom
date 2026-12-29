@@ -1,0 +1,331 @@
+diff --git a/src/client.rs b/src/client.rs
+index 7365a672..ee12f6c0 100644
+--- a/src/client.rs
++++ b/src/client.rs
+@@ -383,6 +383,10 @@ pub struct Builder {
+     /// Largest DATA frame payload to send, below the peer's frame size.
+     max_send_data_frame_size: Option<usize>,
+ 
++    /// Whether a request's opening WINDOW_UPDATE shares the write of its
++    /// HEADERS frame while frames go out in separate writes.
++    join_stream_window_update: bool,
++
+     /// Read-idle time after which a PING follows the next request frame.
+     preface_ping: Option<Duration>,
+ 
+@@ -787,6 +791,7 @@ impl Builder {
+             max_send_streams_cap: usize::MAX,
+             frame_writes: false,
+             max_send_data_frame_size: None,
++            join_stream_window_update: false,
+             preface_ping: None,
+             preface_ping_timeout: None,
+             idle_ping: None,
+@@ -1190,6 +1195,21 @@ impl Builder {
+         self
+     }
+ 
++    /// Writes a request's HEADERS frame and the WINDOW_UPDATE that
++    /// [`initial_stream_window_target`](Self::initial_stream_window_target)
++    /// sends after it in one write.
++    ///
++    /// This refines [`frame_writes`](Self::frame_writes) and does nothing
++    /// without it. A header block that needs CONTINUATION frames, or a PING
++    /// between the two frames, leaves each frame in a write of its own.
++    ///
++    /// By default the WINDOW_UPDATE is a write of its own, as every frame
++    /// after the opening is.
++    pub fn join_stream_window_update(&mut self, enabled: bool) -> &mut Self {
++        self.join_stream_window_update = enabled;
++        self
++    }
++
+     /// Closes the connection when a preface PING is unanswered and nothing
+     /// has been read from the peer for `timeout`.
+     ///
+@@ -1768,6 +1788,9 @@ where
+         let mut codec = Codec::new(io);
+         if builder.frame_writes {
+             codec.frame_writes(PREFACE);
++            if builder.join_stream_window_update {
++                codec.join_stream_window_update();
++            }
+         }
+ 
+         // The profile decides which entries reach the dynamic table, so it is
+diff --git a/src/client/tests/frame_writes.rs b/src/client/tests/frame_writes.rs
+index 1ad9bd71..fe4a8b42 100644
+--- a/src/client/tests/frame_writes.rs
++++ b/src/client/tests/frame_writes.rs
+@@ -146,3 +146,154 @@ async fn default_writes_keep_the_preface_alone_and_whole_data_frames() {
+     .await
+     .expect("default writes test timed out");
+ }
++
++/// The transport writes a client makes when the opening is one write, a
++/// WINDOW_UPDATE that follows the HEADERS frame of its stream shares that
++/// frame's write, and every other frame is a write of its own.
++fn writes_with_joined_stream_windows(frames: &[RawFrame]) -> Vec<usize> {
++    let opening = PREFACE_LEN
++        + frames[..2]
++            .iter()
++            .map(|f| HEAD_LEN + f.payload.len())
++            .sum::<usize>();
++    let mut writes = vec![opening];
++    let mut headers_stream = None;
++    for frame in &frames[2..] {
++        let len = HEAD_LEN + frame.payload.len();
++        if frame.kind == 8 && headers_stream == Some(frame.stream_id) {
++            *writes.last_mut().expect("a HEADERS write") += len;
++        } else {
++            writes.push(len);
++        }
++        headers_stream = (frame.kind == 1).then_some(frame.stream_id);
++    }
++    writes
++}
++
++fn kinds(frames: &[RawFrame]) -> Vec<u8> {
++    frames.iter().map(|frame| frame.kind).collect()
++}
++
++#[tokio::test]
++async fn joined_stream_window_update_shares_the_write_of_its_headers() {
++    timeout(Duration::from_secs(5), async {
++        let (writes, frames) = upload(|builder| {
++            builder
++                .frame_writes(true)
++                .join_stream_window_update(true)
++                .max_send_data_frame_size(16_000)
++                .initial_stream_window_target(Some(12_582_912));
++        })
++        .await;
++
++        // SETTINGS, WINDOW_UPDATE, SETTINGS ACK, HEADERS, WINDOW_UPDATE, DATA.
++        assert_eq!(kinds(&frames), [4, 8, 4, 1, 8, 0, 0, 0]);
++        assert_eq!(frames[4].stream_id, frames[3].stream_id);
++        let headers = HEAD_LEN + frames[3].payload.len();
++        assert_eq!(
++            writes,
++            [
++                PREFACE_LEN + 2 * HEAD_LEN + frames[0].payload.len() + 4,
++                HEAD_LEN,
++                headers + HEAD_LEN + 4,
++                HEAD_LEN + 16_000,
++                HEAD_LEN + 16_000,
++                HEAD_LEN + 8_000,
++            ]
++        );
++        assert_eq!(writes, writes_with_joined_stream_windows(&frames));
++    })
++    .await
++    .expect("joined stream window test timed out");
++}
++
++#[tokio::test]
++async fn headers_without_a_stream_window_update_are_a_write_of_their_own() {
++    timeout(Duration::from_secs(5), async {
++        let (writes, frames) = upload(|builder| {
++            builder.frame_writes(true).join_stream_window_update(true);
++        })
++        .await;
++
++        assert_eq!(kinds(&frames), [4, 8, 4, 1, 0, 0, 0]);
++        let mut expected = vec![PREFACE_LEN + 2 * HEAD_LEN + frames[0].payload.len() + 4];
++        expected.extend(frames[2..].iter().map(|f| HEAD_LEN + f.payload.len()));
++        assert_eq!(writes, expected);
++    })
++    .await
++    .expect("unjoined headers test timed out");
++}
++
++#[tokio::test]
++async fn frame_writes_alone_keep_the_stream_window_update_in_its_own_write() {
++    timeout(Duration::from_secs(5), async {
++        let (writes, frames) = upload(|builder| {
++            builder
++                .frame_writes(true)
++                .initial_stream_window_target(Some(12_582_912));
++        })
++        .await;
++
++        assert_eq!(kinds(&frames), [4, 8, 4, 1, 8, 0, 0, 0]);
++        let mut expected = vec![PREFACE_LEN + 2 * HEAD_LEN + frames[0].payload.len() + 4];
++        expected.extend(frames[2..].iter().map(|f| HEAD_LEN + f.payload.len()));
++        assert_eq!(writes, expected);
++    })
++    .await
++    .expect("separate stream window test timed out");
++}
++
++#[tokio::test]
++async fn joined_stream_window_update_follows_each_of_many_queued_requests() {
++    const REQUESTS: usize = 24;
++    timeout(Duration::from_secs(5), async {
++        let (io, mut peer) = duplex(1 << 20);
++        let writes = Arc::new(Mutex::new(Vec::new()));
++        let io = Recorded {
++            inner: io,
++            writes: Arc::clone(&writes),
++        };
++        let mut builder = super::super::Builder::new();
++        builder
++            .initial_connection_window_size(1 << 20)
++            .frame_writes(true)
++            .join_stream_window_update(true)
++            .initial_stream_window_target(Some(12_582_912));
++        let (mut sender, connection) = builder
++            .handshake::<_, Bytes>(io)
++            .await
++            .expect("client handshake failed");
++        // Every request is queued before the connection writes any, and
++        // together they are larger than the write buffer.
++        let mut responses = Vec::new();
++        for index in 0..REQUESTS {
++            let request = Request::builder()
++                .uri("https://example.com/")
++                .header("x-fill", format!("{index:04}").repeat(1_000))
++                .body(())
++                .expect("request");
++            responses.push(
++                sender
++                    .send_request(request, true)
++                    .expect("request rejected"),
++            );
++        }
++        let driver = tokio::spawn(connection);
++
++        read_client_preface(&mut peer).await;
++        let mut frames = Vec::new();
++        for _ in 0..2 + 2 * REQUESTS {
++            frames.push(read_raw_frame(&mut peer).await);
++        }
++        for request in frames[2..].chunks(2) {
++            assert_eq!((request[0].kind, request[1].kind), (1, 8));
++            assert_eq!(request[1].stream_id, request[0].stream_id);
++        }
++        let writes = writes.lock().expect("writes poisoned").clone();
++        assert_eq!(writes.len(), 1 + REQUESTS);
++        assert_eq!(writes, writes_with_joined_stream_windows(&frames));
++        driver.abort();
++    })
++    .await
++    .expect("many requests test timed out");
++}
+diff --git a/src/codec/framed_write.rs b/src/codec/framed_write.rs
+index 4e690fd5..3d0ff1b3 100644
+--- a/src/codec/framed_write.rs
++++ b/src/codec/framed_write.rs
+@@ -71,6 +71,14 @@ struct FrameWrites {
+ 
+     /// Whether only the opening has been buffered so far.
+     opening: bool,
++
++    /// Whether a stream's WINDOW_UPDATE shares the write of the HEADERS
++    /// frame it follows.
++    join_stream_window_update: bool,
++
++    /// The stream whose complete header block is the last frame buffered,
++    /// while its write can still take that stream's WINDOW_UPDATE.
++    joinable: Option<frame::StreamId>,
+ }
+ 
+ #[derive(Debug)]
+@@ -221,6 +229,7 @@ where
+         self.buf.get_mut().clear();
+         if let Some(writes) = &mut self.frame_writes {
+             writes.ends.clear();
++            writes.joinable = None;
+         }
+ 
+         // The data frame has been written, so unset it
+@@ -259,6 +268,21 @@ where
+                 writes.opening = false;
+                 writes.ends.push_back(self.buf.get_ref().len());
+             }
++            // A WINDOW_UPDATE for the stream whose HEADERS frame ends the
++            // buffer extends that frame's write instead of starting one.
++            let joins = match item {
++                Frame::WindowUpdate(ref update) => writes.joinable == Some(update.stream_id()),
++                _ => false,
++            };
++            if joins && writes.ends.back() == Some(&self.buf.get_ref().len()) {
++                writes.ends.pop_back();
++            }
++            writes.joinable = match item {
++                Frame::Headers(ref headers) if writes.join_stream_window_update => {
++                    Some(headers.stream_id())
++                }
++                _ => None,
++            };
+         }
+ 
+         match item {
+@@ -341,6 +365,10 @@ where
+             if !writes.opening {
+                 writes.ends.push_back(self.buf.get_ref().len());
+             }
++            // CONTINUATION frames are encoded after this write.
++            if self.next.is_some() {
++                writes.joinable = None;
++            }
+         }
+ 
+         Ok(())
+@@ -364,8 +392,15 @@ where
+             // A whole frame is copied into the buffer. Take one when the
+             // buffer is empty, and more while they fit without growing it.
+             let frame = self.max_frame_size() + frame::HEADER_LEN;
++            let joinable = self
++                .frame_writes
++                .as_ref()
++                .is_some_and(|writes| writes.joinable.is_some());
++            // A WINDOW_UPDATE may still join the HEADERS frame that ends the
++            // buffer, so that frame is not flushed to make room.
+             return self.next.is_none()
+-                && (self.buf.get_ref().is_empty()
++                && (joinable
++                    || self.buf.get_ref().is_empty()
+                     || self.buf.get_ref().capacity() - self.buf.get_ref().len() >= frame);
+         }
+         self.next.is_none()
+@@ -407,9 +442,21 @@ impl<T, B> FramedWrite<T, B> {
+         encoder.frame_writes = Some(FrameWrites {
+             ends: VecDeque::new(),
+             opening: true,
++            join_stream_window_update: false,
++            joinable: None,
+         });
+     }
+ 
++    /// Writes a stream's WINDOW_UPDATE with the HEADERS frame it follows.
++    ///
++    /// This must follow `frame_writes`.
++    pub fn join_stream_window_update(&mut self) {
++        debug_assert!(self.encoder.frame_writes.is_some());
++        if let Some(writes) = &mut self.encoder.frame_writes {
++            writes.join_stream_window_update = true;
++        }
++    }
++
+     /// Returns the max frame size that can be sent
+     pub fn max_frame_size(&self) -> usize {
+         self.encoder.max_frame_size()
+diff --git a/src/codec/mod.rs b/src/codec/mod.rs
+index cd376fe8..6ccd3ff9 100644
+--- a/src/codec/mod.rs
++++ b/src/codec/mod.rs
+@@ -110,6 +110,13 @@ impl<T, B> Codec<T, B> {
+         self.framed_write().frame_writes(preface)
+     }
+ 
++    /// Writes a stream's WINDOW_UPDATE with the HEADERS frame it follows.
++    ///
++    /// This must follow `frame_writes`.
++    pub fn join_stream_window_update(&mut self) {
++        self.framed_write().join_stream_window_update()
++    }
++
+     /// Set the decoder header table size size.
+     pub fn set_recv_header_table_size(&mut self, val: usize) {
+         self.inner.set_header_table_size(val)

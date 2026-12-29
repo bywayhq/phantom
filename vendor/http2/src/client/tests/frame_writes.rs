@@ -146,3 +146,154 @@ async fn default_writes_keep_the_preface_alone_and_whole_data_frames() {
     .await
     .expect("default writes test timed out");
 }
+
+/// The transport writes a client makes when the opening is one write, a
+/// WINDOW_UPDATE that follows the HEADERS frame of its stream shares that
+/// frame's write, and every other frame is a write of its own.
+fn writes_with_joined_stream_windows(frames: &[RawFrame]) -> Vec<usize> {
+    let opening = PREFACE_LEN
+        + frames[..2]
+            .iter()
+            .map(|f| HEAD_LEN + f.payload.len())
+            .sum::<usize>();
+    let mut writes = vec![opening];
+    let mut headers_stream = None;
+    for frame in &frames[2..] {
+        let len = HEAD_LEN + frame.payload.len();
+        if frame.kind == 8 && headers_stream == Some(frame.stream_id) {
+            *writes.last_mut().expect("a HEADERS write") += len;
+        } else {
+            writes.push(len);
+        }
+        headers_stream = (frame.kind == 1).then_some(frame.stream_id);
+    }
+    writes
+}
+
+fn kinds(frames: &[RawFrame]) -> Vec<u8> {
+    frames.iter().map(|frame| frame.kind).collect()
+}
+
+#[tokio::test]
+async fn joined_stream_window_update_shares_the_write_of_its_headers() {
+    timeout(Duration::from_secs(5), async {
+        let (writes, frames) = upload(|builder| {
+            builder
+                .frame_writes(true)
+                .join_stream_window_update(true)
+                .max_send_data_frame_size(16_000)
+                .initial_stream_window_target(Some(12_582_912));
+        })
+        .await;
+
+        // SETTINGS, WINDOW_UPDATE, SETTINGS ACK, HEADERS, WINDOW_UPDATE, DATA.
+        assert_eq!(kinds(&frames), [4, 8, 4, 1, 8, 0, 0, 0]);
+        assert_eq!(frames[4].stream_id, frames[3].stream_id);
+        let headers = HEAD_LEN + frames[3].payload.len();
+        assert_eq!(
+            writes,
+            [
+                PREFACE_LEN + 2 * HEAD_LEN + frames[0].payload.len() + 4,
+                HEAD_LEN,
+                headers + HEAD_LEN + 4,
+                HEAD_LEN + 16_000,
+                HEAD_LEN + 16_000,
+                HEAD_LEN + 8_000,
+            ]
+        );
+        assert_eq!(writes, writes_with_joined_stream_windows(&frames));
+    })
+    .await
+    .expect("joined stream window test timed out");
+}
+
+#[tokio::test]
+async fn headers_without_a_stream_window_update_are_a_write_of_their_own() {
+    timeout(Duration::from_secs(5), async {
+        let (writes, frames) = upload(|builder| {
+            builder.frame_writes(true).join_stream_window_update(true);
+        })
+        .await;
+
+        assert_eq!(kinds(&frames), [4, 8, 4, 1, 0, 0, 0]);
+        let mut expected = vec![PREFACE_LEN + 2 * HEAD_LEN + frames[0].payload.len() + 4];
+        expected.extend(frames[2..].iter().map(|f| HEAD_LEN + f.payload.len()));
+        assert_eq!(writes, expected);
+    })
+    .await
+    .expect("unjoined headers test timed out");
+}
+
+#[tokio::test]
+async fn frame_writes_alone_keep_the_stream_window_update_in_its_own_write() {
+    timeout(Duration::from_secs(5), async {
+        let (writes, frames) = upload(|builder| {
+            builder
+                .frame_writes(true)
+                .initial_stream_window_target(Some(12_582_912));
+        })
+        .await;
+
+        assert_eq!(kinds(&frames), [4, 8, 4, 1, 8, 0, 0, 0]);
+        let mut expected = vec![PREFACE_LEN + 2 * HEAD_LEN + frames[0].payload.len() + 4];
+        expected.extend(frames[2..].iter().map(|f| HEAD_LEN + f.payload.len()));
+        assert_eq!(writes, expected);
+    })
+    .await
+    .expect("separate stream window test timed out");
+}
+
+#[tokio::test]
+async fn joined_stream_window_update_follows_each_of_many_queued_requests() {
+    const REQUESTS: usize = 24;
+    timeout(Duration::from_secs(5), async {
+        let (io, mut peer) = duplex(1 << 20);
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let io = Recorded {
+            inner: io,
+            writes: Arc::clone(&writes),
+        };
+        let mut builder = super::super::Builder::new();
+        builder
+            .initial_connection_window_size(1 << 20)
+            .frame_writes(true)
+            .join_stream_window_update(true)
+            .initial_stream_window_target(Some(12_582_912));
+        let (mut sender, connection) = builder
+            .handshake::<_, Bytes>(io)
+            .await
+            .expect("client handshake failed");
+        // Every request is queued before the connection writes any, and
+        // together they are larger than the write buffer.
+        let mut responses = Vec::new();
+        for index in 0..REQUESTS {
+            let request = Request::builder()
+                .uri("https://example.com/")
+                .header("x-fill", format!("{index:04}").repeat(1_000))
+                .body(())
+                .expect("request");
+            responses.push(
+                sender
+                    .send_request(request, true)
+                    .expect("request rejected"),
+            );
+        }
+        let driver = tokio::spawn(connection);
+
+        read_client_preface(&mut peer).await;
+        let mut frames = Vec::new();
+        for _ in 0..2 + 2 * REQUESTS {
+            frames.push(read_raw_frame(&mut peer).await);
+        }
+        for request in frames[2..].chunks(2) {
+            assert_eq!((request[0].kind, request[1].kind), (1, 8));
+            assert_eq!(request[1].stream_id, request[0].stream_id);
+        }
+        let writes = writes.lock().expect("writes poisoned").clone();
+        assert_eq!(writes.len(), 1 + REQUESTS);
+        assert_eq!(writes, writes_with_joined_stream_windows(&frames));
+        driver.abort();
+    })
+    .await
+    .expect("many requests test timed out");
+}

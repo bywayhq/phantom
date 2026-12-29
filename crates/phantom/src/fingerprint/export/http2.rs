@@ -107,6 +107,9 @@ impl Encode for Http2Writes {
         let (kind, limit) = match self {
             Self::Buffered => ("Buffered", None),
             Self::PerFrame { data_payload_limit } => ("PerFrame", *data_payload_limit),
+            Self::HeadersWithWindowUpdate { data_payload_limit } => {
+                ("HeadersWithWindowUpdate", *data_payload_limit)
+            }
             _ => return Err(super::super::json::unsupported(f)),
         };
         object!(e, f, "kind" => kind, "data_payload_limit" => &limit)

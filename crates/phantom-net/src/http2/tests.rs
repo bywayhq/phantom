@@ -151,6 +151,7 @@ mod driver_lifecycle;
 mod driver_shutdown;
 mod expect_continue;
 mod extended_connect;
+mod frame_writes;
 mod hpack_replay;
 mod hpack_transitions;
 mod idle_close;

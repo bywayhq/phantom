@@ -524,6 +524,27 @@ pub enum Http2Writes {
         /// [`Http2Settings::validate`] accepts 1 to 16,777,215.
         data_payload_limit: Option<u32>,
     },
+    /// Write as [`PerFrame`](Self::PerFrame) does, except that the
+    /// WINDOW_UPDATE that
+    /// [`initial_stream_window_target`](Http2Settings::initial_stream_window_target)
+    /// sends after a request's HEADERS frame shares that frame's write.
+    /// Without that target there is no such WINDOW_UPDATE and the writes are
+    /// those of `PerFrame`.
+    ///
+    /// Firefox does this: a stream builds its HEADERS frame and the
+    /// WINDOW_UPDATE for its own receive window in one buffer and hands the
+    /// buffer to the socket in one piece. A header block that needs
+    /// CONTINUATION frames is not written as Firefox writes it: each of its
+    /// frames, and the WINDOW_UPDATE, is a write of its own.
+    HeadersWithWindowUpdate {
+        /// The largest DATA frame payload to send, in bytes, as in
+        /// [`PerFrame`](Self::PerFrame). Firefox uses 16,000, the default of
+        /// its `network.http.http2.chunk-size` preference. Firefox also
+        /// ends a DATA frame where the request body it has read so far
+        /// ends, which this limit does not reproduce.
+        /// [`Http2Settings::validate`] accepts 1 to 16,777,215.
+        data_payload_limit: Option<u32>,
+    },
 }
 
 /// When an HTTP/2 connection stops carrying new streams because it has read
@@ -736,6 +757,9 @@ fn validate_idle_timeout(idle_timeout: Http2IdleTimeout) -> Result<(), InvalidHt
 fn validate_writes(writes: Http2Writes) -> Result<(), InvalidHttp2Settings> {
     match writes {
         Http2Writes::PerFrame {
+            data_payload_limit: Some(limit),
+        }
+        | Http2Writes::HeadersWithWindowUpdate {
             data_payload_limit: Some(limit),
         } if !(1..=0x00ff_ffff).contains(&limit) => Err(InvalidHttp2Settings::new(
             crate::ValidationErrorKind::OutOfRange,

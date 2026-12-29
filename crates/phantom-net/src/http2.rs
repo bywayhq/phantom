@@ -641,12 +641,22 @@ fn translate_settings_with_pseudo_order(
     if let Some(cap) = settings.streams.max_concurrent_streams_cap {
         client.max_send_streams_cap(usize::try_from(cap).unwrap_or(usize::MAX));
     }
-    // `Buffered` is the backend's own behavior.
-    if let phantom_profile::Http2Writes::PerFrame { data_payload_limit } = settings.writes {
-        client.frame_writes(true);
-        if let Some(limit) = data_payload_limit {
-            client.max_send_data_frame_size(limit);
+    let (frame_writes, join_stream_window_update, data_payload_limit) = match settings.writes {
+        // The backend's own behavior.
+        phantom_profile::Http2Writes::Buffered => (false, false, None),
+        phantom_profile::Http2Writes::PerFrame { data_payload_limit } => {
+            (true, false, data_payload_limit)
         }
+        phantom_profile::Http2Writes::HeadersWithWindowUpdate { data_payload_limit } => {
+            (true, true, data_payload_limit)
+        }
+        _ => return Err(Http2Error::UnsupportedSetting),
+    };
+    client
+        .frame_writes(frame_writes)
+        .join_stream_window_update(join_stream_window_update);
+    if let Some(limit) = data_payload_limit {
+        client.max_send_data_frame_size(limit);
     }
     if let Some(idle) = settings.preface_ping_after {
         client.preface_ping(idle);
