@@ -14,6 +14,7 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Chrome 158 | 158.0.8127.88 | Hosted Ubuntu 24.04.5 x86_64, installed stable Chrome under Xvfb, headed | [Complete](chrome/158.0.8127.88/headed-linux-x64/) |
 | Chrome 157 | 157.0.8103.78 | Hosted macOS 26.7.2 arm64, Chrome for Testing, headed | [Complete](chrome/157.0.8103.78/macos-arm64/) |
 | Chrome 158 | 158.0.8127.37 | Hosted macOS 26.7.2 arm64, installed Chrome, headed | [Complete](chrome/158.0.8127.37/macos-arm64/) |
+| Chrome 159 | 159.0.8154.59 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, installed Chrome, headed | [Complete](chrome/159.0.8154.59/windows-x64/) |
 | Brave 157 | 157.1.99.57 | Windows 11 25H2 10.0.26200.9711 x64, Brave 1.99.57 release archive, headless | [Complete](brave/157.1.99.57/windows-x64/) |
 | Brave 158 | 158.1.100.59 | Windows 11 25H2 10.0.26200.9711 x64, installed Brave 1.100.59, headless | [Complete](brave/158.1.100.59/windows-x64/) |
 | Edge 157 | 157.0.4341.60 | Hosted Windows Server 2025 Datacenter 10.0.26100.33828 x64, headless | [Complete](edge/157.0.4341.60/windows-x64/) |
@@ -78,6 +79,14 @@ navigation over HTTP/2 while HTTP/3 starts. The verifier compares that request
 on the HTTP/2 route and replays the subsequent HTTP/3 request using the
 observed referrer.
 [Hosted capture run](https://github.com/bywayhq/phantom/actions/runs/46512518439)
+
+The hosted Windows job captured the runner's installed Chrome 159 headed and
+compared it with the retained Windows Chrome 156.0.8078.48 baseline. The
+transport and request-order layers matched; the build and client hints
+changed. The catalog tests plan a Windows row from this report. The runner
+wrote CRLF line endings in the manifest and logs, and the report's digests
+cover those bytes.
+[Hosted Windows Chrome 159 run](https://github.com/bywayhq/phantom/actions/runs/52077181098)
 
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout

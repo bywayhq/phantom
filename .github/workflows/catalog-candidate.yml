@@ -1,0 +1,119 @@
+name: Catalog candidate (Chrome)
+
+# Called by capture-drift.yml once for each platform, so one platform's
+# candidate never waits for or fails with another's.
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: Probe platform key of the capture, such as windows-x64
+        type: string
+        required: true
+      artifact:
+        description: ID of the probe artifact from this run; empty replays the retained report
+        type: string
+        default: ""
+      retained-report:
+        description: Retained probe report to replay when there is no artifact
+        type: string
+        required: true
+      verified-key:
+        description: Cache key that records a completed verification of this build
+        type: string
+        default: ""
+      cross-os-cache:
+        description: The capture job looks the key up on a Windows runner
+        type: boolean
+        default: false
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    name: Generate and verify (${{ inputs.platform }})
+    # The comparison is between the bytes the installed library sends to a
+    # loopback peer and the browser samples, so it does not need the
+    # captured platform's runner. macOS arm64 candidates stay on macOS, as
+    # before; the others run on Linux, where runners are not scarce.
+    runs-on: ${{ inputs.platform == 'macos-arm64' && 'macos-latest' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: ${{ inputs.platform == 'macos-arm64' && 'arm64' || 'x64' }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: inputs.artifact != ''
+        with:
+          artifact-ids: ${{ inputs.artifact }}
+          path: target/catalog-source
+      - name: Resolve the proposed Chrome row
+        id: plan
+        env:
+          ARTIFACT: ${{ inputs.artifact }}
+          RETAINED_REPORT: ${{ inputs.retained-report }}
+        run: |
+          set -euo pipefail
+          python -m pip install --require-hashes -r scripts/requirements.txt
+          source=target/catalog-source/report.json
+          if [ -z "$ARTIFACT" ]; then
+            source="$RETAINED_REPORT"
+          fi
+          echo "CATALOG_REPORT=$source" >> "$GITHUB_ENV"
+          mkdir -p target/catalog-verification
+          python -m scripts.dev.catalog_candidate "$source" --apply | tee target/catalog-verification/plan.json
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+
+          plan = json.loads(Path("target/catalog-verification/plan.json").read_bytes())
+          print(f"action={plan['action']}")
+          PY
+          python scripts/dev/generate_profiles.py
+          python scripts/dev/generate_profiles.py --check
+      - name: Install and compare candidate against the controlled peer
+        run: |
+          set -euo pipefail
+          python -m pip install 'maturin==1.15.0'
+          scripts/dev/with-cargo-lock.sh python -m maturin build --locked --profile dev \
+            --manifest-path bindings/python/Cargo.toml --out target/catalog-wheels
+          python -m pip install --no-deps target/catalog-wheels/*.whl
+          python -m scripts.dev.verify_catalog_candidate "$CATALOG_REPORT" target/catalog-verification
+      - name: Retain the candidate plan and wire comparison
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalog-candidate-${{ inputs.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/catalog-verification/
+          if-no-files-found: warn
+      - name: Publish a draft for human review
+        if: >-
+          steps.plan.outputs.action == 'add' &&
+          github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+        env:
+          GH_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Candidate passed, but PHANTOM_CATALOG_PR_TOKEN is unavailable"
+            exit 1
+          fi
+          python -m scripts.dev.publish_catalog_candidate target/catalog-verification "$BASE_BRANCH" "$REPOSITORY"
+      - name: Remember verified Chrome build
+        if: github.event_name == 'schedule' && inputs.verified-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/catalog-verification/verification.json
+          key: ${{ inputs.verified-key }}
+          # A cache saved here is otherwise invisible to a Windows runner.
+          enableCrossOsArchive: ${{ inputs.cross-os-cache }}

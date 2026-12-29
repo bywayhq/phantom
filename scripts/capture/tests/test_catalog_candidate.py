@@ -7,6 +7,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from scripts.capture import probe
@@ -21,6 +22,98 @@ REPORT = ROOT / (
     "fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/report.json"
 )
 PATCH_REPORT = REPORT.parents[2] / "158.0.8127.88/macos-arm64/report.json"
+WINDOWS_REPORT = REPORT.parents[2] / "159.0.8154.59/windows-x64/report.json"
+RETAINED = ROOT / "fixtures/snapshots/catalog"
+# Candidates the hosted macOS workflow planned and published.
+PUBLISHED_MACOS = (
+    "44c84717b42063424b19c87813c5dc49c54ae8286b328da45180651c6f39f246",
+    "6028889013fa9c4c9edefea4e6b5a765d230e87345fe6d8664ca5280aec27980",
+    "fd0fec7dbff81cba467a7b75111ad725130b857a1dac7144326da247435febb6",
+)
+COLLECTIONS = (
+    ("profiles.json", "profiles"),
+    ("client-hints-components.json", "components"),
+    ("request-templates.json", "templates"),
+)
+
+
+def read_catalog(root):
+    return {
+        collection: json.loads((root / filename).read_bytes())[collection]
+        for filename, collection in COLLECTIONS
+    }
+
+
+def restage(test, report, slug):
+    """Plan and stage a report in a scratch checkout that lacks its row.
+
+    Returns the plan, the catalog entries the stage added, the committed
+    entries with the same identifiers, the changelog and the retained bytes.
+    """
+    committed = read_catalog(ROOT / catalog_candidate.CATALOG)
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        catalog = work / catalog_candidate.CATALOG
+        shutil.copytree(ROOT / catalog_candidate.CATALOG, catalog)
+        shutil.copyfile(ROOT / "CHANGELOG.md", work / "CHANGELOG.md")
+        row, _ = catalog_candidate.plan(report)
+        prefix = f"chrome_{slug}_{row['evidence_key'][:12]}"
+        removed = {row["id"], f"{prefix}_hints", f"{prefix}_navigation"}
+        for filename, collection in COLLECTIONS:
+            doc = json.loads((catalog / filename).read_bytes())
+            doc[collection] = [
+                item for item in doc[collection] if item["id"] not in removed
+            ]
+            catalog_candidate.write_json(catalog / filename, doc)
+        before = read_catalog(catalog)
+        with patch.object(catalog_candidate, "CATALOG", catalog):
+            row, samples = catalog_candidate.plan(report)
+        previous = Path.cwd()
+        try:
+            os.chdir(work)
+            catalog_candidate.stage(row, samples, report)
+            first = {
+                path: path.read_bytes() for path in work.rglob("*") if path.is_file()
+            }
+            catalog_candidate.stage(row, samples, report)
+            second = {
+                path: path.read_bytes() for path in work.rglob("*") if path.is_file()
+            }
+        finally:
+            os.chdir(previous)
+        test.assertEqual(first, second)
+        after = read_catalog(catalog)
+        added = {
+            collection: [item for item in after[collection] if item["id"] in removed]
+            for collection in after
+        }
+        for collection, entries in after.items():
+            test.assertEqual(
+                [item for item in entries if item["id"] not in removed],
+                before[collection],
+            )
+        notes = (work / "CHANGELOG.md").read_text(encoding="utf-8")
+        retained = work / "fixtures" / "snapshots" / "catalog" / row["evidence_key"]
+        evidence = {
+            path.relative_to(retained).as_posix(): path.read_bytes()
+            for path in retained.rglob("*")
+            if path.is_file()
+        }
+    return SimpleNamespace(
+        row=row,
+        added=added,
+        committed={
+            collection: [item for item in entries if item["id"] in removed]
+            for collection, entries in committed.items()
+        },
+        changelog=notes,
+        evidence=evidence,
+    )
+
+
+def changelog_with(entry):
+    original = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    return original.replace("## Unreleased\n", f"## Unreleased\n\n{entry}\n", 1)
 
 
 class CatalogCandidateTests(unittest.TestCase):
@@ -204,6 +297,266 @@ class CatalogCandidateTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    def test_published_macos_candidates_replan_and_restage_identically(self):
+        for key in PUBLISHED_MACOS:
+            with self.subTest(evidence=key):
+                receipt = (RETAINED / key / "candidate.json").read_bytes()
+                staged = restage(self, RETAINED / key / "report.json", "macos")
+                # The receipt is the plan as the workflow printed it.
+                self.assertEqual(
+                    json.dumps(staged.row, indent=2) + "\n", receipt.decode()
+                )
+                self.assertEqual(staged.added, staged.committed)
+                self.assertEqual(
+                    [len(items) for items in staged.added.values()], [1, 1, 1]
+                )
+                self.assertEqual(
+                    staged.changelog,
+                    changelog_with(
+                        f"- Add the observed Chrome {staged.row['build']} "
+                        "macOS arm64 navigation recipe."
+                    ),
+                )
+                self.assertEqual(staged.evidence["candidate.json"], receipt)
+
+    def test_hosted_windows_capture_plans_a_new_row(self):
+        row, _ = catalog_candidate.plan(WINDOWS_REPORT)
+        self.assertEqual(
+            {
+                name: row.get(name)
+                for name in (
+                    "id",
+                    "selector",
+                    "action",
+                    "platform_release",
+                    "build",
+                    "variant",
+                    "changed",
+                    "reused",
+                )
+            },
+            {
+                "id": "chrome/159.0.8154.59/windows-server-2025-26100/r1",
+                "selector": "chrome-159-windows",
+                "action": "add",
+                "platform_release": "windows-server-2025-26100",
+                "build": "159.0.8154.59",
+                "variant": None,
+                "changed": ["build", "client_hints", "navigation template"],
+                "reused": [
+                    "TcpTls",
+                    "Http2",
+                    "QuicTls",
+                    "QuicTransport",
+                    "Http3",
+                    "Http3Request",
+                ],
+            },
+        )
+        self.assertTrue(catalog_candidate.eligible(row))
+        self.assertEqual(row["source"]["run_id"], "52077181098")
+        self.assertEqual(
+            [item["path"] for item in row["artifacts"]],
+            [
+                "report.json",
+                "matrix.json",
+                "matrix-work/logs/snapshot-chrome.1.log",
+                "samples/snapshot-1.txt",
+                "samples/snapshot-2.txt",
+                "samples/snapshot-3.txt",
+            ],
+        )
+
+    def test_hosted_windows_capture_stages_a_windows_row(self):
+        staged = restage(self, WINDOWS_REPORT, "windows")
+        row, evidence = staged.row, staged.evidence
+        digest = row["evidence_key"][:12]
+        (profile,) = staged.added["profiles"]
+        (hints,) = staged.added["components"]
+        (template,) = staged.added["templates"]
+        declared = {
+            item["selector"]: item
+            for item in read_catalog(ROOT / catalog_candidate.CATALOG)["profiles"]
+        }
+        self.assertEqual(profile["id"], row["id"])
+        self.assertEqual(profile["selector"], "chrome-159-windows")
+        self.assertEqual(profile["target"], "ChromeWindows159")
+        self.assertNotIn("variant", profile)
+        # Follow the hosted Edge row: name the runner's own Windows release.
+        self.assertEqual(
+            profile["metadata"],
+            {
+                **declared["edge-157-windows"]["metadata"],
+                "browser": "Chrome",
+                "identity": {
+                    **declared["edge-157-windows"]["metadata"]["identity"],
+                    "build": "159.0.8154.59",
+                },
+            },
+        )
+        self.assertEqual(
+            profile["templates"], {"Navigation": f"chrome_windows_{digest}_navigation"}
+        )
+        self.assertEqual(
+            profile["composition"],
+            {
+                **declared["chrome-158-windows"]["composition"],
+                "ClientHints": f"chrome_windows_{digest}_hints",
+            },
+        )
+        self.assertEqual(
+            [item["layer"] for item in profile["layers"]],
+            [item["layer"] for item in declared["chrome-158-windows"]["layers"]],
+        )
+        retained = f"fixtures/snapshots/catalog/{row['evidence_key']}/samples"
+        for layer in profile["layers"]:
+            self.assertEqual(
+                [item["location"] for item in layer["references"][:3]],
+                [f"{retained}/snapshot-{index}.txt" for index in (1, 2, 3)],
+            )
+        self.assertEqual(hints["id"], f"chrome_windows_{digest}_hints")
+        self.assertEqual(hints["base"], "chrome_windows_156_client_hints")
+        platform_hint = next(
+            item
+            for item in hints["values"]["hints"]
+            if item["name"] == "sec-ch-ua-platform"
+        )
+        self.assertEqual(platform_hint["value"]["value"], '"Windows"')
+        self.assertEqual(template["id"], f"chrome_windows_{digest}_navigation")
+        self.assertEqual(template["base"], "chrome_windows_156_navigation")
+        for name in ("http1_fields", "http2_fields", "http3_fields"):
+            self.assertEqual(
+                [
+                    field["value"]
+                    for field in template["values"][name]
+                    if field.get("name", "").lower() == "user-agent"
+                ],
+                [
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+                ],
+            )
+        self.assertEqual(
+            staged.changelog,
+            changelog_with(
+                "- Add the observed Chrome 159.0.8154.59 Windows x64 navigation recipe."
+            ),
+        )
+        # The Windows runner wrote CRLF in its manifest and logs.
+        for path in ("matrix.json", "samples/snapshot-1.txt"):
+            self.assertEqual(
+                evidence[path], (WINDOWS_REPORT.parent / path).read_bytes()
+            )
+        self.assertIn(b"\r\n", evidence["matrix.json"])
+
+    def test_staged_windows_row_has_the_shape_of_the_authored_one(self):
+        staged = restage(self, WINDOWS_REPORT, "windows").added
+        declared = read_catalog(ROOT / catalog_candidate.CATALOG)
+        authored = next(
+            item
+            for item in declared["templates"]
+            if item["id"] == "chrome_windows_158_navigation"
+        )
+        # Chrome 158 for Windows was authored by hand and verified. A staged
+        # row differs from it in the reduced User-Agent version alone.
+        self.assertEqual(
+            json.dumps(staged["templates"][0]["values"]),
+            json.dumps(authored["values"]).replace(
+                "Chrome/158.0.0.0", "Chrome/159.0.0.0"
+            ),
+        )
+        authored = next(
+            item
+            for item in declared["components"]
+            if item["id"] == "chrome_windows_158_client_hints"
+        )
+        self.assertEqual(
+            [
+                (item["name"], item["delivery"], item["value"]["kind"])
+                for item in staged["components"][0]["values"]["hints"]
+            ],
+            [
+                (item["name"], item["delivery"], item["value"]["kind"])
+                for item in authored["values"]["hints"]
+            ],
+        )
+
+    def test_verifier_tells_a_windows_capture_from_the_macos_recipe(self):
+        _, samples = catalog_candidate.plan(WINDOWS_REPORT)
+        compare = verify_catalog_candidate.compare
+        for sample in samples:
+            self.assertFalse(any(compare(sample.values, samples).values()))
+        # What the installed library sent for the same build's macOS row.
+        emitted = probe.read_fields(
+            (RETAINED / PUBLISHED_MACOS[0] / "peer-snapshot.txt").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(emitted["client_version"], "chrome-159-macos")
+        differences = compare(emitted, samples)
+        for layer in catalog_candidate.STARTUP:
+            self.assertEqual(differences[layer], [], layer)
+        changed = set()
+        for label in ("h2_start_fields", "h3_next_fields", "h1_plain_fields"):
+            (difference,) = differences[label]
+            self.assertEqual(
+                [name for name, _ in difference["expected"]],
+                [name for name, _ in difference["actual"]],
+            )
+            changed |= {
+                expected[0].lower()
+                for expected, actual in zip(
+                    difference["expected"], difference["actual"], strict=True
+                )
+                if expected != actual
+            }
+        # A staged Windows row takes exactly these values from its capture.
+        self.assertEqual(
+            changed,
+            {
+                "user-agent",
+                "sec-ch-ua-arch",
+                "sec-ch-ua-platform",
+                "sec-ch-ua-platform-version",
+            },
+        )
+
+    def test_windows_candidate_requires_headed_samples(self):
+        read_capture = catalog_candidate.read_capture
+
+        def headless(path):
+            report, artifacts, samples = read_capture(path)
+            samples[1].values["launch_mode"] = "headless"
+            return report, artifacts, samples
+
+        with (
+            patch.object(catalog_candidate, "read_capture", headless),
+            self.assertRaisesRegex(ValueError, "single headed Windows x64 row"),
+        ):
+            catalog_candidate.plan(WINDOWS_REPORT)
+
+    def test_windows_release_follows_the_recorded_operating_system(self):
+        release = catalog_candidate.PLATFORMS["windows-x64"].release
+        for label, expected in (
+            (
+                "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+                "windows-server-2025-26100",
+            ),
+            ("Microsoft Windows 11 Pro 10.0.26200.9711 x64", "windows-11-26200"),
+            ("Windows 11 25H2 10.0.26200.9711 x64", "windows-11-26200"),
+            ("Windows 11 Home 10.0.26200 x64", "windows-11-26200"),
+            # An unrecognised label is never relabelled as a known release.
+            ("Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 arm64", None),
+            ("Windows 10.0.26100 x64", None),
+            ("macOS 26.7.3 arm64", None),
+        ):
+            with self.subTest(label=label):
+                self.assertEqual(release(label), expected)
+        self.assertEqual(
+            catalog_candidate.PLATFORMS["macos-arm64"].release("macOS 26.7.3 arm64"),
+            "macos-26.7.3-arm64",
+        )
+
     def test_matching_receipt_reuses_existing_draft_without_writing(self):
         key = "a" * 64
         with tempfile.TemporaryDirectory() as directory:
@@ -369,3 +722,77 @@ class CatalogCandidateTests(unittest.TestCase):
             guide = guide_path.read_text(encoding="utf-8")
             self.assertIn("https://github.com/bywayhq/phantom/actions/runs/123", guide)
             self.assertIn("python -m scripts.dev.verify_catalog_candidate", guide)
+
+    def test_draft_names_the_captured_platform(self):
+        key = "a" * 64
+        for selector, platform, short in (
+            ("chrome-158-0-8127-88-macos", "macOS arm64", "macOS"),
+            ("chrome-159-windows", "Windows x64", "Windows"),
+        ):
+            with self.subTest(selector=selector), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                output = work / "verification"
+                retained = work / publish_catalog_candidate.FIXTURES / key
+                plan = {
+                    "evidence_key": key,
+                    "id": "chrome/test/r1",
+                    "action": "add",
+                    "build": "158.0.8127.88",
+                    "selector": selector,
+                    "changed": ["build"],
+                    "reused": ["TcpTls"],
+                    "source": {"run_id": "123"},
+                }
+                catalog_candidate.write_json(output / "plan.json", plan)
+                catalog_candidate.write_json(retained / "candidate.json", plan)
+                for filename in ("peer-snapshot.txt", "resolved-profile.json"):
+                    (output / filename).write_bytes(b"evidence")
+                artifact = {"sha256": hashlib.sha256(b"evidence").hexdigest()}
+                catalog_candidate.write_json(
+                    output / "verification.json",
+                    {
+                        "status": "match",
+                        "candidate_id": plan["id"],
+                        "evidence_key": key,
+                        "peer_snapshot": artifact,
+                        "resolved_profile": artifact,
+                    },
+                )
+                previous = Path.cwd()
+                try:
+                    os.chdir(work)
+                    responses = ["[]", "", "", "", "", "b" * 40, "[]", "url"]
+                    with patch.object(
+                        publish_catalog_candidate, "run", side_effect=responses
+                    ) as run:
+                        publish_catalog_candidate.publish(
+                            output, "main", "bywayhq/phantom"
+                        )
+                finally:
+                    os.chdir(previous)
+                commands = [call.args for call in run.call_args_list]
+                self.assertEqual(
+                    commands[3][-1],
+                    f"feat(profile): add observed Chrome 158.0.8127.88 for {short}",
+                )
+                self.assertEqual(
+                    commands[-1][-1],
+                    f"feat(profile): add Chrome 158.0.8127.88 for {platform}",
+                )
+                guide = (retained / "README.md").read_text(encoding="utf-8")
+                self.assertEqual(
+                    guide.splitlines()[0], f"# Chrome 158.0.8127.88 on {platform}"
+                )
+
+    def test_only_a_planned_selector_names_a_draft_platform(self):
+        platform = catalog_candidate.selector_platform
+        self.assertEqual(platform("chrome-159-macos").key, "macos-arm64")
+        self.assertEqual(platform("chrome-158-0-8127-88-macos").key, "macos-arm64")
+        self.assertEqual(platform("chrome-159-windows").key, "windows-x64")
+        for selector in (
+            "chrome-159-linux",
+            "chrome-156-macos-intel",
+            "edge-157-windows",
+        ):
+            with self.subTest(selector=selector), self.assertRaises(ValueError):
+                platform(selector)

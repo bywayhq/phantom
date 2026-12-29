@@ -50,7 +50,7 @@ fn exact_lookup_never_replaces_a_missing_version_platform_or_revision() -> TestR
         "chrome-154",
         "chrome-latest-windows",
         "chrome-154-linux",
-        "chrome-159-windows",
+        "chrome-999-windows",
         "chrome-154-windows-r2",
         "curl-safari-26-macos",
         "peer/curl-impersonate/safari2601/r1",

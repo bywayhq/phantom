@@ -6,14 +6,14 @@ import argparse
 import hashlib
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from scripts.capture import probe, snapshot_compare
 from scripts.capture.fixture_file import write_atomically
 
 CATALOG = Path("crates/phantom-profile/catalog")
-BASELINE = Path("scripts/capture/baselines/chrome-macos-arm64.json")
-BASE_SELECTOR = "chrome-156-macos"
+BASELINES = Path("scripts/capture/baselines")
 REUSE = {
     "TcpTls": ("tls",),
     "Http2": ("h2", "h2_navigation"),
@@ -24,7 +24,81 @@ REUSE = {
 }
 STARTUP = ("tls", "h2", "h2_navigation", "quic_client_hello", "h3")
 REQUESTS = ("http1_requests", "http2_requests", "http3_requests")
-PLATFORM = "macos-arm64"
+
+
+@dataclass(frozen=True)
+class Platform:
+    """One probe platform and the names its catalog rows use."""
+
+    key: str  # the probe's platform key, which also names the baseline
+    name: str
+    machine: str  # the architecture as the probe's operating system label has it
+    slug: str  # in selectors and component identifiers
+    catalog: str  # metadata.platform, and part of the target
+    architecture: str  # identity.architecture
+    operating_system: str  # one group captures the release
+
+    @property
+    def label(self):
+        return f"{self.name} {self.machine}"
+
+    @property
+    def baseline(self):
+        return BASELINES / f"chrome-{self.key}.json"
+
+    @property
+    def base_selector(self):
+        # The row whose build each pinned baseline records.
+        return f"chrome-156-{self.slug}"
+
+    def release(self, operating_system):
+        """Name the platform release of a sample's operating system label."""
+        match = re.fullmatch(self.operating_system, operating_system)
+        if match is None:
+            return None
+        if self.slug == "macos":
+            return f"macos-{match[1]}-arm64"
+        # A hosted runner is Windows Server. Record that release, as the hosted
+        # Edge row does, and never the Windows 11 release sharing its kernel.
+        return f"windows-{match[1].lower().replace(' ', '-')}-{match[2]}"
+
+
+PLATFORMS = {
+    platform.key: platform
+    for platform in (
+        Platform(
+            key="macos-arm64",
+            name="macOS",
+            machine="arm64",
+            slug="macos",
+            catalog="Macos",
+            architecture="arm64",
+            operating_system=r"macOS ([0-9]+(?:\.[0-9]+){1,2}) arm64",
+        ),
+        Platform(
+            key="windows-x64",
+            name="Windows",
+            machine="x64",
+            slug="windows",
+            catalog="Windows",
+            architecture="x86_64",
+            # Win32_OperatingSystem captions such as "Microsoft Windows Server
+            # 2025 Datacenter", then the kernel version with its build.
+            operating_system=(
+                r"(?:Microsoft )?Windows (Server [0-9]{4}|[0-9]{2}) [A-Za-z0-9]+ "
+                r"10\.0\.([0-9]{5})(?:\.[0-9]+)? x64"
+            ),
+        ),
+    )
+}
+
+
+def selector_platform(selector: str) -> Platform:
+    """Name the platform of a selector that `plan` composed for a new row."""
+    for platform in PLATFORMS.values():
+        if re.fullmatch(rf"chrome-[0-9]+(?:-[0-9]+){{0,3}}-{platform.slug}", selector):
+            return platform
+    raise ValueError(f"selector {selector!r} names no platform with catalog candidates")
 
 
 def document(path):
@@ -47,17 +121,23 @@ def checked_artifact(directory: Path, entry: dict) -> probe.Artifact:
 
 def read_capture(path: Path):
     report, artifact = document(path)
+    platform = PLATFORMS.get(report["platform"])
     if (
         report["format"] != probe.REPORT_FORMAT
         or report["mode"] != "capture"
-        or report["platform"] != PLATFORM
+        or platform is None
         or report["browser"] != "chrome"
         or report["capture_error"] is not None
     ):
-        raise ValueError("expected a successful macOS arm64 Chrome capture report")
+        raise ValueError(
+            "expected a successful Chrome capture report for "
+            + " or ".join(item.label for item in PLATFORMS.values())
+        )
     directory = path.parent.resolve()
     capture = report["capture"]
-    baselines, evidence = probe.read_baseline(BASELINE.resolve(), PLATFORM, directory)
+    baselines, evidence = probe.read_baseline(
+        platform.baseline.resolve(), platform.key, directory
+    )
     if baselines["sha256"] != report["baseline"]["sha256"] or [
         item["sha256"] for item in baselines["samples"]
     ] != [item["sha256"] for item in report["baseline"]["samples"]]:
@@ -162,31 +242,34 @@ def captured_values(samples):
 
 def plan(report_path: Path):
     report, artifacts, samples = read_capture(report_path)
+    platform = PLATFORMS[report["platform"]]
     build = samples[0].values["client_version"]
-    match = re.fullmatch(
-        r"macOS ([0-9]+(?:\.[0-9]+){1,2}) arm64", samples[0].values["operating_system"]
-    )
+    operating_system = samples[0].values["operating_system"]
+    release = platform.release(operating_system)
     if (
         not re.fullmatch(r"[1-9][0-9]{0,5}(?:\.[0-9]+){3}", build)
-        or match is None
+        or release is None
         or any(
             sample.values["client_version"] != build
-            or sample.values["operating_system"] != match[0]
+            or sample.values["operating_system"] != operating_system
+            # The catalog sends what a headed browser sends on every platform.
             or sample.values["launch_mode"] != "headful"
             for sample in samples
         )
     ):
-        raise ValueError("samples do not identify a single headed macOS arm64 row")
+        raise ValueError(
+            f"samples do not identify a single headed {platform.label} row"
+        )
     major = build.split(".")[0]
-    identifier = f"chrome/{build}/macos-{match[1]}-arm64/r1"
+    identifier = f"chrome/{build}/{release}/r1"
     profiles, _ = document(CATALOG / "profiles.json")
-    selector = f"chrome-{major}-macos"
+    selector = f"chrome-{major}-{platform.slug}"
     known_builds = [
         item
         for item in profiles["profiles"]
         if item["metadata"]["browser"] == "Chrome"
-        and item["metadata"]["platform"] == "Macos"
-        and item["metadata"]["identity"].get("architecture") == "arm64"
+        and item["metadata"]["platform"] == platform.catalog
+        and item["metadata"]["identity"].get("architecture") == platform.architecture
         and item["metadata"]["identity"].get("build") == build
     ]
     known = next((item for item in known_builds if item["id"] == identifier), None)
@@ -199,7 +282,7 @@ def plan(report_path: Path):
         identifier = known["id"]
         selector = known["selector"]
     elif any(item["selector"] == selector for item in profiles["profiles"]):
-        selector = f"chrome-{build.replace('.', '-')}-macos"
+        selector = f"chrome-{build.replace('.', '-')}-{platform.slug}"
         variant = "b" + build.split(".", 1)[1].replace(".", "x")
     statuses = {name: item["status"] for name, item in report["layers"].items()}
     reused = [
@@ -242,7 +325,7 @@ def plan(report_path: Path):
         "id": identifier,
         "selector": selector,
         "action": "verify" if known else "add",
-        "platform_release": f"macos-{match[1]}-arm64",
+        "platform_release": release,
         "build": build,
         "evidence_key": key,
         "changed": [] if known else ["build", "client_hints", "navigation template"],
@@ -317,6 +400,7 @@ def stage(row, samples, report_path):
         raise ValueError(
             "unresolved wire differences require profile authoring and new verification"
         )
+    platform = PLATFORMS[document(report_path)[0]["platform"]]
     root = Path.cwd().resolve()
     report_root = report_path.parent.resolve()
     retained = root / "fixtures" / "snapshots" / "catalog" / row["evidence_key"]
@@ -332,7 +416,9 @@ def stage(row, samples, report_path):
     if any(item["selector"] == row["selector"] for item in profiles["profiles"]):
         raise ValueError("selector already identifies another recipe revision")
     base = next(
-        item for item in profiles["profiles"] if item["selector"] == BASE_SELECTOR
+        item
+        for item in profiles["profiles"]
+        if item["selector"] == platform.base_selector
     )
     hints, user_agent = captured_values(samples)
     hint_file = CATALOG / "client-hints-components.json"
@@ -341,8 +427,8 @@ def stage(row, samples, report_path):
     templates, _ = document(template_file)
     digest = row["evidence_key"][:12]
     hint_id, template_id = (
-        f"chrome_macos_{digest}_hints",
-        f"chrome_macos_{digest}_navigation",
+        f"chrome_{platform.slug}_{digest}_hints",
+        f"chrome_{platform.slug}_{digest}_navigation",
     )
     hint_records["components"].append(
         {
@@ -387,13 +473,13 @@ def stage(row, samples, report_path):
         "default_context": "Navigation",
         "metadata": {
             "browser": "Chrome",
-            "platform": "Macos",
+            "platform": platform.catalog,
             "revision": 1,
             "identity": {
                 "kind": "Observed",
                 "build": row["build"],
                 "platform_release": row["platform_release"],
-                "architecture": "arm64",
+                "architecture": platform.architecture,
                 "environment": "Desktop",
             },
         },
@@ -418,7 +504,7 @@ def stage(row, samples, report_path):
             }
             for layer in layers
         ],
-        "target": f"ChromeMacos{row['build'].split('.')[0]}",
+        "target": f"Chrome{platform.catalog}{row['build'].split('.')[0]}",
         "templates": {"Navigation": template_id},
         "composition": composition,
     }
@@ -437,7 +523,9 @@ def stage(row, samples, report_path):
     write_json(CATALOG / "profiles.json", profiles)
     changelog = Path("CHANGELOG.md")
     notes = changelog.read_text(encoding="utf-8")
-    entry = f"- Add the observed Chrome {row['build']} macOS arm64 navigation recipe."
+    entry = (
+        f"- Add the observed Chrome {row['build']} {platform.label} navigation recipe."
+    )
     write_atomically(
         changelog,
         notes.replace("## Unreleased\n", f"## Unreleased\n\n{entry}\n", 1),
