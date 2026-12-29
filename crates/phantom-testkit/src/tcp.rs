@@ -9,14 +9,14 @@
 //! surfaces as `AddrInUse` (10048) on the later bind, or as a stranger's
 //! connection reaching the test's server.
 //!
-//! [`ReservedPort`](crate::tcp::ReservedPort) therefore keeps the port bound
+//! [`ReservedPort`] therefore keeps the port bound
 //! without listening, which Linux and Windows refuse. macOS does not: XNU's
 //! `tcp_input` silently drops a segment whose socket is bound but in the
 //! `CLOSED` state (`DROP_REASON_TCP_CLOSED`, `bsd/netinet/tcp_input.c`), so
 //! the client retransmits its SYN until the connect fails about eight seconds
 //! later. On macOS the port is closed while the test waits for the refusal
 //! and bound again by
-//! [`ReservedPort::listen`](crate::tcp::ReservedPort::listen). macOS picks
+//! [`ReservedPort::listen`]. macOS picks
 //! ephemeral ports at random (`net.inet.ip.portrange.randomized`), so another
 //! socket rarely lands on the port in that window.
 
