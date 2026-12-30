@@ -285,6 +285,7 @@ pub use phantom::profile::Http3ClientSettings
 pub use phantom::profile::Http3ConnectionReuse
 pub use phantom::profile::Http3CookieCrumbs
 pub use phantom::profile::Http3MisdirectedRequest
+pub use phantom::profile::Http3PriorityUpdate
 pub use phantom::profile::Http3PseudoHeader
 pub use phantom::profile::Http3QpackDecoderStream
 pub use phantom::profile::Http3QpackEncoderStream

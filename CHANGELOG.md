@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Breaking: add `Http3RequestSettings::priority_update` and
+  `Http3PriorityUpdate::{Omit, InitialFromPriorityField}`. With
+  `InitialFromPriorityField`, an HTTP/3 request whose `priority` field names
+  a priority other than the default is followed by one RFC 9218
+  `PRIORITY_UPDATE` frame for its stream on the control stream, as Firefox
+  162 sends. `priority: u=0, i` gives the frame value `u=0,i`. A request
+  without the field, or with urgency 3 and no incremental flag, sends no
+  frame. Every existing catalog profile uses `Omit` and sends what it sent
+  before; only the new `firefox_162_http3_request` component, and
+  `firefox::v162_http3_request()`, send the frame.
+  Migrate: add `priority_update: Http3PriorityUpdate::Omit` where you build
+  an `Http3RequestSettings`. A profile document may name
+  `http3.request.priority_update`; a document without it imports as `Omit`,
+  and a profile with `Omit` exports without it. Stored session tickets stay
+  valid for profiles with `Omit`.
+
+- Update the vendored `h3` fork to `phantom-h3` 0.0.9-phantom.2,
+  `phantom-h3-datagram` 0.0.3-phantom.2 and `phantom-h3-quinn`
+  0.0.12-phantom.2, which add `h3::ext::PriorityUpdate`.
+
 - Add the observed Brave 159.1.101.68 Linux x86_64 navigation recipe,
   selector `brave-159-linux`.
 

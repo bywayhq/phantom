@@ -348,7 +348,121 @@ async fn firefox_157_quic_offer_and_streams_match_windows_capture() -> TestResul
     Ok(())
 }
 
-/// An empty `extended_master_secret`, a `renegotiation_info` with an empty
+/// After a navigation and a default-priority fetch, the control stream holds
+/// SETTINGS, the reserved frame, and one `PRIORITY_UPDATE`: the frame the
+/// retained Firefox 162.0.2 samples hold for the navigation, and none for the
+/// fetch.
+#[tokio::test]
+async fn firefox_162_states_a_navigation_priority_and_no_fetch_priority() -> TestResult<()> {
+    const SAMPLES: [&str; 3] = [
+        include_str!(
+            "../../../../../fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt"
+        ),
+        include_str!(
+            "../../../../../fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt"
+        ),
+        include_str!(
+            "../../../../../fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt"
+        ),
+    ];
+    for sample in SAMPLES {
+        // SETTINGS, the reserved frame, and one frame for the navigation.
+        assert!(sample.contains("\nquic_connection_0_control_frame_count=3\n"));
+        assert!(sample.contains(
+            "\nquic_connection_0_control_frame_2=type:0xf0700,length:6,payload_hex:00753d302c69\n"
+        ));
+    }
+    // Type 0xf0700, six bytes: stream 0, then the value.
+    let expected = b"\x80\x0f\x07\x00\x06\x00u=0,i";
+
+    let identity = TestIdentity::generate()?;
+    let connector = Http3Connector::new_with_additional_roots(
+        &firefox::v157_quic_tls(),
+        &firefox::v157_quic(),
+        &firefox::v157_http3(),
+        &firefox::v162_http3_request(),
+        [identity.root_der()],
+    )?;
+    let (address, endpoint) = server(&identity)?;
+    let host = address.ip().to_string();
+    let authority = format!("{TEST_SERVER_NAME}:{}", address.port());
+    let client = async {
+        let connection = connector
+            .connect(
+                crate::route::DatagramRoute::Direct(crate::route::Endpoint {
+                    host: &host,
+                    port: address.port(),
+                }),
+                TEST_SERVER_NAME,
+            )
+            .await?;
+        for (path, priority) in [("/next", Some("u=0, i")), ("/fetch", None)] {
+            let headers = priority
+                .map(|value| RequestHeader::new("priority", value))
+                .into_iter()
+                .collect();
+            let response = connector
+                .send_get_on(&connection, &authority, OriginForm::parse(path)?, headers)
+                .await?;
+            assert_eq!(response.status(), StatusCode::OK);
+        }
+        TestResult::Ok(connection)
+    };
+    let settings_len = fixture_hex(SAMPLES[0], "h3.settings_frame_hex")?.len();
+    let observed = async {
+        let incoming = endpoint.accept().await.ok_or("test endpoint closed")?;
+        let connection = incoming.accept()?.await?;
+        // An empty SETTINGS frame on the server's control stream.
+        let mut server_control = connection.open_uni().await?;
+        server_control.write_all(&[0x00, 0x04, 0x00]).await?;
+        let answers = async {
+            for _ in 0..2 {
+                let (mut send, _recv) = connection.accept_bi().await?;
+                // HEADERS with `:status: 200` from the QPACK static table.
+                send.write_all(&[0x01, 0x03, 0x00, 0x00, 0xd9]).await?;
+                send.finish()?;
+            }
+            TestResult::Ok(())
+        };
+        let control = async {
+            let (mut stream, mut bytes) = loop {
+                let mut stream = connection.accept_uni().await?;
+                let first = stream.read_chunk(256, true).await?.ok_or("empty stream")?;
+                if first.bytes.first() == Some(&0x00) {
+                    break (stream, first.bytes.to_vec());
+                }
+            };
+            while !control_prefix_complete(&bytes, settings_len)? {
+                let chunk = stream.read_chunk(256, true).await?.ok_or("control ended")?;
+                bytes.extend_from_slice(&chunk.bytes);
+            }
+            let mut offset = 1 + settings_len;
+            varint(&bytes, &mut offset)?;
+            let (length, _) = varint(&bytes, &mut offset)?;
+            let after_reserved = offset + usize::try_from(length)?;
+            while bytes.len() < after_reserved + expected.len() {
+                let chunk = stream.read_chunk(256, true).await?.ok_or("control ended")?;
+                bytes.extend_from_slice(&chunk.bytes);
+            }
+            TestResult::Ok((stream, bytes.split_off(after_reserved)))
+        };
+        let ((), (mut stream, frames)) = tokio::try_join!(answers, control)?;
+        assert_eq!(frames, expected);
+        // Both requests are answered. Nothing follows for the fetch.
+        let later = timeout(
+            std::time::Duration::from_millis(300),
+            stream.read_chunk(256, true),
+        )
+        .await;
+        assert!(later.is_err(), "the fetch wrote a control frame: {later:?}");
+        TestResult::Ok(())
+    };
+    let (_connection, ()) =
+        timeout(TEST_TIMEOUT, async { tokio::try_join!(client, observed) }).await??;
+    Ok(())
+}
+
+/// An empty `extended_master_secret`, a `renegotiation_info` with an empty/// An empty `extended_master_secret`, a `renegotiation_info` with an empty
 /// renegotiated connection, and a `record_size_limit` of 16385.
 fn assert_tls12_extensions_and_record_size_limit(client_hello: &[u8]) {
     assert_eq!(

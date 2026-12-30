@@ -2,7 +2,9 @@
 
 #[cfg(test)]
 use bytes::Bytes;
-use h3::ext::{OrderedHeaders, Protocol, RequestPseudoHeader, RequestPseudoHeaderOrder};
+use h3::ext::{
+    OrderedHeaders, PriorityUpdate, Protocol, RequestPseudoHeader, RequestPseudoHeaderOrder,
+};
 use http::{
     HeaderMap, HeaderValue, Method, Request, Uri, Version,
     header::{
@@ -11,7 +13,9 @@ use http::{
     },
     uri::{Authority, Scheme},
 };
-use phantom_profile::{Http3CookieCrumbs, Http3PseudoHeader, Http3RequestSettings};
+use phantom_profile::{
+    Http3CookieCrumbs, Http3PriorityUpdate, Http3PseudoHeader, Http3RequestSettings,
+};
 
 use super::{Http3Error, Http3ErrorKind, OriginForm, RequestHeader};
 use crate::request::{
@@ -279,6 +283,9 @@ fn prepare_profiled_request_head(
     let headers = ValidatedHeaders::new(&headers, metadata, request_settings.cookie_crumbs)?;
 
     headers.populate(request.headers_mut())?;
+    if let Some(update) = priority_update(request_settings, &headers.ordered) {
+        request.extensions_mut().insert(update);
+    }
     request
         .extensions_mut()
         .insert(OrderedHeaders::new(headers.ordered));
@@ -290,6 +297,43 @@ fn prepare_profiled_request_head(
     // Both header views came from the same validated list without mutation.
     validate_pseudo_header_order(&request)?;
     Ok(request)
+}
+
+/// The `PRIORITY_UPDATE` value for a request, when the profile sends one.
+///
+/// Reads the urgency and incremental flag of the request's only `priority`
+/// field and writes them as neqo does (`Priority`'s `Display` in
+/// `neqo-http3/src/priority.rs` at v0.36.0): no `u` at the default urgency 3,
+/// and a comma without a space. The default priority has no frame.
+fn priority_update(
+    request_settings: &Http3RequestSettings,
+    headers: &[(HeaderName, HeaderValue)],
+) -> Option<PriorityUpdate> {
+    match request_settings.priority_update {
+        Http3PriorityUpdate::InitialFromPriorityField => {}
+        // `Omit`, and any policy this backend does not implement.
+        _ => return None,
+    }
+    let mut fields = headers
+        .iter()
+        .filter(|(name, _)| name.as_str() == "priority")
+        .map(|(_, value)| value.as_bytes());
+    let (field, None) = (fields.next()?, fields.next()) else {
+        return None;
+    };
+    let (urgency, incremental) = match field {
+        [b'u', b'=', urgency @ b'0'..=b'7'] => (*urgency, false),
+        [b'u', b'=', urgency @ b'0'..=b'7', b',', b' ', b'i'] => (*urgency, true),
+        b"i" => (b'3', true),
+        _ => return None,
+    };
+    let value: &[u8] = match (urgency, incremental) {
+        (b'3', false) => return None,
+        (b'3', true) => b"i",
+        (urgency, false) => &[b'u', b'=', urgency],
+        (urgency, true) => &[b'u', b'=', urgency, b',', b'i'],
+    };
+    PriorityUpdate::new(value).ok()
 }
 
 #[cfg(test)]

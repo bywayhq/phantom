@@ -6,9 +6,9 @@ use super::{
 };
 use phantom_profile::{
     Http3AltSvcValidation, Http3AltUsed, Http3AltUsedPort, Http3ClientSettings,
-    Http3ConnectionReuse, Http3CookieCrumbs, Http3MisdirectedRequest, Http3PseudoHeader,
-    Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder,
-    Http3RequestSettings, Http3Setting, Http3SettingOrder, Http3Settings,
+    Http3ConnectionReuse, Http3CookieCrumbs, Http3MisdirectedRequest, Http3PriorityUpdate,
+    Http3PseudoHeader, Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding,
+    Http3QpackStreamOrder, Http3RequestSettings, Http3Setting, Http3SettingOrder, Http3Settings,
 };
 
 pub(super) fn parse(v: &Value) -> Result<Http3ClientSettings> {
@@ -74,7 +74,8 @@ pub(super) fn settings(v: &Value) -> Result<Http3Settings> {
 }
 
 pub(super) fn request(v: &Value) -> Result<Http3RequestSettings> {
-    v.record(
+    // Documents written before `priority_update` existed send no frame.
+    v.record_with_optional(
         &[
             "pseudo_header_order",
             "extended_connect_pseudo_header_order",
@@ -82,6 +83,7 @@ pub(super) fn request(v: &Value) -> Result<Http3RequestSettings> {
             "alt_used",
             "alt_used_port",
         ],
+        &["priority_update"],
         "http3.request",
     )?;
     let settings = Http3RequestSettings {
@@ -97,6 +99,11 @@ pub(super) fn request(v: &Value) -> Result<Http3RequestSettings> {
         cookie_crumbs: cookie_crumbs(v.member("cookie_crumbs", "http3.request.cookie_crumbs")?)?,
         alt_used: alt_used(v.member("alt_used", "http3.request.alt_used")?)?,
         alt_used_port: alt_used_port(v.member("alt_used_port", "http3.request.alt_used_port")?)?,
+        priority_update: v
+            .optional_member("priority_update", "http3.request.priority_update")?
+            .map(priority_update)
+            .transpose()?
+            .unwrap_or(Http3PriorityUpdate::Omit),
     };
     settings
         .validate()
@@ -183,6 +190,14 @@ fn alt_used(v: &Value) -> Result<Http3AltUsed> {
         "Append" => Ok(Http3AltUsed::Append),
         "ValidatedMapping" => Ok(Http3AltUsed::ValidatedMapping),
         _ => Err(json::unsupported("http3.alt_used")),
+    }
+}
+
+fn priority_update(v: &Value) -> Result<Http3PriorityUpdate> {
+    match v.text("http3.request.priority_update")? {
+        "Omit" => Ok(Http3PriorityUpdate::Omit),
+        "InitialFromPriorityField" => Ok(Http3PriorityUpdate::InitialFromPriorityField),
+        _ => Err(json::unsupported("http3.request.priority_update")),
     }
 }
 
