@@ -621,7 +621,7 @@ def safari_launch(port: int, token: str) -> tuple[str, Launch]:
         Launch(
             mode="headful",
             arguments=(
-                f"{SAFARI_DRIVER} -p <driver-port>; each run: WebDriver new "
+                f"{SAFARI_DRIVER.as_posix()} -p <driver-port>; each run: WebDriver new "
                 "session browserName=safari acceptInsecureCerts=true "
                 "pageLoadStrategy=normal, navigate "
                 f"'https://{SAFARI_LISTEN}:<port>/start?run=<token>'"
@@ -894,7 +894,7 @@ def validate_options(args: argparse.Namespace) -> None:
     if args.browser == "safari":
         if args.browser_path is not None:
             raise ValueError(
-                f"Safari is driven by {SAFARI_DRIVER}; omit --browser-path"
+                f"Safari is driven by {SAFARI_DRIVER.as_posix()}; omit --browser-path"
             )
         if args.listen != SAFARI_LISTEN:
             raise ValueError(f"Safari requires --listen {SAFARI_LISTEN}")
