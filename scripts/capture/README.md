@@ -519,7 +519,34 @@ line each, after `quic_connection_<i>_initial_datagram_count`. A datagram
 counts when its first packet is a version 1 or version 2 Initial. `--split`
 and `snapshot_compare.py` also read older snapshots without these lines.
 
-`--split <snapshot> --output-dir <directory>` writes the two drop-in
+Each QUIC connection also lists the complete frames the client wrote on its
+HTTP/3 control stream during the run, up to 32, as
+`quic_connection_<i>_control_frame_<n>=type:0x<hex>,length:<bytes>,payload_hex:<hex>`
+after `quic_connection_<i>_control_frame_count`. The first is SETTINGS. A
+frame that follows it, such as a reserved frame or an RFC 9218
+`PRIORITY_UPDATE` (type `0xf0700`), appears with the request it was sent for.
+The first 64 deliveries of client stream data are listed as
+`quic_connection_<i>_stream_event_<n>=datagram:<number>,stream:<id>,length:<bytes>`:
+the client datagram that completed the delivery, counted from 1, and the
+stream. Deliveries keep the order of the STREAM frames in a datagram, so two
+lines with one datagram number show which stream the client wrote first.
+Older snapshots lack both groups and are still read.
+
+`--priority-probe` adds five loads to the HTTP/3 `/next` page, before its
+fetch: a `fetch` with `priority: "high"`, one with `priority: "low"`, an
+image, a script and a stylesheet. They are recorded as kind `probe`, with
+`p=high`, `p=low`, `p=image`, `p=script` and `p=style` in the path. Use it to
+see which requests carry a `Priority` field and which get a `PRIORITY_UPDATE`
+frame. A probe snapshot has more requests than an ordinary one, so do not use
+it as a probe baseline or as a catalog sample.
+
+The capture server advertises a QPACK table capacity of 0 and no blocked
+streams: aioquic 1.9.1 and later keep no dynamic table. A snapshot made with
+aioquic 1.7.0 or earlier advertised 4,096 bytes and 16 streams, and shows the
+browser's encoder-stream inserts; a later one shows only static-table and
+literal fields. `h3.server_qpack_max_table_capacity` records which applies.
+
+`--split <snapshot> --output-dir <directory>` writes the two drop-in`--split <snapshot> --output-dir <directory>` writes the two drop-in
 fixtures. A timeout, unused HTTP/3, a reloaded first navigation or an
 `*_error` parsing failure gives exit status 1; `--allow-partial` changes that
 status to 0.
