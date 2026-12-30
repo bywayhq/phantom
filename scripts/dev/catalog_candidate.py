@@ -114,6 +114,9 @@ BROWSERS = {
         Browser(key="edge", name="Edge", brand="Microsoft Edge"),
         Browser(key="brave", name="Brave", brand="Brave"),
         Browser(key="opera", name="Opera", brand="Opera"),
+        # Not Chromium: `firefox_candidate` plans and stages its rows, and it
+        # sends no `sec-ch-ua` to name a brand in.
+        Browser(key="firefox", name="Firefox", brand="Firefox"),
     )
 }
 # A new row takes its components and templates from the row named here. The
@@ -134,6 +137,7 @@ BASE_SELECTORS = {
     # name the platform, come from the capture.
     ("edge", "linux-x64"): "edge-157-windows",
     ("brave", "linux-x64"): "brave-158-windows",
+    ("firefox", "macos-arm64"): "firefox-162-macos",
 }
 
 
@@ -409,7 +413,18 @@ def http2_follow_up(target: Target, samples, directory: Path):
     return taken
 
 
+def firefox_planner(report_path: Path):
+    """The Firefox planner when the report records Firefox, else None."""
+    if document(report_path)[0].get("browser") != "firefox":
+        return None
+    from . import firefox_candidate
+
+    return firefox_candidate
+
+
 def plan(report_path: Path):
+    if planner := firefox_planner(report_path):
+        return planner.plan(report_path)
     report, artifacts, samples = read_capture(report_path)
     target = report_target(report)
     platform, browser = target.platform, target.browser
@@ -590,6 +605,8 @@ def navigation_overrides(template, user_agent):
 
 
 def stage(row, samples, report_path):
+    if planner := firefox_planner(report_path):
+        return planner.stage(row, samples, report_path)
     if row["action"] == "verify":
         return
     if not eligible(row):

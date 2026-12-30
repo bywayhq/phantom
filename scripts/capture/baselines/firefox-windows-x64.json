@@ -1,0 +1,9 @@
+{
+  "format": "phantom-probe-baseline-v1",
+  "browser": "firefox",
+  "browser_build": "157.0",
+  "platform": "windows-x64",
+  "snapshots": [
+    "../../../fixtures/http3/firefox/157.0/windows-11-26200/snapshot-1.txt"
+  ]
+}
