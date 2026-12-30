@@ -135,9 +135,11 @@ runner's installed Chrome against the Windows baseline and attach the same
 artifact. The hosted Chrome and Edge captures run headed.
 The `chrome-linux` input, and the weekly schedule, do the same for the Ubuntu
 runner's installed Chrome; see [Linux probe](#linux-probe).
-The `catalog-candidate` and `catalog-candidate-windows` inputs plan and verify
-a candidate from the retained macOS or Windows report without a new capture.
-Linux has no such input, because no hosted Linux probe report is retained.
+The `catalog-candidate`, `catalog-candidate-windows` and
+`catalog-candidate-linux` inputs plan and verify a candidate from the retained
+macOS, Windows or Linux report without a new capture. The Linux report is the
+hosted capture of Chrome 159.0.8154.112 that `chrome-159-linux` was staged
+from, so its replay verifies that row.
 
 ### Linux probe
 
@@ -187,6 +189,14 @@ The baseline pins installed Chrome 158.0.8127.88, headed, from
 [`fixtures/snapshots/issue-486/chrome/158.0.8127.88/headed-linux-x64/`](../../fixtures/snapshots/issue-486/chrome/158.0.8127.88/headed-linux-x64/).
 The catalog row for that build is `chrome-158-linux`, so a capture of it
 verifies that row and adds nothing.
+
+`chrome-159-linux` came from this job with the package inputs for
+`159.0.8154.112-1`. Its report, manifest, log, samples and `provenance.json`
+are in
+[`fixtures/snapshots/issue-486/chrome/159.0.8154.112/linux-x64/`](../../fixtures/snapshots/issue-486/chrome/159.0.8154.112/linux-x64/).
+A second run of the same package, in which one sample's follow-up navigation
+also arrived on HTTP/2, is in
+[`follow-up-linux-x64/`](../../fixtures/snapshots/issue-486/chrome/159.0.8154.112/follow-up-linux-x64/).
 
 To move the baseline to a later build:
 
@@ -357,7 +367,8 @@ connections opened. The snapshot records `first_navigation=reload` for such a
 run. The tool writes it to `reloaded-<run>-<attempt>.txt` beside the samples,
 says so on stderr, and repeats the run, up to two times. If the last attempt
 is a reload as well, it becomes the numbered sample and the snapshot is
-partial.
+partial. Unit tests cover the repeat; no hosted run has needed it since it
+was added.
 
 `snapshot_compare.py` reads, for each layer, the newest retained fixture of
 the browser recorded on the snapshot's operating system, and prints

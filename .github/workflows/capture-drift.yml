@@ -28,6 +28,7 @@ on:
           - sweep
           - catalog-candidate
           - catalog-candidate-windows
+          - catalog-candidate-linux
         default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
@@ -998,15 +999,16 @@ jobs:
 
   catalog-linux:
     needs: chrome-linux
-    # No hosted Linux probe report is retained, so this job has no replay input.
     if: >-
       always() && !cancelled() &&
-      needs.chrome-linux.result == 'success' && needs.chrome-linux.outputs.captured == 'true'
+      ((needs.chrome-linux.result == 'success' && needs.chrome-linux.outputs.captured == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate-linux'))
     name: Chrome catalog candidate (Linux x64)
     uses: ./.github/workflows/catalog-candidate.yml
     with:
       platform: linux-x64
       artifact: ${{ needs.chrome-linux.outputs.artifact }}
+      retained-report: fixtures/snapshots/issue-486/chrome/159.0.8154.112/linux-x64/report.json
       verified-key: chrome-linux-x64-v1-${{ needs.chrome-linux.outputs.version }}
     secrets:
       PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}

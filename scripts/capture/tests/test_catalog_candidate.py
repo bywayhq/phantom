@@ -24,6 +24,12 @@ REPORT = ROOT / (
 PATCH_REPORT = REPORT.parents[2] / "158.0.8127.88/macos-arm64/report.json"
 WINDOWS_REPORT = REPORT.parents[2] / "159.0.8154.59/windows-x64/report.json"
 LINUX_SAMPLES = REPORT.parents[2] / "158.0.8127.88/headed-linux-x64"
+# Two hosted captures of the same stable package. In the second, one sample's
+# follow-up navigation also arrived on HTTP/2.
+LINUX_REPORT = REPORT.parents[2] / "159.0.8154.112/linux-x64/report.json"
+LINUX_FOLLOW_UP_REPORT = (
+    REPORT.parents[2] / "159.0.8154.112/follow-up-linux-x64/report.json"
+)
 RETAINED = ROOT / "fixtures/snapshots/catalog"
 # Candidates the hosted macOS workflow planned and published.
 PUBLISHED_MACOS = (
@@ -31,6 +37,8 @@ PUBLISHED_MACOS = (
     "6028889013fa9c4c9edefea4e6b5a765d230e87345fe6d8664ca5280aec27980",
     "fd0fec7dbff81cba467a7b75111ad725130b857a1dac7144326da247435febb6",
 )
+# The candidate the hosted Linux workflow planned and verified on a branch.
+PUBLISHED_LINUX = "2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa"
 COLLECTIONS = (
     ("profiles.json", "profiles"),
     ("client-hints-components.json", "components"),
@@ -112,28 +120,22 @@ def restage(test, report, slug):
     )
 
 
-def linux_capture(test, build=None):
-    """Write the report of a hosted Linux probe over the retained headed samples.
+def linux_capture(test):
+    """Write the report of a hosted Linux probe over the baseline's samples.
 
-    No hosted Linux probe report is retained, so this lays the samples out as
-    the workflow artifact does, with a manifest and a log beside the report.
-    `build` relabels the samples as a later build with the same wire layers.
+    The baseline samples were retained without their probe report, so this
+    lays them out as the workflow artifact does, with a manifest and a log
+    beside the report.
     """
     scratch = tempfile.TemporaryDirectory()
     test.addCleanup(scratch.cleanup)
     directory = Path(scratch.name).resolve()
     provenance = json.loads((LINUX_SAMPLES / "provenance.json").read_bytes())
-    recorded = provenance["browser_build"]
     (directory / "samples").mkdir()
     samples = []
     for index in (1, 2, 3):
-        text = (LINUX_SAMPLES / f"snapshot-{index}.txt").read_text(encoding="utf-8")
-        if build:
-            text = text.replace(
-                f"client_version={recorded}\n", f"client_version={build}\n", 1
-            )
         path = directory / "samples" / f"snapshot-{index}.txt"
-        path.write_text(text, encoding="utf-8")
+        shutil.copyfile(LINUX_SAMPLES / f"snapshot-{index}.txt", path)
         samples.append(probe.read_sample(path, "chrome"))
     catalog_candidate.write_json(
         directory / "matrix.json",
@@ -929,8 +931,34 @@ class CatalogCandidateTests(unittest.TestCase):
         catalog_candidate.stage(row, samples, report)
         self.assertEqual(read_catalog(ROOT / catalog_candidate.CATALOG), before)
 
-    def test_later_linux_build_plans_a_new_row(self):
-        row, _ = catalog_candidate.plan(linux_capture(self, "159.0.8154.59"))
+    def test_hosted_linux_capture_replans_and_restages_identically(self):
+        receipt = (RETAINED / PUBLISHED_LINUX / "candidate.json").read_bytes()
+        for report in (RETAINED / PUBLISHED_LINUX / "report.json", LINUX_REPORT):
+            with self.subTest(report=report.parent.name):
+                staged = restage(self, report, "linux")
+                # The receipt is the plan as the hosted workflow printed it.
+                self.assertEqual(
+                    json.dumps(staged.row, indent=2) + "\n", receipt.decode()
+                )
+                self.assertEqual(staged.added, staged.committed)
+                self.assertEqual(
+                    [len(items) for items in staged.added.values()], [1, 1, 1]
+                )
+                self.assertEqual(
+                    staged.changelog,
+                    changelog_with(
+                        "- Add the observed Chrome 159.0.8154.112 Linux x86_64 "
+                        "navigation recipe."
+                    ),
+                )
+                self.assertEqual(staged.evidence["candidate.json"], receipt)
+                for path in ("matrix.json", "samples/snapshot-1.txt"):
+                    self.assertEqual(
+                        staged.evidence[path], (report.parent / path).read_bytes()
+                    )
+
+    def test_hosted_linux_capture_plans_a_new_row(self):
+        row = restage(self, LINUX_REPORT, "linux").row
         self.assertEqual(
             {
                 name: row.get(name)
@@ -943,14 +971,15 @@ class CatalogCandidateTests(unittest.TestCase):
                     "variant",
                     "changed",
                     "reused",
+                    "http2_follow_up_samples",
                 )
             },
             {
-                "id": "chrome/159.0.8154.59/ubuntu-24.04.5/r1",
+                "id": "chrome/159.0.8154.112/ubuntu-24.04.5/r1",
                 "selector": "chrome-159-linux",
                 "action": "add",
                 "platform_release": "ubuntu-24.04.5",
-                "build": "159.0.8154.59",
+                "build": "159.0.8154.112",
                 "variant": None,
                 "changed": ["build", "client_hints", "navigation template"],
                 "reused": [
@@ -961,9 +990,21 @@ class CatalogCandidateTests(unittest.TestCase):
                     "Http3",
                     "Http3Request",
                 ],
+                "http2_follow_up_samples": None,
             },
         )
         self.assertTrue(catalog_candidate.eligible(row))
+        self.assertEqual(row["evidence_key"], PUBLISHED_LINUX)
+        self.assertEqual(row["source"]["run_id"], "52698548671")
+        provenance = json.loads((LINUX_REPORT.parent / "provenance.json").read_bytes())
+        # The job installed this build from Google's package and recorded it.
+        self.assertEqual(provenance["package_version"], "159.0.8154.112-1")
+        self.assertEqual(provenance["browser_build"], row["build"])
+        # The Chrome binary identifies the browser, not the launcher script.
+        self.assertEqual(row["browser_sha256"], provenance["browser_binary_sha256"])
+        self.assertNotEqual(
+            row["browser_sha256"], provenance["browser_launcher_sha256"]
+        )
         self.assertEqual(
             [item["path"] for item in row["artifacts"]],
             [
@@ -976,9 +1017,8 @@ class CatalogCandidateTests(unittest.TestCase):
             ],
         )
 
-    def test_later_linux_build_stages_a_row_shaped_like_the_authored_one(self):
-        report = linux_capture(self, "159.0.8154.59")
-        staged = restage(self, report, "linux")
+    def test_hosted_linux_capture_stages_a_row_shaped_like_the_authored_one(self):
+        staged = restage(self, LINUX_REPORT, "linux")
         digest = staged.row["evidence_key"][:12]
         (profile,) = staged.added["profiles"]
         (hints,) = staged.added["components"]
@@ -998,7 +1038,7 @@ class CatalogCandidateTests(unittest.TestCase):
                 **authored["metadata"],
                 "identity": {
                     **authored["metadata"]["identity"],
-                    "build": "159.0.8154.59",
+                    "build": "159.0.8154.112",
                     "platform_release": "ubuntu-24.04.5",
                 },
             },
@@ -1014,28 +1054,79 @@ class CatalogCandidateTests(unittest.TestCase):
             [item["layer"] for item in profile["layers"]],
             [item["layer"] for item in authored["layers"]],
         )
-        # The samples are those of the authored row under a later build, so
-        # the staged hints and template repeat the authored values.
-        for staged_item, identifier, collection in (
-            (hints, "chrome_linux_158_client_hints", "components"),
-            (template, "chrome_linux_158_navigation", "templates"),
-        ):
-            written = next(
+        retained = f"fixtures/snapshots/catalog/{PUBLISHED_LINUX}/samples"
+        for layer in profile["layers"]:
+            self.assertEqual(
+                [item["location"] for item in layer["references"][:3]],
+                [f"{retained}/snapshot-{index}.txt" for index in (1, 2, 3)],
+            )
+        # Chrome 158 for Linux was authored by hand and verified. The staged
+        # row differs from it in the version alone.
+        written = {
+            collection: next(
                 item for item in declared[collection] if item["id"] == identifier
             )
-            self.assertEqual(staged_item["base"], written["base"])
-            self.assertEqual(staged_item["values"], written["values"])
+            for collection, identifier in (
+                ("components", "chrome_linux_158_client_hints"),
+                ("templates", "chrome_linux_158_navigation"),
+            )
+        }
+        self.assertEqual(hints["base"], written["components"]["base"])
+        # The brand list is reordered for each major version, so compare the
+        # hints by name and delivery, and the values that carry no brand.
         self.assertEqual(
-            staged.changelog,
-            changelog_with(
-                "- Add the observed Chrome 159.0.8154.59 Linux x86_64 navigation recipe."
+            [
+                (item["name"], item["delivery"], item["value"]["kind"])
+                for item in hints["values"]["hints"]
+            ],
+            [
+                (item["name"], item["delivery"], item["value"]["kind"])
+                for item in written["components"]["values"]["hints"]
+            ],
+        )
+        values = {
+            item["name"]: item["value"]["value"] for item in hints["values"]["hints"]
+        }
+        self.assertEqual(values["sec-ch-ua-platform"], '"Linux"')
+        self.assertEqual(values["sec-ch-ua-full-version"], '"159.0.8154.112"')
+        self.assertIn('"Google Chrome";v="159"', values["sec-ch-ua"])
+        self.assertEqual(template["base"], written["templates"]["base"])
+        self.assertEqual(
+            json.dumps(template["values"]),
+            json.dumps(written["templates"]["values"]).replace(
+                "Chrome/158.0.0.0", "Chrome/159.0.0.0"
             ),
         )
-        for path in ("matrix.json", "samples/snapshot-1.txt"):
-            self.assertEqual(staged.evidence[path], (report.parent / path).read_bytes())
+
+    def test_hosted_linux_follow_up_on_http2_plans_the_same_row(self):
+        row = restage(self, LINUX_FOLLOW_UP_REPORT, "linux").row
+        self.assertEqual(row["id"], "chrome/159.0.8154.112/ubuntu-24.04.5/r1")
+        self.assertEqual((row["action"], row["selector"]), ("add", "chrome-159-linux"))
+        self.assertEqual(row["source"]["run_id"], "52698567682")
+        self.assertEqual(row["observations"]["http2_requests"], "unstable")
+        self.assertEqual(row["http2_follow_up_samples"], [3])
+        self.assertTrue(catalog_candidate.eligible(row))
+        published = json.loads(
+            (RETAINED / PUBLISHED_LINUX / "candidate.json").read_bytes()
+        )
+        self.assertEqual(row["browser_sha256"], published["browser_sha256"])
+        self.assertEqual(row["reused"], published["reused"])
+
+    def test_landed_linux_row_matches_the_follow_up_seen_on_http2(self):
+        _, samples = catalog_candidate.plan(LINUX_FOLLOW_UP_REPORT)
+        # What the installed library sent for the landed row. The capture that
+        # row came from has no HTTP/2 follow-up to compare with; this one has.
+        emitted = probe.read_fields(
+            (RETAINED / PUBLISHED_LINUX / "peer-snapshot.txt").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(emitted["client_version"], "chrome-159-linux")
+        differences = verify_catalog_candidate.compare(emitted, samples)
+        self.assertIn("h2_next_fields", differences)
+        self.assertFalse(any(differences.values()), differences)
 
     def test_linux_candidate_requires_headed_samples(self):
-        report = linux_capture(self, "159.0.8154.59")
         read_capture = catalog_candidate.read_capture
 
         def headless(path):
@@ -1047,7 +1138,7 @@ class CatalogCandidateTests(unittest.TestCase):
             patch.object(catalog_candidate, "read_capture", headless),
             self.assertRaisesRegex(ValueError, "single headed Linux x86_64 row"),
         ):
-            catalog_candidate.plan(report)
+            catalog_candidate.plan(LINUX_REPORT)
 
     def test_linux_release_follows_the_recorded_operating_system(self):
         release = catalog_candidate.PLATFORMS["linux-x64"].release
