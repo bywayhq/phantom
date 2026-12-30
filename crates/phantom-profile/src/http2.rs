@@ -545,6 +545,24 @@ pub enum Http2Writes {
         /// [`Http2Settings::validate`] accepts 1 to 16,777,215.
         data_payload_limit: Option<u32>,
     },
+    /// Write as [`PerFrame`](Self::PerFrame) does, except that a DATA frame
+    /// that follows another DATA frame continues that frame's write, and no
+    /// write is longer than 16,384 bytes. A run of DATA frames leaves as
+    /// full writes that end inside a frame, so over TLS a record holds the
+    /// end of one frame and the start of the next. A shorter write ends the
+    /// run: when the body ends, when a flow-control window is spent, or
+    /// when a body has no more bytes yet.
+    ///
+    /// Safari does this. Safari also puts the first request's HEADERS frame
+    /// in the opening write in most connections, which this does not
+    /// reproduce: the opening holds the preface, SETTINGS and WINDOW_UPDATE
+    /// only.
+    ContinuousData {
+        /// The largest DATA frame payload to send, in bytes, as in
+        /// [`PerFrame`](Self::PerFrame). Safari uses 16,374.
+        /// [`Http2Settings::validate`] accepts 1 to 16,777,215.
+        data_payload_limit: Option<u32>,
+    },
 }
 
 /// When an HTTP/2 connection stops carrying new streams because it has read
@@ -760,6 +778,9 @@ fn validate_writes(writes: Http2Writes) -> Result<(), InvalidHttp2Settings> {
             data_payload_limit: Some(limit),
         }
         | Http2Writes::HeadersWithWindowUpdate {
+            data_payload_limit: Some(limit),
+        }
+        | Http2Writes::ContinuousData {
             data_payload_limit: Some(limit),
         } if !(1..=0x00ff_ffff).contains(&limit) => Err(InvalidHttp2Settings::new(
             crate::ValidationErrorKind::OutOfRange,

@@ -110,6 +110,7 @@ impl Encode for Http2Writes {
             Self::HeadersWithWindowUpdate { data_payload_limit } => {
                 ("HeadersWithWindowUpdate", *data_payload_limit)
             }
+            Self::ContinuousData { data_payload_limit } => ("ContinuousData", *data_payload_limit),
             _ => return Err(super::super::json::unsupported(f)),
         };
         object!(e, f, "kind" => kind, "data_payload_limit" => &limit)

@@ -117,6 +117,13 @@ impl<T, B> Codec<T, B> {
         self.framed_write().join_stream_window_update()
     }
 
+    /// Writes consecutive DATA frames as one run of bytes in full writes.
+    ///
+    /// This must follow `frame_writes`.
+    pub fn continuous_data_writes(&mut self) {
+        self.framed_write().continuous_data_writes()
+    }
+
     /// Set the decoder header table size size.
     pub fn set_recv_header_table_size(&mut self, val: usize) {
         self.inner.set_header_table_size(val)

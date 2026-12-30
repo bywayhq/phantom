@@ -22,6 +22,7 @@ from scripts.capture.http2_write_records import Connection, Frame, Launch, Run, 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures/http2"
 CHROME_FIXTURE = FIXTURES / "chrome/159.0.8154.113/macos-15.5-arm64/write-records.txt"
 FIREFOX_FIXTURE = FIXTURES / "firefox/161.0.1/macos-15.5-arm64/write-records.txt"
+SAFARI_FIXTURE = FIXTURES / "safari/18.5/macos-15.5-arm64/write-records.txt"
 
 
 def frame(kind: int, flags: int, stream: int, payload: bytes) -> bytes:
@@ -291,6 +292,18 @@ class FixtureTests(unittest.TestCase):
         self.assertIn("run_1_connection_0_record_2_part_0=type:DATA", text)
         self.assertNotIn("0123456789abcdef", text)
 
+    def test_fixture_names_the_host_the_browser_opened(self) -> None:
+        _url, launch = records.safari_launch(4433, "0123456789abcdef")
+        text = records.fixture(
+            options(browser="safari", browser_path=None, client_version="18.5"),
+            launch,
+            [finished_run()],
+        )
+
+        self.assertIn("client=Safari\n", text)
+        self.assertIn("hostname=127.0.0.1\n", text)
+        self.assertIn("launch_mode=headful\n", text)
+
     def test_fixture_requires_a_recorded_upload(self) -> None:
         run = finished_run()
         run.upload_connection = None
@@ -332,6 +345,19 @@ class OptionTests(unittest.TestCase):
     def test_rejects_metadata_outside_printable_ascii(self) -> None:
         with self.assertRaisesRegex(ValueError, "operating_system"):
             records.validate_options(options(operating_system="macOS\n15"))
+
+    def test_browser_path_is_required_except_for_safari(self) -> None:
+        with self.assertRaisesRegex(ValueError, "--browser-path is required"):
+            records.validate_options(options(browser_path=None))
+        records.validate_options(options(browser="safari", browser_path=None))
+        with self.assertRaisesRegex(ValueError, "omit --browser-path"):
+            records.validate_options(options(browser="safari"))
+
+    def test_safari_requires_the_ipv4_loopback_listener(self) -> None:
+        with self.assertRaisesRegex(ValueError, "--listen 127.0.0.1"):
+            records.validate_options(
+                options(browser="safari", browser_path=None, listen="::1")
+            )
 
     def test_cli_reports_an_invalid_option_before_any_capture(self) -> None:
         stderr = io.StringIO()
@@ -399,6 +425,109 @@ class LaunchTests(unittest.TestCase):
         self.assertIn("network.dns.localDomains", launch.firefox_preferences)
         self.assertEqual(launch.profile_files, "cert_override.txt")
 
+    def test_safari_opens_the_listener_by_address_through_webdriver(self) -> None:
+        url, launch = records.safari_launch(4433, "0123456789abcdef")
+
+        self.assertEqual(url, "https://127.0.0.1:4433/start?run=0123456789abcdef")
+        self.assertEqual(launch.mode, "headful")
+        self.assertEqual(launch.hostname, "127.0.0.1")
+        self.assertIn("/usr/bin/safaridriver -p <driver-port>", launch.arguments)
+        self.assertIn("acceptInsecureCerts=true", launch.arguments)
+        self.assertIn("'https://127.0.0.1:<port>/start?run=<token>'", launch.arguments)
+        for secret in ("4433", "0123456789abcdef"):
+            self.assertNotIn(secret, launch.arguments)
+
+
+class FakeWebDriver:
+    """Answers WebDriver commands in place of `safaridriver`."""
+
+    def __init__(self, version: str = "18.5", refusals: int = 0) -> None:
+        self.version = version
+        self.refusals = refusals
+        self.commands: list[tuple[str, str, object]] = []
+
+    async def __call__(self, port: int, method: str, path: str, payload=None):
+        self.commands.append((method, path, payload))
+        if (method, path) != ("POST", "/session"):
+            return None
+        if self.refusals:
+            self.refusals -= 1
+            raise records.WebDriverError(
+                500,
+                "session not created",
+                "The Safari instance is already paired with another WebDriver session.",
+            )
+        return {
+            "sessionId": "A1/B2",
+            "capabilities": {
+                "browserName": "Safari",
+                "browserVersion": self.version,
+                "acceptInsecureCerts": True,
+            },
+        }
+
+
+class SafariDriverTests(unittest.IsolatedAsyncioTestCase):
+    def driver(self) -> records.SafariDriver:
+        driver = records.SafariDriver()
+        driver.port = 4444
+        return driver
+
+    async def test_session_navigates_then_is_deleted(self) -> None:
+        webdriver = FakeWebDriver()
+        with mock.patch.object(records, "webdriver_request", webdriver):
+            async with self.driver().session("https://127.0.0.1:1/start", "18.5"):
+                self.assertEqual(len(webdriver.commands), 2)
+
+        capabilities = webdriver.commands[0][2]["capabilities"]["alwaysMatch"]
+        self.assertEqual(capabilities["browserName"], "safari")
+        self.assertIs(capabilities["acceptInsecureCerts"], True)
+        self.assertEqual(
+            webdriver.commands[1:],
+            [
+                ("POST", "/session/A1%2FB2/url", {"url": "https://127.0.0.1:1/start"}),
+                ("DELETE", "/session/A1%2FB2", None),
+            ],
+        )
+
+    async def test_another_safari_version_fails_before_navigation(self) -> None:
+        webdriver = FakeWebDriver(version="18.4")
+        with (
+            mock.patch.object(records, "webdriver_request", webdriver),
+            self.assertRaisesRegex(ValueError, "reports version 18.4, not 18.5"),
+        ):
+            async with self.driver().session("https://127.0.0.1:1/start", "18.5"):
+                self.fail("the session must not open")
+
+        self.assertEqual(
+            [command[:2] for command in webdriver.commands],
+            [("POST", "/session"), ("DELETE", "/session/A1%2FB2")],
+        )
+
+    async def test_new_session_waits_while_safari_is_paired_elsewhere(self) -> None:
+        webdriver = FakeWebDriver(refusals=2)
+        with (
+            mock.patch.object(records, "webdriver_request", webdriver),
+            mock.patch.object(records.asyncio, "sleep", mock.AsyncMock()) as sleep,
+        ):
+            value = await self.driver().new_session()
+
+        self.assertEqual(value["sessionId"], "A1/B2")
+        self.assertEqual(len(webdriver.commands), 3)
+        self.assertEqual(sleep.await_count, 2)
+
+    async def test_new_session_reports_other_refusals_at_once(self) -> None:
+        async def refuse(port, method, path, payload=None):
+            raise records.WebDriverError(
+                500, "session not created", "Allow remote automation is off"
+            )
+
+        with (
+            mock.patch.object(records, "webdriver_request", refuse),
+            self.assertRaisesRegex(records.WebDriverError, "remote automation"),
+        ):
+            await self.driver().new_session()
+
 
 def retained(path: Path) -> tuple[dict[str, str], dict[str, list[list[str]]]]:
     """Return a fixture's fields and, per connection, each record's part types."""
@@ -457,8 +586,44 @@ class RetainedFixtureTests(unittest.TestCase):
             lengths, {"1489,16000,14720,1296,16000,15472,544,16000,16000,16,208,2255"}
         )
 
+    def test_safari_writes_data_frames_across_full_records(self) -> None:
+        fields, connections = retained(SAFARI_FIXTURE)
+
+        self.assertEqual(fields["client"], "Safari")
+        self.assertEqual(fields["launch_mode"], "headful")
+        self.assertEqual(fields["hostname"], "127.0.0.1")
+        self.assertEqual(len(connections), 3)
+        # The first HEADERS frame may share the opening record.
+        openings = set()
+        for name, record_list in connections.items():
+            opening = record_list[0]
+            self.assertEqual(opening[:3], self.OPENING)
+            self.assertIn(opening[3:], ([], ["HEADERS:whole"]))
+            openings.add(len(opening))
+            self.assertEqual(record_list[1], ["SETTINGS:whole"])
+            data = [parts for parts in record_list if parts[0].startswith("DATA")]
+            self.assertEqual(
+                data,
+                [
+                    ["DATA:whole", "DATA:start"],
+                    *([["DATA:end", "DATA:start"]] * 5),
+                    ["DATA:end"],
+                ],
+            )
+            first = record_list.index(data[0])
+            for parts in record_list[2:first] + record_list[first + 7 :]:
+                self.assertEqual(parts, ["HEADERS:whole"])
+            sizes = [
+                fields[f"{name}_record_{first + offset}"].split(",")[2]
+                for offset in range(7)
+            ]
+            self.assertEqual(sizes, ["plaintext:16384"] * 6 + ["plaintext:1759"])
+        self.assertEqual(openings, {3, 4})
+        lengths = {fields[f"run_{run}_upload_data_lengths"] for run in range(3)}
+        self.assertEqual(lengths, {"16374,16374,16374,16374,16374,16374,1756"})
+
     def test_fixtures_hold_no_request_token_or_certificate(self) -> None:
-        for path in (CHROME_FIXTURE, FIREFOX_FIXTURE):
+        for path in (CHROME_FIXTURE, FIREFOX_FIXTURE, SAFARI_FIXTURE):
             text = path.read_text(encoding="ascii")
             self.assertEqual(text.count("run=<token>"), text.count("run="))
             self.assertNotIn("BEGIN", text)

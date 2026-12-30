@@ -26,7 +26,7 @@
         "0.4.15"
       ],
       "files": {
-        "vendor/http2/src/client.rs": "ef36de9bad9a6d5907570c5548598f5fbc282c1a12392d9838cda546c0265d75",
+        "vendor/http2/src/client.rs": "b3af746d89762063dc6ead085f79c54f65c70f8293d0a1048b006d21c682d207",
         "vendor/http2/src/proto/connection.rs": "afef47e8a3b538d3f383655dc0899a1d3c90827e61af72f5e8a07a30441af3f2",
         "vendor/http2/src/proto/mod.rs": "d92f71aa1238ea2d1e60d1d3d0262c4b9890189a533f23d2e22181764ab0c107",
         "vendor/http2/src/proto/streams/counts.rs": "4735b9164c323a1010bb8a5c44aafd650aa592d641c0cb45bd1439c807a0dfce",

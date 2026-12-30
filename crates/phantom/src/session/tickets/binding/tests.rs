@@ -1009,9 +1009,16 @@ fn all_fifteen_http2_fields_change_policy_identity() -> TestResult {
     unlimited.writes = phantom_profile::Http2Writes::HeadersWithWindowUpdate {
         data_payload_limit: None,
     };
+    let mut continuous = base.clone();
+    continuous.writes = phantom_profile::Http2Writes::ContinuousData {
+        data_payload_limit: Some(16_000),
+    };
     let (per_frame, joined, unlimited) = (encode(per_frame)?, encode(joined)?, encode(unlimited)?);
+    let continuous = encode(continuous)?;
     assert!(per_frame != joined);
     assert!(joined != unlimited);
+    assert!(per_frame != continuous);
+    assert!(joined != continuous);
     let base = encode(base)?;
     assert!(base != joined);
     for value in changed {

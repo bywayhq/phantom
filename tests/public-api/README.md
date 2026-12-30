@@ -32,7 +32,7 @@ inventory uses the Windows name: it was generated on macOS and
 | --- | ---: | --- |
 | `phantom-http` | 1,640 | Application client, ordered requests, responses, state, custom profile authoring |
 | `phantom-net` | 1,811 | Protocol connections, routes, resolvers, transport errors |
-| `phantom-profile` | 1,195 | Browser recipes and typed settings |
+| `phantom-profile` | 1,197 | Browser recipes and typed settings |
 | `phantom-quic-btls` | 306 | Quinn crypto provider, handshake state, ticket transfer, typed errors |
 | `phantom-testkit` | 389 | Wire inspection and loopback test tools |
 

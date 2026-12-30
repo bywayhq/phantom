@@ -148,8 +148,8 @@
           "duration": null
         },
         "writes": {
-          "kind": "Buffered",
-          "data_payload_limit": null
+          "kind": "ContinuousData",
+          "data_payload_limit": 16374
         }
       }
     },

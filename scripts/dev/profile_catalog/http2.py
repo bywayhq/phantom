@@ -198,7 +198,7 @@ def validate_http2_values(values):
     keys(writes, ("kind", "data_payload_limit"), "HTTP/2 writes")
     kind = choice(
         writes["kind"],
-        ("Buffered", "PerFrame", "HeadersWithWindowUpdate"),
+        ("Buffered", "PerFrame", "HeadersWithWindowUpdate", "ContinuousData"),
         "HTTP/2 writes",
     )
     if writes["data_payload_limit"] is not None:

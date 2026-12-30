@@ -387,6 +387,10 @@ pub struct Builder {
     /// HEADERS frame while frames go out in separate writes.
     join_stream_window_update: bool,
 
+    /// Whether DATA frames leave as one run of bytes in full writes while
+    /// other frames go out in separate writes.
+    continuous_data_writes: bool,
+
     /// Read-idle time after which a PING follows the next request frame.
     preface_ping: Option<Duration>,
 
@@ -792,6 +796,7 @@ impl Builder {
             frame_writes: false,
             max_send_data_frame_size: None,
             join_stream_window_update: false,
+            continuous_data_writes: false,
             preface_ping: None,
             preface_ping_timeout: None,
             idle_ping: None,
@@ -1207,6 +1212,23 @@ impl Builder {
     /// after the opening is.
     pub fn join_stream_window_update(&mut self, enabled: bool) -> &mut Self {
         self.join_stream_window_update = enabled;
+        self
+    }
+
+    /// Writes consecutive DATA frames as one run of bytes, 16,384 at a time.
+    ///
+    /// This refines [`frame_writes`](Self::frame_writes) and does nothing
+    /// without it. A DATA frame that follows another DATA frame continues
+    /// that frame's write instead of starting one, and no write is longer
+    /// than 16,384 bytes. A write therefore ends inside a frame, and a TLS
+    /// transport fills each record. A shorter write is made only when no
+    /// further frame is ready to follow, or when the next frame is not a
+    /// DATA frame.
+    ///
+    /// By default each DATA frame is a write of its own, as every frame
+    /// after the opening is.
+    pub fn continuous_data_writes(&mut self, enabled: bool) -> &mut Self {
+        self.continuous_data_writes = enabled;
         self
     }
 
@@ -1790,6 +1812,9 @@ where
             codec.frame_writes(PREFACE);
             if builder.join_stream_window_update {
                 codec.join_stream_window_update();
+            }
+            if builder.continuous_data_writes {
+                codec.continuous_data_writes();
             }
         }
 

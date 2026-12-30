@@ -11,6 +11,7 @@ use http::Method;
 use phantom_profile::{
     Http2Settings, Http2Writes,
     browser::{chrome, firefox},
+    catalog::{ProfileLayer, profile},
 };
 use tokio::io::{
     AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf, duplex,
@@ -121,13 +122,27 @@ fn frames_in(mut write: &[u8]) -> TestResult<Vec<Frame>> {
 /// Uploads [`BODY_LEN`] bytes on one request, to a peer whose windows admit
 /// them at once, and returns the frames of every write the client made.
 async fn upload_writes(settings: &Http2Settings) -> TestResult<Vec<Vec<Frame>>> {
+    let writes = upload_bytes(settings, BODY_LEN, false).await?;
+    writes.iter().map(|write| frames_in(write)).collect()
+}
+
+/// As [`upload_writes`] for a body of `body_len` bytes, returning the bytes
+/// of every write. With `page_first`, a GET request completes before the
+/// upload, as a page load does, so the client has the peer's SETTINGS when
+/// the upload starts.
+async fn upload_bytes(
+    settings: &Http2Settings,
+    body_len: usize,
+    page_first: bool,
+) -> TestResult<Vec<Vec<u8>>> {
     let (client, mut peer) = duplex(1 << 20);
     let writes = Arc::new(Mutex::new(Vec::new()));
     let client = Recorded {
         inner: client,
         writes: Arc::clone(&writes),
     };
-    let stream = settings.streams.first_stream_id;
+    let page = settings.streams.first_stream_id;
+    let stream = if page_first { page + 2 } else { page };
     let server = async {
         let mut preface = [0_u8; 24];
         peer.read_exact(&mut preface).await?;
@@ -140,6 +155,9 @@ async fn upload_writes(settings: &Http2Settings) -> TestResult<Vec<Vec<Frame>>> 
             if kind == 0 && on == stream && flags & 1 == 1 {
                 break;
             }
+            if page_first && kind == 1 && on == page {
+                write_frame(&mut peer, 1, 5, page, &[0x89]).await?;
+            }
         }
         // `:status: 204` with END_STREAM and END_HEADERS.
         write_frame(&mut peer, 1, 5, stream, &[0x89]).await?;
@@ -147,13 +165,25 @@ async fn upload_writes(settings: &Http2Settings) -> TestResult<Vec<Vec<Frame>>> 
     };
     let request = async {
         let connection = Http2Connection::connect(client, settings).await?;
+        if page_first {
+            let response = connection
+                .send_request(
+                    Method::GET,
+                    "example.test",
+                    OriginForm::parse("/start")?,
+                    Vec::new(),
+                    None,
+                )
+                .await?;
+            assert_eq!(response.status(), 204);
+        }
         let response = connection
             .send_request(
                 Method::POST,
                 "example.test",
                 OriginForm::parse("/upload")?,
                 Vec::new(),
-                Some(Bytes::from(vec![b'R'; BODY_LEN])),
+                Some(Bytes::from(vec![b'R'; body_len])),
             )
             .await?;
         assert_eq!(response.status(), 204);
@@ -164,7 +194,7 @@ async fn upload_writes(settings: &Http2Settings) -> TestResult<Vec<Vec<Frame>>> 
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .clone();
-    writes.iter().map(|write| frames_in(write)).collect()
+    Ok(writes)
 }
 
 const SETTINGS: u8 = 4;
@@ -246,4 +276,75 @@ async fn per_frame_writes_keep_the_stream_window_update_alone() -> TestResult<()
         Ok(())
     })
     .await
+}
+
+#[tokio::test]
+async fn safari_recipe_writes_data_frames_across_full_writes() -> TestResult<()> {
+    bounded_peer_test(async {
+        let settings = profile("safari-26-macos")?.instantiate(&[ProfileLayer::Http2])?;
+        let settings = settings.http2().ok_or("missing HTTP/2")?;
+        assert_eq!(
+            settings.writes,
+            Http2Writes::ContinuousData {
+                data_payload_limit: Some(16_374)
+            }
+        );
+        // The page load and upload of
+        // `fixtures/http2/safari/18.5/macos-15.5-arm64/write-records.txt`.
+        let writes = upload_bytes(settings, 100_000, true).await?;
+
+        // Safari 18.5 opens with 70 bytes when its first HEADERS frame is
+        // not ready: the preface, 24 bytes of SETTINGS and the connection
+        // WINDOW_UPDATE.
+        assert_eq!(writes[0].len(), 70);
+        assert_eq!(
+            frames_in(&writes[0])?,
+            [(SETTINGS, 0, 24), (WINDOW_UPDATE, 0, 4)]
+        );
+        // The SETTINGS acknowledgement and each HEADERS frame are writes of
+        // their own, and no other frame is sent before the upload's DATA.
+        let data = writes.len() - 7;
+        let mut control = Vec::new();
+        for write in &writes[1..data] {
+            let frames = frames_in(write)?;
+            assert_eq!(frames.len(), 1);
+            control.push((frames[0].0, frames[0].1));
+        }
+        control.sort_unstable();
+        assert_eq!(control, [(HEADERS, 1), (HEADERS, 3), (SETTINGS, 0)]);
+        assert_eq!(frames_in(&writes[data - 1])?[0].0, HEADERS);
+        // Six DATA frames of 16,374 bytes and one of 1,756 leave as six
+        // writes of 16,384 bytes and one of 1,759, as Safari's records do.
+        let sizes: Vec<usize> = writes[data..].iter().map(Vec::len).collect();
+        assert_eq!(
+            sizes,
+            [16_384, 16_384, 16_384, 16_384, 16_384, 16_384, 1_759]
+        );
+        assert_eq!(
+            frames_in(&writes[data..].concat())?,
+            [
+                (DATA, 3, 16_374),
+                (DATA, 3, 16_374),
+                (DATA, 3, 16_374),
+                (DATA, 3, 16_374),
+                (DATA, 3, 16_374),
+                (DATA, 3, 16_374),
+                (DATA, 3, 1_756)
+            ]
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn ios_safari_recipe_writes_as_the_macos_recipe_does() -> TestResult<()> {
+    let settings = profile("safari-26-ios")?.instantiate(&[ProfileLayer::Http2])?;
+    assert_eq!(
+        settings.http2().ok_or("missing HTTP/2")?.writes,
+        Http2Writes::ContinuousData {
+            data_payload_limit: Some(16_374)
+        }
+    );
+    Ok(())
 }

@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Safari profiles now write HTTP/2 closer to how Safari does. The client
+  preface, SETTINGS and WINDOW_UPDATE leave in one write, and every later
+  frame except DATA leaves in a write of its own. An upload uses DATA frames
+  of at most 16,374 bytes, written as one run of bytes in writes of 16,384
+  bytes, so over TLS each record of an upload is full and a record boundary
+  falls inside a frame. Before, the preface went alone, the frames after it
+  shared a record, and each 16,384-byte DATA frame was split across two
+  records. Safari also puts the first request's HEADERS frame in its first
+  record on most connections, which these profiles do not do.
+  This was measured on Safari 18.5 for macOS and applies to the
+  `safari-26-macos` profile and to `safari-26-ios`, whose HTTP/2 settings
+  derive from it. Safari on iOS was not measured.
+  `Http2Writes` gains the variant `ContinuousData { data_payload_limit }`
+  for this, and the Safari catalog component uses it with 16,374. The enum
+  is `#[non_exhaustive]`, so this is not a breaking change. A profile
+  document may name the new kind in `http2.writes`. Stored session tickets
+  made with a Safari profile are not reused.
+
 - Add the observed Chrome 159.0.8154.112 Linux x86_64 navigation recipe,
   selector `chrome-159-linux`.
 

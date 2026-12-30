@@ -85,7 +85,7 @@ pub(crate) fn safari_2601_http2() -> crate::Http2Settings {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: crate::Http2IdleTimeout::Unlimited,
-        writes: crate::Http2Writes::Buffered,
+        writes: crate::Http2Writes::ContinuousData { data_payload_limit: Some(16374) },
     }
 }
 
@@ -107,6 +107,6 @@ pub(crate) fn safari_ios26_http2() -> crate::Http2Settings {
         idle_ping_after: None,
         idle_ping_timeout: None,
         idle_timeout: crate::Http2IdleTimeout::Unlimited,
-        writes: crate::Http2Writes::Buffered,
+        writes: crate::Http2Writes::ContinuousData { data_payload_limit: Some(16374) },
     }
 }

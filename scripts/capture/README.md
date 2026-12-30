@@ -1355,9 +1355,7 @@ uv run --no-project --python 3.12 --with h2==4.4.1 --with hpack==4.2.0 \
   --output-dir fixtures/http2/chrome/159.0.8154.113/macos-15.5-arm64
 ```
 
-`--browser` takes `chrome`, `edge`, `brave`, `opera`, or `firefox`. Safari
-is not supported yet: `safaridriver` needs **Allow remote automation**, a
-host setting the tool does not change.
+`--browser` takes `chrome`, `edge`, `brave`, `opera`, `firefox`, or `safari`.
 `--repeat` (3 by default, at most 16) sets the number of runs. Each run has
 its own listener, certificate, and browser launch with a fresh profile, and
 ends after `--run-timeout` seconds (30) if the browser has not requested
@@ -1367,6 +1365,36 @@ ends after `--run-timeout` seconds (30) if the browser has not requested
 | --- | --- |
 | Chromium | `--host-resolver-rules` maps `server.phantom.test` to the listener, and `--ignore-certificate-errors-spki-list` accepts the run's key only |
 | Firefox | `network.dns.localDomains` maps the name, and a `cert_override.txt` in the temporary profile accepts the run's certificate for that name and port |
+| Safari | Opens `https://127.0.0.1:<port>`, and the WebDriver session's `acceptInsecureCerts` accepts the run's certificate |
+
+### Safari
+
+```sh
+uv run --no-project --python 3.12 --with h2==4.4.1 --with hpack==4.2.0 \
+  --with cryptography==50.0.1 python -m scripts.capture.http2_write_records \
+  --browser safari --client-version 18.5 \
+  --operating-system 'macOS 15.5 24F74 arm64' \
+  --output-dir fixtures/http2/safari/18.5/macos-15.5-arm64
+```
+
+Safari is driven through `/usr/bin/safaridriver`, so it takes no
+`--browser-path`, always runs headed, and needs `--listen 127.0.0.1` (the
+default). Enable **Allow remote automation** yourself first, in Safari's
+**Developer** settings, or the driver refuses the session. The tool changes
+no Safari or system setting and adds no certificate to a keychain.
+
+One `safaridriver` process serves every run. Each run has its own WebDriver
+session, which Safari opens as one automation window isolated from your
+profile, and the session is deleted when the run ends. The tool fails a run
+unless Safari reports the `--client-version` you gave and confirms
+`acceptInsecureCerts`.
+
+- Safari has no per-launch name mapping, so the fixture's `hostname` is
+  `127.0.0.1` and Safari's ClientHello carries no server name.
+- Safari stays paired with a `safaridriver` process for about ten seconds
+  after that process ends. The tool waits up to 30 seconds for a session, so
+  a capture started right after another one begins more slowly.
+- Safari is left running when the capture ends, as `safaridriver` leaves it.
 
 The tool writes one `format=phantom-http2-write-records-v1` fixture,
 `write-records.txt`, when every run completes. A failed run writes no

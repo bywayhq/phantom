@@ -1,6 +1,7 @@
 """Record how a browser groups HTTP/2 frames into TLS records.
 
-The browser opens `/start` over TLS (ALPN `h2`) on a loopback listener. The
+The browser opens `/start` over TLS (ALPN `h2`) on a loopback listener. Safari
+is driven through `safaridriver`; the other browsers are launched directly. The
 page uploads a 100,000-byte body with `fetch` to `/upload`, then requests
 `/done`. The listener reads the client's TLS records one at a time, so it
 knows which bytes of the HTTP/2 stream each record carried.
@@ -17,15 +18,16 @@ import asyncio
 import ipaddress
 import platform
 import secrets
+import socket
 import ssl
 import sys
 import time
-from collections.abc import Callable, Sequence
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncIterator, Callable, Sequence
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from importlib import metadata
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from .browser_launch import (
     CLIENT_NAMES,
@@ -53,6 +55,9 @@ from .http2_session import (
     validate_duration,
 )
 from .http2_websocket import firefox_cert_override
+from .safari_webdriver import DRIVER as SAFARI_DRIVER
+from .safari_webdriver import WebDriverError
+from .safari_webdriver import request as webdriver_request
 
 FORMAT = "phantom-http2-write-records-v1"
 FIXTURE_NAME = "write-records.txt"
@@ -74,7 +79,14 @@ FRAME_HEADER_BYTES = 9
 DATA = 0x0
 SETTLE_SECONDS = 0.5
 CLEANUP_SECONDS = 5.0
-BROWSERS = (*DESKTOP_CHROMIUM_BROWSERS, "firefox")
+BROWSERS = (*DESKTOP_CHROMIUM_BROWSERS, "firefox", "safari")
+# Safari has no per-launch name mapping, so it opens the listener by address.
+# `SafariSession` accepts this address only.
+SAFARI_LISTEN = "127.0.0.1"
+# Safari 18.5 stays paired with a `safaridriver` process for about 10.5
+# seconds after that process ends, and refuses a session from another one.
+SAFARI_SESSION_SECONDS = 30.0
+SAFARI_READY_SECONDS = 10.0
 
 
 def page(token: str) -> bytes:
@@ -538,6 +550,7 @@ class Launch:
     arguments: str
     firefox_preferences: str = "none"
     profile_files: str = "none"
+    hostname: str = HOSTNAME
 
 
 def browser_launch(
@@ -599,6 +612,130 @@ def browser_launch(
 def browser_session(plan: LaunchPlan, url: str) -> AbstractAsyncContextManager:
     """Own one browser on `url` for the length of an `async with` block."""
     return BrowserDriver(plan, url)
+
+
+def safari_launch(port: int, token: str) -> tuple[str, Launch]:
+    """Return the page URL for Safari and the launch as recorded."""
+    return (
+        f"https://{SAFARI_LISTEN}:{port}/start?run={token}",
+        Launch(
+            mode="headful",
+            arguments=(
+                f"{SAFARI_DRIVER.as_posix()} -p <driver-port>; each run: WebDriver new "
+                "session browserName=safari acceptInsecureCerts=true "
+                "pageLoadStrategy=normal, navigate "
+                f"'https://{SAFARI_LISTEN}:<port>/start?run=<token>'"
+            ),
+            hostname=SAFARI_LISTEN,
+        ),
+    )
+
+
+class SafariDriver:
+    """One `safaridriver` process, which serves every run of a capture.
+
+    Each run has its own WebDriver session, so its own automation window.
+    The process is shared because Safari refuses a session from a second
+    process for several seconds after the first one ends.
+    """
+
+    def __init__(self) -> None:
+        self.process: asyncio.subprocess.Process | None = None
+        self.port: int | None = None
+
+    async def start(self) -> None:
+        with socket.socket() as reservation:
+            reservation.bind((SAFARI_LISTEN, 0))
+            self.port = reservation.getsockname()[1]
+        self.process = await asyncio.create_subprocess_exec(
+            str(SAFARI_DRIVER),
+            "-p",
+            str(self.port),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        deadline = time.monotonic() + SAFARI_READY_SECONDS
+        while True:
+            if self.process.returncode is not None:
+                raise RuntimeError("safaridriver exited before it was ready")
+            try:
+                status = await webdriver_request(self.port, "GET", "/status")
+            except OSError:
+                status = None
+            if isinstance(status, dict) and status.get("ready") is True:
+                return
+            if time.monotonic() >= deadline:
+                raise TimeoutError("safaridriver did not become ready")
+            await asyncio.sleep(0.05)
+
+    async def stop(self) -> None:
+        process = self.process
+        if process is None or process.returncode is not None:
+            return
+        process.terminate()
+        try:
+            await asyncio.wait_for(process.wait(), CLEANUP_SECONDS)
+        except asyncio.TimeoutError:
+            process.kill()
+            await asyncio.wait_for(process.wait(), CLEANUP_SECONDS)
+
+    async def new_session(self) -> dict:
+        """Create a session, waiting while Safari is still paired elsewhere."""
+        deadline = time.monotonic() + SAFARI_SESSION_SECONDS
+        while True:
+            try:
+                value = await webdriver_request(
+                    self.port,
+                    "POST",
+                    "/session",
+                    {
+                        "capabilities": {
+                            "alwaysMatch": {
+                                "browserName": "safari",
+                                "acceptInsecureCerts": True,
+                                "pageLoadStrategy": "normal",
+                            }
+                        }
+                    },
+                )
+            except WebDriverError as error:
+                paired = "already paired" in str(error)
+                if not paired or time.monotonic() >= deadline:
+                    raise
+                await asyncio.sleep(1.0)
+                continue
+            if not isinstance(value, dict):
+                raise ValueError("safaridriver returned no session")
+            return value
+
+    @asynccontextmanager
+    async def session(self, url: str, version: str) -> AsyncIterator[None]:
+        """Own one automation window on `url` for an `async with` block.
+
+        The session fails unless Safari reports `version` and confirms that
+        it accepts the listener's certificate.
+        """
+        value = await self.new_session()
+        identity = value.get("sessionId")
+        if not isinstance(identity, str) or not identity:
+            raise ValueError("safaridriver returned no session identity")
+        path = "/session/" + quote(identity, safe="")
+        try:
+            capabilities = value.get("capabilities")
+            if not isinstance(capabilities, dict):
+                raise ValueError("safaridriver returned no capabilities")
+            if capabilities.get("browserVersion") != version:
+                raise ValueError(
+                    f"Safari reports version {capabilities.get('browserVersion')}, "
+                    f"not {version}"
+                )
+            if capabilities.get("acceptInsecureCerts") is not True:
+                raise ValueError("Safari did not confirm acceptInsecureCerts")
+            await webdriver_request(self.port, "POST", path + "/url", {"url": url})
+            yield
+        finally:
+            await webdriver_request(self.port, "DELETE", path)
 
 
 def report_partial(run: Run) -> None:
@@ -665,7 +802,7 @@ async def capture_run(
 
 
 def fixture(args: argparse.Namespace, launch: Launch, runs: Sequence[Run]) -> str:
-    client = args.client or CLIENT_NAMES.get(args.browser, args.browser)
+    client = args.client or {**CLIENT_NAMES, "safari": "Safari"}[args.browser]
     for name, value in (
         ("client", client),
         ("client_version", args.client_version),
@@ -683,7 +820,7 @@ def fixture(args: argparse.Namespace, launch: Launch, runs: Sequence[Run]) -> st
         f"client={client}",
         f"client_version={args.client_version}",
         f"operating_system={args.operating_system}",
-        f"hostname={HOSTNAME}",
+        f"hostname={launch.hostname}",
         f"launch_mode={launch.mode}",
         f"launch_arguments={launch.arguments}",
         f"firefox_preferences={launch.firefox_preferences}",
@@ -716,21 +853,31 @@ def fixture(args: argparse.Namespace, launch: Launch, runs: Sequence[Run]) -> st
 async def capture(args: argparse.Namespace) -> None:
     validate_options(args)
     launch: Launch | None = None
+    safari = SafariDriver() if args.browser == "safari" else None
 
     def drive(port: int, token: str, certificate: Certificate):
         nonlocal launch
+        if safari is not None:
+            url, launch = safari_launch(port, token)
+            return safari.session(url, args.client_version)
         plan, url, launch = browser_launch(args, certificate, port, token)
         return browser_session(plan, url)
 
     runs = []
-    for index in range(args.repeat):
-        run = await capture_run(args.listen, args.run_timeout, drive)
-        runs.append(run)
-        print(
-            f"run {index}: {len(run.connections)} HTTP/2 connections in "
-            f"{run.now():.1f} s",
-            file=sys.stderr,
-        )
+    try:
+        if safari is not None:
+            await safari.start()
+        for index in range(args.repeat):
+            run = await capture_run(args.listen, args.run_timeout, drive)
+            runs.append(run)
+            print(
+                f"run {index}: {len(run.connections)} HTTP/2 connections in "
+                f"{run.now():.1f} s",
+                file=sys.stderr,
+            )
+    finally:
+        if safari is not None:
+            await safari.stop()
     text = fixture(args, launch, runs)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     path = args.output_dir / FIXTURE_NAME
@@ -744,6 +891,15 @@ def validate_options(args: argparse.Namespace) -> None:
     if not 1 <= args.repeat <= MAX_RUNS:
         raise ValueError(f"--repeat must be between 1 and {MAX_RUNS}")
     validate_duration(args.run_timeout, "run timeout", positive=True)
+    if args.browser == "safari":
+        if args.browser_path is not None:
+            raise ValueError(
+                f"Safari is driven by {SAFARI_DRIVER.as_posix()}; omit --browser-path"
+            )
+        if args.listen != SAFARI_LISTEN:
+            raise ValueError(f"Safari requires --listen {SAFARI_LISTEN}")
+    elif args.browser_path is None:
+        raise ValueError(f"--browser-path is required for {args.browser}")
     for name in ("client", "client_version", "operating_system"):
         value = getattr(args, name)
         if value is not None:
@@ -753,7 +909,7 @@ def validate_options(args: argparse.Namespace) -> None:
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--browser", choices=BROWSERS, required=True)
-    parser.add_argument("--browser-path", type=Path, required=True)
+    parser.add_argument("--browser-path", type=Path)
     parser.add_argument("--headful", action="store_true")
     parser.add_argument("--client")
     parser.add_argument("--client-version", required=True)
