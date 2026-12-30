@@ -505,12 +505,18 @@ class PlainChannel:
         try:
             await self.writer.drain()
         except ConnectionResetError as error:
-            # asyncio's clean connection_lost drain error has no errno.
+            # asyncio's connection_lost drain error has no errno. The reader
+            # holds how the connection ended: end of stream after a clean
+            # close, or the peer's reset when one arrived before this write.
+            read_error = self.reader.exception()
             if (
                 error.errno is None
                 and self.writer.is_closing()
-                and self.reader.at_eof()
-                and self.reader.exception() is None
+                and (
+                    self.reader.at_eof()
+                    if read_error is None
+                    else peer_disconnected(read_error)
+                )
             ):
                 self.peer_io_failure = error
             raise
