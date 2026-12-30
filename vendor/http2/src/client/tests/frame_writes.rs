@@ -51,6 +51,14 @@ const HEAD_LEN: usize = 9;
 /// peer read: the opening SETTINGS and WINDOW_UPDATE, then every later frame
 /// up to the end of the request.
 async fn upload(configure: impl FnOnce(&mut super::super::Builder)) -> (Vec<usize>, Vec<RawFrame>) {
+    upload_body(40_000, configure).await
+}
+
+/// As [`upload`], with a body of `len` bytes.
+async fn upload_body(
+    len: usize,
+    configure: impl FnOnce(&mut super::super::Builder),
+) -> (Vec<usize>, Vec<RawFrame>) {
     // The transport holds every byte, so no write is cut short.
     let (io, mut peer) = duplex(1 << 20);
     let writes = Arc::new(Mutex::new(Vec::new()));
@@ -87,7 +95,7 @@ async fn upload(configure: impl FnOnce(&mut super::super::Builder)) -> (Vec<usiz
     let (_response, mut send) = sender
         .send_request(request, false)
         .expect("request rejected");
-    send.send_data(Bytes::from(vec![0_u8; 40_000]), true)
+    send.send_data(Bytes::from(vec![0_u8; len]), true)
         .expect("body rejected");
     loop {
         let frame = read_raw_frame(&mut peer).await;
@@ -296,4 +304,193 @@ async fn joined_stream_window_update_follows_each_of_many_queued_requests() {
     })
     .await
     .expect("many requests test timed out");
+}
+
+/// The writes of a client whose DATA frames leave as one run of bytes:
+/// the opening, each other frame alone, and each run of DATA frames cut
+/// into writes of 16,384 bytes with the rest in a last one.
+fn writes_with_continuous_data(frames: &[RawFrame]) -> Vec<usize> {
+    let opening = PREFACE_LEN
+        + frames[..2]
+            .iter()
+            .map(|f| HEAD_LEN + f.payload.len())
+            .sum::<usize>();
+    let mut writes = vec![opening];
+    let mut run = 0;
+    for frame in &frames[2..] {
+        let len = HEAD_LEN + frame.payload.len();
+        if frame.kind == 0 {
+            run += len;
+            continue;
+        }
+        writes.extend(run_writes(std::mem::take(&mut run)));
+        writes.push(len);
+    }
+    writes.extend(run_writes(run));
+    writes
+}
+
+fn run_writes(run: usize) -> Vec<usize> {
+    let mut writes = vec![16_384; run / 16_384];
+    if run % 16_384 > 0 {
+        writes.push(run % 16_384);
+    }
+    writes
+}
+
+#[tokio::test]
+async fn continuous_data_writes_fill_each_write_across_frame_boundaries() {
+    timeout(Duration::from_secs(5), async {
+        // More than the write buffer holds, so it is emptied in mid-run.
+        let (writes, frames) = upload_body(100_000, |builder| {
+            builder
+                .frame_writes(true)
+                .continuous_data_writes(true)
+                .max_send_data_frame_size(16_374);
+        })
+        .await;
+
+        // SETTINGS, WINDOW_UPDATE, SETTINGS ACK, HEADERS, then seven DATA.
+        assert_eq!(kinds(&frames), [4, 8, 4, 1, 0, 0, 0, 0, 0, 0, 0]);
+        let data: Vec<usize> = frames[4..].iter().map(|f| f.payload.len()).collect();
+        assert_eq!(
+            data,
+            [16_374, 16_374, 16_374, 16_374, 16_374, 16_374, 1_756]
+        );
+        assert_eq!(
+            writes,
+            [
+                PREFACE_LEN + 2 * HEAD_LEN + frames[0].payload.len() + 4,
+                HEAD_LEN,
+                HEAD_LEN + frames[3].payload.len(),
+                16_384,
+                16_384,
+                16_384,
+                16_384,
+                16_384,
+                16_384,
+                1_759,
+            ]
+        );
+        assert_eq!(writes, writes_with_continuous_data(&frames));
+    })
+    .await
+    .expect("continuous data test timed out");
+}
+
+#[tokio::test]
+async fn continuous_data_writes_keep_other_frames_in_writes_of_their_own() {
+    timeout(Duration::from_secs(5), async {
+        let (writes, frames) = upload(|builder| {
+            builder
+                .frame_writes(true)
+                .continuous_data_writes(true)
+                .initial_stream_window_target(Some(12_582_912));
+        })
+        .await;
+
+        // The stream WINDOW_UPDATE between HEADERS and DATA joins neither.
+        assert_eq!(kinds(&frames), [4, 8, 4, 1, 8, 0, 0, 0]);
+        let headers = HEAD_LEN + frames[3].payload.len();
+        assert_eq!(
+            writes[1..],
+            [HEAD_LEN, headers, HEAD_LEN + 4, 16_384, 16_384, 7_259]
+        );
+        assert_eq!(writes, writes_with_continuous_data(&frames));
+    })
+    .await
+    .expect("continuous data frame test timed out");
+}
+
+#[tokio::test]
+async fn continuous_data_writes_do_nothing_without_frame_writes() {
+    timeout(Duration::from_secs(5), async {
+        let (default_writes, _) = upload(|_| {}).await;
+        let (writes, _) = upload(|builder| {
+            builder.continuous_data_writes(true);
+        })
+        .await;
+
+        assert_eq!(writes, default_writes);
+    })
+    .await
+    .expect("continuous data default test timed out");
+}
+
+#[tokio::test]
+async fn continuous_data_writes_send_a_short_write_when_the_window_is_spent() {
+    timeout(Duration::from_secs(5), async {
+        let (io, mut peer) = duplex(1 << 20);
+        let writes = Arc::new(Mutex::new(Vec::new()));
+        let io = Recorded {
+            inner: io,
+            writes: Arc::clone(&writes),
+        };
+        let mut builder = super::super::Builder::new();
+        builder
+            .frame_writes(true)
+            .continuous_data_writes(true)
+            .max_send_data_frame_size(16_374);
+        let (mut sender, connection) = builder
+            .handshake::<_, Bytes>(io)
+            .await
+            .expect("client handshake failed");
+        let driver = tokio::spawn(connection);
+
+        read_client_preface(&mut peer).await;
+        read_raw_frame(&mut peer).await;
+        // The peer leaves both windows at 65,535 bytes.
+        write_raw_frame(&mut peer, 4, 0, 0, &[]).await;
+        assert_eq!(read_raw_frame(&mut peer).await.kind, 4);
+
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("https://example.com/upload")
+            .body(())
+            .expect("request");
+        let (_response, mut send) = sender
+            .send_request(request, false)
+            .expect("request rejected");
+        send.send_data(Bytes::from(vec![0_u8; 100_000]), true)
+            .expect("body rejected");
+        assert_eq!(read_raw_frame(&mut peer).await.kind, 1);
+        let mut sent = 0;
+        while sent < 65_535 {
+            let frame = read_raw_frame(&mut peer).await;
+            assert_eq!(frame.kind, 0);
+            sent += frame.payload.len();
+        }
+        // Four frames of 16,374 bytes and one of 39 spend the window. The
+        // client has nothing more to send, so the last write is short.
+        let before = writes.lock().expect("writes poisoned").len();
+        assert_eq!(
+            writes.lock().expect("writes poisoned")[before - 5..],
+            [
+                16_384,
+                16_384,
+                16_384,
+                16_384,
+                65_535 + 5 * HEAD_LEN - 4 * 16_384
+            ]
+        );
+
+        write_raw_frame(&mut peer, 8, 0, 0, &(1_u32 << 20).to_be_bytes()).await;
+        write_raw_frame(&mut peer, 8, 0, 1, &(1_u32 << 20).to_be_bytes()).await;
+        loop {
+            let frame = read_raw_frame(&mut peer).await;
+            assert_eq!(frame.kind, 0);
+            if frame.flags & 1 == 1 {
+                break;
+            }
+        }
+        // The rest is a new run: 34,465 bytes in three frames.
+        let writes = writes.lock().expect("writes poisoned").clone();
+        assert_eq!(
+            writes[before..],
+            [16_384, 16_384, 34_465 + 3 * HEAD_LEN - 2 * 16_384]
+        );
+        driver.abort();
+    })
+    .await
+    .expect("continuous data window test timed out");
 }

@@ -44,4 +44,5 @@ completed-eof-reset.patch
 completed-eof-goaway-control.patch
 frame-writes.patch
 joined-stream-window-update.patch
+continuous-data-writes.patch
 publish-identity.patch

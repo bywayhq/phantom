@@ -79,7 +79,19 @@ struct FrameWrites {
     /// The stream whose complete header block is the last frame buffered,
     /// while its write can still take that stream's WINDOW_UPDATE.
     joinable: Option<frame::StreamId>,
+
+    /// Whether consecutive DATA frames share writes of [`DATA_WRITE_LEN`]
+    /// bytes instead of each being a write.
+    continuous_data: bool,
+
+    /// Whether the last frame buffered is a DATA frame, whose write the
+    /// next DATA frame continues.
+    data_run: bool,
 }
+
+/// The length of a write while DATA frames leave as one run of bytes: the
+/// most plaintext one TLS record holds (RFC 8446 section 5.1).
+const DATA_WRITE_LEN: usize = 16_384;
 
 #[derive(Debug)]
 enum Next<B> {
@@ -137,8 +149,9 @@ where
     /// to be flushed to `T`.
     pub fn poll_ready(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
         if !self.encoder.has_capacity() {
-            // Try flushing
-            ready!(self.flush(cx))?;
+            // Try flushing. This makes room for a frame that is ready, so a
+            // run of DATA frames keeps the bytes that do not fill a write.
+            ready!(self.flush_buffered(cx, false))?;
 
             if !self.encoder.has_capacity() {
                 return Poll::Pending;
@@ -158,10 +171,20 @@ where
 
     /// Flush buffered data to the wire
     pub fn flush(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
+        self.flush_buffered(cx, true)
+    }
+
+    /// Writes buffered frames. Unless `all` is set, the end of a run of DATA
+    /// frames that does not fill a write stays buffered for the next frame.
+    fn flush_buffered(&mut self, cx: &mut Context, all: bool) -> Poll<io::Result<()>> {
         let _span = tracing::trace_span!("FramedWrite::flush");
 
-        loop {
+        'frames: loop {
             while !self.encoder.is_empty() {
+                if !all && self.encoder.data_run_is_short() {
+                    self.encoder.keep_unwritten();
+                    break 'frames;
+                }
                 let n = match self.encoder.next {
                     Some(Next::Data(ref mut frame)) => {
                         tracing::trace!(queued_data_frame = true);
@@ -230,6 +253,7 @@ where
         if let Some(writes) = &mut self.frame_writes {
             writes.ends.clear();
             writes.joinable = None;
+            writes.data_run = false;
         }
 
         // The data frame has been written, so unset it
@@ -274,9 +298,13 @@ where
                 Frame::WindowUpdate(ref update) => writes.joinable == Some(update.stream_id()),
                 _ => false,
             };
-            if joins && writes.ends.back() == Some(&self.buf.get_ref().len()) {
+            // A DATA frame that follows a DATA frame continues its write.
+            let data = writes.continuous_data && matches!(item, Frame::Data(_));
+            let continues = data && writes.data_run;
+            if (joins || continues) && writes.ends.back() == Some(&self.buf.get_ref().len()) {
                 writes.ends.pop_back();
             }
+            writes.data_run = data;
             writes.joinable = match item {
                 Frame::Headers(ref headers) if writes.join_stream_window_update => {
                     Some(headers.stream_id())
@@ -384,7 +412,46 @@ where
             }
             writes.ends.front().copied()
         });
-        end.unwrap_or(buffered) - written
+        let len = end.unwrap_or(buffered) - written;
+        match &self.frame_writes {
+            Some(writes) if writes.continuous_data => len.min(DATA_WRITE_LEN),
+            _ => len,
+        }
+    }
+
+    /// Whether everything left to write belongs to a run of DATA frames that
+    /// ends the buffer and is shorter than one write, and the buffer has
+    /// room for another frame once only those bytes are in it.
+    fn data_run_is_short(&self) -> bool {
+        let Some(writes) = &self.frame_writes else {
+            return false;
+        };
+        if !writes.data_run || self.next.is_some() {
+            return false;
+        }
+        let written = self.buf.position() as usize;
+        let left = self.buf.get_ref().len() - written;
+        // The run ends the buffer, so it starts where the write before it
+        // ends.
+        let start = writes.ends.iter().rev().nth(1).copied().unwrap_or(0);
+        written >= start
+            && left < DATA_WRITE_LEN
+            && self.buf.get_ref().capacity() - left >= self.max_frame_size() + frame::HEADER_LEN
+    }
+
+    /// Moves the unwritten end of a run of DATA frames to the front of the
+    /// buffer, where the next DATA frame continues it.
+    fn keep_unwritten(&mut self) {
+        let written = self.buf.position() as usize;
+        let bytes = self.buf.get_mut();
+        let kept = bytes.len() - written;
+        bytes.copy_within(written.., 0);
+        bytes.truncate(kept);
+        self.buf.set_position(0);
+        if let Some(writes) = &mut self.frame_writes {
+            writes.ends.clear();
+            writes.ends.push_back(kept);
+        }
     }
 
     fn has_capacity(&self) -> bool {
@@ -444,6 +511,8 @@ impl<T, B> FramedWrite<T, B> {
             opening: true,
             join_stream_window_update: false,
             joinable: None,
+            continuous_data: false,
+            data_run: false,
         });
     }
 
@@ -454,6 +523,17 @@ impl<T, B> FramedWrite<T, B> {
         debug_assert!(self.encoder.frame_writes.is_some());
         if let Some(writes) = &mut self.encoder.frame_writes {
             writes.join_stream_window_update = true;
+        }
+    }
+
+    /// Writes consecutive DATA frames as one run of bytes, in writes of
+    /// [`DATA_WRITE_LEN`] bytes that end inside a frame.
+    ///
+    /// This must follow `frame_writes`.
+    pub fn continuous_data_writes(&mut self) {
+        debug_assert!(self.encoder.frame_writes.is_some());
+        if let Some(writes) = &mut self.encoder.frame_writes {
+            writes.continuous_data = true;
         }
     }
 

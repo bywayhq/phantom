@@ -17,7 +17,7 @@ This directory is the complete crates.io source for `http2` version `0.5.20`.
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
-renames the package (`http2` becomes `phantom-http2` at `0.5.20-phantom.27`),
+renames the package (`http2` becomes `phantom-http2` at `0.5.20-phantom.28`),
 keeps the upstream library name so source, tests, and examples are unchanged,
 and points the repository metadata at Phantom. It removes the upstream
 documentation link, keeps Cargo's reserved archive files out of the packaged
@@ -1052,9 +1052,9 @@ This does not reorder activation, delay stream IDs or send later reprioritizatio
 
 ## Frame writes
 
-`frame-writes.patch` and `joined-stream-window-update.patch` add three client
-builder options. All are off by default, and the default writes are the
-upstream ones.
+`frame-writes.patch`, `joined-stream-window-update.patch` and
+`continuous-data-writes.patch` add four client builder options. All are off
+by default, and the default writes are the upstream ones.
 
 `Builder::frame_writes(true)` buffers the client preface instead of writing
 it first. The preface, the initial SETTINGS frame and the WINDOW_UPDATE frames
@@ -1125,6 +1125,55 @@ This option does not reproduce the rest of what Firefox does:
 requests queued together that overflow the write buffer, for a request with
 no WINDOW_UPDATE, and that `frame_writes` alone keeps the update in a write
 of its own.
+
+`continuous-data-writes.patch` adds `Builder::continuous_data_writes(true)`,
+which also refines `frame_writes` and does nothing without it. It is off by
+default. A DATA frame that follows another DATA frame then continues that
+frame's write instead of starting one, and no write is longer than 16,384
+bytes, the most plaintext one TLS record holds. A run of DATA frames
+therefore leaves as full writes that end inside a frame, with the rest of
+the run in a last, shorter write. Every other frame is still a write of its
+own.
+
+The write buffer holds about four frames, so a long run empties it part way.
+`FramedWrite::poll_ready` empties it to make room, and then keeps the bytes
+at the end of a run that do not fill a write. It moves them to the front of
+the buffer, and the next DATA frame continues them. `FramedWrite::flush`,
+which the connection calls when no further frame is ready, writes
+everything. A short write therefore appears only where the run stops: at
+the end of the body, when a flow-control window is spent, or when a body
+has no more bytes yet. The kept bytes are written at once when the buffer
+would have no room for a frame with them in it, which happens only when the
+peer allows frames larger than the buffer.
+
+Safari writes this way. A loopback TLS peer that logged every record of
+Safari 18.5 on macOS 15.5 arm64, driven through `safaridriver`, read the
+SETTINGS acknowledgment alone, each HEADERS frame after the first alone, and
+a 100,000-byte upload as six DATA frames of 16,374 bytes and one of 1,756 in
+six records of 16,384 bytes and one of 1,759
+(`fixtures/http2/safari/18.5/macos-15.5-arm64/write-records.txt`). The DATA
+records were the same in all 28 runs made.
+
+This option does not reproduce the rest of what Safari does:
+
+- In 19 of those 28 runs Safari's first record held the preface, SETTINGS,
+  WINDOW_UPDATE and the first request's HEADERS frame. In the other 9 it
+  held the first three, and the HEADERS frame followed the SETTINGS
+  acknowledgment in a record of its own. Which one Safari wrote varied from
+  run to run on one host. The fork always writes the second: `frame_writes`
+  sends the opening during the handshake, before a request exists. A first
+  request that is ready before the peer's SETTINGS arrive is then written
+  ahead of the acknowledgment, where Safari wrote the acknowledgment first.
+- The capture's body was ready before the upload began and no window
+  interrupted it. Where Safari ends a write when a body arrives in pieces or
+  a window is spent was not measured.
+- A run holds consecutive DATA frames of any streams. No capture covers two
+  uploads at once.
+
+`client::tests::frame_writes` checks the full writes for a 100,000-byte
+upload, that a WINDOW_UPDATE between HEADERS and DATA stays a write of its
+own, the short write when the peer's window is spent, and that the option
+does nothing without `frame_writes`.
 
 ## Refreshing the vendor copy
 

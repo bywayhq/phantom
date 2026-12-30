@@ -1,0 +1,453 @@
+diff --git a/src/client.rs b/src/client.rs
+index ee12f6c0..7004c799 100644
+--- a/src/client.rs
++++ b/src/client.rs
+@@ -387,6 +387,10 @@ pub struct Builder {
+     /// HEADERS frame while frames go out in separate writes.
+     join_stream_window_update: bool,
+ 
++    /// Whether DATA frames leave as one run of bytes in full writes while
++    /// other frames go out in separate writes.
++    continuous_data_writes: bool,
++
+     /// Read-idle time after which a PING follows the next request frame.
+     preface_ping: Option<Duration>,
+ 
+@@ -792,6 +796,7 @@ impl Builder {
+             frame_writes: false,
+             max_send_data_frame_size: None,
+             join_stream_window_update: false,
++            continuous_data_writes: false,
+             preface_ping: None,
+             preface_ping_timeout: None,
+             idle_ping: None,
+@@ -1210,6 +1215,23 @@ impl Builder {
+         self
+     }
+ 
++    /// Writes consecutive DATA frames as one run of bytes, 16,384 at a time.
++    ///
++    /// This refines [`frame_writes`](Self::frame_writes) and does nothing
++    /// without it. A DATA frame that follows another DATA frame continues
++    /// that frame's write instead of starting one, and no write is longer
++    /// than 16,384 bytes. A write therefore ends inside a frame, and a TLS
++    /// transport fills each record. A shorter write is made only when no
++    /// further frame is ready to follow, or when the next frame is not a
++    /// DATA frame.
++    ///
++    /// By default each DATA frame is a write of its own, as every frame
++    /// after the opening is.
++    pub fn continuous_data_writes(&mut self, enabled: bool) -> &mut Self {
++        self.continuous_data_writes = enabled;
++        self
++    }
++
+     /// Closes the connection when a preface PING is unanswered and nothing
+     /// has been read from the peer for `timeout`.
+     ///
+@@ -1791,6 +1813,9 @@ where
+             if builder.join_stream_window_update {
+                 codec.join_stream_window_update();
+             }
++            if builder.continuous_data_writes {
++                codec.continuous_data_writes();
++            }
+         }
+ 
+         // The profile decides which entries reach the dynamic table, so it is
+diff --git a/src/client/tests/frame_writes.rs b/src/client/tests/frame_writes.rs
+index fe4a8b42..bbbb7a5e 100644
+--- a/src/client/tests/frame_writes.rs
++++ b/src/client/tests/frame_writes.rs
+@@ -51,6 +51,14 @@ const HEAD_LEN: usize = 9;
+ /// peer read: the opening SETTINGS and WINDOW_UPDATE, then every later frame
+ /// up to the end of the request.
+ async fn upload(configure: impl FnOnce(&mut super::super::Builder)) -> (Vec<usize>, Vec<RawFrame>) {
++    upload_body(40_000, configure).await
++}
++
++/// As [`upload`], with a body of `len` bytes.
++async fn upload_body(
++    len: usize,
++    configure: impl FnOnce(&mut super::super::Builder),
++) -> (Vec<usize>, Vec<RawFrame>) {
+     // The transport holds every byte, so no write is cut short.
+     let (io, mut peer) = duplex(1 << 20);
+     let writes = Arc::new(Mutex::new(Vec::new()));
+@@ -87,7 +95,7 @@ async fn upload(configure: impl FnOnce(&mut super::super::Builder)) -> (Vec<usiz
+     let (_response, mut send) = sender
+         .send_request(request, false)
+         .expect("request rejected");
+-    send.send_data(Bytes::from(vec![0_u8; 40_000]), true)
++    send.send_data(Bytes::from(vec![0_u8; len]), true)
+         .expect("body rejected");
+     loop {
+         let frame = read_raw_frame(&mut peer).await;
+@@ -297,3 +305,192 @@ async fn joined_stream_window_update_follows_each_of_many_queued_requests() {
+     .await
+     .expect("many requests test timed out");
+ }
++
++/// The writes of a client whose DATA frames leave as one run of bytes:
++/// the opening, each other frame alone, and each run of DATA frames cut
++/// into writes of 16,384 bytes with the rest in a last one.
++fn writes_with_continuous_data(frames: &[RawFrame]) -> Vec<usize> {
++    let opening = PREFACE_LEN
++        + frames[..2]
++            .iter()
++            .map(|f| HEAD_LEN + f.payload.len())
++            .sum::<usize>();
++    let mut writes = vec![opening];
++    let mut run = 0;
++    for frame in &frames[2..] {
++        let len = HEAD_LEN + frame.payload.len();
++        if frame.kind == 0 {
++            run += len;
++            continue;
++        }
++        writes.extend(run_writes(std::mem::take(&mut run)));
++        writes.push(len);
++    }
++    writes.extend(run_writes(run));
++    writes
++}
++
++fn run_writes(run: usize) -> Vec<usize> {
++    let mut writes = vec![16_384; run / 16_384];
++    if run % 16_384 > 0 {
++        writes.push(run % 16_384);
++    }
++    writes
++}
++
++#[tokio::test]
++async fn continuous_data_writes_fill_each_write_across_frame_boundaries() {
++    timeout(Duration::from_secs(5), async {
++        // More than the write buffer holds, so it is emptied in mid-run.
++        let (writes, frames) = upload_body(100_000, |builder| {
++            builder
++                .frame_writes(true)
++                .continuous_data_writes(true)
++                .max_send_data_frame_size(16_374);
++        })
++        .await;
++
++        // SETTINGS, WINDOW_UPDATE, SETTINGS ACK, HEADERS, then seven DATA.
++        assert_eq!(kinds(&frames), [4, 8, 4, 1, 0, 0, 0, 0, 0, 0, 0]);
++        let data: Vec<usize> = frames[4..].iter().map(|f| f.payload.len()).collect();
++        assert_eq!(
++            data,
++            [16_374, 16_374, 16_374, 16_374, 16_374, 16_374, 1_756]
++        );
++        assert_eq!(
++            writes,
++            [
++                PREFACE_LEN + 2 * HEAD_LEN + frames[0].payload.len() + 4,
++                HEAD_LEN,
++                HEAD_LEN + frames[3].payload.len(),
++                16_384,
++                16_384,
++                16_384,
++                16_384,
++                16_384,
++                16_384,
++                1_759,
++            ]
++        );
++        assert_eq!(writes, writes_with_continuous_data(&frames));
++    })
++    .await
++    .expect("continuous data test timed out");
++}
++
++#[tokio::test]
++async fn continuous_data_writes_keep_other_frames_in_writes_of_their_own() {
++    timeout(Duration::from_secs(5), async {
++        let (writes, frames) = upload(|builder| {
++            builder
++                .frame_writes(true)
++                .continuous_data_writes(true)
++                .initial_stream_window_target(Some(12_582_912));
++        })
++        .await;
++
++        // The stream WINDOW_UPDATE between HEADERS and DATA joins neither.
++        assert_eq!(kinds(&frames), [4, 8, 4, 1, 8, 0, 0, 0]);
++        let headers = HEAD_LEN + frames[3].payload.len();
++        assert_eq!(
++            writes[1..],
++            [HEAD_LEN, headers, HEAD_LEN + 4, 16_384, 16_384, 7_259]
++        );
++        assert_eq!(writes, writes_with_continuous_data(&frames));
++    })
++    .await
++    .expect("continuous data frame test timed out");
++}
++
++#[tokio::test]
++async fn continuous_data_writes_do_nothing_without_frame_writes() {
++    timeout(Duration::from_secs(5), async {
++        let (default_writes, _) = upload(|_| {}).await;
++        let (writes, _) = upload(|builder| {
++            builder.continuous_data_writes(true);
++        })
++        .await;
++
++        assert_eq!(writes, default_writes);
++    })
++    .await
++    .expect("continuous data default test timed out");
++}
++
++#[tokio::test]
++async fn continuous_data_writes_send_a_short_write_when_the_window_is_spent() {
++    timeout(Duration::from_secs(5), async {
++        let (io, mut peer) = duplex(1 << 20);
++        let writes = Arc::new(Mutex::new(Vec::new()));
++        let io = Recorded {
++            inner: io,
++            writes: Arc::clone(&writes),
++        };
++        let mut builder = super::super::Builder::new();
++        builder
++            .frame_writes(true)
++            .continuous_data_writes(true)
++            .max_send_data_frame_size(16_374);
++        let (mut sender, connection) = builder
++            .handshake::<_, Bytes>(io)
++            .await
++            .expect("client handshake failed");
++        let driver = tokio::spawn(connection);
++
++        read_client_preface(&mut peer).await;
++        read_raw_frame(&mut peer).await;
++        // The peer leaves both windows at 65,535 bytes.
++        write_raw_frame(&mut peer, 4, 0, 0, &[]).await;
++        assert_eq!(read_raw_frame(&mut peer).await.kind, 4);
++
++        let request = Request::builder()
++            .method(Method::POST)
++            .uri("https://example.com/upload")
++            .body(())
++            .expect("request");
++        let (_response, mut send) = sender
++            .send_request(request, false)
++            .expect("request rejected");
++        send.send_data(Bytes::from(vec![0_u8; 100_000]), true)
++            .expect("body rejected");
++        assert_eq!(read_raw_frame(&mut peer).await.kind, 1);
++        let mut sent = 0;
++        while sent < 65_535 {
++            let frame = read_raw_frame(&mut peer).await;
++            assert_eq!(frame.kind, 0);
++            sent += frame.payload.len();
++        }
++        // Four frames of 16,374 bytes and one of 39 spend the window. The
++        // client has nothing more to send, so the last write is short.
++        let before = writes.lock().expect("writes poisoned").len();
++        assert_eq!(
++            writes.lock().expect("writes poisoned")[before - 5..],
++            [
++                16_384,
++                16_384,
++                16_384,
++                16_384,
++                65_535 + 5 * HEAD_LEN - 4 * 16_384
++            ]
++        );
++
++        write_raw_frame(&mut peer, 8, 0, 0, &(1_u32 << 20).to_be_bytes()).await;
++        write_raw_frame(&mut peer, 8, 0, 1, &(1_u32 << 20).to_be_bytes()).await;
++        loop {
++            let frame = read_raw_frame(&mut peer).await;
++            assert_eq!(frame.kind, 0);
++            if frame.flags & 1 == 1 {
++                break;
++            }
++        }
++        // The rest is a new run: 34,465 bytes in three frames.
++        let writes = writes.lock().expect("writes poisoned").clone();
++        assert_eq!(
++            writes[before..],
++            [16_384, 16_384, 34_465 + 3 * HEAD_LEN - 2 * 16_384]
++        );
++        driver.abort();
++    })
++    .await
++    .expect("continuous data window test timed out");
++}
+diff --git a/src/codec/framed_write.rs b/src/codec/framed_write.rs
+index 3d0ff1b3..8d6aa8eb 100644
+--- a/src/codec/framed_write.rs
++++ b/src/codec/framed_write.rs
+@@ -79,8 +79,20 @@ struct FrameWrites {
+     /// The stream whose complete header block is the last frame buffered,
+     /// while its write can still take that stream's WINDOW_UPDATE.
+     joinable: Option<frame::StreamId>,
++
++    /// Whether consecutive DATA frames share writes of [`DATA_WRITE_LEN`]
++    /// bytes instead of each being a write.
++    continuous_data: bool,
++
++    /// Whether the last frame buffered is a DATA frame, whose write the
++    /// next DATA frame continues.
++    data_run: bool,
+ }
+ 
++/// The length of a write while DATA frames leave as one run of bytes: the
++/// most plaintext one TLS record holds (RFC 8446 section 5.1).
++const DATA_WRITE_LEN: usize = 16_384;
++
+ #[derive(Debug)]
+ enum Next<B> {
+     Data(frame::Data<B>),
+@@ -137,8 +149,9 @@ where
+     /// to be flushed to `T`.
+     pub fn poll_ready(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
+         if !self.encoder.has_capacity() {
+-            // Try flushing
+-            ready!(self.flush(cx))?;
++            // Try flushing. This makes room for a frame that is ready, so a
++            // run of DATA frames keeps the bytes that do not fill a write.
++            ready!(self.flush_buffered(cx, false))?;
+ 
+             if !self.encoder.has_capacity() {
+                 return Poll::Pending;
+@@ -158,10 +171,20 @@ where
+ 
+     /// Flush buffered data to the wire
+     pub fn flush(&mut self, cx: &mut Context) -> Poll<io::Result<()>> {
++        self.flush_buffered(cx, true)
++    }
++
++    /// Writes buffered frames. Unless `all` is set, the end of a run of DATA
++    /// frames that does not fill a write stays buffered for the next frame.
++    fn flush_buffered(&mut self, cx: &mut Context, all: bool) -> Poll<io::Result<()>> {
+         let _span = tracing::trace_span!("FramedWrite::flush");
+ 
+-        loop {
++        'frames: loop {
+             while !self.encoder.is_empty() {
++                if !all && self.encoder.data_run_is_short() {
++                    self.encoder.keep_unwritten();
++                    break 'frames;
++                }
+                 let n = match self.encoder.next {
+                     Some(Next::Data(ref mut frame)) => {
+                         tracing::trace!(queued_data_frame = true);
+@@ -230,6 +253,7 @@ where
+         if let Some(writes) = &mut self.frame_writes {
+             writes.ends.clear();
+             writes.joinable = None;
++            writes.data_run = false;
+         }
+ 
+         // The data frame has been written, so unset it
+@@ -274,9 +298,13 @@ where
+                 Frame::WindowUpdate(ref update) => writes.joinable == Some(update.stream_id()),
+                 _ => false,
+             };
+-            if joins && writes.ends.back() == Some(&self.buf.get_ref().len()) {
++            // A DATA frame that follows a DATA frame continues its write.
++            let data = writes.continuous_data && matches!(item, Frame::Data(_));
++            let continues = data && writes.data_run;
++            if (joins || continues) && writes.ends.back() == Some(&self.buf.get_ref().len()) {
+                 writes.ends.pop_back();
+             }
++            writes.data_run = data;
+             writes.joinable = match item {
+                 Frame::Headers(ref headers) if writes.join_stream_window_update => {
+                     Some(headers.stream_id())
+@@ -384,7 +412,46 @@ where
+             }
+             writes.ends.front().copied()
+         });
+-        end.unwrap_or(buffered) - written
++        let len = end.unwrap_or(buffered) - written;
++        match &self.frame_writes {
++            Some(writes) if writes.continuous_data => len.min(DATA_WRITE_LEN),
++            _ => len,
++        }
++    }
++
++    /// Whether everything left to write belongs to a run of DATA frames that
++    /// ends the buffer and is shorter than one write, and the buffer has
++    /// room for another frame once only those bytes are in it.
++    fn data_run_is_short(&self) -> bool {
++        let Some(writes) = &self.frame_writes else {
++            return false;
++        };
++        if !writes.data_run || self.next.is_some() {
++            return false;
++        }
++        let written = self.buf.position() as usize;
++        let left = self.buf.get_ref().len() - written;
++        // The run ends the buffer, so it starts where the write before it
++        // ends.
++        let start = writes.ends.iter().rev().nth(1).copied().unwrap_or(0);
++        written >= start
++            && left < DATA_WRITE_LEN
++            && self.buf.get_ref().capacity() - left >= self.max_frame_size() + frame::HEADER_LEN
++    }
++
++    /// Moves the unwritten end of a run of DATA frames to the front of the
++    /// buffer, where the next DATA frame continues it.
++    fn keep_unwritten(&mut self) {
++        let written = self.buf.position() as usize;
++        let bytes = self.buf.get_mut();
++        let kept = bytes.len() - written;
++        bytes.copy_within(written.., 0);
++        bytes.truncate(kept);
++        self.buf.set_position(0);
++        if let Some(writes) = &mut self.frame_writes {
++            writes.ends.clear();
++            writes.ends.push_back(kept);
++        }
+     }
+ 
+     fn has_capacity(&self) -> bool {
+@@ -444,6 +511,8 @@ impl<T, B> FramedWrite<T, B> {
+             opening: true,
+             join_stream_window_update: false,
+             joinable: None,
++            continuous_data: false,
++            data_run: false,
+         });
+     }
+ 
+@@ -457,6 +526,17 @@ impl<T, B> FramedWrite<T, B> {
+         }
+     }
+ 
++    /// Writes consecutive DATA frames as one run of bytes, in writes of
++    /// [`DATA_WRITE_LEN`] bytes that end inside a frame.
++    ///
++    /// This must follow `frame_writes`.
++    pub fn continuous_data_writes(&mut self) {
++        debug_assert!(self.encoder.frame_writes.is_some());
++        if let Some(writes) = &mut self.encoder.frame_writes {
++            writes.continuous_data = true;
++        }
++    }
++
+     /// Returns the max frame size that can be sent
+     pub fn max_frame_size(&self) -> usize {
+         self.encoder.max_frame_size()
+diff --git a/src/codec/mod.rs b/src/codec/mod.rs
+index 6ccd3ff9..44c88a2b 100644
+--- a/src/codec/mod.rs
++++ b/src/codec/mod.rs
+@@ -117,6 +117,13 @@ impl<T, B> Codec<T, B> {
+         self.framed_write().join_stream_window_update()
+     }
+ 
++    /// Writes consecutive DATA frames as one run of bytes in full writes.
++    ///
++    /// This must follow `frame_writes`.
++    pub fn continuous_data_writes(&mut self) {
++        self.framed_write().continuous_data_writes()
++    }
++
+     /// Set the decoder header table size size.
+     pub fn set_recv_header_table_size(&mut self, val: usize) {
+         self.inner.set_header_table_size(val)
