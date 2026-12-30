@@ -256,10 +256,17 @@ class ClientHintComponentTests(unittest.TestCase):
         derived = self.document["components"][1]
         derived["base"] = self.document["components"][0]["id"]
         derived["values"] = {}
-        self.assertEqual(self.resolve()[1]["values"], self.values)
+
+        def resolved():
+            # The generator returns components in identifier order.
+            return next(item for item in self.resolve() if item["id"] == derived["id"])[
+                "values"
+            ]
+
+        self.assertEqual(resolved(), self.values)
         replacement = [self.literal(name="z"), self.literal(name="a")]
         derived["values"] = {"hints": replacement}
-        self.assertEqual(self.resolve()[1]["values"]["hints"], replacement)
+        self.assertEqual(resolved()["hints"], replacement)
 
     def test_unknown_refs_cycles_kinds_fields_and_duplicate_ids_fail(self):
         for mode in ("unknown", "cycle", "duplicate", "missing", "extra", "kind"):
