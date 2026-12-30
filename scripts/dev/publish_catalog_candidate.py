@@ -11,7 +11,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .catalog_candidate import CATALOG, document, selector_platform
+from .catalog_candidate import CATALOG, document, selector_target
 
 FIXTURES = Path("fixtures/snapshots/catalog")
 GENERATED = Path("crates/phantom-profile/src/catalog")
@@ -101,7 +101,7 @@ def checked_receipt(directory, plan, verification):
 def retain(directory, plan, repository):
     """Put the comparison and a guide beside a staged candidate's evidence."""
     retained = FIXTURES / plan["evidence_key"]
-    platform = selector_platform(plan["selector"])
+    target = selector_target(plan["selector"])
     shutil.copyfile(directory / "verification.json", retained / "verification.json")
     for filename in COMPARISON.values():
         shutil.copyfile(directory / filename, retained / filename)
@@ -114,7 +114,7 @@ def retain(directory, plan, repository):
         else ""
     )
     (retained / "README.md").write_text(
-        f"# Chrome {plan['build']} on {platform.label}\n\n"
+        f"# {target.browser.name} {plan['build']} on {target.platform.label}\n\n"
         "The [probe report](report.json) identifies the browser executable, "
         "runner and sample digests. The [capture manifest](matrix.json) records "
         "the launch settings.\n\n"
@@ -141,7 +141,8 @@ def publish(directory, base, repository):
         return duplicate
 
     retained, receipt = checked_receipt(directory, plan, verification)
-    platform = selector_platform(plan["selector"])
+    target = selector_target(plan["selector"])
+    browser, platform = target.browser.name, target.platform
     verification_path = retained / "verification.json"
     ref = f"refs/heads/{branch}"
     if run("git", *AUTH, "ls-remote", "--heads", "origin", ref):
@@ -175,7 +176,7 @@ def publish(directory, base, repository):
             "user.email=41898282+github-actions[bot]@users.noreply.github.com",
             "commit",
             "-m",
-            f"feat(profile): add observed Chrome {plan['build']} for {platform.name}",
+            f"feat(profile): add observed {browser} {plan['build']} for {platform.name}",
         )
         run("git", *AUTH, "push", "origin", f"HEAD:{ref}")
         commit = run("git", "rev-parse", "HEAD")
@@ -186,7 +187,7 @@ def publish(directory, base, repository):
     body.write_text(
         "## Summary\n\n"
         "```text\n"
-        "Chrome capture → fixture and catalog declarations → compiled client → controlled peer\n"
+        f"{browser} capture → fixture and catalog declarations → compiled client → controlled peer\n"
         "```\n\n"
         f"Changed {', '.join(plan['changed'])}. Reused {', '.join(plan['reused'])}.\n\n"
         f"Unresolved layers and contexts are recorded in [{plan['selector']} provenance]({evidence}/candidate.json).\n\n"
@@ -214,7 +215,7 @@ def publish(directory, base, repository):
         "--body-file",
         str(body),
         "--title",
-        f"feat(profile): add Chrome {plan['build']} for {platform.label}",
+        f"feat(profile): add {browser} {plan['build']} for {platform.label}",
     )
 
 

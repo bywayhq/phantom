@@ -1,0 +1,9 @@
+{
+  "format": "phantom-probe-baseline-v1",
+  "browser": "opera",
+  "browser_build": "139.0.6053.38",
+  "platform": "windows-x64",
+  "snapshots": [
+    "../../../fixtures/snapshots/issue-486/opera/139.0.6053.38/headed-windows-x64/snapshot-1.txt"
+  ]
+}

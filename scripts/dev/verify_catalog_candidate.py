@@ -1,4 +1,4 @@
-"""Compare a staged Chrome catalog candidate with its controlled-peer capture."""
+"""Compare a staged catalog candidate with its controlled-peer capture."""
 
 from __future__ import annotations
 
@@ -253,7 +253,8 @@ def main():
             result["evidence_key"] = row["evidence_key"]
             if row["action"] != "verify":
                 raise ValueError("stage the captured catalog row before verification")
-            browser = "chrome"
+            report, _ = catalog_candidate.document(args.source.resolve())
+            browser = catalog_candidate.report_target(report).browser.key
         result["candidate_id"] = row["id"]
         if platform.system() == "Windows":
             asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
