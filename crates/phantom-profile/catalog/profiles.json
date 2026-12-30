@@ -7056,6 +7056,654 @@
         "ProxyConnect": null,
         "CookiePlacement": null
       }
+    },
+    {
+      "id": "edge/159.0.4402.55/windows-server-2025-26100/r1",
+      "selector": "edge-159-windows",
+      "default_context": "Navigation",
+      "metadata": {
+        "browser": "Edge",
+        "platform": "Windows",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "159.0.4402.55",
+          "platform_release": "windows-server-2025-26100",
+          "architecture": "x86_64",
+          "environment": "Desktop"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-1.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-2.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-3.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0.4341.60"
+            }
+          ]
+        },
+        {
+          "layer": "Http2",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-1.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-2.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-3.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0.4341.60"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-1.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-2.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-3.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0.4341.60"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTransport",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-1.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-2.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-3.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0.4341.60"
+            }
+          ]
+        },
+        {
+          "layer": "Http3",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-1.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-2.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-3.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0.4341.60"
+            }
+          ]
+        },
+        {
+          "layer": "Http3Request",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-1.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-2.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-3.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0.4341.60"
+            }
+          ]
+        },
+        {
+          "layer": "ClientHints",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-1.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-2.txt",
+              "build": "159.0.4402.55"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a/samples/snapshot-3.txt",
+              "build": "159.0.4402.55"
+            }
+          ]
+        }
+      ],
+      "target": "EdgeWindows159",
+      "templates": {
+        "Navigation": "edge_windows_82b60c4a4703_navigation"
+      },
+      "composition": {
+        "TcpTls": "edge_154_tcp_tls",
+        "Tcp": null,
+        "Udp": null,
+        "Dns": null,
+        "Http1": null,
+        "Http2": "chromium_154_http2",
+        "QuicTls": "edge_154_quic_tls",
+        "QuicTransport": "chromium_154_quic",
+        "Http3": "chromium_154_http3",
+        "Http3Request": "chromium_154_http3_request",
+        "ClientHints": "edge_windows_82b60c4a4703_hints",
+        "WebSocket": null,
+        "ProxyConnect": null,
+        "CookiePlacement": null
+      }
+    },
+    {
+      "id": "brave/159.1.101.68/windows-server-2025-26100/r1",
+      "selector": "brave-159-windows",
+      "default_context": "Navigation",
+      "metadata": {
+        "browser": "Brave",
+        "platform": "Windows",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "159.1.101.68",
+          "platform_release": "windows-server-2025-26100",
+          "architecture": "x86_64",
+          "environment": "Desktop"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-1.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-2.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-3.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "158.1.100.59"
+            }
+          ]
+        },
+        {
+          "layer": "Http2",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-1.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-2.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-3.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "158.1.100.59"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-1.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-2.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-3.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "158.1.100.59"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTransport",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-1.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-2.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-3.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "158.1.100.59"
+            }
+          ]
+        },
+        {
+          "layer": "Http3",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-1.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-2.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-3.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "158.1.100.59"
+            }
+          ]
+        },
+        {
+          "layer": "Http3Request",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-1.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-2.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-3.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "158.1.100.59"
+            }
+          ]
+        },
+        {
+          "layer": "ClientHints",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-1.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-2.txt",
+              "build": "159.1.101.68"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1/samples/snapshot-3.txt",
+              "build": "159.1.101.68"
+            }
+          ]
+        }
+      ],
+      "target": "BraveWindows159",
+      "templates": {
+        "Navigation": "brave_windows_0d44c00c0a12_navigation"
+      },
+      "composition": {
+        "TcpTls": "brave_154_tcp_tls",
+        "Tcp": null,
+        "Udp": null,
+        "Dns": null,
+        "Http1": null,
+        "Http2": "chromium_154_http2",
+        "QuicTls": "brave_154_quic_tls",
+        "QuicTransport": "chromium_154_quic",
+        "Http3": "chromium_154_http3",
+        "Http3Request": "chromium_154_http3_request",
+        "ClientHints": "brave_windows_0d44c00c0a12_hints",
+        "WebSocket": null,
+        "ProxyConnect": null,
+        "CookiePlacement": null
+      }
+    },
+    {
+      "id": "opera/142.0.6098.63/windows-server-2025-26100/r1",
+      "selector": "opera-142-windows",
+      "default_context": "Navigation",
+      "metadata": {
+        "browser": "Opera",
+        "platform": "Windows",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "142.0.6098.63",
+          "platform_release": "windows-server-2025-26100",
+          "architecture": "x86_64",
+          "environment": "Desktop"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-1.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-2.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-3.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "Http2",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-1.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-2.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-3.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-1.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-2.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-3.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTransport",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-1.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-2.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-3.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "Http3",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-1.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-2.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-3.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "Http3Request",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-1.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-2.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-3.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "ClientHints",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-1.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-2.txt",
+              "build": "142.0.6098.63"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952/samples/snapshot-3.txt",
+              "build": "142.0.6098.63"
+            }
+          ]
+        }
+      ],
+      "target": "OperaWindows142",
+      "templates": {
+        "Navigation": "opera_windows_d8a00ed7719e_navigation"
+      },
+      "composition": {
+        "TcpTls": "chromium_154_tcp_tls",
+        "Tcp": null,
+        "Udp": null,
+        "Dns": null,
+        "Http1": null,
+        "Http2": "chromium_154_http2",
+        "QuicTls": "chromium_154_quic_tls",
+        "QuicTransport": "chromium_154_quic",
+        "Http3": "chromium_154_http3",
+        "Http3Request": "chromium_154_http3_request",
+        "ClientHints": "opera_windows_d8a00ed7719e_hints",
+        "WebSocket": null,
+        "ProxyConnect": null,
+        "CookiePlacement": null
+      }
     }
   ]
 }

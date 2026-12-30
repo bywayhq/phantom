@@ -264,6 +264,17 @@ or Opera capture whose list does not name `Microsoft Edge`, `Brave` or
 `Opera`. A Chrome executable started as `edge` therefore never plans an Edge
 row. The row's brand lists are the captured ones.
 
+`edge-159-windows`, `brave-159-windows` and `opera-142-windows` came from
+one run of this job. Their reports, manifests, logs, samples and
+`provenance.json` are under
+[`edge/159.0.4402.55/windows-x64/`](../../fixtures/snapshots/issue-486/edge/159.0.4402.55/windows-x64/),
+[`brave/159.1.101.68/windows-x64/`](../../fixtures/snapshots/issue-486/brave/159.1.101.68/windows-x64/)
+and
+[`opera/142.0.6098.63/windows-x64/`](../../fixtures/snapshots/issue-486/opera/142.0.6098.63/windows-x64/).
+The `catalog-candidate-family-windows` input plans and verifies a candidate
+from each of those reports without a new capture, so it verifies the three
+rows.
+
 Each artifact, `<browser>-probe-windows-x64-<run>-<attempt>`, holds
 `report.json`, `matrix.json`, `samples/`, `matrix-work/logs/`, `probe.log`
 and `provenance.json`. The candidate artifact is

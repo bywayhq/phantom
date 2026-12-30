@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add the observed Opera 142.0.6098.63 Windows x64 navigation recipe,
+  selector `opera-142-windows`.
+
+- Add the observed Brave 159.1.101.68 Windows x64 navigation recipe,
+  selector `brave-159-windows`.
+
+- Add the observed Edge 159.0.4402.55 Windows x64 navigation recipe,
+  selector `edge-159-windows`.
+
 - Add the observed Chrome 159.0.8154.59 Windows x64 navigation recipe,
   selector `chrome-159-windows`.
 

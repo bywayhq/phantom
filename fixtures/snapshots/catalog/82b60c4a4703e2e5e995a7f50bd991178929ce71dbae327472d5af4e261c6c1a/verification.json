@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a",
+  "candidate_id": "edge/159.0.4402.55/windows-server-2025-26100/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "f0f02d8a4e60b71d0da7a7d84c53790e7e8e6ffbacb35f595889bd1817bd8fc4",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "90ccc16e2670ef362787a84f9a8a159fd7ab6dfa8432a8305c98e4104bfabf8c",
+    "error": null
+  }
+}

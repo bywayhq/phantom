@@ -1,0 +1,25 @@
+{
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "repeat": 3,
+  "browsers": {
+    "opera": {
+      "path": "D:\\a\\_temp\\p\\b\\opera.exe",
+      "version": "142.0.6098.63"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "opera"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

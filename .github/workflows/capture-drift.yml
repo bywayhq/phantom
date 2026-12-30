@@ -30,6 +30,7 @@ on:
           - catalog-candidate
           - catalog-candidate-windows
           - catalog-candidate-linux
+          - catalog-candidate-family-windows
         default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
@@ -1218,17 +1219,31 @@ jobs:
     # One candidate for each browser. A browser whose capture did not run or
     # did not succeed is skipped inside the called workflow, so the others
     # still plan, verify and publish.
-    if: always() && !cancelled() && needs.family-windows.result != 'skipped'
+    if: >-
+      always() && !cancelled() &&
+      (needs.family-windows.result != 'skipped' ||
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate-family-windows'))
     strategy:
       fail-fast: false
       matrix:
-        browser: [edge, brave, opera]
+        # `report` is the retained hosted capture each landed row was staged
+        # from. The catalog-candidate-family-windows input replays it.
+        include:
+          - browser: edge
+            report: fixtures/snapshots/issue-486/edge/159.0.4402.55/windows-x64/report.json
+          - browser: brave
+            report: fixtures/snapshots/issue-486/brave/159.1.101.68/windows-x64/report.json
+          - browser: opera
+            report: fixtures/snapshots/issue-486/opera/142.0.6098.63/windows-x64/report.json
     name: ${{ matrix.browser }} catalog candidate (Windows x64)
     uses: ./.github/workflows/catalog-candidate.yml
     with:
       browser: ${{ matrix.browser }}
       platform: windows-x64
-      skip: ${{ fromJSON(needs.family-windows.outputs[matrix.browser] || '{"captured":false}').captured != true }}
+      skip: >-
+        ${{ needs.family-windows.result != 'skipped' &&
+        fromJSON(needs.family-windows.outputs[matrix.browser] || '{"captured":false}').captured != true }}
+      retained-report: ${{ matrix.report }}
       artifact: ${{ fromJSON(needs.family-windows.outputs[matrix.browser] || '{"artifact":""}').artifact }}
       verified-key: ${{ matrix.browser }}-windows-x64-v1-${{ fromJSON(needs.family-windows.outputs[matrix.browser] || '{"version":""}').version }}
       cross-os-cache: true

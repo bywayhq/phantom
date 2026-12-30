@@ -1,0 +1,15 @@
+{
+  "source_sha": "f4f357d9174257bb16e9332bd7adfb7cdfa7f8cb",
+  "run_id": "52850856164",
+  "run_attempt": "1",
+  "image_os": "win25-vs2026",
+  "image_version": "20261213.340.1",
+  "browser": "edge",
+  "browser_source": "installed",
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "browser_build": "159.0.4402.55",
+  "browser_executable": "Microsoft/Edge/Application/msedge.exe",
+  "browser_sha256": "16a60fd58dc3af1437acd28130f0b14e5bdeffb270ab2bebf2be5b40cdf7ff43",
+  "browser_signature": "Valid",
+  "browser_signer": "CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+}
