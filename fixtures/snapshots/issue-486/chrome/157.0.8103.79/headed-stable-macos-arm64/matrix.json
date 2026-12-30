@@ -1,0 +1,25 @@
+{
+  "operating_system": "macOS 15.5 arm64",
+  "repeat": 3,
+  "browsers": {
+    "chrome": {
+      "path": "/tmp/phantom-stable-dl-mac/x/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "version": "157.0.8103.79"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "chrome"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "15"
+      ]
+    }
+  ]
+}

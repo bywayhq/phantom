@@ -106,15 +106,18 @@ capture on a disposable Windows runner and retains the installer log and
 provenance alongside the samples.
 The `pinned-headed` input stages pinned builds from their vendors' hosts on
 disposable runners, checks each package's SHA-256, and captures three headed
-samples of each: Chrome for Testing 157.0.8103.78 on Windows and Linux,
-Chrome for Testing 158.0.8127.89, Brave 1.99.57 and 1.100.59, and Opera
-139.0.6053.38 on Windows. Chrome for Testing is captured with
-`--disable-field-trial-config`, and on Linux also with its compiled-in
-testing field trials. The Linux job runs on an Xvfb display and
-gives the staged binary the AppArmor profile that the runner image ships for
-installed Chrome, so the sandbox can create user namespaces. Each artifact,
-`headed-<row>-<platform>-<run>-<attempt>`, holds one directory per capture
-with the samples and a `provenance.json`, and the capture logs.
+samples of each: Chrome for Testing 157.0.8103.78 and stable Chrome
+157.0.8103.78 on Linux, and Chrome for Testing 157.0.8103.78 and
+158.0.8127.89, stable Chrome 157.0.8103.79 and 158.0.8127.89, Brave 1.99.57
+and 1.100.59, and Opera 139.0.6053.38 on Windows. Chrome for Testing is
+captured with `--disable-field-trial-config`, and on Linux also with its
+compiled-in testing field trials. Stable Chrome runs from its unpacked
+package and is not installed; see
+[Stable Chrome packages](#stable-chrome-packages). The Linux jobs run on an
+Xvfb display and give the staged binary the AppArmor profile that the runner
+image ships for installed Chrome, so the sandbox can create user namespaces.
+Each artifact, `headed-<row>-<platform>-<run>-<attempt>`, holds one directory
+per capture with the samples and a `provenance.json`, and the capture logs.
 The `chrome-windows` input, and the weekly schedule, probe the Windows
 runner's installed Chrome against the Windows baseline and attach the same
 artifact. The hosted Chrome and Edge captures run headed.
@@ -178,6 +181,74 @@ To move the baseline to a later build:
 A new row takes its reusable components from `chrome-156-linux`. The row of
 the baseline build must compose the same components for the layers a
 candidate reuses; a catalog candidate test checks this for every platform.
+
+### Stable Chrome packages
+
+Google keeps no public archive page for old stable Chrome builds, but two of
+its hosts still serve the packages. The `pinned-headed` jobs pin each one by
+URL and SHA-256 and run the browser from the unpacked files, because the
+runner's own Chrome is newer and an install would be a downgrade.
+
+On Linux the package is the `.deb` in the pool of Google's apt repository:
+
+```text
+https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_<build>-1_amd64.deb
+```
+
+The job extracts it with `dpkg-deb --extract` and starts
+`opt/google/chrome/google-chrome`, the package's launcher. The repository
+index lists only the current build, so the pinned SHA-256 is the digest of
+the file as first downloaded from that URL.
+
+On Windows and macOS the package comes from Google's update service, which
+answers a version-pinned update check with a download URL under
+`https://dl.google.com/release2/chrome/` and the package's SHA-256. The
+service serves some patch builds and not others: it serves stable
+157.0.8103.79 and 158.0.8127.89 for Windows x64 and 157.0.8103.79 for macOS,
+and answers `noupdate` for 157.0.8103.78. Ask it for a build with a protocol
+3.1 update check that names the build in `targetversionprefix`. Send generic
+values and nothing that identifies you or the project:
+
+```sh
+curl --silent --show-error https://update.googleapis.com/service/update2/json \
+  --header 'Content-Type: application/json' --data '{"request":{
+  "protocol":"3.1","dedup":"cr","acceptformat":"crx3,download,puff,run",
+  "ismachine":1,"requestid":"{00000000-0000-4000-8000-000000000001}",
+  "sessionid":"{00000000-0000-4000-8000-000000000002}","updater":"updater",
+  "updaterversion":"140.0.0.0","arch":"x64","@os":"win",
+  "os":{"platform":"win","version":"10.0.26100.0","arch":"x64"},
+  "app":[{"appid":"{8A69D345-D564-463C-AFF1-A69D9E530F96}",
+  "version":"0.0.0.0","ap":"x64-stable-statsdef_1","lang":"en","enabled":true,
+  "updatecheck":{"targetversionprefix":"158.0.8127.89"}}]}}'
+```
+
+The response starts with `)]}'` before its JSON. Join a `codebase` URL on
+`dl.google.com` with the package `name`, and pin that URL with the
+`hash_sha256` beside it. For macOS arm64 use `"@os":"mac"`, platform `mac`,
+architecture `arm64`, the application `com.google.Chrome` and an empty `ap`.
+The workflow never queries the service; it downloads the pinned URL.
+
+The package is a CRX3 file: a signed header followed by a ZIP archive with one
+payload. `chrome_update_package.py` checks the header, writes the payload
+into an existing directory and prints its name and SHA-256 as JSON:
+
+```sh
+python -m scripts.capture.chrome_update_package <package.crx3> <directory>
+```
+
+On Windows the payload is the installer, which holds the browser's files as
+an embedded 7z archive. The tool also writes that archive as `chrome.7z`.
+Extract it with `7z x` and run `Chrome-bin/chrome.exe`. On macOS the payload
+is the disk image; attach it read-only, copy `Google Chrome.app` out with
+`ditto --noextattr --norsrc`, detach it, and run the copy's executable.
+
+To capture stable Chrome on your own Mac, keep each browser run short.
+Chromium's source schedules stable Chrome to register its own path with the
+Google updater 19 seconds after startup, which would point the updater of
+your installed Chrome at the copy. A three-sample snapshot takes about five
+seconds; pass `--run-timeout 15` so that a stalled run also ends early. The
+capture tools already pass `--use-mock-keychain`, so the browser does not use
+the login keychain.
 
 ## Quick fingerprint snapshot
 

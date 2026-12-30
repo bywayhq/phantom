@@ -1,0 +1,21 @@
+{
+  "source_sha": "ac2693589e3a4b543f8a0921ffe6590cd38cff67",
+  "run_id": null,
+  "run_attempt": null,
+  "host": "local",
+  "host_os_version": "15.5",
+  "host_os_build": "24F74",
+  "operating_system": "macOS 15.5 arm64",
+  "package_url": "https://dl.google.com/release2/chrome/adzcu6meru7pladthr2cqkprg6gq_157.0.8103.79/com-google-chrome_157.0.8103.79_all_ad7tzkhyvowckgsutlq35nzuktgq.crx3",
+  "package_sha256": "c5ab8aec1b748862bb1f93a9604405dfa1cbb5cc0d022b634579f32e6995d5f2",
+  "package_payload": "GoogleChrome-157.0.8103.79.dmg",
+  "package_payload_sha256": "eed1522d8c9ad5e86b51e76df01af451c7c2480cdb0d00a98794e546f9248a46",
+  "browser_build": "157.0.8103.79",
+  "browser_executable": "Google Chrome.app/Contents/MacOS/Google Chrome",
+  "browser_sha256": "23010a3aeff294b54c6e8dc9a88e61388ec4655e2c10216c8a4ae2c050bfcb1b",
+  "browser_signature": "Valid",
+  "browser_signer": "Developer ID Application: Google LLC (EQHXZ8M8AV)",
+  "browser_assessment": "accepted, Notarized Developer ID",
+  "testing_field_trials": "default",
+  "capture_exit": 0
+}

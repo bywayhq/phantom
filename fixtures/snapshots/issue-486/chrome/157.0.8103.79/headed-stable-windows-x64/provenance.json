@@ -1,0 +1,23 @@
+{
+  "source_sha": "681e9eefd1925cbb672c92d6e4a36112ac91e07b",
+  "run_id": "52699303017",
+  "run_attempt": "1",
+  "image_os": "win25-vs2026",
+  "image_version": "20261213.340.1",
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "package_url": "https://dl.google.com/release2/chrome/lbw7exhdouxptk2kd3iikr2j7e_157.0.8103.79/-8a69d345-d564-463c-aff1-a69d9e530f96-_157.0.8103.79_all_acypckdujucauzmciy3xk4r3oljq.crx3",
+  "package_sha256": "53ac72b4c35bc89e79ff3c7d3674077fc18e3174ba6cc4fd705388371202c3b8",
+  "package_signature": "UnknownError",
+  "package_signer": null,
+  "package_payload": "157.0.8103.79_chrome_installer_uncompressed.exe",
+  "package_payload_sha256": "acb77d39d1759408ad6f9874081c25e68cd042f1de6145064bbc9c2be4ad733e",
+  "package_payload_signature": "Valid",
+  "package_payload_signer": "CN=Google LLC, O=Google LLC, L=Mountain View, S=California, C=US, SERIALNUMBER=3582691, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.2=Delaware, OID.1.3.6.1.4.1.311.60.2.1.3=US",
+  "browser_build": "157.0.8103.79",
+  "browser_executable": "Chrome-bin/chrome.exe",
+  "browser_sha256": "a527591d96df1f30bdabf5599d257b8b80c83d90c405ff997ddbc202ba5e9ada",
+  "browser_signature": "Valid",
+  "browser_signer": "CN=Google LLC, O=Google LLC, L=Mountain View, S=California, C=US, SERIALNUMBER=3582691, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.2=Delaware, OID.1.3.6.1.4.1.311.60.2.1.3=US",
+  "testing_field_trials": "default",
+  "capture_exit": 0
+}
