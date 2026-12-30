@@ -152,9 +152,12 @@ observed referrer.
 The hosted Windows job captured the runner's installed Chrome 159 headed and
 compared it with the retained Windows Chrome 156.0.8078.48 baseline. The
 transport and request-order layers matched; the build and client hints
-changed. The catalog tests plan a Windows row from this report. The runner
-wrote CRLF line endings in the manifest and logs, and the report's digests
-cover those bytes.
+changed. `chrome-159-windows` was staged from this report, and the library
+built from that catalog matched its three samples on a controlled peer; the
+comparison is retained beside the row's evidence under
+[`fixtures/snapshots/catalog/`](../catalog/0fad6de093287ca941e93665799a3c8ff003b13819c4100c2138a3708c492547/).
+The catalog tests replan the row from this report. The runner wrote CRLF line
+endings in the manifest and logs, and the report's digests cover those bytes.
 [Hosted Windows Chrome 159 run](https://github.com/bywayhq/phantom/actions/runs/52077181098)
 
 The hosted Linux job installed `google-chrome-stable_159.0.8154.112-1_amd64.deb`

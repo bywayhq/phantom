@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the observed Chrome 159.0.8154.59 Windows x64 navigation recipe,
+  selector `chrome-159-windows`.
+
 - Safari profiles now write HTTP/2 closer to how Safari does. The client
   preface, SETTINGS and WINDOW_UPDATE leave in one write, and every later
   frame except DATA leaves in a write of its own. An upload uses DATA frames
