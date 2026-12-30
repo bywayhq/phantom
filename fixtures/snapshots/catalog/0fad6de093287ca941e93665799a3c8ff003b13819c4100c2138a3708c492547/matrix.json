@@ -1,0 +1,25 @@
+{
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "repeat": 3,
+  "browsers": {
+    "chrome": {
+      "path": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "version": "159.0.8154.59"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "chrome"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

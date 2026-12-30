@@ -39,6 +39,8 @@ PUBLISHED_MACOS = (
 )
 # The candidate the hosted Linux workflow planned and verified on a branch.
 PUBLISHED_LINUX = "2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa"
+# The candidate planned from the retained hosted Windows report.
+PUBLISHED_WINDOWS = "0fad6de093287ca941e93665799a3c8ff003b13819c4100c2138a3708c492547"
 COLLECTIONS = (
     ("profiles.json", "profiles"),
     ("client-hints-components.json", "components"),
@@ -668,8 +670,47 @@ class CatalogCandidateTests(unittest.TestCase):
                 )
                 self.assertEqual(staged.evidence["candidate.json"], receipt)
 
+    def test_hosted_windows_capture_replans_and_restages_identically(self):
+        receipt = (RETAINED / PUBLISHED_WINDOWS / "candidate.json").read_bytes()
+        for report in (RETAINED / PUBLISHED_WINDOWS / "report.json", WINDOWS_REPORT):
+            with self.subTest(report=report.parent.name):
+                staged = restage(self, report, "windows")
+                # The receipt is the plan as the planner printed it.
+                self.assertEqual(
+                    json.dumps(staged.row, indent=2) + "\n", receipt.decode()
+                )
+                self.assertEqual(staged.added, staged.committed)
+                self.assertEqual(
+                    [len(items) for items in staged.added.values()], [1, 1, 1]
+                )
+                self.assertEqual(staged.evidence["candidate.json"], receipt)
+                for path in ("matrix.json", "samples/snapshot-1.txt"):
+                    self.assertEqual(
+                        staged.evidence[path], (report.parent / path).read_bytes()
+                    )
+
+    def test_retained_windows_report_verifies_the_landed_row(self):
+        row, samples = catalog_candidate.plan(WINDOWS_REPORT)
+        self.assertEqual(
+            (row["id"], row["selector"], row["action"]),
+            (
+                "chrome/159.0.8154.59/windows-server-2025-26100/r1",
+                "chrome-159-windows",
+                "verify",
+            ),
+        )
+        # What the installed library sent for the landed row.
+        emitted = probe.read_fields(
+            (RETAINED / PUBLISHED_WINDOWS / "peer-snapshot.txt").read_text(
+                encoding="utf-8"
+            )
+        )
+        self.assertEqual(emitted["client_version"], "chrome-159-windows")
+        differences = verify_catalog_candidate.compare(emitted, samples)
+        self.assertFalse(any(differences.values()), differences)
+
     def test_hosted_windows_capture_plans_a_new_row(self):
-        row, _ = catalog_candidate.plan(WINDOWS_REPORT)
+        row = restage(self, WINDOWS_REPORT, "windows").row
         self.assertEqual(
             {
                 name: row.get(name)
@@ -703,6 +744,7 @@ class CatalogCandidateTests(unittest.TestCase):
             },
         )
         self.assertTrue(catalog_candidate.eligible(row))
+        self.assertEqual(row["evidence_key"], PUBLISHED_WINDOWS)
         self.assertEqual(row["source"]["run_id"], "52077181098")
         self.assertEqual(
             [item["path"] for item in row["artifacts"]],

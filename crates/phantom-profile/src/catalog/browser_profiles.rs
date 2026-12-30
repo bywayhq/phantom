@@ -205,6 +205,18 @@ pub(crate) mod chrome {
                 "chrome/158.0.8127.89/windows-11-26200/r1",
             ))
     }
+
+    /// Returns Chrome 159 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`chrome-159-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v159_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::CHROMEWINDOWS159
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "chrome/159.0.8154.59/windows-server-2025-26100/r1",
+            ))
+    }
 }
 
 #[rustfmt::skip]

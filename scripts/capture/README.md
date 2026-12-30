@@ -139,7 +139,9 @@ The `catalog-candidate`, `catalog-candidate-windows` and
 `catalog-candidate-linux` inputs plan and verify a candidate from the retained
 macOS, Windows or Linux report without a new capture. The Linux report is the
 hosted capture of Chrome 159.0.8154.112 that `chrome-159-linux` was staged
-from, so its replay verifies that row.
+from, so its replay verifies that row. The Windows report is the hosted
+capture of Chrome 159.0.8154.59 that `chrome-159-windows` was staged from, so
+its replay verifies that row too.
 
 ### Linux probe
 

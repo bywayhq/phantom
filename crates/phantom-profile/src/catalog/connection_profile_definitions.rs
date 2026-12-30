@@ -222,6 +222,7 @@ pub(super) enum ClientHintsComponent {
     ChromeMacosC770620cf0efHints,
     ChromeMacosFd0fec7dbff8Hints,
     ChromeMacosIntel156,
+    ChromeWindows0fad6de09328Hints,
     ChromeWindows154,
     ChromeWindows156,
     ChromeWindows157,
@@ -256,6 +257,7 @@ impl ClientHintsComponent {
             Self::ChromeMacosC770620cf0efHints => super::client_hints_components::chrome_macos_c770620cf0ef_hints(),
             Self::ChromeMacosFd0fec7dbff8Hints => super::client_hints_components::chrome_macos_fd0fec7dbff8_hints(),
             Self::ChromeMacosIntel156 => super::client_hints_components::chrome_macos_intel_156_client_hints(),
+            Self::ChromeWindows0fad6de09328Hints => super::client_hints_components::chrome_windows_0fad6de09328_hints(),
             Self::ChromeWindows154 => super::client_hints_components::chrome_windows_154_client_hints(),
             Self::ChromeWindows156 => super::client_hints_components::chrome_windows_156_client_hints(),
             Self::ChromeWindows157 => super::client_hints_components::chrome_windows_157_client_hints(),
@@ -754,6 +756,26 @@ pub(super) static CHROMEMACOS159: ConnectionProfileDefinition = ConnectionProfil
         request: Http3RequestComponent::Chromium154,
     }),
     client_hints: Some(ClientHintsComponent::ChromeMacos44c84717b420Hints),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMEWINDOWS159: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeWindows0fad6de09328Hints),
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,

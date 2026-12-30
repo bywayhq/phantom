@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "0fad6de093287ca941e93665799a3c8ff003b13819c4100c2138a3708c492547",
+  "candidate_id": "chrome/159.0.8154.59/windows-server-2025-26100/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "cb041e6e5120e82db1c776bbc4fddce26cf2200cca3ae982374b451210fce651",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "d188c68796a3b8f88566121a363ad56203b15ab39bab7cb2de69933bc0f412b4",
+    "error": null
+  }
+}
