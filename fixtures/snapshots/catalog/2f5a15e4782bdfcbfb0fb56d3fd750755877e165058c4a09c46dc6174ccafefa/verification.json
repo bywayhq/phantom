@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa",
+  "candidate_id": "chrome/159.0.8154.112/ubuntu-24.04.5/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "5f7d7d75501b1573fbd17fc190e64a87e2c560464bead61cc78f4979c966c0f9",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "6539da8d28ffe793ba200f16d5a03c0609c04a29c1d42adbbc5a3ea227fb4594",
+    "error": null
+  }
+}

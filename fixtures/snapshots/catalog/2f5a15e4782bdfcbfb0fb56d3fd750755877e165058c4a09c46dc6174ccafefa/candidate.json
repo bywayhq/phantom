@@ -1,0 +1,77 @@
+{
+  "id": "chrome/159.0.8154.112/ubuntu-24.04.5/r1",
+  "selector": "chrome-159-linux",
+  "action": "add",
+  "platform_release": "ubuntu-24.04.5",
+  "build": "159.0.8154.112",
+  "evidence_key": "2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa",
+  "changed": [
+    "build",
+    "client_hints",
+    "navigation template"
+  ],
+  "reused": [
+    "TcpTls",
+    "Http2",
+    "QuicTls",
+    "QuicTransport",
+    "Http3",
+    "Http3Request"
+  ],
+  "unresolved": {
+    "Tcp": "outside this capture",
+    "Udp": "outside this capture",
+    "Dns": "outside this capture",
+    "Http1": "outside this capture",
+    "WebSocket": "outside this capture",
+    "ProxyConnect": "outside this capture",
+    "CookiePlacement": "outside this capture",
+    "other request contexts": "outside this capture"
+  },
+  "observations": {
+    "browser_version": "changed",
+    "tls": "match",
+    "h2": "match",
+    "h2_navigation": "match",
+    "quic_client_hello": "match",
+    "h3": "match",
+    "hints": "changed",
+    "http1_requests": "match",
+    "http2_requests": "match",
+    "http3_requests": "match"
+  },
+  "source": {
+    "image_os": "ubuntu24",
+    "image_version": "20261129.29.1",
+    "source_sha": "bcd1310e9e14bd8dca0f93dd60a52e2a13e373e9",
+    "run_id": "52698548671",
+    "run_attempt": "1"
+  },
+  "browser_sha256": "7df67a50442c15712d49a3d39bb9425d9c634cd1cb3f507546de3177807e85c7",
+  "artifacts": [
+    {
+      "path": "report.json",
+      "sha256": "610976baf02c6b6fa320277a1ec4afd5c6d3dd88a5fa05b407df6df689e1fc0f"
+    },
+    {
+      "path": "matrix.json",
+      "sha256": "201dab7b88487e8e0db19f9b180b58be3d4596d0b66da27c1103aa4ebe4181dd"
+    },
+    {
+      "path": "m/logs/snapshot-chrome.1.log",
+      "sha256": "54b209b323a349446b2ec42ffd02041db5bd44e4292c75540cd7a0b7b2cb478b"
+    },
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "96132691c8e7e9cef2e3058b34b9b98cbb200457c160f8c19e06a391c9110db9"
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "4702ee8b2e15a25c6f175d26164f74083bd8ed2c2d231c7d697bec20f76aa4ce"
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "c635d076ae2b26c42c34e9da3cde9b6292dcb77d132301ab29c7d9e15c8ad63e"
+    }
+  ]
+}

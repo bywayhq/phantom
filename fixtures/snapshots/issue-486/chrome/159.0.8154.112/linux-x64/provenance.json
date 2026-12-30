@@ -1,0 +1,17 @@
+{
+  "source_sha": "bcd1310e9e14bd8dca0f93dd60a52e2a13e373e9",
+  "run_id": "52698548671",
+  "run_attempt": "1",
+  "image_os": "ubuntu24",
+  "image_version": "20261129.29.1",
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "display": "Xvfb",
+  "browser_build": "159.0.8154.112",
+  "browser_launcher": "/opt/google/chrome/google-chrome",
+  "browser_launcher_sha256": "aea09d69ce7f24d5901f6bfb15dd44d0c856e793e0a498f8d8393ec7d2c308ec",
+  "browser_binary": "/opt/google/chrome/chrome",
+  "browser_binary_sha256": "7df67a50442c15712d49a3d39bb9425d9c634cd1cb3f507546de3177807e85c7",
+  "package_url": "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_159.0.8154.112-1_amd64.deb",
+  "package_sha256": "41145cd1d7b45a1e6138cb5dd57af3ceadd500693c011638c9befc8be8cede84",
+  "package_version": "159.0.8154.112-1"
+}

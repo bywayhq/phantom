@@ -1,0 +1,3 @@
+run 1: 6.6 s -> /home/runner/work/_temp/c/samples/snapshot-1.txt
+run 2: 6.5 s -> /home/runner/work/_temp/c/samples/snapshot-2.txt
+run 3: 6.3 s -> /home/runner/work/_temp/c/samples/snapshot-3.txt

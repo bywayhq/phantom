@@ -1,0 +1,464 @@
+{
+  "format": "phantom-probe-report-v1",
+  "mode": "capture",
+  "browser": "chrome",
+  "platform": "linux-x64",
+  "baseline": {
+    "path": "../../phantom/phantom/scripts/capture/baselines/chrome-linux-x64.json",
+    "sha256": "953ea34b2719291437c451c3abc967992501ec28c4da16422552993c23ed553e",
+    "error": null,
+    "browser": "chrome",
+    "browser_build": "158.0.8127.88",
+    "platform": "linux-x64",
+    "samples": [
+      {
+        "path": "../../phantom/phantom/fixtures/snapshots/issue-486/chrome/158.0.8127.88/headed-linux-x64/snapshot-1.txt",
+        "sha256": "d993cbede61f931b840e81e9e4723fab918f493e37f5c6bcf86b9033941e7901",
+        "error": null,
+        "metadata": {
+          "client": "Google Chrome",
+          "client_version": "158.0.8127.88",
+          "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+          "captured_at_unix": "1798493166",
+          "launch_mode": "headful",
+          "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+          "firefox_preferences": "none",
+          "profile_files": "none",
+          "capture_tool": "python 3.12.16 h2 4.4.1 hpack 4.2.0 aioquic 1.9.2"
+        },
+        "problems": []
+      }
+    ]
+  },
+  "capture": {
+    "manifest": "/home/runner/work/_temp/c/matrix.json",
+    "concurrency": 1,
+    "interrupted": false,
+    "wall_seconds": 18.554,
+    "jobs": [
+      {
+        "id": "snapshot/chrome",
+        "tool": "snapshot",
+        "browser": "chrome",
+        "browser_version": "159.0.8154.112",
+        "scenario": null,
+        "repeat": 3,
+        "exclusive": false,
+        "shared_host": false,
+        "status": "ok",
+        "seconds": 18.55,
+        "outputs": [
+          "/home/runner/work/_temp/c/samples/snapshot-1.txt",
+          "/home/runner/work/_temp/c/samples/snapshot-2.txt",
+          "/home/runner/work/_temp/c/samples/snapshot-3.txt"
+        ],
+        "attempts": [
+          {
+            "ok": true,
+            "seconds": 18.55,
+            "detail": "",
+            "log": "/home/runner/work/_temp/c/m/logs/snapshot-chrome.1.log"
+          }
+        ]
+      }
+    ],
+    "manifest_artifact": {
+      "path": "matrix.json",
+      "sha256": "201dab7b88487e8e0db19f9b180b58be3d4596d0b66da27c1103aa4ebe4181dd",
+      "error": null
+    },
+    "browser_artifact": {
+      "path": "../../../../../opt/google/chrome/chrome",
+      "sha256": "7df67a50442c15712d49a3d39bb9425d9c634cd1cb3f507546de3177807e85c7",
+      "error": null
+    },
+    "browser_launcher_artifact": {
+      "path": "../../../../../opt/google/chrome/google-chrome",
+      "sha256": "aea09d69ce7f24d5901f6bfb15dd44d0c856e793e0a498f8d8393ec7d2c308ec",
+      "error": null
+    },
+    "arguments": [
+      "/opt/hostedtoolcache/Python/3.12.16/x64/bin/python",
+      "-m",
+      "scripts.capture.snapshot",
+      "--browser",
+      "chrome",
+      "--browser-path",
+      "/opt/google/chrome/google-chrome",
+      "--client-version",
+      "159.0.8154.112",
+      "--operating-system",
+      "Ubuntu 24.04.5 LTS x86_64",
+      "--headful",
+      "--allow-partial",
+      "--run-timeout",
+      "30",
+      "--repeat",
+      "3",
+      "--output-dir",
+      "/home/runner/work/_temp/c/samples"
+    ],
+    "hosted_runner": {
+      "image_os": "ubuntu24",
+      "image_version": "20261129.29.1",
+      "source_sha": "bcd1310e9e14bd8dca0f93dd60a52e2a13e373e9",
+      "run_id": "52698548671",
+      "run_attempt": "1"
+    },
+    "logs": [
+      {
+        "path": "m/logs/snapshot-chrome.1.log",
+        "sha256": "54b209b323a349446b2ec42ffd02041db5bd44e4292c75540cd7a0b7b2cb478b",
+        "error": null
+      }
+    ]
+  },
+  "capture_error": null,
+  "samples": [
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "96132691c8e7e9cef2e3058b34b9b98cbb200457c160f8c19e06a391c9110db9",
+      "error": null,
+      "metadata": {
+        "client": "Google Chrome",
+        "client_version": "159.0.8154.112",
+        "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+        "captured_at_unix": "1798613742",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.16 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "4702ee8b2e15a25c6f175d26164f74083bd8ed2c2d231c7d697bec20f76aa4ce",
+      "error": null,
+      "metadata": {
+        "client": "Google Chrome",
+        "client_version": "159.0.8154.112",
+        "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+        "captured_at_unix": "1798613748",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.16 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "c635d076ae2b26c42c34e9da3cde9b6292dcb77d132301ab29c7d9e15c8ad63e",
+      "error": null,
+      "metadata": {
+        "client": "Google Chrome",
+        "client_version": "159.0.8154.112",
+        "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+        "captured_at_unix": "1798613754",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.16 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    }
+  ],
+  "layers": {
+    "browser_version": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 158.0.8127.88, observed build 159.0.8154.112"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 158.0.8127.88, observed build 159.0.8154.112"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 158.0.8127.88, observed build 159.0.8154.112"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "tls": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2_navigation": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "quic_client_hello": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h3": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "hints": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"158.0.8127.88\"', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Linux\"', 'accept-ch|sec-ch-ua-platform-version|\"\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"158.0.8127.88\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Google Chrome\";v=\"158.0.8127.88\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"'], snapshot ['default|sec-ch-ua|\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"159.0.8154.112\"', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Linux\"', 'accept-ch|sec-ch-ua-platform-version|\"\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Google Chrome\";v=\"159.0.8154.112\", \"Not/A)Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"159.0.8154.112\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"158.0.8127.88\"', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Linux\"', 'accept-ch|sec-ch-ua-platform-version|\"\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"158.0.8127.88\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Google Chrome\";v=\"158.0.8127.88\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"'], snapshot ['default|sec-ch-ua|\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"159.0.8154.112\"', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Linux\"', 'accept-ch|sec-ch-ua-platform-version|\"\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Google Chrome\";v=\"159.0.8154.112\", \"Not/A)Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"159.0.8154.112\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Google Chrome\";v=\"158\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"158.0.8127.88\"', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Linux\"', 'accept-ch|sec-ch-ua-platform-version|\"\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"158.0.8127.88\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Google Chrome\";v=\"158.0.8127.88\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"'], snapshot ['default|sec-ch-ua|\"Google Chrome\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-full-version|\"159.0.8154.112\"', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Linux\"', 'accept-ch|sec-ch-ua-platform-version|\"\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Google Chrome\";v=\"159.0.8154.112\", \"Not/A)Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"159.0.8154.112\"', 'accept-ch|sec-ch-ua-form-factors|\"Desktop\"']"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http1_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http2_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http3_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    }
+  }
+}

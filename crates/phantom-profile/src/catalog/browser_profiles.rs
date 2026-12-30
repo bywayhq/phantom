@@ -50,6 +50,18 @@ pub(crate) mod chrome {
             ))
     }
 
+    /// Returns Chrome 159 settings for Linux, without a request template.
+    ///
+    /// Catalog: [`chrome-159-linux`](crate::catalog::profile).
+    #[must_use]
+    pub fn v159_linux() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::CHROMELINUX159
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "chrome/159.0.8154.112/ubuntu-24.04.5/r1",
+            ))
+    }
+
     /// Returns Chrome 154 settings for macOS, without a request template.
     ///
     /// Catalog: [`chrome-154-macos`](crate::catalog::profile).

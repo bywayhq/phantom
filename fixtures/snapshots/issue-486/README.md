@@ -21,6 +21,8 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Chrome 157 | 157.0.8103.79 | macOS 15.5 arm64, stable Chrome from Google's update service, headed | [Complete](chrome/157.0.8103.79/headed-stable-macos-arm64/) |
 | Chrome 158 | 158.0.8127.37 | Hosted macOS 26.7.2 arm64, installed Chrome, headed | [Complete](chrome/158.0.8127.37/macos-arm64/) |
 | Chrome 159 | 159.0.8154.59 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, installed Chrome, headed | [Complete](chrome/159.0.8154.59/windows-x64/) |
+| Chrome 159 | 159.0.8154.112 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, stable Chrome installed from Google's package, headed | [Complete](chrome/159.0.8154.112/linux-x64/) |
+| Chrome 159 | 159.0.8154.112 | The same, with one follow-up navigation also on HTTP/2 | [Complete](chrome/159.0.8154.112/follow-up-linux-x64/) |
 | Brave 157 | 157.1.99.57 | Windows 11 25H2 10.0.26200.9711 x64, Brave 1.99.57 release archive, headless | [Complete](brave/157.1.99.57/windows-x64/) |
 | Brave 157 | 157.1.99.57 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, Brave 1.99.57 release archive, headed | [Complete](brave/157.1.99.57/headed-windows-x64/) |
 | Brave 158 | 158.1.100.59 | Windows 11 25H2 10.0.26200.9711 x64, installed Brave 1.100.59, headless | [Complete](brave/158.1.100.59/windows-x64/) |
@@ -154,6 +156,22 @@ changed. The catalog tests plan a Windows row from this report. The runner
 wrote CRLF line endings in the manifest and logs, and the report's digests
 cover those bytes.
 [Hosted Windows Chrome 159 run](https://github.com/bywayhq/phantom/actions/runs/52077181098)
+
+The hosted Linux job installed `google-chrome-stable_159.0.8154.112-1_amd64.deb`
+from Google's pool, checked its SHA-256, and captured it headed on Xvfb with
+the sandbox on. Each `provenance.json` records the package URL and digest and
+the digest of the Chrome binary. The transport and request-order layers
+matched the Linux Chrome 158.0.8127.88 baseline; the build and client hints
+changed. `chrome-159-linux` was staged from the first run, and the installed
+library matched its samples.
+[Hosted Linux Chrome 159 run](https://github.com/bywayhq/phantom/actions/runs/52698548671)
+
+In the second run of the same package, the third sample's follow-up
+navigation also arrived on HTTP/2 while HTTP/3 started, as in the macOS
+Chrome 157 run above. The planner proposed the same row from it and the
+installed library matched all three samples, including that HTTP/2 request.
+The catalog tests plan from both reports.
+[Second hosted Linux run](https://github.com/bywayhq/phantom/actions/runs/52698567682)
 
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout
