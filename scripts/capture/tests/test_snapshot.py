@@ -244,6 +244,107 @@ class CaptureHandlerTests(unittest.IsolatedAsyncioTestCase):
             loop.set_exception_handler(original)
 
 
+def written(directory: Path) -> dict[str, str]:
+    return {path.name: path.read_text() for path in directory.iterdir()}
+
+
+class ReloadedNavigationTests(unittest.IsolatedAsyncioTestCase):
+    """A run whose first navigation was a reload is marked and repeated."""
+
+    async def render(self, extra: bytes) -> str:
+        async with serving(CERTIFICATE, "head", 0) as run:
+            reader, writer = await asyncio.open_connection("127.0.0.1", run.plain_port)
+            try:
+                for path, fields in ((b"/", extra), (b"/done", b"")):
+                    writer.write(
+                        b"GET "
+                        + path
+                        + b"?run=head HTTP/1.1\r\nHost: localhost\r\n"
+                        + fields
+                        + b"\r\n"
+                    )
+                    head = await asyncio.wait_for(
+                        reader.readuntil(b"\r\n\r\n"), TIMEOUT
+                    )
+                    length = int(head.lower().split(b"content-length:")[1].split()[0])
+                    await asyncio.wait_for(reader.readexactly(length), TIMEOUT)
+                await asyncio.wait_for(run.done.wait(), TIMEOUT)
+            finally:
+                writer.close()
+        self.assertEqual([r.record.kind for r in run.requests], ["start", "done"])
+        return render_snapshot(run, METADATA)
+
+    async def test_first_navigation_with_cache_control_is_a_partial_snapshot(self):
+        text = await self.render(b"Cache-Control: max-age=0\r\n")
+        self.assertIn("first_navigation=reload", text.splitlines())
+        self.assertIn("first_navigation=reload", problems(text))
+
+    async def test_first_navigation_without_cache_control_has_no_marker(self):
+        text = await self.render(b"")
+        self.assertNotIn("first_navigation", text)
+        self.assertFalse([line for line in problems(text) if "navigation=" in line])
+
+    async def capture(self, texts, allow_partial=True):
+        runs = iter(texts)
+
+        async def recorded_run(_args, _certificate):
+            return next(runs)
+
+        with TemporaryDirectory() as directory:
+            args = argparse.Namespace(
+                output_dir=Path(directory),
+                repeat=2,
+                allow_partial=allow_partial,
+                run_timeout=1.0,
+                observation=0.0,
+                client_version="1.0",
+                operating_system="test",
+            )
+            with (
+                mock.patch.object(snapshot, "capture_run", recorded_run),
+                mock.patch.object(snapshot, "generate_certificate", return_value=None),
+                contextlib.redirect_stderr(io.StringIO()) as log,
+            ):
+                status = await snapshot.capture(args)
+            files = written(Path(directory))
+        self.assertEqual(list(runs), [])
+        return status, files, log.getvalue()
+
+    async def test_reloaded_run_is_kept_aside_and_repeated(self):
+        status, files, log = await self.capture(
+            ["a=1\n", "first_navigation=reload\nb=2\n", "c=3\n"],
+            allow_partial=False,
+        )
+        self.assertEqual(status, 0)
+        self.assertEqual(
+            files,
+            {
+                "snapshot-1.txt": "a=1\n",
+                "reloaded-2-1.txt": "first_navigation=reload\nb=2\n",
+                "snapshot-2.txt": "c=3\n",
+            },
+        )
+        self.assertIn("run 2: the browser reloaded its first navigation", log)
+
+    async def test_run_that_keeps_reloading_is_written_as_partial(self):
+        reloaded = "first_navigation=reload\n"
+        status, files, _ = await self.capture(
+            ["a=1\n", *[reloaded] * (snapshot.RELOAD_RETRIES + 1)],
+            allow_partial=False,
+        )
+        self.assertEqual(status, 1)
+        self.assertEqual(
+            sorted(files),
+            [
+                "reloaded-2-1.txt",
+                "reloaded-2-2.txt",
+                "snapshot-1.txt",
+                "snapshot-2.txt",
+            ],
+        )
+        self.assertEqual(files["snapshot-2.txt"], reloaded)
+
+
 class CaptureInputTests(unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(sys.platform == "win32", "Windows snapshot capture")
     def test_cli_owns_a_selector_loop_without_changing_the_caller_policy(self):

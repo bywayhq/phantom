@@ -345,8 +345,19 @@ counts when its first packet is a version 1 or version 2 Initial. `--split`
 and `snapshot_compare.py` also read older snapshots without these lines.
 
 `--split <snapshot> --output-dir <directory>` writes the two drop-in
-fixtures. A timeout, unused HTTP/3 or an `*_error` parsing failure gives
-exit status 1; `--allow-partial` changes that status to 0.
+fixtures. A timeout, unused HTTP/3, a reloaded first navigation or an
+`*_error` parsing failure gives exit status 1; `--allow-partial` changes that
+status to 0.
+
+A browser that fails its first navigation before sending it can load the page
+again by itself. That reload carries `cache-control: max-age=0`, which the
+navigation a capture is for does not. A hosted Linux run of Chrome
+159.0.8154.112 did this once: the request arrived one second after the
+connections opened. The snapshot records `first_navigation=reload` for such a
+run. The tool writes it to `reloaded-<run>-<attempt>.txt` beside the samples,
+says so on stderr, and repeats the run, up to two times. If the last attempt
+is a reload as well, it becomes the numbered sample and the snapshot is
+partial.
 
 `snapshot_compare.py` reads, for each layer, the newest retained fixture of
 the browser recorded on the snapshot's operating system, and prints

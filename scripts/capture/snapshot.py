@@ -110,7 +110,13 @@ MAX_QUIC_STREAMS = 128
 MAX_RUN_CAPTURE = 8 * 1024 * 1024
 MAX_RUNS = 128
 CLEANUP_SECONDS = 10.0
-PARTIAL_MARKERS = {("timed_out", "true"), ("http3", "not-used")}
+# A browser that fails its first navigation before sending it can load the
+# page again by itself, and a reload carries `cache-control`. Such a run does
+# not show the navigation the capture is for.
+RELOADED = ("first_navigation", "reload")
+PARTIAL_MARKERS = {("timed_out", "true"), ("http3", "not-used"), RELOADED}
+# How often `capture` repeats a run whose first navigation was a reload.
+RELOAD_RETRIES = 2
 # Prefixes that hold a complete fixture of an existing format, and the file
 # `--split` writes each to.
 DROP_IN_SECTIONS = {
@@ -1576,6 +1582,17 @@ def hint_lines(run: SnapshotRun, analyses: dict) -> list[str]:
     ]
 
 
+def first_navigation_lines(run: SnapshotRun, analyses: dict) -> list[str]:
+    """Mark a run whose first navigation arrived as a reload."""
+    first = next((r for r in run.requests if r.record.kind == "start"), None)
+    if first is None or not any(
+        name.lower() == b"cache-control"
+        for name, _ in request_fields(run, first, analyses)
+    ):
+        return []
+    return ["=".join(RELOADED)]
+
+
 def evidence(key: str, render: Callable[[], list[str]]) -> list[str]:
     """Render one part of a run; a part that does not parse is noted, not fatal.
 
@@ -1644,6 +1661,9 @@ def render_snapshot(run: SnapshotRun, capture: CaptureMetadata) -> str:
         lines.extend(
             evidence(key, lambda k=key, r=request: request_lines(k, run, r, analyses))
         )
+    lines.extend(
+        evidence("first_navigation", lambda: first_navigation_lines(run, analyses))
+    )
     lines.extend(evidence("hints", lambda: hint_lines(run, analyses)))
     lines.extend(evidence("tls", lambda: tls_lines(run, capture)))
     lines.extend(evidence("h2", lambda: http2_lines(run, analyses)))
@@ -1653,7 +1673,10 @@ def render_snapshot(run: SnapshotRun, capture: CaptureMetadata) -> str:
 
 
 def problems(text: str) -> list[str]:
-    """What makes a snapshot partial: a timeout, no HTTP/3, or unparsed parts."""
+    """What makes a snapshot partial.
+
+    A timeout, no HTTP/3, a reloaded first navigation, or unparsed parts.
+    """
     found = []
     for line in text.splitlines():
         key, _, value = line.partition("=")
@@ -1807,8 +1830,22 @@ async def capture(args: argparse.Namespace) -> int:
         args.output_dir.mkdir(parents=True, exist_ok=True)
         partial = False
         for index in range(1, args.repeat + 1):
-            began = time.perf_counter()
-            text = await capture_run(args, certificate)
+            for attempt in range(1, RELOAD_RETRIES + 2):
+                began = time.perf_counter()
+                text = await capture_run(args, certificate)
+                if "=".join(RELOADED) not in text.splitlines():
+                    break
+                if attempt > RELOAD_RETRIES:
+                    # Still a reload: the sample is written, and is partial.
+                    break
+                # Keep what the browser sent, outside the numbered samples.
+                discarded = args.output_dir / f"reloaded-{index}-{attempt}.txt"
+                write_text_fixture(discarded, text)
+                print(
+                    f"run {index}: the browser reloaded its first navigation; "
+                    f"kept {discarded} and repeating the run",
+                    file=sys.stderr,
+                )
             path = args.output_dir / f"snapshot-{index}.txt"
             write_text_fixture(path, text)
             found = problems(text)
