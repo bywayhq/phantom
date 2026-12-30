@@ -334,7 +334,22 @@ fn a_document_without_http2_writes_keeps_buffered_writes() -> TestResult {
         super::super::describe_profile(&joined)?["profile"]["http2"]["writes"],
         value["profile"]["http2"]["writes"]
     );
+    value["profile"]["http2"]["writes"] =
+        serde_json::json!({"kind": "ContinuousData", "data_payload_limit": 16_374});
+    let continuous = import(&value)?;
+    assert_eq!(
+        continuous.http2().ok_or("missing HTTP/2")?.writes,
+        Http2Writes::ContinuousData {
+            data_payload_limit: Some(16_374)
+        }
+    );
+    assert_eq!(
+        super::super::describe_profile(&continuous)?["profile"]["http2"]["writes"],
+        value["profile"]["http2"]["writes"]
+    );
     for invalid in [
+        serde_json::json!({"kind": "ContinuousData", "data_payload_limit": 0}),
+        serde_json::json!({"kind": "ContinuousData"}),
         serde_json::json!({"kind": "HeadersWithWindowUpdate", "data_payload_limit": 0}),
         serde_json::json!({"kind": "HeadersWithWindowUpdate"}),
         serde_json::json!({"kind": "PerFrame", "data_payload_limit": 0}),

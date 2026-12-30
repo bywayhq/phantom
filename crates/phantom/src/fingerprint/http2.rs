@@ -338,6 +338,9 @@ fn writes(v: &Value) -> Result<Http2Writes> {
         "HeadersWithWindowUpdate" => Ok(Http2Writes::HeadersWithWindowUpdate {
             data_payload_limit: limit.optional(|v| v.integer("http2.writes.data_payload_limit"))?,
         }),
+        "ContinuousData" => Ok(Http2Writes::ContinuousData {
+            data_payload_limit: limit.optional(|v| v.integer("http2.writes.data_payload_limit"))?,
+        }),
         _ => Err(json::unsupported("http2.writes.kind")),
     }
 }

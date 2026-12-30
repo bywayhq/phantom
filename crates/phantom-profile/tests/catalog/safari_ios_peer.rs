@@ -73,6 +73,13 @@ fn ios_uses_the_observed_preface_and_its_own_hpack_policy() -> TestResult {
     );
     assert_eq!(h2.initial_connection_window_size, 10485760);
     assert_eq!(h2.headers_priority, None);
+    // Measured on Safari 18.5 for macOS; the iOS component inherits it.
+    assert_eq!(
+        h2.writes,
+        phantom_profile::Http2Writes::ContinuousData {
+            data_payload_limit: Some(16_374)
+        }
+    );
     assert_eq!(
         h2.initial_settings,
         [

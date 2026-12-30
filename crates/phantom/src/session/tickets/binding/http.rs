@@ -435,6 +435,10 @@ pub(super) fn http2(e: &mut Encoder, value: &Http2Settings) -> Result<(), Prepar
             e.u8(2)?;
             e.option(data_payload_limit.as_ref(), |e, value| e.u32(*value))?;
         }
+        Http2Writes::ContinuousData { data_payload_limit } => {
+            e.u8(3)?;
+            e.option(data_payload_limit.as_ref(), |e, value| e.u32(*value))?;
+        }
         _ => return Err(PreparationError::Unsupported("http2_writes")),
     }
     Ok(())

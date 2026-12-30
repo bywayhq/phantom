@@ -210,6 +210,13 @@ fn http2_settings_keep_the_captured_preface_without_head_priority() -> TestResul
         h2.hpack.table_size_updates,
         Http2TableSizeUpdates::EverySetting
     );
+    // Measured on Safari 18.5 for macOS.
+    assert_eq!(
+        h2.writes,
+        phantom_profile::Http2Writes::ContinuousData {
+            data_payload_limit: Some(16_374)
+        }
+    );
     let client = include_bytes!(
         "../fixtures/peers/curl-impersonate-2.2.3-safari2601/run-1/connection-0.client.bin"
     );
