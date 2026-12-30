@@ -316,6 +316,12 @@ class CatalogCandidateTests(unittest.TestCase):
             ),
             ("chrome-157-linux", chrome, "linux-x64", "headed-linux-x64"),
             (
+                "chrome-158-windows",
+                "chrome/158.0.8127.89",
+                "windows-x64",
+                "headed-stable-windows-x64",
+            ),
+            (
                 "chrome-157-linux",
                 chrome,
                 "release-linux-x64",
@@ -345,6 +351,27 @@ class CatalogCandidateTests(unittest.TestCase):
                     selector, row, headless, headed
                 ):
                     self.assertFalse(any(differences.values()), differences)
+
+    def test_windows_158_row_sends_the_hints_of_headed_stable_chrome(self):
+        _, samples, _ = verify_catalog_candidate.read_catalog_samples(
+            "chrome-158-windows",
+            ROOT
+            / "fixtures/snapshots/issue-486/chrome/158.0.8127.89"
+            / "headed-stable-windows-x64",
+        )
+        self.assertEqual({s.values["client"] for s in samples}, {"Google Chrome"})
+        self.assertEqual({s.values["launch_mode"] for s in samples}, {"headful"})
+        hints, user_agent = catalog_candidate.captured_values(samples)
+        self.assertIn(" Chrome/158.0.0.0 ", user_agent)
+        components, _ = catalog_candidate.document(
+            ROOT / catalog_candidate.CATALOG / "client-hints-components.json"
+        )
+        row = next(
+            item
+            for item in components["components"]
+            if item["id"] == "chrome_windows_158_client_hints"
+        )
+        self.assertEqual(row["values"]["hints"], hints)
 
     def navigation_requests(self, values, browser, masked):
         """Each navigation request of a sample by route, hiding `masked` values."""
@@ -388,6 +415,18 @@ class CatalogCandidateTests(unittest.TestCase):
                 "157.0.8103.79/headed-stable-macos-arm64/samples",
                 "157.0.8103.78/release-macos-arm64/samples",
                 {"sec-ch-ua-full-version", "sec-ch-ua-platform-version"},
+            ),
+            (
+                "chrome-157-linux",
+                "157.0.8103.78/headed-stable-linux-x64",
+                "157.0.8103.78/release-linux-x64",
+                set(),
+            ),
+            (
+                "chrome-157-windows",
+                "157.0.8103.79/headed-stable-windows-x64",
+                "157.0.8103.78/release-windows-x64",
+                {"sec-ch-ua-full-version"},
             ),
         ):
             with self.subTest(selector=selector):

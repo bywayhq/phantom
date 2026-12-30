@@ -10,8 +10,11 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Chrome 157 | 157.0.8103.78 | Windows 11 25H2 10.0.26200.9711 x64, Chrome for Testing, headless | [Complete](chrome/157.0.8103.78/windows-x64/) |
 | Chrome 158 | 158.0.8127.89 | Windows 11 25H2 10.0.26200.9711 x64, installed stable Chrome, headless | [Complete](chrome/158.0.8127.89/windows-x64/) |
 | Chrome 158 | 158.0.8127.89 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, Chrome for Testing with testing trials disabled, headed | [Complete](chrome/158.0.8127.89/headed-cft-release-windows-x64/) |
+| Chrome 158 | 158.0.8127.89 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, stable Chrome from Google's update service, headed | [Complete](chrome/158.0.8127.89/headed-stable-windows-x64/) |
+| Chrome 157 | 157.0.8103.79 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, stable Chrome from Google's update service, headed | [Complete](chrome/157.0.8103.79/headed-stable-windows-x64/) |
 | Chrome 157 | 157.0.8103.78 | Debian 12 x86_64 in Docker Desktop, Chrome for Testing, headless | [Complete](chrome/157.0.8103.78/linux-x64/) |
 | Chrome 157 | 157.0.8103.78 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, Chrome for Testing, headed | [Complete](chrome/157.0.8103.78/headed-linux-x64/) |
+| Chrome 157 | 157.0.8103.78 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, stable Chrome from Google's apt package pool, headed | [Complete](chrome/157.0.8103.78/headed-stable-linux-x64/) |
 | Chrome 158 | 158.0.8127.88 | Debian 12 x86_64 in Docker Desktop, Chrome for Testing, headless | [Complete](chrome/158.0.8127.88/linux-x64/) |
 | Chrome 158 | 158.0.8127.88 | Hosted Ubuntu 24.04.5 x86_64, installed stable Chrome under Xvfb, headed | [Complete](chrome/158.0.8127.88/headed-linux-x64/) |
 | Chrome 157 | 157.0.8103.78 | Hosted macOS 26.7.2 arm64, Chrome for Testing, headed | [Complete](chrome/157.0.8103.78/macos-arm64/) |
@@ -56,37 +59,56 @@ the catalog follows that rule. Verifying a `chrome-157-*` selector against the
 Chrome for Testing samples therefore reports the two brand lists as
 differences.
 
-Stable Chrome 157 sends the lists the catalog rows hold. The stable samples
-below were captured headed:
+Stable Chrome 157 sends the lists the catalog rows hold. These stable builds
+were captured headed, without installing them:
 
 | Catalog selector | Stable build | Source | Observed `sec-ch-ua` |
 | --- | --- | --- | --- |
+| `chrome-157-linux` | [157.0.8103.78](chrome/157.0.8103.78/headed-stable-linux-x64/) | Google's apt package pool | `"Not-A.Brand";v="99", "Google Chrome";v="157", "Chromium";v="157"` |
+| `chrome-157-windows` | [157.0.8103.79](chrome/157.0.8103.79/headed-stable-windows-x64/) | Google's update service | `"Not-A.Brand";v="99", "Google Chrome";v="157", "Chromium";v="157"` |
 | `chrome-157-macos` | [157.0.8103.79](chrome/157.0.8103.79/headed-stable-macos-arm64/) | Google's update service | `"Not-A.Brand";v="99", "Google Chrome";v="157", "Chromium";v="157"` |
 
-The macOS samples match the release-configuration Chrome for Testing samples
-of 157.0.8103.78 on every startup layer and in the order of every request
-field list. Four values differ: the two brand lists, which now name
-`Google Chrome`; `sec-ch-ua-full-version`, which carries the later patch
-build; and `sec-ch-ua-platform-version`, which is the capture host's. Google's
-update service serves 157.0.8103.79 for macOS and does not serve
-157.0.8103.78, so the row's own patch build is unobserved as stable Chrome on
-macOS. The capture ran on a local Mac, not a hosted runner; its
-`provenance.json` records the host's macOS version in place of a runner
-image, and the bundle's signature and notarization.
+Each `sec-ch-ua-full-version-list` has the same three brands in the same
+order, with the build's full version.
 
-The hosted `pinned-headed` job staged the same builds from their vendors'
-hosts and captured them headed. The Chrome for Testing 157, Brave 157,
+The Linux samples are the row's own build. They match the row's
+release-configuration Chrome for Testing samples on every startup layer and
+in the order of every request field list, and every client hint equals the
+catalog's. Only the two brand lists differ from Chrome for Testing.
+
+Google's update service serves 157.0.8103.79 for Windows and macOS and
+answers `noupdate` for 157.0.8103.78, so on those two platforms the row's own
+patch build is unobserved as stable Chrome. The 157.0.8103.79 samples match
+the 157.0.8103.78 Chrome for Testing samples on every startup layer and in
+the order of every request field list. Besides the two brand lists, only
+`sec-ch-ua-full-version` differs, by the patch build. On macOS
+`sec-ch-ua-platform-version` differs too, because it is the capture host's.
+
+The Linux and Windows captures ran in the hosted `pinned-headed` jobs.
+[Headed stable capture](https://github.com/bywayhq/phantom/actions/runs/52699303017)
+The macOS capture ran on a local Mac, macOS 15.5 on arm64, not a hosted
+runner. Its `provenance.json` records the host's macOS version in place of a
+runner image, and the bundle's signature and notarization.
+
+The hosted `pinned-headed` job also staged the builds of the headless rows
+from their vendors' hosts and captured them headed. The Chrome for Testing 157, Brave 157,
 Brave 158 and Opera 139 samples match their headless rows on every startup
 layer and request field list once the product is replaced. Each headed
 directory has a `provenance.json` with the package URL and SHA-256, the
 browser executable's SHA-256 and the runner image.
 [Headed pinned capture](https://github.com/bywayhq/phantom/actions/runs/52449661638)
 
-The headed Chrome 158 row is Chrome for Testing of build 158.0.8127.89. It
-matches the headless stable row on every startup layer and in the order of
-every request field list. Only `sec-ch-ua` and `sec-ch-ua-full-version-list`
-differ, because Chrome for Testing names no `Google Chrome` brand. The stable
-build's headed behavior on Windows is still unobserved.
+Stable Chrome 158.0.8127.89, the build of the `chrome-158-windows` row, was
+also captured headed on the hosted Windows runner, from the package Google's
+update service serves. Its three samples match the headless stable row on
+every startup layer and request field list once the product is replaced, and
+its client hints equal the catalog's.
+[Headed stable capture](https://github.com/bywayhq/phantom/actions/runs/52699303017)
+
+An earlier headed row is Chrome for Testing of the same build. It matches the
+headless stable row on every startup layer and in the order of every request
+field list. Only `sec-ch-ua` and `sec-ch-ua-full-version-list` differ, because
+Chrome for Testing names no `Google Chrome` brand.
 
 Headed Chrome for Testing 157 with its testing field trials opened no
 connection on the hosted Windows runner in two attempts, so Windows has a
@@ -113,9 +135,9 @@ retained above. [Chromium field trial testing configuration](https://chromium.go
 
 | Catalog selector | Release configuration evidence |
 | --- | --- |
-| `chrome-157-windows` | [Windows captures](chrome/157.0.8103.78/release-windows-x64/), [headed](chrome/157.0.8103.78/headed-release-windows-x64/) |
-| `chrome-157-macos` | [macOS arm64 captures](chrome/157.0.8103.78/release-macos-arm64/) |
-| `chrome-157-linux` | [Linux captures](chrome/157.0.8103.78/release-linux-x64/), [headed](chrome/157.0.8103.78/headed-release-linux-x64/) |
+| `chrome-157-windows` | [Windows captures](chrome/157.0.8103.78/release-windows-x64/), [headed](chrome/157.0.8103.78/headed-release-windows-x64/), [stable 157.0.8103.79](chrome/157.0.8103.79/headed-stable-windows-x64/) |
+| `chrome-157-macos` | [macOS arm64 captures](chrome/157.0.8103.78/release-macos-arm64/), [stable 157.0.8103.79](chrome/157.0.8103.79/headed-stable-macos-arm64/) |
+| `chrome-157-linux` | [Linux captures](chrome/157.0.8103.78/release-linux-x64/), [headed](chrome/157.0.8103.78/headed-release-linux-x64/), [stable](chrome/157.0.8103.78/headed-stable-linux-x64/) |
 | `chrome-158-linux` | [Linux captures](chrome/158.0.8127.88/release-linux-x64/) |
 
 In the release-configuration macOS Chrome 157 run, all three samples match

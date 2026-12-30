@@ -116,3 +116,15 @@ c75eafb16ffbdb8756ac948b363ce4e8f6b36cfbe6b23068503a58eb4040743c  chrome/157.0.8
 4f2af7d390b310ae1f05472ba780e4e3ccc568786ca7d633f6cdfb51f4e9914f  chrome/157.0.8103.79/headed-stable-macos-arm64/samples/snapshot-1.txt
 b1ad3031326f152dbab1e1c271d81b29a892087229ece3c0cb438cabf9ef93c1  chrome/157.0.8103.79/headed-stable-macos-arm64/samples/snapshot-2.txt
 04da9ad8030a794a4c715741ca9826a3684ab8645ec0681d8c0287845415ba2d  chrome/157.0.8103.79/headed-stable-macos-arm64/samples/snapshot-3.txt
+1b037f747acff5d57645f11c61bc9478ef7b4b0f9b9dba8979c7652a4a6660df  chrome/157.0.8103.78/headed-stable-linux-x64/provenance.json
+6bf56ef8c7deef22222f66fb56a231a215b56ad87660152f62a735bcca66e90e  chrome/157.0.8103.78/headed-stable-linux-x64/snapshot-1.txt
+1eb058aeeda9e4a86f8d3d17d2842021b7b7dc6aec0cd92a8e03cd6846ff283b  chrome/157.0.8103.78/headed-stable-linux-x64/snapshot-2.txt
+baffe39cf4a078151cf6018defc1567ea38a9e826a379b575dd9705d76de2407  chrome/157.0.8103.78/headed-stable-linux-x64/snapshot-3.txt
+5a752ec09a19c3bf55c2868f91f7765598df4ec22e51032035e6efc40a0eb2fb  chrome/157.0.8103.79/headed-stable-windows-x64/provenance.json
+f856669b4fbfabeca101b13b334270af1f27975cd344fa8f94415b993999657b  chrome/157.0.8103.79/headed-stable-windows-x64/snapshot-1.txt
+73f9932fefa98da4b7fb1b045945df13119e1ce562768cb6f8a7ceec52db8dfa  chrome/157.0.8103.79/headed-stable-windows-x64/snapshot-2.txt
+8f06caade3a1271a56680519cca8786e10531a0593f6de3729daba8baf9abbe5  chrome/157.0.8103.79/headed-stable-windows-x64/snapshot-3.txt
+03cca17fd8b6811543100b17bc71fa3f52b49d4e8da131f8928b67d852e25ef3  chrome/158.0.8127.89/headed-stable-windows-x64/provenance.json
+cc8e7535d9a9b19d291a9b279d62d7caf2c69bd98957a4cee4a3300cc23f38fc  chrome/158.0.8127.89/headed-stable-windows-x64/snapshot-1.txt
+ad2ea8b7b83d47088e361c65526fa11caecfca29c28b4e0e1c61dade2395dafe  chrome/158.0.8127.89/headed-stable-windows-x64/snapshot-2.txt
+eff1ab9bd2a25c318ce07792bb9c62a500960e1136465a214c68ce09b59e782e  chrome/158.0.8127.89/headed-stable-windows-x64/snapshot-3.txt

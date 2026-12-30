@@ -1,0 +1,19 @@
+{
+  "source_sha": "681e9eefd1925cbb672c92d6e4a36112ac91e07b",
+  "run_id": "52699303017",
+  "run_attempt": "1",
+  "image_os": "ubuntu24",
+  "image_version": "20261129.29.1",
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "display": "Xvfb",
+  "sandbox": "user namespaces, allowed by an AppArmor profile for the binary",
+  "package_url": "https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_157.0.8103.78-1_amd64.deb",
+  "package_sha256": "4d740636b5c96f687798602c5aad6a5a270f44dd02e48db0638ae77aa4867b1b",
+  "browser_build": "157.0.8103.78",
+  "browser_launcher": "opt/google/chrome/google-chrome",
+  "browser_launcher_sha256": "aea09d69ce7f24d5901f6bfb15dd44d0c856e793e0a498f8d8393ec7d2c308ec",
+  "browser_executable": "opt/google/chrome/chrome",
+  "browser_sha256": "91e519ce83eac12740d54398364583b3131116055eca863d0a240d6062e84053",
+  "testing_field_trials": "default",
+  "capture_exit": 0
+}
