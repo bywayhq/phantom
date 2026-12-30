@@ -541,6 +541,55 @@ class CatalogCandidateTests(unittest.TestCase):
             expected["h3_next_fields"][0]["expected"],
         )
 
+    def plan_with_changed_http2_request(self, kind):
+        """Plan the macOS capture after reordering one HTTP/2 request's fields."""
+        report = REPORT.parents[2] / "157.0.8103.78/release-macos-arm64/report.json"
+        read_capture = catalog_candidate.read_capture
+
+        def changed(path):
+            report, artifacts, samples = read_capture(path)
+            values = samples[1].values
+            key = next(
+                f"request_{index}"
+                for index in range(int(values["request_count"]))
+                if values[f"request_{index}"].startswith("protocol:h2,")
+                and f",kind:{kind}," in values[f"request_{index}"]
+            )
+            order = values[f"{key}_field_order"].split(",")
+            values[f"{key}_field_order"] = ",".join([*order[:-2], *order[:-3:-1]])
+            return report, artifacts, samples
+
+        with patch.object(catalog_candidate, "read_capture", changed):
+            row, _ = catalog_candidate.plan(report)
+        return row
+
+    def test_follow_up_that_also_arrived_on_http2_is_not_unresolved(self):
+        report = REPORT.parents[2] / "157.0.8103.78/release-macos-arm64/report.json"
+        row, _ = catalog_candidate.plan(report)
+        # The probe reports the layer as it saw it: one sample has a request
+        # the others lack.
+        self.assertEqual(row["observations"]["http2_requests"], "unstable")
+        self.assertEqual(row["http2_follow_up_samples"], [2])
+        self.assertNotIn("http2_requests", row["unresolved"])
+        self.assertTrue(catalog_candidate.eligible(row))
+
+    def test_http2_follow_up_with_other_fields_than_http3_stays_unresolved(self):
+        row = self.plan_with_changed_http2_request("next")
+        self.assertEqual(row["unresolved"]["http2_requests"], "unstable")
+        self.assertNotIn("http2_follow_up_samples", row)
+        self.assertFalse(catalog_candidate.eligible(row))
+
+    def test_other_http2_request_difference_stays_unresolved(self):
+        row = self.plan_with_changed_http2_request("fetch")
+        self.assertEqual(row["unresolved"]["http2_requests"], "unstable")
+        self.assertNotIn("http2_follow_up_samples", row)
+        self.assertFalse(catalog_candidate.eligible(row))
+
+    def test_capture_without_an_http2_follow_up_names_no_samples(self):
+        row, _ = catalog_candidate.plan(WINDOWS_REPORT)
+        self.assertEqual(row["observations"]["http2_requests"], "match")
+        self.assertNotIn("http2_follow_up_samples", row)
+
     def test_pinned_capture_stages_one_byte_identical_candidate(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)

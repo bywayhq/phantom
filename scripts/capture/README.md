@@ -47,6 +47,18 @@ is `ubuntu-24.04.5`. The planner refuses a label it does not recognise.
 | Windows x64 | `chrome-159-windows` | `chrome_windows_<digest>_hints`, `chrome_windows_<digest>_navigation` | `chrome-156-windows` |
 | Linux x64 | `chrome-159-linux` | `chrome_linux_<digest>_hints`, `chrome_linux_<digest>_navigation` | `chrome-156-linux` |
 
+A capture's follow-up navigation normally arrives on HTTP/3. Chrome sends it
+on a new HTTP/2 connection instead when its HTTP/3 connection is not ready,
+and the capture then repeats the navigation on HTTP/3. A sample from such a
+run has one more HTTP/2 request than the others, so the probe reports
+`http2_requests` as `unstable` or `changed`. The planner does not hold a
+candidate back for that alone. Every other HTTP/2 request must still match,
+and each HTTP/2 follow-up must have the ordered fields of the HTTP/3
+follow-up in the same sample. The plan then lists the samples in
+`http2_follow_up_samples`, and the verifier compares the library's HTTP/2
+follow-up with each one observed. Any other disagreement between samples
+stays unresolved.
+
 When its major-version selector is already in use,
 the candidate uses the full build in its selector, such as
 `chrome-158-0-8127-88-macos`. The candidate report records changed, reused and

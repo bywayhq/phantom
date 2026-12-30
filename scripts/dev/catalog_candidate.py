@@ -256,6 +256,66 @@ def captured_values(samples):
     return observations[0]
 
 
+def http2_follow_up(platform: Platform, samples, directory: Path):
+    """Number the samples whose follow-up navigation also arrived on HTTP/2.
+
+    Chrome sends the follow-up navigation on a new HTTP/2 connection when its
+    HTTP/3 connection is not ready yet, and the capture then repeats the
+    navigation on HTTP/3. Whether a sample holds that request depends on the
+    race, so its absence from a sample or from the baseline is no disagreement
+    about what Chrome sends. Returns None unless that route is the layer's
+    only difference: every other HTTP/2 request must match, and each HTTP/2
+    follow-up must carry the ordered fields of the same capture's HTTP/3
+    follow-up. The verifier compares the installed library's HTTP/2 follow-up
+    with every one observed.
+    """
+    _, evidence = probe.read_baseline(
+        platform.baseline.resolve(), platform.key, directory
+    )
+    series = {
+        layer: (
+            [probe.read_evidence(sample, layer, "chrome") for sample in samples],
+            evidence[layer],
+        )
+        for layer in ("http2_requests", "http3_requests")
+    }
+    if any(
+        item.error or item.value is None
+        for observed, retained in series.values()
+        for item in (*observed, *retained)
+    ):
+        return None
+    shared = [
+        [
+            probe.Observation(
+                {kind: orders for kind, orders in item.value.items() if kind != "next"}
+            )
+            for item in items
+        ]
+        for items in series["http2_requests"]
+    ]
+    rest = probe.compare_series("http2_requests", "chrome", *shared, capture_error=None)
+    if rest["status"] != "match":
+        return None
+    taken = []
+    for position in (0, 1):
+        for index, (http2, http3) in enumerate(
+            zip(
+                series["http2_requests"][position],
+                series["http3_requests"][position],
+                strict=True,
+            ),
+            1,
+        ):
+            if "next" not in http2.value:
+                continue
+            if http2.value["next"] != http3.value.get("next"):
+                return None
+            if position == 0:
+                taken.append(index)
+    return taken
+
+
 def plan(report_path: Path):
     report, artifacts, samples = read_capture(report_path)
     platform = PLATFORMS[report["platform"]]
@@ -300,11 +360,20 @@ def plan(report_path: Path):
     elif any(item["selector"] == selector for item in profiles["profiles"]):
         selector = f"chrome-{build.replace('.', '-')}-{platform.slug}"
         variant = "b" + build.split(".", 1)[1].replace(".", "x")
-    statuses = {name: item["status"] for name, item in report["layers"].items()}
+    observations = {name: item["status"] for name, item in report["layers"].items()}
+    statuses = dict(observations)
+    follow_up = None
+    if (
+        statuses["http2_requests"] in ("changed", "unstable")
+        and statuses["http3_requests"] == "match"
+    ):
+        follow_up = http2_follow_up(platform, samples, report_path.parent.resolve())
+        if follow_up is not None:
+            statuses["http2_requests"] = "match"
     reused = [
         layer
-        for layer, observations in REUSE.items()
-        if all(statuses[key] == "match" for key in observations)
+        for layer, layers in REUSE.items()
+        if all(statuses[key] == "match" for key in layers)
     ]
     unresolved = {
         **{
@@ -347,7 +416,7 @@ def plan(report_path: Path):
         "changed": [] if known else ["build", "client_hints", "navigation template"],
         "reused": [] if known else reused,
         "unresolved": unresolved,
-        "observations": statuses,
+        "observations": observations,
         "source": capture.get("hosted_runner"),
         "browser_sha256": capture["browser_artifact"]["sha256"],
         "artifacts": [
@@ -360,6 +429,10 @@ def plan(report_path: Path):
     }
     if variant:
         row["variant"] = variant
+    if follow_up is not None:
+        # Why `http2_requests` is not unresolved although the probe did not
+        # report `match` for it.
+        row["http2_follow_up_samples"] = follow_up
     return row, samples
 
 
