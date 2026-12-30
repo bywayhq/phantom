@@ -383,6 +383,18 @@ pub(crate) mod firefox {
             ))
     }
 
+    /// Returns Firefox 162 settings for macOS, without a request template.
+    ///
+    /// Catalog: [`firefox-162-macos`](crate::catalog::profile).
+    #[must_use]
+    pub fn v162_macos() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::FIREFOXMACOS162
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "firefox/162.0.2/macos-15.5-arm64/r1",
+            ))
+    }
+
     /// Returns Firefox 157 settings for Windows, without a request template.
     ///
     /// Catalog: [`firefox-157-windows-r3`](crate::catalog::profile).

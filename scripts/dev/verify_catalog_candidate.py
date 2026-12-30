@@ -89,6 +89,204 @@ async def capture(selector: str, expected_id: str, output: Path):
     return snapshot.render_snapshot(peer, metadata)
 
 
+async def capture_firefox(selector: str, expected_id: str, output: Path):
+    """Replay a Firefox snapshot run: one client that learns HTTP/3 as Firefox does.
+
+    The first navigation and its fetch use HTTP/2. The fetch's response names
+    the HTTP/3 alternative and the peer then retires the connection, so the
+    follow-up navigation and its fetch use HTTP/3, on a connection whose first
+    request is that navigation. The plaintext navigation and fetch come last.
+    """
+    from phantom_http import AsyncClient, HostOverride, NetworkOptions, Profile, Trust
+
+    profile = Profile.browser(selector)
+    if profile.catalog_id != expected_id:
+        raise ValueError("installed selector resolved to a different catalog row")
+    (output / "resolved-profile.json").write_bytes(profile.export_json())
+
+    certificate = snapshot.generate_certificate()
+    token = secrets.token_hex(8)
+    async with snapshot.serving(certificate, token, 0) as peer:
+        https = f"https://{snapshot.HOSTNAME}:{peer.port}"
+        http = f"http://{snapshot.HOST}:{peer.plain_port}"
+        options = {
+            "profile": profile,
+            "context": "profile",
+            "trust": Trust(roots=(certificate.der,)),
+            "network": NetworkOptions(
+                host_overrides=(HostOverride(snapshot.HOSTNAME, (snapshot.HOST,)),),
+                # Learn the alternative that the fetch response advertises.
+                max_alt_svc_origins=32,
+            ),
+            "timeout_ms": 10000,
+        }
+
+        async def get(client, url, what, **request):
+            response = await client.get(url, **request)
+            if response.status != 200:
+                raise ValueError(f"candidate {what} failed")
+            await response.read(max_bytes=65536)
+
+        start = f"{https}/?run={token}"
+        following = f"{https}/next?run={token}"
+        plain = f"{http}/plain?run={token}"
+        same_origin = ("sec-fetch-site", "same-origin")
+        async with AsyncClient(**options) as client:
+            await get(
+                client, start, "first navigation", headers=[("sec-fetch-user", "?1")]
+            )
+            await get(
+                client,
+                f"{https}/fetch?run={token}",
+                "HTTP/2 fetch",
+                context="fetch_no_store",
+                headers=[("referer", start)],
+            )
+            # The profile validates the alternative when it is advertised.
+            # A request sent before that finishes uses HTTP/2, as Firefox's
+            # does, so wait for the QUIC handshake the validation makes.
+            for _ in range(100):
+                if any(record.alpn for record in peer.quic_connections):
+                    break
+                await asyncio.sleep(0.05)
+            else:
+                raise ValueError("candidate did not validate the HTTP/3 alternative")
+            await asyncio.sleep(0.2)
+            await get(
+                client,
+                following,
+                "follow-up navigation",
+                headers=[same_origin, ("referer", start)],
+            )
+            await get(
+                client,
+                f"{https}/fetch?run={token}",
+                "HTTP/3 fetch",
+                context="fetch_no_store",
+                headers=[("referer", following)],
+            )
+        async with AsyncClient(protocol="h1", **options) as client:
+            await get(
+                client,
+                plain,
+                "HTTP/1.1 navigation",
+                headers=[("Sec-Fetch-Site", "cross-site")],
+            )
+            await get(
+                client,
+                f"{http}/done?run={token}",
+                "HTTP/1.1 fetch",
+                context="fetch_no_store",
+                headers=[("Referer", plain)],
+            )
+    metadata = CaptureMetadata(
+        client="Phantom",
+        client_version=selector,
+        operating_system=platform.platform(),
+        listen_address=f"tls+quic {snapshot.HOST}:{peer.port} plain {snapshot.HOST}:{peer.plain_port}",
+        launch_mode="installed-library",
+        launch_arguments=selector,
+        firefox_preferences="none",
+        profile_files="none",
+    )
+    return snapshot.render_snapshot(peer, metadata)
+
+
+FIREFOX_REQUESTS = (
+    ("h2", "start", "h2_start"),
+    ("h2", "fetch", "h2_fetch"),
+    ("h3", "next", "h3_next"),
+    ("h3", "fetch", "h3_fetch"),
+    ("http/1.1", "plain", "h1_plain"),
+    ("http/1.1", "done", "h1_done"),
+)
+
+
+def firefox_fields(values, protocol, kind):
+    """A Firefox request's ordered fields without the run's port and token."""
+    result = []
+    for name, value in comparable_fields(values, protocol, kind, "firefox"):
+        lower = name.lower()
+        if lower == "alt-used":
+            value = value.rsplit(":", 1)[0] + ":<port>"
+        elif lower == "referer":
+            value = re.sub(
+                r"^http://127\.0\.0\.1:[0-9]+/plain\?run=[0-9a-f]+$",
+                "http://127.0.0.1:<port>/plain?run=<token>",
+                value,
+            )
+        result.append((name, value))
+    return result
+
+
+def priority_updates(values):
+    """The PRIORITY_UPDATE frames on the first QUIC connection's control stream."""
+    frames = []
+    for index in range(int(values.get("quic_connection_0_control_frame_count", 0))):
+        frame = dict(
+            item.split(":", 1)
+            for item in values[f"quic_connection_0_control_frame_{index}"].split(",")
+        )
+        if frame["type"] == "0xf0700":
+            frames.append(frame["payload_hex"])
+    return frames
+
+
+def compare_firefox(candidate, samples):
+    """Compare the library's run with every Firefox sample.
+
+    Firefox adds `alt-used` to the HTTP/3 navigation only once it has validated
+    the alternative, which varies between runs. When one side of a comparison
+    has the field there and the other does not, the field is left out of that
+    comparison; when both have it, its position is compared too.
+    """
+    outputs = {}
+    for layer in catalog_candidate.STARTUP:
+        actual = startup_layer(candidate, layer)
+        differences = []
+        for sample in samples:
+            expected = startup_layer(sample.values, layer)
+            if actual is None or expected is None:
+                differences.append("required peer observation missing")
+            else:
+                differences.extend(
+                    snapshot_compare.layer_differences(
+                        layer, actual, expected, "firefox"
+                    )
+                )
+        outputs[layer] = list(dict.fromkeys(differences))
+    for protocol, kind, label in FIREFOX_REQUESTS:
+        actual = firefox_fields(candidate, protocol, kind)
+        differences = []
+        for sample in samples:
+            expected = firefox_fields(sample.values, protocol, kind)
+            observed = actual
+            if label == "h3_next":
+                present = [
+                    any(name == "alt-used" for name, _ in fields)
+                    for fields in (observed, expected)
+                ]
+                if present[0] != present[1]:
+                    observed, expected = (
+                        [field for field in fields if field[0] != "alt-used"]
+                        for fields in (observed, expected)
+                    )
+            if observed != expected:
+                difference = {"expected": expected, "actual": observed}
+                if difference not in differences:
+                    differences.append(difference)
+        outputs[f"{label}_fields"] = differences
+    actual = priority_updates(candidate)
+    outputs["h3_priority_updates"] = [
+        {"expected": expected, "actual": actual}
+        for expected in dict.fromkeys(
+            tuple(priority_updates(sample.values)) for sample in samples
+        )
+        if list(expected) != actual
+    ]
+    return outputs
+
+
 def comparable_fields(
     values, protocol, kind, browser, *, occurrence=0, allow_missing=False
 ):
@@ -258,10 +456,14 @@ def main():
         result["candidate_id"] = row["id"]
         if platform.system() == "Windows":
             asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-        rendered = asyncio.run(capture(row["selector"], row["id"], args.output))
+        run = capture_firefox if browser == "firefox" else capture
+        rendered = asyncio.run(run(row["selector"], row["id"], args.output))
         path = args.output / "peer-snapshot.txt"
         snapshot.write_text_fixture(path, rendered)
-        differences = compare(probe.read_fields(rendered), samples, browser)
+        if browser == "firefox":
+            differences = compare_firefox(probe.read_fields(rendered), samples)
+        else:
+            differences = compare(probe.read_fields(rendered), samples, browser)
         result["differences"] = differences
         result["status"] = "different" if any(differences.values()) else "match"
         artifact = probe.Artifact(path)

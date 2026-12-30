@@ -297,6 +297,10 @@ def request_fields(
                 item.split(":", 1)
                 for item in values[f"{key}_field_{number}"].split(",")
             )
+            if record["name_hex"] == "none":
+                # An HPACK dynamic table size update, which Firefox writes at
+                # the start of its first header block, names no field.
+                continue
             result.append(
                 tuple(
                     bytes.fromhex(record[f"{part}_hex"]).decode("ascii")
