@@ -346,9 +346,114 @@ class CatalogCandidateTests(unittest.TestCase):
                 ):
                     self.assertFalse(any(differences.values()), differences)
 
+    def navigation_requests(self, values, browser, masked):
+        """Each navigation request of a sample by route, hiding `masked` values."""
+        found = set()
+        for protocol, kind in (
+            ("h2", "start"),
+            ("h2", "next"),
+            ("h3", "next"),
+            ("http/1.1", "plain"),
+        ):
+            occurrence = 0
+            while fields := verify_catalog_candidate.comparable_fields(
+                values,
+                protocol,
+                kind,
+                browser,
+                occurrence=occurrence,
+                allow_missing=True,
+            ):
+                shown = tuple(
+                    (name, "<masked>" if name.lower() in masked else value)
+                    for name, value in fields
+                )
+                found.add((protocol, kind, shown))
+                occurrence += 1
+        return found
+
+    def test_headed_stable_chrome_157_sends_the_brand_lists_of_its_row(self):
+        # The retained samples of these rows are Chrome for Testing, which
+        # names no Google Chrome brand. Stable Chrome names it, in the lists
+        # the catalog sends. `varies` names the values that follow the patch
+        # build or the capture host rather than the row.
+        brands = {"sec-ch-ua", "sec-ch-ua-full-version-list"}
+        chrome = ROOT / "fixtures/snapshots/issue-486/chrome"
+        components, _ = catalog_candidate.document(
+            ROOT / catalog_candidate.CATALOG / "client-hints-components.json"
+        )
+        for selector, stable, retained, varies in (
+            (
+                "chrome-157-macos",
+                "157.0.8103.79/headed-stable-macos-arm64/samples",
+                "157.0.8103.78/release-macos-arm64/samples",
+                {"sec-ch-ua-full-version", "sec-ch-ua-platform-version"},
+            ),
+        ):
+            with self.subTest(selector=selector):
+                row, expected, browser = verify_catalog_candidate.read_catalog_samples(
+                    selector, chrome / retained
+                )
+                samples = [
+                    probe.read_sample(
+                        chrome / stable / f"snapshot-{index}.txt", browser
+                    )
+                    for index in range(1, 4)
+                ]
+                build = stable.split("/")[0]
+                for sample in samples:
+                    self.assertFalse(sample.artifact.error or sample.problems)
+                    values = sample.values
+                    self.assertEqual(values["client"], "Google Chrome")
+                    self.assertEqual(values["client_version"], build)
+                    self.assertEqual(values["launch_mode"], "headful")
+                    differences = verify_catalog_candidate.compare(
+                        values, expected, browser
+                    )
+                    for layer in catalog_candidate.STARTUP:
+                        self.assertEqual(differences[layer], [], layer)
+                masked = brands | varies
+                known = set().union(
+                    *(
+                        self.navigation_requests(sample.values, browser, masked)
+                        for sample in expected
+                    )
+                )
+                for sample in samples:
+                    requests = self.navigation_requests(sample.values, browser, masked)
+                    self.assertLessEqual(
+                        {("h2", "start"), ("h3", "next"), ("http/1.1", "plain")},
+                        {(protocol, kind) for protocol, kind, _ in requests},
+                    )
+                    self.assertLessEqual(requests, known)
+
+                hints, user_agent = catalog_candidate.captured_values(samples)
+                self.assertIn(" Chrome/157.0.0.0 ", user_agent)
+                platform = selector.rsplit("-", 1)[1]
+                component = next(
+                    item
+                    for item in components["components"]
+                    if item["id"] == f"chrome_{platform}_157_client_hints"
+                )
+                catalog_build = row["id"].split("/")[1]
+                observed = {hint["name"]: hint for hint in hints}
+                cataloged = {
+                    hint["name"]: hint for hint in component["values"]["hints"]
+                }
+                self.assertEqual(list(observed), list(cataloged))
+                self.assertEqual(
+                    observed["sec-ch-ua"]["value"]["value"],
+                    '"Not-A.Brand";v="99", "Google Chrome";v="157", "Chromium";v="157"',
+                )
+                for name, hint in cataloged.items():
+                    if name == "sec-ch-ua-platform-version" and name in varies:
+                        continue
+                    # A later patch build changes the build number and nothing else.
+                    text = json.dumps(hint).replace(catalog_build, build)
+                    self.assertEqual(observed[name], json.loads(text), name)
+
     def test_headed_chrome_for_testing_158_differs_from_stable_in_brands_only(self):
-        # Google publishes no archive of stable Chrome 158.0.8127.89. Chrome
-        # for Testing of the same build names no Google Chrome brand.
+        # Chrome for Testing names no Google Chrome brand.
         brands = {"sec-ch-ua", "sec-ch-ua-full-version-list"}
         for differences in self.headed_differences(
             "chrome-158-windows",

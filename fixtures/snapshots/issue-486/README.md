@@ -15,6 +15,7 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Chrome 158 | 158.0.8127.88 | Debian 12 x86_64 in Docker Desktop, Chrome for Testing, headless | [Complete](chrome/158.0.8127.88/linux-x64/) |
 | Chrome 158 | 158.0.8127.88 | Hosted Ubuntu 24.04.5 x86_64, installed stable Chrome under Xvfb, headed | [Complete](chrome/158.0.8127.88/headed-linux-x64/) |
 | Chrome 157 | 157.0.8103.78 | Hosted macOS 26.7.2 arm64, Chrome for Testing, headed | [Complete](chrome/157.0.8103.78/macos-arm64/) |
+| Chrome 157 | 157.0.8103.79 | macOS 15.5 arm64, stable Chrome from Google's update service, headed | [Complete](chrome/157.0.8103.79/headed-stable-macos-arm64/) |
 | Chrome 158 | 158.0.8127.37 | Hosted macOS 26.7.2 arm64, installed Chrome, headed | [Complete](chrome/158.0.8127.37/macos-arm64/) |
 | Chrome 159 | 159.0.8154.59 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, installed Chrome, headed | [Complete](chrome/159.0.8154.59/windows-x64/) |
 | Brave 157 | 157.1.99.57 | Windows 11 25H2 10.0.26200.9711 x64, Brave 1.99.57 release archive, headless | [Complete](brave/157.1.99.57/windows-x64/) |
@@ -48,12 +49,30 @@ on every probe layer.
 The Chrome 157 rows came from Chrome for Testing, which names only `Chromium`
 in `sec-ch-ua`. Their catalog rows name `Google Chrome` as well, in the order
 Chromium builds for major version 157: the greasey brand, the product, then
-`Chromium`. No installed Chrome 157 was captured. The order is the one the
-Brave 157 and Edge 157 captures here show, and Chromium derives it from the
-major version alone (`GenerateBrandVersionList` in
-`components/embedder_support/user_agent_utils.cc`); every brand list in the
-catalog follows that rule. Verifying a `chrome-157-*` selector against these
-samples therefore reports the two brand lists as differences.
+`Chromium`. Chromium derives the order from the major version alone
+(`GenerateBrandVersionList` in
+`components/embedder_support/user_agent_utils.cc`), and every brand list in
+the catalog follows that rule. Verifying a `chrome-157-*` selector against the
+Chrome for Testing samples therefore reports the two brand lists as
+differences.
+
+Stable Chrome 157 sends the lists the catalog rows hold. The stable samples
+below were captured headed:
+
+| Catalog selector | Stable build | Source | Observed `sec-ch-ua` |
+| --- | --- | --- | --- |
+| `chrome-157-macos` | [157.0.8103.79](chrome/157.0.8103.79/headed-stable-macos-arm64/) | Google's update service | `"Not-A.Brand";v="99", "Google Chrome";v="157", "Chromium";v="157"` |
+
+The macOS samples match the release-configuration Chrome for Testing samples
+of 157.0.8103.78 on every startup layer and in the order of every request
+field list. Four values differ: the two brand lists, which now name
+`Google Chrome`; `sec-ch-ua-full-version`, which carries the later patch
+build; and `sec-ch-ua-platform-version`, which is the capture host's. Google's
+update service serves 157.0.8103.79 for macOS and does not serve
+157.0.8103.78, so the row's own patch build is unobserved as stable Chrome on
+macOS. The capture ran on a local Mac, not a hosted runner; its
+`provenance.json` records the host's macOS version in place of a runner
+image, and the bundle's signature and notarization.
 
 The hosted `pinned-headed` job staged the same builds from their vendors'
 hosts and captured them headed. The Chrome for Testing 157, Brave 157,
@@ -63,12 +82,11 @@ directory has a `provenance.json` with the package URL and SHA-256, the
 browser executable's SHA-256 and the runner image.
 [Headed pinned capture](https://github.com/bywayhq/phantom/actions/runs/52449661638)
 
-Google publishes no archive of stable Chrome 158.0.8127.89, so the headed
-Chrome 158 row is Chrome for Testing of that build. It matches the headless
-stable row on every startup layer and in the order of every request field
-list. Only `sec-ch-ua` and `sec-ch-ua-full-version-list` differ, because
-Chrome for Testing names no `Google Chrome` brand. The stable build's headed
-behavior on Windows is still unobserved.
+The headed Chrome 158 row is Chrome for Testing of build 158.0.8127.89. It
+matches the headless stable row on every startup layer and in the order of
+every request field list. Only `sec-ch-ua` and `sec-ch-ua-full-version-list`
+differ, because Chrome for Testing names no `Google Chrome` brand. The stable
+build's headed behavior on Windows is still unobserved.
 
 Headed Chrome for Testing 157 with its testing field trials opened no
 connection on the hosted Windows runner in two attempts, so Windows has a
@@ -170,7 +188,10 @@ uv run --no-project --python 3.12 --with-requirements scripts/requirements.txt \
 
 Verify the retained bytes using [artifacts.sha256](artifacts.sha256) from this
 directory. The original per-run launch arguments are in each snapshot.
-Browser packages came from the vendor archives.
+Browser packages came from the vendor archives. Each stable Chrome
+directory names its package URL and SHA-256 in `provenance.json`;
+[Capture tools](../../../scripts/capture/README.md#stable-chrome-packages)
+describes the sources.
 [Chrome for Testing](https://googlechromelabs.github.io/chrome-for-testing/)
 [Brave 1.99.57](https://github.com/brave/brave-browser/releases/tag/v1.99.57)
 [Opera 139 changelog](https://blogs.opera.com/desktop/changelog-for-139/)

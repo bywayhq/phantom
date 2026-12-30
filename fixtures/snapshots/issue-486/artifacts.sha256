@@ -108,3 +108,11 @@ dbf374b9ce7d145d82529ed7ff6fd235accb07dd4966de34bdc930c6a6350a45  opera/139.0.60
 2bacb7cbb742e41a13000897b135244b2c4cebc0d5e2e2d12e5dbdeb55927a58  opera/139.0.6053.38/headed-windows-x64/snapshot-1.txt
 f444156201c76d17c9a126393a7d0069f0080578629ca7652b904353afbe90ec  opera/139.0.6053.38/headed-windows-x64/snapshot-2.txt
 c7a0732f634ae424823b19c95a03b84a827f75432352d834b077014a8348d6d9  opera/139.0.6053.38/headed-windows-x64/snapshot-3.txt
+cc7943b501182c9f7598fd0ae0071993f81555116c3cf8b4e2ca1b69d711a476  chrome/157.0.8103.79/headed-stable-macos-arm64/matrix-work/logs/snapshot-chrome.1.log
+739ab28df0d57d97682dc8f49895c6bf0322730e2204170cd3ae88faf1f64690  chrome/157.0.8103.79/headed-stable-macos-arm64/matrix.json
+3d38f2cb14478a8183fba8829d82be19c4ae87061d1c50fc30b6006fc14d9f4f  chrome/157.0.8103.79/headed-stable-macos-arm64/probe.log
+e39f8d2254224765bd27e4d594d3863acb6c0ffbddae9b0584f4791f60e90458  chrome/157.0.8103.79/headed-stable-macos-arm64/provenance.json
+c75eafb16ffbdb8756ac948b363ce4e8f6b36cfbe6b23068503a58eb4040743c  chrome/157.0.8103.79/headed-stable-macos-arm64/report.json
+4f2af7d390b310ae1f05472ba780e4e3ccc568786ca7d633f6cdfb51f4e9914f  chrome/157.0.8103.79/headed-stable-macos-arm64/samples/snapshot-1.txt
+b1ad3031326f152dbab1e1c271d81b29a892087229ece3c0cb438cabf9ef93c1  chrome/157.0.8103.79/headed-stable-macos-arm64/samples/snapshot-2.txt
+04da9ad8030a794a4c715741ca9826a3684ab8645ec0681d8c0287845415ba2d  chrome/157.0.8103.79/headed-stable-macos-arm64/samples/snapshot-3.txt

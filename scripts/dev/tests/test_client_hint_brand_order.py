@@ -65,9 +65,9 @@ class BrandOrderTests(unittest.TestCase):
         self.assertGreater(checked, 40)
 
     def test_chrome_157_rows_name_the_installed_browser(self):
-        # These rows were captured from Chrome for Testing, which names only
-        # `Chromium`. Their lists are the ones Chrome 157 builds, in the order
-        # the Brave 157 and Edge 157 captures show for this major version.
+        # The rows' transport samples are Chrome for Testing, which names only
+        # `Chromium`. Stable Chrome 157 sends these lists; the capture tests
+        # compare them with the retained stable samples.
         for platform in ("windows", "linux", "macos"):
             identifier = f"chrome_{platform}_157_client_hints"
             self.assertEqual(
