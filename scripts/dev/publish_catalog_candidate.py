@@ -31,6 +31,10 @@ CHANGED = (
         )
     ),
 )
+COMPARISON = {
+    "peer_snapshot": "peer-snapshot.txt",
+    "resolved_profile": "resolved-profile.json",
+}
 AUTH = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 
 
@@ -61,7 +65,8 @@ def existing_pr(branch, repository):
     )
 
 
-def publish(directory, base, repository):
+def checked(directory):
+    """Read a plan and its verification; refuse all but a matching new row."""
     plan, _ = document(directory / "plan.json")
     verification, _ = document(directory / "verification.json")
     key = plan["evidence_key"]
@@ -77,22 +82,65 @@ def publish(directory, base, repository):
         raise ValueError(
             "compiled candidate did not pass the controlled peer comparison"
         )
+    return plan, verification
+
+
+def checked_receipt(directory, plan, verification):
+    """Check the staged receipt and the comparison files against the plan."""
+    retained = FIXTURES / plan["evidence_key"]
+    receipt, _ = document(retained / "candidate.json")
+    if receipt != plan:
+        raise ValueError("plan differs from retained candidate")
+    for key_name, filename in COMPARISON.items():
+        digest = hashlib.sha256((directory / filename).read_bytes()).hexdigest()
+        if verification[key_name]["sha256"] != digest:
+            raise ValueError(f"{filename} digest differs from verification")
+    return retained, receipt
+
+
+def retain(directory, plan, repository):
+    """Put the comparison and a guide beside a staged candidate's evidence."""
+    retained = FIXTURES / plan["evidence_key"]
+    platform = selector_platform(plan["selector"])
+    shutil.copyfile(directory / "verification.json", retained / "verification.json")
+    for filename in COMPARISON.values():
+        shutil.copyfile(directory / filename, retained / filename)
+    source = plan.get("source") or {}
+    run_id = str(source.get("run_id", ""))
+    capture_run = (
+        f"[Hosted capture](https://github.com/{repository}/actions/runs/{run_id}). "
+        f"To repeat its workflow inputs, run `gh run rerun {run_id} --repo {repository}`.\n\n"
+        if re.fullmatch(r"[0-9]+", run_id)
+        else ""
+    )
+    (retained / "README.md").write_text(
+        f"# Chrome {plan['build']} on {platform.label}\n\n"
+        "The [probe report](report.json) identifies the browser executable, "
+        "runner and sample digests. The [capture manifest](matrix.json) records "
+        "the launch settings.\n\n"
+        f"{capture_run}"
+        "From the repository root, install the Python wheel built from this "
+        "catalog and the dependencies in `scripts/requirements.txt`. Compare "
+        "the installed profile against the three retained browser samples.\n\n"
+        "```sh\n"
+        "python -m scripts.dev.verify_catalog_candidate \\\n"
+        f"  {retained.as_posix()}/report.json \\\n"
+        "  target/catalog-verification\n"
+        "```\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return retained
+
+
+def publish(directory, base, repository):
+    plan, verification = checked(directory)
+    key = plan["evidence_key"]
     branch = f"automation/catalog/{key}"
     if duplicate := existing_pr(branch, repository):
         return duplicate
 
-    retained = FIXTURES / key
-    receipt, _ = document(retained / "candidate.json")
-    if receipt != plan:
-        raise ValueError("plan differs from retained candidate")
-    files = {
-        "peer_snapshot": "peer-snapshot.txt",
-        "resolved_profile": "resolved-profile.json",
-    }
-    for key_name, filename in files.items():
-        digest = hashlib.sha256((directory / filename).read_bytes()).hexdigest()
-        if verification[key_name]["sha256"] != digest:
-            raise ValueError(f"{filename} digest differs from verification")
+    retained, receipt = checked_receipt(directory, plan, verification)
     platform = selector_platform(plan["selector"])
     verification_path = retained / "verification.json"
     ref = f"refs/heads/{branch}"
@@ -117,34 +165,7 @@ def publish(directory, base, repository):
                 "the existing candidate branch has a different comparison receipt"
             )
     else:
-        shutil.copyfile(directory / "verification.json", verification_path)
-        for filename in files.values():
-            shutil.copyfile(directory / filename, retained / filename)
-        source = plan.get("source") or {}
-        run_id = str(source.get("run_id", ""))
-        capture_run = (
-            f"[Hosted capture](https://github.com/{repository}/actions/runs/{run_id}). "
-            f"To repeat its workflow inputs, run `gh run rerun {run_id} --repo {repository}`.\n\n"
-            if re.fullmatch(r"[0-9]+", run_id)
-            else ""
-        )
-        (retained / "README.md").write_text(
-            f"# Chrome {plan['build']} on {platform.label}\n\n"
-            "The [probe report](report.json) identifies the browser executable, "
-            "runner and sample digests. The [capture manifest](matrix.json) records "
-            "the launch settings.\n\n"
-            f"{capture_run}"
-            "From the repository root, install the Python wheel built from this "
-            "catalog and the dependencies in `scripts/requirements.txt`. Compare "
-            "the installed profile against the three retained browser samples.\n\n"
-            "```sh\n"
-            "python -m scripts.dev.verify_catalog_candidate \\\n"
-            f"  {retained.as_posix()}/report.json \\\n"
-            "  target/catalog-verification\n"
-            "```\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+        retain(directory, plan, repository)
         run("git", "add", "--", *map(str, CHANGED), str(retained))
         run(
             "git",
@@ -242,8 +263,19 @@ def main():
     parser.add_argument("verification", type=Path)
     parser.add_argument("base")
     parser.add_argument("repository")
+    parser.add_argument(
+        "--retain-only",
+        action="store_true",
+        help="write the comparison and guide beside the staged evidence, "
+        "without a commit, a push or a draft",
+    )
     args = parser.parse_args()
     try:
+        if args.retain_only:
+            plan, verification = checked(args.verification)
+            checked_receipt(args.verification, plan, verification)
+            print(retain(args.verification, plan, args.repository))
+            return
         url = publish(args.verification, args.base, args.repository)
         print(url, flush=True)
         print(attached_ci(url, args.repository))
