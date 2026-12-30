@@ -47,6 +47,9 @@ is `ubuntu-24.04.5`. The planner refuses a label it does not recognise.
 | Windows x64 | `chrome-159-windows` | `chrome_windows_<digest>_hints`, `chrome_windows_<digest>_navigation` | `chrome-156-windows` |
 | Linux x64 | `chrome-159-linux` | `chrome_linux_<digest>_hints`, `chrome_linux_<digest>_navigation` | `chrome-156-linux` |
 
+The same jobs propose Edge, Brave and Opera rows on Windows x64; see
+[Edge, Brave and Opera](#edge-brave-and-opera).
+
 A capture's follow-up navigation normally arrives on HTTP/3. Chrome sends it
 on a new HTTP/2 connection instead when its HTTP/3 connection is not ready,
 and the capture then repeats the navigation on HTTP/3. A sample from such a
@@ -135,6 +138,8 @@ runner's installed Chrome against the Windows baseline and attach the same
 artifact. The hosted Chrome and Edge captures run headed.
 The `chrome-linux` input, and the weekly schedule, do the same for the Ubuntu
 runner's installed Chrome; see [Linux probe](#linux-probe).
+The `family-windows` input captures Edge, Brave and Opera; see
+[Edge, Brave and Opera](#edge-brave-and-opera).
 The `catalog-candidate`, `catalog-candidate-windows` and
 `catalog-candidate-linux` inputs plan and verify a candidate from the retained
 macOS, Windows or Linux report without a new capture. The Linux report is the
@@ -228,6 +233,85 @@ To move the baseline to a later build:
 A new row takes its reusable components from `chrome-156-linux`. The row of
 the baseline build must compose the same components for the layers a
 candidate reuses; a catalog candidate test checks this for every platform.
+
+### Edge, Brave and Opera
+
+The `family-windows` input, and the weekly schedule, capture three headed
+samples each of Edge, Brave and Opera on a Windows runner. Each browser is
+one leg of a matrix job with its own baseline, artifact, candidate job,
+verification record and draft:
+
+| Browser | Build captured | Baseline | New rows are based on |
+| --- | --- | --- | --- |
+| Edge | The build the runner image carries | `baselines/edge-windows-x64.json`, Edge 157.0.4341.60 | `edge-157-windows` |
+| Brave | Brave's current release build, staged at run time | `baselines/brave-windows-x64.json`, Brave 158.1.100.59 | `brave-158-windows` |
+| Opera | Opera's newest stable build, staged at run time | `baselines/opera-windows-x64.json`, Opera 139.0.6053.38 | `opera-139-windows` |
+
+Each baseline pins the retained headed samples of that build under
+[`fixtures/snapshots/issue-486/`](../../fixtures/snapshots/issue-486/). The
+planner compares a capture only with its own browser's baseline, and a new
+row takes its components from that browser's own row: Edge and Brave rows
+keep `edge_154_tcp_tls` and `brave_154_tcp_tls`, which request no trust
+anchor identifiers, and a Brave template keeps `Sec-GPC` and Brave's `Accept`
+value. Selectors, identifiers and component names follow the browser:
+`edge-159-windows`, `edge/<build>/windows-server-2025-26100/r1`,
+`edge_windows_<digest>_hints` and `edge_windows_<digest>_navigation`.
+
+The capture tool labels each sample with the browser it was told to start.
+The planner also reads the `sec-ch-ua` list the browser sent. It refuses a
+capture whose list names another browser of the family, and an Edge, Brave
+or Opera capture whose list does not name `Microsoft Edge`, `Brave` or
+`Opera`. A Chrome executable started as `edge` therefore never plans an Edge
+row. The row's brand lists are the captured ones.
+
+Each artifact, `<browser>-probe-windows-x64-<run>-<attempt>`, holds
+`report.json`, `matrix.json`, `samples/`, `matrix-work/logs/`, `probe.log`
+and `provenance.json`. The candidate artifact is
+`catalog-candidate-<browser>-windows-x64-<run>-<attempt>`.
+
+#### Where each build comes from
+
+Edge is part of the Windows runner image, so the job captures
+`C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe` as it is.
+The image can be behind Microsoft's stable channel.
+
+Brave and Opera are not in the image. The job asks the vendor which build is
+current, downloads that package, and runs the browser from the unpacked
+files without installing it. `vendor_stable.py` names the build:
+
+```sh
+python -m scripts.capture.vendor_stable brave windows-x64
+```
+
+| Browser | Version | Package and SHA-256 |
+| --- | --- | --- |
+| Brave | `https://versions.brave.com/latest/release-windows-x64.version` | `brave-v<version>-win32-x64.zip` and its `.sha256` file, both assets of the `v<version>` release of `brave/brave-browser` on GitHub |
+| Opera | The newest build listed at `https://get.opera.com/pub/opera/desktop/` | `<build>/win/Opera_<build>_Setup_x64.exe` and its `.sha256sum` file in that directory |
+
+The tool reads only those hosts, over HTTPS, with urllib's default request
+headers. It prints the version, the package URL and SHA-256, and the URL and
+SHA-256 of each index document it read. If Opera's newest build has no
+Windows installer yet, the lookup fails; it never takes an older build.
+
+What the job trusts, and what it checks:
+
+- The version and the digest come from the vendor's host over TLS. Neither
+  index is signed in a way the job checks. Brave also publishes a PGP
+  signature of each digest file (`.sha256.asc`); the job does not check it,
+  because it pins no Brave release key.
+- The downloaded package must have the SHA-256 the index names.
+- The browser executable must carry a valid Authenticode signature whose
+  certificate subject names the vendor: `O=Microsoft Corporation`,
+  `O="Brave Software, Inc."` or `O=Opera Norway AS`. This is the check that
+  does not depend on the index: a package from another party fails it.
+- The executable's product version must be the version the index named.
+  Brave's product version is its Chromium major version followed by Brave's
+  own version, such as `159.1.101.68` for Brave 1.101.68.
+- The executable must have the same SHA-256 after the capture as before.
+
+`provenance.json` records the package URL, version and SHA-256, the index
+documents, both signatures and signers, the executable's SHA-256 and the
+runner image. A candidate's `browser_sha256` is the executable's digest.
 
 ### Stable Chrome packages
 

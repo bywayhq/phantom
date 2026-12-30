@@ -1,10 +1,18 @@
-name: Catalog candidate (Chrome)
+name: Catalog candidate
 
-# Called by capture-drift.yml once for each platform, so one platform's
+# Called by capture-drift.yml once for each browser and platform, so one
 # candidate never waits for or fails with another's.
 on:
   workflow_call:
     inputs:
+      browser:
+        description: Probe browser name of the capture, such as edge
+        type: string
+        default: chrome
+      skip:
+        description: The capture did not produce a report this run; do nothing
+        type: boolean
+        default: false
       platform:
         description: Probe platform key of the capture, such as windows-x64
         type: string
@@ -34,7 +42,8 @@ permissions:
 
 jobs:
   candidate:
-    name: Generate and verify (${{ inputs.platform }})
+    if: ${{ !inputs.skip }}
+    name: Generate and verify (${{ inputs.browser != 'chrome' && format('{0} ', inputs.browser) || '' }}${{ inputs.platform }})
     # The comparison is between the bytes the installed library sends to a
     # loopback peer and the browser samples, so it does not need the
     # captured platform's runner. macOS arm64 candidates stay on macOS, as
@@ -56,7 +65,7 @@ jobs:
         with:
           artifact-ids: ${{ inputs.artifact }}
           path: target/catalog-source
-      - name: Resolve the proposed Chrome row
+      - name: Resolve the proposed catalog row
         id: plan
         env:
           ARTIFACT: ${{ inputs.artifact }}
@@ -96,7 +105,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: catalog-candidate-${{ inputs.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # Chrome's artifact keeps the name it had before other browsers.
+          name: catalog-candidate-${{ inputs.browser != 'chrome' && format('{0}-', inputs.browser) || '' }}${{ inputs.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: target/catalog-verification/
           if-no-files-found: warn
       - name: Publish a draft for human review
@@ -113,7 +123,7 @@ jobs:
             exit 1
           fi
           python -m scripts.dev.publish_catalog_candidate target/catalog-verification "$BASE_BRANCH" "$REPOSITORY"
-      - name: Remember verified Chrome build
+      - name: Remember verified build
         if: github.event_name == 'schedule' && inputs.verified-key != ''
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

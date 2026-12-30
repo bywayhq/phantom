@@ -23,6 +23,7 @@ on:
           - chrome
           - chrome-windows
           - chrome-linux
+          - family-windows
           - edge-157
           - pinned-headed
           - sweep
@@ -90,6 +91,11 @@ jobs:
           python -m scripts.capture.probe --baseline scripts/capture/baselines/chrome-linux-x64.json \
             --platform linux-x64 --output target/capture-replay/linux.json replay \
             fixtures/snapshots/issue-486/chrome/158.0.8127.88/headed-linux-x64/snapshot-*.txt
+          for row in edge/157.0.4341.60 brave/158.1.100.59 opera/139.0.6053.38; do
+            python -m scripts.capture.probe --baseline "scripts/capture/baselines/${row%%/*}-windows-x64.json" \
+              --platform windows-x64 --output "target/capture-replay/${row%%/*}-windows.json" replay \
+              "fixtures/snapshots/issue-486/$row/headed-windows-x64"/snapshot-*.txt
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -490,6 +496,200 @@ jobs:
           path: ${{ runner.temp }}/c/
           if-no-files-found: warn
           retention-days: 14
+
+  family-windows:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'family-windows') ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    # A matrix job keeps one value for each output name, so each browser
+    # writes an output of its own name: a JSON object with `captured`,
+    # `artifact` and `version`.
+    outputs:
+      edge: ${{ steps.result.outputs.edge }}
+      brave: ${{ steps.result.outputs.brave }}
+      opera: ${{ steps.result.outputs.opera }}
+    name: ${{ matrix.browser }} wire probe (Windows x64)
+    runs-on: windows-2025
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # `installed` is the build the runner image carries. `vendor` is the
+        # vendor's current stable package, named at run time by
+        # scripts/capture/vendor_stable.py and run from its unpacked files.
+        # `signer` must appear in the subject of the certificate that signed
+        # the browser executable.
+        include:
+          - browser: edge
+            source: installed
+            executable: Microsoft/Edge/Application/msedge.exe
+            signer: O=Microsoft Corporation
+          - browser: brave
+            source: vendor
+            executable: brave.exe
+            signer: O="Brave Software, Inc."
+          - browser: opera
+            source: vendor
+            executable: opera.exe
+            signer: O=Opera Norway AS
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12.10"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Identify or stage the browser and prepare capture
+        id: browser
+        shell: pwsh
+        env:
+          BROWSER: ${{ matrix.browser }}
+          BROWSER_SOURCE: ${{ matrix.source }}
+          BROWSER_EXECUTABLE: ${{ matrix.executable }}
+          BROWSER_SIGNER: ${{ matrix.signer }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = (New-Item -ItemType Directory -Force target/capture-drift).FullName
+          $record = [ordered]@{
+            source_sha = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            run_attempt = $env:GITHUB_RUN_ATTEMPT
+            image_os = $env:ImageOS
+            image_version = $env:ImageVersion
+            browser = $env:BROWSER
+            browser_source = $env:BROWSER_SOURCE
+          }
+          $version = $null
+          if ($env:BROWSER_SOURCE -eq 'installed') {
+            $browser = Join-Path ${env:ProgramFiles(x86)} $env:BROWSER_EXECUTABLE
+          } else {
+            $stable = python -m scripts.capture.vendor_stable $env:BROWSER windows-x64 | Out-String | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw "Stable package lookup exited $LASTEXITCODE" }
+            $version = $stable.version
+            $stage = (New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP 'p')).FullName
+            $package = Join-Path $stage ([IO.Path]::GetFileName(([uri]$stable.package_url).AbsolutePath))
+            curl.exe --fail --silent --show-error --location --max-time 600 --output $package $stable.package_url
+            if ($LASTEXITCODE -ne 0) { throw "Package download exited $LASTEXITCODE" }
+            $hash = (Get-FileHash -LiteralPath $package).Hash.ToLowerInvariant()
+            if ($hash -ne $stable.package_sha256) { throw "Package SHA-256 is $hash, the index names $($stable.package_sha256)" }
+            $packageSignature = Get-AuthenticodeSignature -LiteralPath $package
+            $root = Join-Path $stage 'b'
+            7z x -y "-o$root" $package > "$output/extract.log"
+            if ($LASTEXITCODE -ne 0) { throw "Package extraction exited $LASTEXITCODE" }
+            $browser = Join-Path $root $env:BROWSER_EXECUTABLE
+            $record.package_version = $version
+            $record.package_url = $stable.package_url
+            $record.package_sha256 = $hash
+            $record.package_index = $stable.index
+            $record.package_signature = "$($packageSignature.Status)"
+            $record.package_signer = $packageSignature.SignerCertificate.Subject
+          }
+          $build = (Get-Item -LiteralPath $browser).VersionInfo.ProductVersion
+          if ($build -notmatch '^[0-9]+(\.[0-9]+){3}$') { throw "Unexpected $env:BROWSER build $build" }
+          # Brave's build is its Chromium major version, then its own version.
+          if ($version -and $build -ne $version -and -not $build.EndsWith(".$version")) {
+            throw "The index names $version, but the package holds $build"
+          }
+          $signature = Get-AuthenticodeSignature -LiteralPath $browser
+          if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate.Subject.Contains($env:BROWSER_SIGNER)) {
+            throw "Browser signature is $($signature.Status), signed by $($signature.SignerCertificate.Subject)"
+          }
+          $os = Get-CimInstance Win32_OperatingSystem
+          $revision = Get-ItemPropertyValue 'HKLM:/SOFTWARE/Microsoft/Windows NT/CurrentVersion' UBR
+          $label = "$($os.Caption) $($os.Version).$revision x64"
+          Write-Output "$env:BROWSER $build on $label"
+          "version=$build" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "path=$browser" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          $record.operating_system = $label
+          $record.browser_build = $build
+          $record.browser_executable = $env:BROWSER_EXECUTABLE
+          $record.browser_sha256 = (Get-FileHash -LiteralPath $browser).Hash.ToLowerInvariant()
+          $record.browser_signature = "$($signature.Status)"
+          $record.browser_signer = $signature.SignerCertificate.Subject
+          $record | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath "$output/provenance.json" -Encoding utf8NoBOM
+          $browsers = [ordered]@{}
+          $browsers[$env:BROWSER] = [ordered]@{ path = $browser; version = $build }
+          # Catalog templates come from a headed browser.
+          $manifest = [ordered]@{
+            operating_system = $label
+            repeat = 3
+            browsers = $browsers
+            captures = @([ordered]@{
+              tool = 'snapshot'
+              browsers = @($env:BROWSER)
+              output_dir = 'samples'
+              args = @('--headful', '--allow-partial', '--run-timeout', '30')
+            })
+          }
+          $manifest | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath "$output/matrix.json" -Encoding utf8NoBOM
+
+      - name: Look up completed verification for this build
+        if: github.event_name == 'schedule'
+        id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/catalog-verification/verification.json
+          lookup-only: true
+          # The catalog job saves this key on a Linux runner.
+          enableCrossOsArchive: true
+          key: ${{ matrix.browser }}-windows-x64-v1-${{ steps.browser.outputs.version }}
+
+      - name: Capture three samples for this build
+        id: capture
+        if: steps.seen.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          BROWSER: ${{ matrix.browser }}
+          BROWSER_PATH: ${{ steps.browser.outputs.path }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $output = 'target/capture-drift'
+          $before = (Get-FileHash -LiteralPath $env:BROWSER_PATH).Hash
+          python -m scripts.capture.probe `
+            --baseline "scripts/capture/baselines/$env:BROWSER-windows-x64.json" `
+            --platform windows-x64 --output "$output/report.json" `
+            capture "$output/matrix.json" --work-dir "$output/matrix-work" 2>&1 |
+            Tee-Object -FilePath "$output/probe.log"
+          if ($LASTEXITCODE -ne 0) { throw "$env:BROWSER probe exited $LASTEXITCODE" }
+          # An installed browser can update itself while the job runs.
+          if ((Get-FileHash -LiteralPath $env:BROWSER_PATH).Hash -ne $before) {
+            throw 'The browser changed during capture'
+          }
+
+      - name: Retain probe report and raw samples
+        id: evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.browser }}-probe-windows-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/capture-drift/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Report this browser's capture to the candidate job
+        id: result
+        if: always()
+        shell: pwsh
+        env:
+          BROWSER: ${{ matrix.browser }}
+          CAPTURED: ${{ steps.capture.outcome == 'success' }}
+          ARTIFACT: ${{ steps.evidence.outputs.artifact-id }}
+          VERSION: ${{ steps.browser.outputs.version }}
+        run: |
+          $result = [ordered]@{
+            captured = $env:CAPTURED -eq 'true'
+            artifact = "$env:ARTIFACT"
+            version = "$env:VERSION"
+          } | ConvertTo-Json -Compress
+          "$env:BROWSER=$result" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
   edge:
     if: github.event_name == 'workflow_dispatch' && inputs.probe == 'edge-157'
@@ -1010,5 +1210,27 @@ jobs:
       artifact: ${{ needs.chrome-linux.outputs.artifact }}
       retained-report: fixtures/snapshots/issue-486/chrome/159.0.8154.112/linux-x64/report.json
       verified-key: chrome-linux-x64-v1-${{ needs.chrome-linux.outputs.version }}
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+
+  catalog-family-windows:
+    needs: family-windows
+    # One candidate for each browser. A browser whose capture did not run or
+    # did not succeed is skipped inside the called workflow, so the others
+    # still plan, verify and publish.
+    if: always() && !cancelled() && needs.family-windows.result != 'skipped'
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [edge, brave, opera]
+    name: ${{ matrix.browser }} catalog candidate (Windows x64)
+    uses: ./.github/workflows/catalog-candidate.yml
+    with:
+      browser: ${{ matrix.browser }}
+      platform: windows-x64
+      skip: ${{ fromJSON(needs.family-windows.outputs[matrix.browser] || '{"captured":false}').captured != true }}
+      artifact: ${{ fromJSON(needs.family-windows.outputs[matrix.browser] || '{"artifact":""}').artifact }}
+      verified-key: ${{ matrix.browser }}-windows-x64-v1-${{ fromJSON(needs.family-windows.outputs[matrix.browser] || '{"version":""}').version }}
+      cross-os-cache: true
     secrets:
       PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
