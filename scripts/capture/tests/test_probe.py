@@ -5,8 +5,9 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from scripts.capture import probe, snapshot, snapshot_compare
+from scripts.capture import probe, run_matrix, snapshot, snapshot_compare
 
 ROOT = Path(__file__).resolve().parents[3]
 BASELINE = ROOT / "scripts/capture/baselines/chrome-windows-x64.json"
@@ -191,3 +192,108 @@ class LinuxBaselineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BrowserDigestTests(unittest.TestCase):
+    """A capture started through a launcher script records the real binary."""
+
+    def capture(self, *, binary):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        directory = Path(scratch.name).resolve()
+        launcher = directory / "google-chrome"
+        launcher.write_bytes(b'#!/bin/sh\nexec "$(dirname "$0")/chrome" "$@"\n')
+        executable = directory / "chrome"
+        executable.write_bytes(b"\x7fELF browser")
+        manifest = directory / "matrix.json"
+        manifest.write_text(
+            json.dumps(
+                {
+                    "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+                    "repeat": 3,
+                    "browsers": {
+                        "chrome": {"path": str(launcher), "version": "159.0.8154.112"}
+                    },
+                    "captures": [
+                        {
+                            "tool": "snapshot",
+                            "browsers": ["chrome"],
+                            "output_dir": "samples",
+                            "args": ["--headful"],
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        def not_run(jobs, **_):
+            return [run_matrix.JobResult(jobs[0], "failed")], 0.0
+
+        with patch.object(run_matrix, "run_manifest", not_run):
+            _, capture, failure = probe.capture_series(
+                manifest,
+                "chrome",
+                directory / "m",
+                directory,
+                executable if binary else None,
+            )
+        self.assertEqual(failure, "matrix snapshot job failed")
+        digests = {
+            "launcher": hashlib.sha256(launcher.read_bytes()).hexdigest(),
+            "binary": hashlib.sha256(executable.read_bytes()).hexdigest(),
+        }
+        return capture, digests
+
+    def test_named_binary_is_the_browser_digest_and_the_launcher_is_kept(self):
+        capture, digests = self.capture(binary=True)
+        self.assertEqual(
+            capture["browser_artifact"],
+            {"path": "chrome", "sha256": digests["binary"], "error": None},
+        )
+        self.assertEqual(
+            capture["browser_launcher_artifact"],
+            {"path": "google-chrome", "sha256": digests["launcher"], "error": None},
+        )
+        # The capture still starts the path the manifest names.
+        self.assertIn("google-chrome", " ".join(capture["arguments"]))
+
+    def test_without_a_named_binary_the_started_path_is_the_browser_digest(self):
+        capture, digests = self.capture(binary=False)
+        self.assertEqual(
+            capture["browser_artifact"],
+            {"path": "google-chrome", "sha256": digests["launcher"], "error": None},
+        )
+        self.assertNotIn("browser_launcher_artifact", capture)
+
+    def test_unreadable_named_binary_stops_the_capture(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            manifest = root / "matrix.json"
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+                        "repeat": 3,
+                        "browsers": {
+                            "chrome": {"path": str(root / "x"), "version": "1.2.3.4"}
+                        },
+                        "captures": [
+                            {
+                                "tool": "snapshot",
+                                "browsers": ["chrome"],
+                                "output_dir": "samples",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with (
+                patch.object(run_matrix, "run_manifest") as run,
+                self.assertRaisesRegex(ValueError, "cannot read the browser binary"),
+            ):
+                probe.capture_series(
+                    manifest, "chrome", root / "m", root, root / "absent"
+                )
+            run.assert_not_called()

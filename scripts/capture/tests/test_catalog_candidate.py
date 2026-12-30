@@ -159,7 +159,13 @@ def linux_capture(test, build=None):
         output_dir=directory,
         capture={
             "manifest_artifact": manifest,
+            # The probe is given the binary that the package's launcher runs.
             "browser_artifact": {
+                "path": provenance["browser_binary"],
+                "sha256": provenance["browser_binary_sha256"],
+                "error": None,
+            },
+            "browser_launcher_artifact": {
                 "path": provenance["browser_launcher"],
                 "sha256": provenance["browser_launcher_sha256"],
                 "error": None,
@@ -864,6 +870,12 @@ class CatalogCandidateTests(unittest.TestCase):
         )
         self.assertEqual((row["changed"], row["reused"]), ([], []))
         self.assertEqual(set(row["observations"].values()), {"match"})
+        provenance = json.loads((LINUX_SAMPLES / "provenance.json").read_bytes())
+        # The Chrome binary identifies the browser, not the launcher script.
+        self.assertEqual(row["browser_sha256"], provenance["browser_binary_sha256"])
+        self.assertNotEqual(
+            row["browser_sha256"], provenance["browser_launcher_sha256"]
+        )
         before = read_catalog(ROOT / catalog_candidate.CATALOG)
         catalog_candidate.stage(row, samples, report)
         self.assertEqual(read_catalog(ROOT / catalog_candidate.CATALOG), before)

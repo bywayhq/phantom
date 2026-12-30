@@ -361,7 +361,13 @@ def build_report(
     }
 
 
-def capture_series(manifest: Path, browser: str, work_dir: Path, relative_to: Path):
+def capture_series(
+    manifest: Path,
+    browser: str,
+    work_dir: Path,
+    relative_to: Path,
+    browser_binary: Path | None = None,
+):
     manifest = manifest.resolve()
     raw = Artifact(manifest)
     jobs = run_matrix.expand_manifest(
@@ -380,8 +386,17 @@ def capture_series(manifest: Path, browser: str, work_dir: Path, relative_to: Pa
         raise ValueError(f"probe allows at most {MAX_SAMPLES} samples")
     if any(path.exists() for path in job.outputs):
         raise ValueError("probe requires a fresh snapshot output directory")
-    binary = Artifact(Path(job.browser.path))
-    binary.hash_file()
+    # The manifest names the path the capture starts. When that is a launcher
+    # script, `browser_binary` names the executable the script runs, and the
+    # report's browser digest is that executable's.
+    started = Artifact(Path(job.browser.path))
+    started.hash_file()
+    binary = started
+    if browser_binary is not None:
+        binary = Artifact(browser_binary.resolve())
+        binary.hash_file()
+        if binary.error:
+            raise ValueError(f"cannot read the browser binary: {binary.error}")
     results, wall = run_matrix.run_manifest(
         jobs, work_dir=work_dir, limit=1, retries=0, force=True
     )
@@ -391,6 +406,8 @@ def capture_series(manifest: Path, browser: str, work_dir: Path, relative_to: Pa
     )
     capture["manifest_artifact"] = raw.describe(relative_to)
     capture["browser_artifact"] = binary.describe(relative_to)
+    if browser_binary is not None:
+        capture["browser_launcher_artifact"] = started.describe(relative_to)
     capture["arguments"] = job.command(sys.executable)
     capture["hosted_runner"] = {
         field: os.environ.get(variable)
@@ -429,6 +446,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     capture = modes.add_parser("capture", help="run one snapshot matrix job")
     capture.add_argument("manifest", type=Path)
     capture.add_argument("--work-dir", type=Path, required=True)
+    capture.add_argument(
+        "--browser-binary",
+        type=Path,
+        help="executable that the manifest's browser path starts, when that "
+        "path is a launcher script; the report records this file's digest",
+    )
     args = parser.parse_args(argv)
     output_dir = args.output.resolve().parent
     try:
@@ -438,7 +461,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         error = None
         if args.mode == "capture":
             series, details, error = capture_series(
-                args.manifest, browser, args.work_dir.resolve(), output_dir
+                args.manifest,
+                browser,
+                args.work_dir.resolve(),
+                output_dir,
+                args.browser_binary,
             )
         else:
             if len(args.samples) > MAX_SAMPLES or len(

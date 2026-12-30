@@ -38,6 +38,17 @@ on:
         description: Disable the compiled-in Chrome testing field trials
         type: boolean
         default: false
+      linux_chrome_deb_version:
+        description: >-
+          chrome-linux only: google-chrome-stable package version to install
+          from Google's pool first, such as 159.0.8154.112-1. Empty keeps the
+          runner's Chrome
+        type: string
+        default: ""
+      linux_chrome_deb_sha256:
+        description: SHA-256 of that package, from Google's apt index
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -326,6 +337,40 @@ jobs:
       - name: Install pinned capture dependencies
         run: python -m pip install --require-hashes -r scripts/requirements.txt
 
+      - name: Install the requested stable Chrome package
+        if: github.event_name == 'workflow_dispatch' && inputs.linux_chrome_deb_version != ''
+        shell: bash
+        env:
+          DEB_VERSION: ${{ inputs.linux_chrome_deb_version }}
+          DEB_SHA256: ${{ inputs.linux_chrome_deb_sha256 }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$DEB_VERSION" =~ ^[0-9]+(\.[0-9]+){3}-[0-9]+$ ]]; then
+            echo "::error::Expected a package version such as 159.0.8154.112-1"
+            exit 1
+          fi
+          if ! [[ "$DEB_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::A package version needs the package's lowercase SHA-256"
+            exit 1
+          fi
+          url="https://dl.google.com/linux/chrome/deb/pool/main/g/google-chrome-stable/google-chrome-stable_${DEB_VERSION}_amd64.deb"
+          package="$RUNNER_TEMP/google-chrome-stable.deb"
+          curl --fail --silent --show-error --location --max-time 300 "$url" -o "$package"
+          printf '%s  %s\n' "$DEB_SHA256" "$package" | sha256sum --check -
+          [ "$(dpkg-deb --field "$package" Package)" = google-chrome-stable ]
+          [ "$(dpkg-deb --field "$package" Version)" = "$DEB_VERSION" ]
+          # Install over the runner's Chrome instead of unpacking beside it.
+          # The launcher and binary keep the paths the image's AppArmor
+          # profile allows user namespaces for, so the sandbox stays on and
+          # the rest of the job runs as it does for the runner's own build.
+          sudo dpkg --install "$package"
+          rm "$package"
+          {
+            echo "CHROME_PACKAGE_URL=$url"
+            echo "CHROME_PACKAGE_SHA256=$DEB_SHA256"
+            echo "CHROME_PACKAGE_VERSION=$DEB_VERSION"
+          } >> "$GITHUB_ENV"
+
       - name: Identify installed Chrome and prepare capture
         id: chrome
         shell: bash
@@ -358,6 +403,11 @@ jobs:
           if match is None:
               raise SystemExit(f"unexpected Chrome version output: {version_output!r}")
           version = match.group(1)
+          package_version = os.environ.get("CHROME_PACKAGE_VERSION")
+          if package_version and package_version.rsplit("-", 1)[0] != version:
+              raise SystemExit(
+                  f"installed package {package_version}, but Chrome reports {version}"
+              )
           release = platform.freedesktop_os_release()["PRETTY_NAME"]
           label = f"{release} x86_64"
           print(f"Google Chrome {version} on {label}")
@@ -393,6 +443,10 @@ jobs:
               "browser_binary": str(binary),
               "browser_binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
           }
+          if package_version:
+              provenance["package_url"] = os.environ["CHROME_PACKAGE_URL"]
+              provenance["package_sha256"] = os.environ["CHROME_PACKAGE_SHA256"]
+              provenance["package_version"] = package_version
           (output / "provenance.json").write_text(
               json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
           )
@@ -423,7 +477,8 @@ jobs:
             python -m scripts.capture.probe \
             --baseline scripts/capture/baselines/chrome-linux-x64.json \
             --platform linux-x64 --output "$output/report.json" \
-            capture "$output/matrix.json" --work-dir "$work"
+            capture "$output/matrix.json" --work-dir "$work" \
+            --browser-binary /opt/google/chrome/chrome
 
       - name: Retain probe report and raw samples
         id: evidence

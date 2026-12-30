@@ -137,6 +137,25 @@ through the package's launcher, `/opt/google/chrome/google-chrome`. A
 successful capture then runs the Linux catalog candidate job, as on the other
 platforms.
 
+The runner image can be behind Google's stable channel. To capture a stable
+build the image does not have yet, dispatch `chrome-linux` with two more
+inputs:
+
+- `linux_chrome_deb_version`: the `Version` of `google-chrome-stable` in
+  Google's apt index,
+  `https://dl.google.com/linux/chrome/deb/dists/stable/main/binary-amd64/Packages`,
+  such as `159.0.8154.112-1`. Read it from the index; the pool does not keep
+  every build.
+- `linux_chrome_deb_sha256`: the `SHA256` of the same index entry.
+
+The job downloads that package from Google's pool, checks the digest, and
+installs it over the runner's Chrome with `dpkg`. Installing keeps the
+launcher and binary at the paths that the image's AppArmor profile allows
+user namespaces for, so the sandbox stays on and the rest of the job is
+unchanged. `provenance.json` then also records `package_url`,
+`package_sha256` and `package_version`. Without the inputs, and on the
+schedule, the job captures the runner's own Chrome.
+
 Chrome keeps Unix sockets under its temporary directory, and a socket path is
 limited to about 108 bytes. The checkout is too deep for that, so the job
 writes everything under `$RUNNER_TEMP/c` instead of `target/capture-drift`.
@@ -145,8 +164,12 @@ refuses a path outside that directory, so they all stay together. The
 artifact, `chrome-probe-linux-x64-<run>-<attempt>`, holds `report.json`,
 `matrix.json`, `samples/`, `m/logs/`, `probe.log`, and `provenance.json` with
 the runner image, the build and the SHA-256 of the launcher and the browser
-binary. The report's own browser digest is the launcher's, because the
-launcher is the path the capture starts.
+binary. The launcher is a shell script that is the same for many builds, so
+the job passes `--browser-binary /opt/google/chrome/chrome` to the probe. The
+report's `browser_artifact`, and a candidate's `browser_sha256`, are then the
+digest of the Chrome binary, and `browser_launcher_artifact` records the
+launcher. On macOS and Windows the capture starts the browser executable
+itself, and the report has no launcher entry.
 
 The baseline pins installed Chrome 158.0.8127.88, headed, from
 [`fixtures/snapshots/issue-486/chrome/158.0.8127.88/headed-linux-x64/`](../../fixtures/snapshots/issue-486/chrome/158.0.8127.88/headed-linux-x64/).
