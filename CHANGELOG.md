@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the observed Chrome 159.0.8154.112 Linux x86_64 navigation recipe,
+  selector `chrome-159-linux`.
+
 - Firefox profiles now write HTTP/2 closer to how Firefox does. The client
   preface, SETTINGS and WINDOW_UPDATE leave in one write. A request's
   HEADERS frame and the WINDOW_UPDATE for its stream leave in one write.

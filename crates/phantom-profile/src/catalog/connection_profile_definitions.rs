@@ -213,6 +213,7 @@ pub(super) enum ClientHintsComponent {
     ChromeLinux156,
     ChromeLinux157,
     ChromeLinux158,
+    ChromeLinux2f5a15e4782bHints,
     ChromeMacos154,
     ChromeMacos156,
     ChromeMacos157,
@@ -246,6 +247,7 @@ impl ClientHintsComponent {
             Self::ChromeLinux156 => super::client_hints_components::chrome_linux_156_client_hints(),
             Self::ChromeLinux157 => super::client_hints_components::chrome_linux_157_client_hints(),
             Self::ChromeLinux158 => super::client_hints_components::chrome_linux_158_client_hints(),
+            Self::ChromeLinux2f5a15e4782bHints => super::client_hints_components::chrome_linux_2f5a15e4782b_hints(),
             Self::ChromeMacos154 => super::client_hints_components::chrome_macos_154_client_hints(),
             Self::ChromeMacos156 => super::client_hints_components::chrome_macos_156_client_hints(),
             Self::ChromeMacos157 => super::client_hints_components::chrome_macos_157_client_hints(),
@@ -712,6 +714,26 @@ pub(super) static CHROMEWINDOWS158: ConnectionProfileDefinition = ConnectionProf
         request: Http3RequestComponent::Chromium154,
     }),
     client_hints: Some(ClientHintsComponent::ChromeWindows158),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static CHROMELINUX159: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::ChromeLinux2f5a15e4782bHints),
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,

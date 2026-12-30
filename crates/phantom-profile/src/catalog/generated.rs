@@ -4796,6 +4796,261 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         ],
     },
     ProfileDefinition {
+        id: ProfileId("chrome/159.0.8154.112/ubuntu-24.04.5/r1"),
+        selector: "chrome-159-linux",
+        metadata: ProfileMetadata {
+            browser: Browser::Chrome,
+            platform: ProfilePlatform::Linux,
+            identity: ProfileIdentity::Observed {
+                build: "159.0.8154.112",
+                platform_release: "ubuntu-24.04.5",
+                architecture: Some("x86_64"),
+                environment: CaptureEnvironment::Desktop,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-1.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-2.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-3.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-1.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-2.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-3.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-1.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-2.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-3.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-1.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-2.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-3.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-1.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-2.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-3.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-1.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-2.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-3.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "156.0.8078.47",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-1.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-2.txt",
+                        build: "159.0.8154.112",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/catalog/2f5a15e4782bdfcbfb0fb56d3fd750755877e165058c4a09c46dc6174ccafefa/samples/snapshot-3.txt",
+                        build: "159.0.8154.112",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::CHROMELINUX159,
+        default_context: Some(RequestTemplateKind::Navigation),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::CHROME_LINUX_2F5A15E4782B_NAVIGATION },
+        ],
+    },
+    ProfileDefinition {
         id: ProfileId("chrome/159.0.8154.59/macos-26.7.3-arm64/r1"),
         selector: "chrome-159-macos",
         metadata: ProfileMetadata {

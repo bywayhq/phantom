@@ -1,0 +1,25 @@
+{
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "repeat": 3,
+  "browsers": {
+    "chrome": {
+      "path": "/opt/google/chrome/google-chrome",
+      "version": "159.0.8154.112"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "chrome"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}
