@@ -1297,16 +1297,18 @@ class CatalogCandidateTests(unittest.TestCase):
             platform = target.platform
             with self.subTest(browser=target.browser.key, platform=platform.key):
                 build = json.loads(target.baseline.read_bytes())["browser_build"]
+                # A family baseline for Linux pins the browser's Windows
+                # samples, and its base row is that build's Windows row.
+                base = profiles[target.base_selector]
                 (pinned,) = (
                     item
                     for item in profiles.values()
                     if item["metadata"]["browser"] == target.browser.name
-                    and item["metadata"]["platform"] == platform.catalog
+                    and item["metadata"]["platform"] == base["metadata"]["platform"]
                     and item["metadata"]["identity"].get("architecture")
-                    == platform.architecture
+                    == base["metadata"]["identity"].get("architecture")
                     and item["metadata"]["identity"].get("build") == build
                 )
-                base = profiles[target.base_selector]
                 for layer in catalog_candidate.REUSE:
                     self.assertIsNotNone(base["composition"][layer], layer)
                     self.assertEqual(

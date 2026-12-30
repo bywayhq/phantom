@@ -324,6 +324,49 @@ What the job trusts, and what it checks:
 documents, both signatures and signers, the executable's SHA-256 and the
 runner image. A candidate's `browser_sha256` is the executable's digest.
 
+#### Linux
+
+The `family-linux` input, and the weekly schedule, do the same on an Ubuntu
+runner, on an Xvfb display with the sandbox on. All three browsers come from
+the vendor's apt repository, because the image carries only Edge and its
+Edge is behind the stable channel. `vendor_stable.py <browser> linux-x64`
+names the newest package:
+
+| Browser | Repository | Package | Signing key fingerprint |
+| --- | --- | --- | --- |
+| Edge | `https://packages.microsoft.com/repos/edge/` | `microsoft-edge-stable` | `BC528686B50D79E339D3721CEB3E94ADBE1229CF` |
+| Brave | `https://brave-browser-apt-release.s3.brave.com/` | `brave-browser` | `DBF1A116C220B8C7164F98230686B78420038257` |
+| Opera | `https://deb.opera.com/opera-stable/` | `opera-stable` | `6C86BE214648376680CA957B11EE8C00B693A745` |
+
+Here the index is signed, and the tool checks it:
+
+1. It downloads the vendor's key file and the repository's `InRelease` file,
+   and runs `gpg` in an empty keyring that holds only that key file.
+2. `InRelease` must carry one valid signature, and the signing key's
+   fingerprint must be the one pinned in `vendor_stable.py`. The key file is
+   trusted only through that fingerprint.
+3. The signed text names the SHA-256 of the package index, and the downloaded
+   package index must have it.
+4. The newest version of the package in that index gives the package path
+   and SHA-256.
+
+The job downloads that package, checks the SHA-256 and the package name and
+version, and installs it with `apt-get install` on the disposable runner.
+Installing puts the browser at the path the image's AppArmor profile allows
+user namespaces for. `provenance.json` also records `package_index_signer`,
+the fingerprint that signed the index. When a vendor rotates its key, the
+lookup fails until the new fingerprint is pinned; Opera's key expires in
+May 2027.
+
+Edge, Brave and Opera had no Linux rows to start from. Each Linux baseline,
+such as `baselines/edge-linux-x64.json`, therefore pins the same browser's
+Windows samples, and a new Linux row is based on that browser's Windows row.
+The planner stages a Linux row only when the capture's TLS and QUIC
+ClientHellos, HTTP/2 and HTTP/3 startup and request field orders equal what
+that browser sends on Windows. The `User-Agent` and the client hints, which
+name the platform, come from the Linux capture. Chrome's own navigation
+templates for Windows, Linux and macOS differ only in `User-Agent`.
+
 ### Stable Chrome packages
 
 Google keeps no public archive page for old stable Chrome builds, but two of
