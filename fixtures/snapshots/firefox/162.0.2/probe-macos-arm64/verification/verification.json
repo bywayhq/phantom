@@ -1,0 +1,45 @@
+{
+  "status": "match",
+  "samples": [
+    {
+      "path": "snapshot-1.txt",
+      "sha256": "a312d56009261c25048c57e1d5b85ec6025adfbd203da816be7cb0782708c199",
+      "error": null
+    },
+    {
+      "path": "snapshot-2.txt",
+      "sha256": "00edb2dfc294c736d3eca72bd0fe9e2064d7b13ea9d6dd2b1ba3c0dffb7478f9",
+      "error": null
+    },
+    {
+      "path": "snapshot-3.txt",
+      "sha256": "a1e5e2b323fbd21ab547b2feee477cdf1dd7d882c1354b50863667cff98829c5",
+      "error": null
+    }
+  ],
+  "candidate_id": "firefox/162.0.2/macos-15.5-arm64/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h2_fetch_fields": [],
+    "h3_next_fields": [],
+    "h3_fetch_fields": [],
+    "h1_plain_fields": [],
+    "h1_done_fields": [],
+    "h3_priority_updates": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "58938b635799b385a109d953e2b7611d543ff5f95ce5989453bcaf926db35254",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "10559bab80b764371437ca698ef8d5d0da102a84001ef6c58e7d92a8a6556d4e",
+    "error": null
+  }
+}

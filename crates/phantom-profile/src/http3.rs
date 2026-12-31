@@ -372,6 +372,25 @@ pub enum Http3AltUsedPort {
     OmitDefault,
 }
 
+/// Whether a new request states its priority in a `PRIORITY_UPDATE` frame.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Http3PriorityUpdate {
+    /// Send no `PRIORITY_UPDATE` frame.
+    Omit,
+    /// Follow a request's HEADERS frame with one `PRIORITY_UPDATE` frame for
+    /// its stream on the control stream (RFC 9218 section 7.2), when the
+    /// request's `priority` field names a priority other than the default.
+    ///
+    /// The frame's value is the field's urgency and incremental flag written
+    /// as Firefox's HTTP/3 stack writes them: `u=<urgency>` unless the urgency
+    /// is 3, then `i` when incremental, joined by a comma without a space. So
+    /// `priority: u=0, i` gives `u=0,i` and `priority: u=4` gives `u=4`. A
+    /// request with no `priority` field, with urgency 3 and no incremental
+    /// flag, or with a field that holds anything else, gets no frame.
+    InitialFromPriorityField,
+}
+
 /// Ordered HTTP/3 request construction independent of the concrete backend.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Http3RequestSettings {
@@ -390,6 +409,8 @@ pub struct Http3RequestSettings {
     pub alt_used: Http3AltUsed,
     /// How the generated `Alt-Used` value writes the alternative's port.
     pub alt_used_port: Http3AltUsedPort,
+    /// Whether a new request states its priority in a `PRIORITY_UPDATE` frame.
+    pub priority_update: Http3PriorityUpdate,
 }
 
 impl Http3RequestSettings {

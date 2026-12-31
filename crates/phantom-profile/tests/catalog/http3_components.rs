@@ -7,9 +7,9 @@
 //! Other values retain that baseline.
 
 use phantom_profile::{
-    Http3AltUsed, Http3AltUsedPort, Http3CookieCrumbs, Http3PseudoHeader, Http3QpackDecoderStream,
-    Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder, Http3RequestSettings,
-    Http3Setting, Http3SettingOrder, Http3Settings, browser,
+    Http3AltUsed, Http3AltUsedPort, Http3CookieCrumbs, Http3PriorityUpdate, Http3PseudoHeader,
+    Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder,
+    Http3RequestSettings, Http3Setting, Http3SettingOrder, Http3Settings, browser,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -111,6 +111,7 @@ fn chromium_request() -> Http3RequestSettings {
         cookie_crumbs: Http3CookieCrumbs::Split,
         alt_used: Http3AltUsed::Omit,
         alt_used_port: Http3AltUsedPort::Explicit,
+        priority_update: Http3PriorityUpdate::Omit,
     }
 }
 
@@ -136,6 +137,14 @@ fn firefox_settings() -> Http3Settings {
     }
 }
 
+#[test]
+fn firefox_162_request_adds_only_the_initial_priority_update() {
+    let mut expected = firefox_request();
+    assert_eq!(browser::firefox::v157_http3_request(), expected);
+    expected.priority_update = Http3PriorityUpdate::InitialFromPriorityField;
+    assert_eq!(browser::firefox::v162_http3_request(), expected);
+}
+
 fn firefox_request() -> Http3RequestSettings {
     Http3RequestSettings {
         pseudo_header_order: vec![
@@ -148,5 +157,6 @@ fn firefox_request() -> Http3RequestSettings {
         cookie_crumbs: Http3CookieCrumbs::Whole,
         alt_used: Http3AltUsed::ValidatedMapping,
         alt_used_port: Http3AltUsedPort::OmitDefault,
+        priority_update: Http3PriorityUpdate::Omit,
     }
 }

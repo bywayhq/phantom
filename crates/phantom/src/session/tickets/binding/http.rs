@@ -3,9 +3,9 @@ use phantom_profile::{
     Http2IndexingLimit, Http2NameReference, Http2PseudoHeader, Http2SensitiveProxyAuthorization,
     Http2StaticNameIndex, Http2TableSizeUpdates, Http2UnindexedMatch, Http3AltSvcValidation,
     Http3AltUsed, Http3AltUsedPort, Http3ConnectionReuse, Http3CookieCrumbs,
-    Http3MisdirectedRequest, Http3PseudoHeader, Http3QpackDecoderStream, Http3QpackEncoderStream,
-    Http3QpackEncoding, Http3QpackStreamOrder, Http3SettingOrder, SocksProxyDnsFeedback,
-    SystemDnsTtlPolicy, TcpAddressAdvance,
+    Http3MisdirectedRequest, Http3PriorityUpdate, Http3PseudoHeader, Http3QpackDecoderStream,
+    Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder, Http3SettingOrder,
+    SocksProxyDnsFeedback, SystemDnsTtlPolicy, TcpAddressAdvance,
 };
 
 use super::{PreparationError, encoding::Encoder};
@@ -540,6 +540,7 @@ pub(super) fn http3_request(
         cookie_crumbs,
         alt_used,
         alt_used_port,
+        priority_update,
     } = value;
     e.list(pseudo_header_order, http3_pseudo_header)?;
     e.option(extended_connect_pseudo_header_order.as_ref(), |e, value| {
@@ -548,6 +549,13 @@ pub(super) fn http3_request(
     http3_cookie_crumbs(e, cookie_crumbs)?;
     http3_alt_used(e, alt_used)?;
     http3_alt_used_port(e, alt_used_port)?;
+    // Nothing is written for `Omit`, so tickets stored before this setting
+    // existed keep their binding.
+    match priority_update {
+        Http3PriorityUpdate::Omit => {}
+        Http3PriorityUpdate::InitialFromPriorityField => e.u8(1)?,
+        _ => return Err(PreparationError::Unsupported("Http3PriorityUpdate")),
+    }
     Ok(())
 }
 

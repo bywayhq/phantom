@@ -1,0 +1,9 @@
+{
+  "platform": "linux-x64",
+  "version": "162.0.2",
+  "version_source": "pinned",
+  "package": "firefox-162.0.2.tar.xz",
+  "package_url": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/linux-x86_64/en-US/firefox-162.0.2.tar.xz",
+  "package_sha256": "3d49013a713e8b3d17782bfc691fc1990f8a29b95c6548b6916b9c7a15106a31",
+  "package_sha256_source": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/SHA256SUMS"
+}

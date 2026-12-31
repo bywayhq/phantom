@@ -12,6 +12,7 @@ mod compositions;
 mod constructors;
 mod cookie_components;
 mod dns_components;
+mod firefox162;
 mod historical;
 mod http1_components;
 mod http2_components;

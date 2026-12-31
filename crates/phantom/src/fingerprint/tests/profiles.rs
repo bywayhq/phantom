@@ -198,6 +198,50 @@ fn alt_used_import_keeps_all_typed_policies_and_rejects_unknown_values() -> Test
 }
 
 #[test]
+fn priority_update_is_optional_and_exported_only_when_a_frame_is_sent() -> TestResult {
+    use phantom_profile::Http3PriorityUpdate;
+    let mut value = document(0)?;
+    let request =
+        |imported: &phantom_profile::ClientProfile| -> Result<Http3PriorityUpdate, &'static str> {
+            Ok(imported
+                .http3()
+                .ok_or("HTTP/3 settings absent")?
+                .request()
+                .priority_update)
+        };
+    // A document written before the member existed sends no frame, and
+    // exports without the member.
+    let absent = import(&value)?;
+    assert_eq!(request(&absent)?, Http3PriorityUpdate::Omit);
+    let exported = super::super::export_profile_json(&absent)?;
+    assert!(!String::from_utf8_lossy(exported.as_ref()).contains("priority_update"));
+
+    value["profile"]["http3"]["request"]["priority_update"] = "Omit".into();
+    assert_eq!(import(&value)?, absent);
+
+    value["profile"]["http3"]["request"]["priority_update"] = "InitialFromPriorityField".into();
+    let imported = import(&value)?;
+    assert_eq!(
+        request(&imported)?,
+        Http3PriorityUpdate::InitialFromPriorityField
+    );
+    assert_ne!(imported, absent);
+    let exported = super::super::export_profile_json(&imported)?;
+    assert!(String::from_utf8_lossy(exported.as_ref()).contains("InitialFromPriorityField"));
+    assert_eq!(super::super::import_profile_json(&exported)?, imported);
+
+    for unsupported in [
+        serde_json::json!("Always"),
+        serde_json::json!(true),
+        serde_json::json!(null),
+    ] {
+        value["profile"]["http3"]["request"]["priority_update"] = unsupported;
+        assert!(import(&value).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn alt_used_port_import_roundtrips_and_requires_an_explicit_typed_field() -> TestResult {
     use phantom_profile::Http3AltUsedPort;
     let mut value = document(0)?;

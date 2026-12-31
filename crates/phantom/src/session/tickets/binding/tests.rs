@@ -1447,6 +1447,35 @@ fn hpack_insertion_limits_have_distinct_ticket_bindings() -> TestResult {
 }
 
 #[test]
+fn priority_update_changes_ticket_identity_only_when_a_frame_is_sent() -> TestResult {
+    use phantom_profile::{Http3PriorityUpdate, browser::firefox};
+
+    let with = |update| {
+        let mut request = firefox::v157_http3_request();
+        request.priority_update = update;
+        let configured = firefox::v157_windows().with_http3(Http3ClientSettings::new(
+            firefox::v157_quic_tls(),
+            firefox::v157_quic(),
+            firefox::v157_http3(),
+            request,
+        ));
+        profile::encode(&configured, None, None)
+    };
+    // `Omit` writes nothing, so a ticket stored before the setting existed
+    // still belongs to the same profile.
+    let omitted = with(Http3PriorityUpdate::Omit)?;
+    assert_eq!(
+        omitted,
+        profile::encode(&firefox::v157_windows(), None, None)?
+    );
+    assert_ne!(
+        omitted,
+        with(Http3PriorityUpdate::InitialFromPriorityField)?
+    );
+    Ok(())
+}
+
+#[test]
 fn alt_used_port_policy_changes_ticket_identity_independently_of_emission() -> TestResult {
     use phantom_profile::{Http3AltUsed, Http3AltUsedPort};
 

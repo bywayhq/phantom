@@ -7,12 +7,13 @@ use std::{
 };
 
 use bytes::{Buf, Bytes, BytesMut};
-use h3::ext::{OrderedHeaders, RequestPseudoHeader, RequestPseudoHeaderOrder};
+use h3::ext::{OrderedHeaders, PriorityUpdate, RequestPseudoHeader, RequestPseudoHeaderOrder};
 use http::{HeaderValue, Method, Request, Response, StatusCode};
 use http_body::{Body, Frame, SizeHint};
 use phantom_profile::{
     Http3PseudoHeader, Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding,
-    Http3QpackStreamOrder, Http3Setting, Http3SettingOrder, Http3Settings, browser::chrome,
+    Http3QpackStreamOrder, Http3Setting, Http3SettingOrder, Http3Settings,
+    browser::{chrome, firefox},
 };
 use tokio::{sync::oneshot, time::timeout};
 use tracing::instrument::WithSubscriber;
@@ -181,6 +182,49 @@ fn prepared_get_retains_cross_name_order_and_duplicates() -> TestResult<()> {
             ("x-repeat", b"beta".as_slice()),
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn priority_update_comes_from_the_request_priority_field_when_the_profile_sends_one()
+-> TestResult<()> {
+    let prepared = |settings: &phantom_profile::Http3RequestSettings,
+                    fields: &[&str]|
+     -> TestResult<Option<Vec<u8>>> {
+        let request = crate::http3::request::prepare_get(
+            settings,
+            "server.phantom.test",
+            OriginForm::parse("/")?,
+            fields
+                .iter()
+                .map(|value| RequestHeader::new("priority", value))
+                .collect(),
+        )?;
+        Ok(request
+            .extensions()
+            .get::<PriorityUpdate>()
+            .map(|update| update.as_bytes().to_vec()))
+    };
+    let firefox_162 = firefox::v162_http3_request();
+    // Header values and frame values Firefox 162.0.2 sent together; see
+    // fixtures/snapshots/firefox/162.0.2/priority-probe-macos-arm64.
+    for (field, frame) in [
+        ("u=0, i", &b"u=0,i"[..]),
+        ("u=2", b"u=2"),
+        ("u=4", b"u=4"),
+        ("u=5, i", b"u=5,i"),
+        ("i", b"i"),
+    ] {
+        assert_eq!(prepared(&firefox_162, &[field])?.as_deref(), Some(frame));
+    }
+    // No field, the default priority, a value Firefox does not write, and a
+    // repeated field have no frame.
+    for fields in [&[][..], &["u=3"], &["u=8"], &["u=1,i"], &["u=1", "u=2"]] {
+        assert_eq!(prepared(&firefox_162, fields)?, None, "{fields:?}");
+    }
+    for settings in [firefox::v157_http3_request(), chrome::v154_http3_request()] {
+        assert_eq!(prepared(&settings, &["u=0, i"])?, None);
+    }
     Ok(())
 }
 

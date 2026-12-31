@@ -398,6 +398,10 @@ case "${1:-}" in
       --locked remembered_settings
     cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 \
       --locked reserved_frame
+    cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 \
+      --locked priority_update
+    cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 \
+      --locked control_send::tests
     cargo check --manifest-path vendor/h3/Cargo.toml -p phantom-h3-quinn \
       --all-features --locked
     cargo check --manifest-path vendor/h3/Cargo.toml -p h3-webtransport \

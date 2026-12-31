@@ -1,0 +1,460 @@
+{
+  "format": "phantom-probe-report-v1",
+  "mode": "capture",
+  "browser": "firefox",
+  "platform": "macos-arm64",
+  "baseline": {
+    "path": "../../phantom/phantom/scripts/capture/baselines/firefox-macos-arm64.json",
+    "sha256": "6b5d4dd9a1be191ebef5971f2860255d2e54a29220d4fb9861cb15c179acb41e",
+    "error": null,
+    "browser": "firefox",
+    "browser_build": "162.0.2",
+    "platform": "macos-arm64",
+    "samples": [
+      {
+        "path": "../../phantom/phantom/fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+        "sha256": "b847f7b4fdd524372fc48246e50a3598e4687c8c8aa6cf590e1682e4383c6c9a",
+        "error": null,
+        "metadata": {
+          "client": "Mozilla Firefox",
+          "client_version": "162.0.2",
+          "operating_system": "macOS 15.5 arm64",
+          "captured_at_unix": "1798674247",
+          "launch_mode": "headful",
+          "launch_arguments": "--wait-for-browser --no-remote --profile '<temporary-profile>' 'https://server.phantom.test:<port>/?run=<token>'",
+          "firefox_preferences": "network.dns.localDomains=\"server.phantom.test\";network.dns.disableIPv6=true;network.http.http3.enable=true;network.http.http3.disable_when_third_party_roots_found=false",
+          "profile_files": "cert_override.txt",
+          "capture_tool": "python 3.12.11 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+        },
+        "problems": []
+      }
+    ]
+  },
+  "capture": {
+    "manifest": "/Users/runner/work/_temp/f/matrix.json",
+    "concurrency": 1,
+    "interrupted": false,
+    "wall_seconds": 21.95,
+    "jobs": [
+      {
+        "id": "snapshot/firefox",
+        "tool": "snapshot",
+        "browser": "firefox",
+        "browser_version": "162.0.2",
+        "scenario": null,
+        "repeat": 3,
+        "exclusive": false,
+        "shared_host": false,
+        "status": "ok",
+        "seconds": 21.937,
+        "outputs": [
+          "/Users/runner/work/_temp/f/samples/snapshot-1.txt",
+          "/Users/runner/work/_temp/f/samples/snapshot-2.txt",
+          "/Users/runner/work/_temp/f/samples/snapshot-3.txt"
+        ],
+        "attempts": [
+          {
+            "ok": true,
+            "seconds": 21.937,
+            "detail": "",
+            "log": "/Users/runner/work/_temp/f/m/logs/snapshot-firefox.1.log"
+          }
+        ]
+      }
+    ],
+    "manifest_artifact": {
+      "path": "matrix.json",
+      "sha256": "0674ae9869bebf12ee303a685f0a11814af0a1e3a893698c3a8533fe1d16d6cd",
+      "error": null
+    },
+    "browser_artifact": {
+      "path": "../fb/Firefox.app/Contents/MacOS/firefox",
+      "sha256": "4bc47f7801ecdc1052691f00c2f7a60d960fb299d727e9570e16a9e5d87cbbce",
+      "error": null
+    },
+    "arguments": [
+      "/Library/Frameworks/Python.framework/Versions/3.12/bin/python",
+      "-m",
+      "scripts.capture.snapshot",
+      "--browser",
+      "firefox",
+      "--browser-path",
+      "/Users/runner/work/_temp/fb/Firefox.app/Contents/MacOS/firefox",
+      "--client-version",
+      "162.0.2",
+      "--operating-system",
+      "macOS 26.7.3 arm64",
+      "--headful",
+      "--allow-partial",
+      "--run-timeout",
+      "30",
+      "--repeat",
+      "3",
+      "--output-dir",
+      "/Users/runner/work/_temp/f/samples"
+    ],
+    "hosted_runner": {
+      "image_os": "macos26",
+      "image_version": "20261215.0569.1",
+      "source_sha": "50fc69b7433403753590b30c722e6a1a51155f20",
+      "run_id": "53034326092",
+      "run_attempt": "1"
+    },
+    "logs": [
+      {
+        "path": "m/logs/snapshot-firefox.1.log",
+        "sha256": "b786d55fb411715f4fa14e63f7c7391fbf5320ceba74493f5e271500887b8de4",
+        "error": null
+      }
+    ]
+  },
+  "capture_error": null,
+  "samples": [
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "f9526af3407d67869480a30f69621021735315629993fb60997dddf5af2f2b13",
+      "error": null,
+      "metadata": {
+        "client": "Mozilla Firefox",
+        "client_version": "162.0.2",
+        "operating_system": "macOS 26.7.3 arm64",
+        "captured_at_unix": "1798749572",
+        "launch_mode": "headful",
+        "launch_arguments": "--wait-for-browser --no-remote --profile '<temporary-profile>' 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "network.dns.localDomains=\"server.phantom.test\";network.dns.disableIPv6=true;network.http.http3.enable=true;network.http.http3.disable_when_third_party_roots_found=false",
+        "profile_files": "cert_override.txt",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "d4ae6ae99a84bc800bff8152a85074a2ecafbd743dd398cbb2ba423e0b9b3804",
+      "error": null,
+      "metadata": {
+        "client": "Mozilla Firefox",
+        "client_version": "162.0.2",
+        "operating_system": "macOS 26.7.3 arm64",
+        "captured_at_unix": "1798749578",
+        "launch_mode": "headful",
+        "launch_arguments": "--wait-for-browser --no-remote --profile '<temporary-profile>' 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "network.dns.localDomains=\"server.phantom.test\";network.dns.disableIPv6=true;network.http.http3.enable=true;network.http.http3.disable_when_third_party_roots_found=false",
+        "profile_files": "cert_override.txt",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "ddee41fc76f1304dd8dc141ab1363cf914d77766aa75610060eb2a07549c71e0",
+      "error": null,
+      "metadata": {
+        "client": "Mozilla Firefox",
+        "client_version": "162.0.2",
+        "operating_system": "macOS 26.7.3 arm64",
+        "captured_at_unix": "1798749586",
+        "launch_mode": "headful",
+        "launch_arguments": "--wait-for-browser --no-remote --profile '<temporary-profile>' 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "network.dns.localDomains=\"server.phantom.test\";network.dns.disableIPv6=true;network.http.http3.enable=true;network.http.http3.disable_when_third_party_roots_found=false",
+        "profile_files": "cert_override.txt",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    }
+  ],
+  "layers": {
+    "browser_version": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "tls": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2": {
+      "status": "unstable",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "h2.frame_count: retained 3, snapshot 4",
+            "h2.frame_3_hex: retained None, snapshot 0000080700000000000000000000000000"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": [
+            "h2.frame_count: retained 4, snapshot 3",
+            "h2.frame_3_hex: retained 0000080700000000000000000000000000, snapshot None"
+          ]
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": [
+            "h2.frame_count: retained 4, snapshot 3",
+            "h2.frame_3_hex: retained 0000080700000000000000000000000000, snapshot None"
+          ]
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2_navigation": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "quic_client_hello": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h3": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "hints": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http1_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http2_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http3_requests": {
+      "status": "unstable",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "next: retained [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority'], snapshot [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,alt-used,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority']"
+          ],
+          "series_differences": [
+            "next: retained [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority'], snapshot [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,alt-used,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority']"
+          ]
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    }
+  }
+}

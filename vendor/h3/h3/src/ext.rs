@@ -60,6 +60,60 @@ impl OrderedHeaders {
     }
 }
 
+/// A priority that the client states in a `PRIORITY_UPDATE` frame when it
+/// opens a request (RFC 9218, section 7).
+///
+/// Store this value in an outgoing request's extensions. After the request's
+/// HEADERS frame is written, the client writes one `PRIORITY_UPDATE` frame for
+/// the request stream on its control stream, carrying this value as the
+/// Priority Field Value. A request without the extension gets no frame. The
+/// value is independent of any `priority` field among the request's headers.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PriorityUpdate {
+    value: Vec<u8>,
+}
+
+impl PriorityUpdate {
+    /// The longest Priority Field Value, in bytes.
+    pub const MAX_LEN: usize = crate::control_send::PriorityUpdateFrame::MAX_VALUE_LEN;
+
+    /// Accepts 1 to [`Self::MAX_LEN`] visible ASCII characters and spaces.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`InvalidPriorityUpdate`] for an empty or longer value and for
+    /// any other byte.
+    pub fn new(value: &[u8]) -> Result<Self, InvalidPriorityUpdate> {
+        if value.is_empty()
+            || value.len() > Self::MAX_LEN
+            || !value.iter().all(|byte| matches!(byte, 0x20..=0x7e))
+        {
+            return Err(InvalidPriorityUpdate);
+        }
+        Ok(Self {
+            value: value.to_vec(),
+        })
+    }
+
+    /// Returns the Priority Field Value.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.value
+    }
+}
+
+/// The value is not a Priority Field Value this client can send.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct InvalidPriorityUpdate;
+
+impl std::fmt::Display for InvalidPriorityUpdate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("priority update value must be 1 to 32 visible ASCII bytes")
+    }
+}
+
+impl std::error::Error for InvalidPriorityUpdate {}
+
 /// A request pseudo-header in its encoded field-section order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
