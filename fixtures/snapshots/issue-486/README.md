@@ -237,7 +237,8 @@ with Ubuntu's `gsettings-desktop-schemas`, and captured Opera 143.0.6115.8.
 Every transport and request-order layer matched the Windows samples of Opera
 139.0.6053.38. The planner staged `opera-143-linux` on the base of
 `opera-139-windows`, and the installed library matched every sample in that
-run.
+run. This Opera is built on Chromium 160 and sends
+`"Chromium";v="160", "Opera";v="143", "Not)A;Brand";v="99"`.
 [Diagnostic run](https://github.com/bywayhq/phantom/actions/runs/53032765701)
 [Hosted Linux Opera run](https://github.com/bywayhq/phantom/actions/runs/53033483149)
 
