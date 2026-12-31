@@ -724,8 +724,9 @@ jobs:
             binary: /opt/brave.com/brave/brave
           - browser: opera
             package: opera-stable
-            launcher: /usr/lib/x86_64-linux-gnu/opera/opera
-            binary: /usr/lib/x86_64-linux-gnu/opera/opera
+            # The paths in opera-stable_143.0.6115.8_amd64.deb.
+            launcher: /usr/lib/x86_64-linux-gnu/opera-stable/opera
+            binary: /usr/lib/x86_64-linux-gnu/opera-stable/opera
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -752,18 +753,37 @@ jobs:
           [ "$(uname -m)" = x86_64 ]
           stable="$RUNNER_TEMP/c/package.json"
           python -m scripts.capture.vendor_stable "$BROWSER" linux-x64 > "$stable"
-          field() { python -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$stable" "$1"; }
-          url="$(field package_url)"
-          version="$(field version)"
-          package="$RUNNER_TEMP/${url##*/}"
-          curl --fail --silent --show-error --location --max-time 600 "$url" -o "$package"
-          printf '%s  %s\n' "$(field package_sha256)" "$package" | sha256sum --check -
-          [ "$(dpkg-deb --field "$package" Package)" = "$PACKAGE_NAME" ]
-          [ "$(dpkg-deb --field "$package" Version)" = "$version" ]
-          # Install at the package's own paths, on this disposable runner.
-          # The image's AppArmor profiles allow user namespaces for the
-          # browser at those paths, so the sandbox stays on.
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "$package"
+          # One line for the browser package, then one for each package of
+          # the same signed index that it depends on: name, version, URL and
+          # SHA-256.
+          python - "$stable" "$PACKAGE_NAME" > "$RUNNER_TEMP/c/packages.txt" <<'PY'
+          import json
+          import sys
+
+          stable = json.load(open(sys.argv[1], encoding="utf-8"))
+          rows = [(sys.argv[2], stable["version"], stable["package_url"], stable["package_sha256"])]
+          rows += [
+              (item["package"], item["version"], item["url"], item["sha256"])
+              for item in stable["companions"]
+          ]
+          for row in rows:
+              print(*row)
+          PY
+          packages=()
+          while read -r name version url sha; do
+            package="$RUNNER_TEMP/${url##*/}"
+            curl --fail --silent --show-error --location --max-time 600 "$url" -o "$package"
+            printf '%s  %s\n' "$sha" "$package" | sha256sum --check -
+            [ "$(dpkg-deb --field "$package" Package)" = "$name" ]
+            [ "$(dpkg-deb --field "$package" Version)" = "$version" ]
+            packages+=("$package")
+          done < "$RUNNER_TEMP/c/packages.txt"
+          # Install at the package's own paths, on this disposable runner, so
+          # the browser's sandbox works as the package sets it up. Every
+          # vendor package installed here passed the checks above; the rest
+          # of the dependencies come from the runner's Ubuntu repositories.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "${packages[@]}"
+          dpkg --listfiles "$PACKAGE_NAME" > "$RUNNER_TEMP/c/package-files.txt"
 
       - name: Identify the installed browser and prepare capture
         id: browser
@@ -841,6 +861,7 @@ jobs:
               "package_sha256": stable["package_sha256"],
               "package_index": stable["index"],
               "package_index_signer": stable["index_signer"],
+              "package_companions": stable["companions"],
           }
           (output / "provenance.json").write_text(
               json.dumps(provenance, indent=2) + "\n", encoding="utf-8"

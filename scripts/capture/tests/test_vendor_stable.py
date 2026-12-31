@@ -215,6 +215,56 @@ class AptStableTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "lists no"):
             self.resolve(apt_documents(packages))
 
+    def test_companion_package_comes_from_the_same_signed_index(self):
+        brave = vendor_stable.APT["brave"]
+        pool = "pool/main/b"
+        packages = (
+            "Package: brave-browser\nArchitecture: amd64\nVersion: 1.101.68\n"
+            "Depends: brave-keyring, ca-certificates\n"
+            f"Filename: {pool}/brave-browser/brave-browser_1.101.68_amd64.deb\n"
+            f"SHA256: {DIGEST}\n\n"
+            "Package: brave-keyring\nArchitecture: all\nVersion: 1.9\n"
+            f"Filename: {pool}/brave-keyring/brave-keyring_1.9-1.deb\n"
+            f"SHA256: {'5' * 64}\n\n"
+            "Package: brave-keyring\nArchitecture: all\nVersion: 1.20\n"
+            f"Filename: {pool}/brave-keyring/brave-keyring_1.20-1.deb\n"
+            f"SHA256: {'6' * 64}\n"
+        )
+        documents = {
+            brave.key: "key",
+            f"{brave.root}dists/stable/InRelease": release(packages),
+            f"{brave.root}dists/stable/main/binary-amd64/Packages": packages,
+        }
+        resolve = vendor_stable.resolve
+        package = resolve(
+            "brave", "linux-x64", served(documents), signed_by(brave.fingerprints[0])
+        )
+        self.assertEqual(package["version"], "1.101.68")
+        self.assertEqual(
+            package["companions"],
+            [
+                {
+                    "package": "brave-keyring",
+                    "version": "1.20",
+                    "url": f"{brave.root}{pool}/brave-keyring/brave-keyring_1.20-1.deb",
+                    "sha256": "6" * 64,
+                }
+            ],
+        )
+        # A browser package whose companion the index does not list is refused.
+        url = f"{brave.root}dists/stable/main/binary-amd64/Packages"
+        without = packages.replace("Package: brave-keyring", "Package: other")
+        documents[url] = without
+        documents[f"{brave.root}dists/stable/InRelease"] = release(without)
+        with self.assertRaisesRegex(ValueError, "lists no brave-keyring"):
+            resolve(
+                "brave",
+                "linux-x64",
+                served(documents),
+                signed_by(brave.fingerprints[0]),
+            )
+        self.assertEqual(self.resolve(apt_documents())["companions"], [])
+
     def test_every_linux_browser_pins_a_signing_key(self):
         for browser, repository in vendor_stable.APT.items():
             with self.subTest(browser=browser):

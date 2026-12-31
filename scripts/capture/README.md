@@ -350,10 +350,15 @@ Here the index is signed, and the tool checks it:
 4. The newest version of the package in that index gives the package path
    and SHA-256.
 
-The job downloads that package, checks the SHA-256 and the package name and
-version, and installs it with `apt-get install` on the disposable runner.
-Installing puts the browser at the path the image's AppArmor profile allows
-user namespaces for. `provenance.json` also records `package_index_signer`,
+Brave's package depends on `brave-keyring`, which only Brave's repository
+has. The tool names its newest version from the same signed index, in
+`companions`, and the job gives it the same checks.
+
+The job downloads each package, checks the SHA-256 and the package name and
+version, and installs them with `apt-get install` on the disposable runner.
+Installing puts the browser at the package's own paths, where its sandbox
+works as the package sets it up. The artifact's `package-files.txt` lists
+the files of the browser package. `provenance.json` also records `package_index_signer`,
 the fingerprint that signed the index. When a vendor rotates its key, the
 lookup fails until the new fingerprint is pinned; Opera's key expires in
 May 2027.

@@ -54,6 +54,9 @@ class AptRepository:
     package: str
     key: str  # the vendor's published key file; trusted only by fingerprint
     fingerprints: tuple[str, ...]
+    # Packages of this repository that the browser package depends on and no
+    # Ubuntu repository has. They are named by the same signed index.
+    companions: tuple[str, ...] = ()
 
     @property
     def index(self):
@@ -77,6 +80,8 @@ APT = {
             "brave-browser-archive-keyring.gpg"
         ),
         fingerprints=("DBF1A116C220B8C7164F98230686B78420038257",),
+        # Holds the repository's own signing keys.
+        companions=("brave-keyring",),
     ),
     "opera": AptRepository(
         root="https://deb.opera.com/opera-stable/",
@@ -211,33 +216,57 @@ def apt_package(repository: AptRepository, index: Index, verify: Verify):
     packages = index.read_bytes(f"{repository.root}dists/stable/{repository.index}")
     if hashlib.sha256(packages).hexdigest() != listed[0]:
         raise ValueError("the package index differs from the signed digest")
-    newest = None
-    for stanza in packages.decode("utf-8").split("\n\n"):
-        fields = dict(
+    stanzas = [
+        dict(
             line.split(": ", 1)
             for line in stanza.splitlines()
             if ": " in line and not line.startswith(" ")
         )
-        if fields.get("Package") != repository.package:
+        for stanza in packages.decode("utf-8").split("\n\n")
+    ]
+    version, url, digest = newest_package(
+        repository, stanzas, repository.package, "amd64"
+    )
+    companions = []
+    for name in repository.companions:
+        found = newest_package(repository, stanzas, name, "all")
+        companions.append(
+            dict(
+                zip(
+                    ("package", "version", "url", "sha256"), (name, *found), strict=True
+                )
+            )
+        )
+    return version, url, digest, fingerprint, companions
+
+
+def newest_package(repository: AptRepository, stanzas, package: str, architecture):
+    """The newest version of one package among the stanzas of a signed index."""
+    newest = None
+    for fields in stanzas:
+        if fields.get("Package") != package:
             continue
-        if fields.get("Architecture") != "amd64":
+        if fields.get("Architecture") != architecture:
             continue
         version = fields.get("Version", "")
-        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2,3}(?:-[0-9]+)?", version):
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}(?:-[0-9]+)?", version):
             raise ValueError(f"unexpected package version {version!r}")
         if newest is None or deb_version_key(version) > deb_version_key(
             newest["Version"]
         ):
             newest = fields
     if newest is None:
-        raise ValueError(f"the package index lists no {repository.package}")
+        raise ValueError(f"the package index lists no {package}")
     filename, digest = newest.get("Filename", ""), newest.get("SHA256", "")
-    name = f"{repository.package}_{newest['Version']}_amd64.deb"
-    if not re.fullmatch(rf"pool/[a-z0-9/._+-]+/{re.escape(name)}", filename):
+    # A file name can add a package revision or leave out the architecture.
+    name = rf"{re.escape(package)}_{re.escape(newest['Version'])}(?:-[0-9]+)?"
+    if not re.fullmatch(
+        rf"pool/[a-z0-9/._+-]+/{name}(?:_{architecture})?\.deb", filename
+    ):
         raise ValueError(f"unexpected package path {filename!r}")
     if ".." in filename or not re.fullmatch(SHA256, digest):
         raise ValueError("the package index names no usable package")
-    return newest["Version"], f"{repository.root}{filename}", digest, fingerprint
+    return newest["Version"], f"{repository.root}{filename}", digest
 
 
 SOURCES = {
@@ -255,8 +284,11 @@ def resolve(
         raise ValueError(f"no stable package source for {browser} on {platform}")
     index = Index(browser, fetch)
     signer = None
+    companions = []
     if repository is not None:
-        version, url, digest, signer = apt_package(repository, index, verify)
+        version, url, digest, signer, companions = apt_package(
+            repository, index, verify
+        )
     else:
         version, url, digest = source(index)
     package = {
@@ -269,6 +301,7 @@ def resolve(
     }
     if signer:
         package["index_signer"] = signer
+        package["companions"] = companions
     return package
 
 
