@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Add the observed Firefox 162.0.2 macOS arm64 recipe, selector
+  `firefox-162-macos`, and `firefox::v162_macos()`. It was authored from
+  headed captures of the official Mozilla build. A default `fetch` sends no
+  `Priority` field, as Firefox 162 does; supply one to send it. The row
+  takes its TCP, HTTP/1.1, WebSocket, proxy CONNECT and cookie settings from
+  the Firefox 157 recipes, which were not observed again, and has no DNS
+  cache recipe.
+
+- The capture workflow now captures Firefox on macOS, Windows and Linux
+  each week from Mozilla's current stable release, and proposes a catalog
+  row for a new release whose wire matches the platform's baseline.
+
 - Breaking: add `Http3RequestSettings::priority_update` and
   `Http3PriorityUpdate::{Omit, InitialFromPriorityField}`. With
   `InitialFromPriorityField`, an HTTP/3 request whose `priority` field names

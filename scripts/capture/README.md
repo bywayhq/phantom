@@ -78,6 +78,41 @@ The workflow reports the CI
 run associated with the draft. The evidence digest identifies a single draft
 across reruns.
 
+### Firefox
+
+The same weekly schedule, and the `firefox` input, capture Firefox on macOS
+arm64, Windows x64 and Linux x64. Each job stages the current stable release
+from Mozilla's release host, runs it without installing it, and plans a
+catalog candidate from its report; see [Firefox probe](#firefox-probe).
+
+| Platform | Selector | Template IDs | Based on |
+| --- | --- | --- | --- |
+| macOS arm64 | `firefox-163-macos` | `firefox_macos_<digest>_navigation`, `_fetch`, `_fetch_no_store`, `_fetch_upload` | `firefox-162-macos` |
+| Windows x64 | `firefox-163-windows` | `firefox_windows_<digest>_...` | `firefox-162-windows`, not landed yet |
+| Linux x64 | `firefox-163-linux` | `firefox_linux_<digest>_...` | `firefox-162-linux`, not landed yet |
+
+A Firefox candidate reuses its base row's components on every layer the
+probe reports as `match`, and gives each of the base row's request templates
+the captured `User-Agent`. Firefox sends no client hints, so there is no
+hints component. Layers a snapshot does not observe (TCP, DNS, HTTP/1.1
+connection settings, WebSocket, proxy CONNECT and cookie placement) keep the
+base row's components and its references. A changed layer stays unresolved
+and needs authoring, as for Chrome.
+
+Two things vary between Firefox runs without saying anything about a request
+kind, and the planner does not hold a candidate back for them:
+
+- `alt-used` on the HTTP/3 navigation, which Firefox adds only once it has
+  validated the alternative.
+- A follow-up navigation that first loads over HTTP/2, when it holds the
+  fields of the HTTP/3 one.
+
+The plan lists the layers this applied to in `alternative_race_layers`. The
+planner also compares the `PRIORITY_UPDATE` frames on the HTTP/3 control
+stream with the baseline's, which no probe layer covers; a difference, or a
+baseline sample without control-frame lines, is unresolved as
+`h3_priority_updates`.
+
 ## Run a report-only probe
 
 Use `probe.py` for new comparisons. It accepts a `phantom-probe-baseline-v1`
@@ -391,6 +426,49 @@ so the samples hold no ClientHello and no request. The capture kept none of
 the browser's own output, so the cause is unknown. The job therefore has no
 Opera leg, and the planner has no Opera target for Linux.
 [Hosted run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
+
+### Firefox probe
+
+The `firefox` input, and the weekly schedule, run one job for each of macOS
+arm64, Windows x64 and Linux x64. Each job:
+
+1. Stages a release with `firefox_release.py`. Without the `firefox_version`
+   input it reads the current stable version from
+   `https://product-details.mozilla.org/1.0/firefox_versions.json`. It
+   downloads the en-US package from
+   `https://ftp.mozilla.org/pub/firefox/releases/<version>/` and checks it
+   against the SHA-256 that the release's own `SHA256SUMS` lists.
+2. Unpacks it without installing: the disk image is attached read-only and
+   the app copied out on macOS, the installer is extracted with `7z` on
+   Windows, and the tarball is unpacked on Linux. On Linux the files move to
+   `/opt/firefox` when the image has an AppArmor profile for Firefox and that
+   path is free, so the sandbox can create user namespaces.
+3. Captures three headed samples, on an Xvfb display on Linux, and compares
+   them with `scripts/capture/baselines/firefox-<platform>.json`.
+
+The artifact, `firefox-probe-<platform>-<run>-<attempt>`, holds
+`report.json`, `matrix.json`, `samples/`, `m/logs/`, `probe.log`,
+`package.json` and `provenance.json`. The provenance records the runner
+image, the package URL and digest, and the SHA-256 of the `firefox`
+executable and of the XUL library, which holds the networking code.
+
+To stage a release yourself, into a new empty directory:
+
+```sh
+python -m scripts.capture.firefox_release --platform macos-arm64 \
+  --directory <empty-directory> --version 162.0.2
+```
+
+The macOS baseline pins Firefox 162.0.2 from
+[`fixtures/snapshots/firefox/162.0.2/macos-arm64/`](../../fixtures/snapshots/firefox/162.0.2/macos-arm64/),
+the build of `firefox-162-macos`. The Windows and Linux baselines still pin
+retained headless Firefox 157.0 snapshots, so a Firefox 162 capture there
+reports the request layers as `changed` and proposes no row. Move each to
+its platform's 162 samples once they are retained, as under
+[Linux probe](#linux-probe).
+
+The `catalog-candidate-firefox` input plans and verifies from the retained
+macOS report without a new capture.
 
 ### Stable Chrome packages
 

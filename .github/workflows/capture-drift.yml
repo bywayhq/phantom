@@ -8,6 +8,7 @@ on:
       - 'scripts/capture/**'
       - 'scripts/dev/profile_catalog/**'
       - 'scripts/dev/*catalog_candidate.py'
+      - scripts/dev/firefox_candidate.py
       - scripts/requirements.txt
       - 'crates/phantom-profile/**'
       - 'fixtures/**'
@@ -33,6 +34,8 @@ on:
           - catalog-candidate-linux
           - catalog-candidate-family-windows
           - catalog-candidate-family-linux
+          - firefox
+          - catalog-candidate-firefox
         default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
@@ -52,6 +55,12 @@ on:
         default: ""
       linux_chrome_deb_sha256:
         description: SHA-256 of that package, from Google's apt index
+        type: string
+        default: ""
+      firefox_version:
+        description: >-
+          firefox only: release to stage from Mozilla's release host, such as
+          162.0.2. Empty takes the current stable release
         type: string
         default: ""
 
@@ -84,7 +93,9 @@ jobs:
       - name: Check retained evidence and compare every sample
         run: |
           (cd fixtures/snapshots/issue-486 && sha256sum --check artifacts.sha256)
+          (cd fixtures/snapshots/firefox && sha256sum --check artifacts.sha256)
           python -m unittest scripts.capture.tests.test_probe scripts.capture.tests.test_catalog_candidate
+          python -m unittest scripts.capture.tests.test_firefox_candidate scripts.capture.tests.test_firefox_release
           python -m scripts.capture.probe --baseline scripts/capture/baselines/chrome-macos-arm64.json \
             --platform macos-arm64 --output target/capture-replay/macos.json replay \
             fixtures/snapshots/issue-486/chrome/158.0.8127.37/macos-arm64/samples/snapshot-*.txt
@@ -99,6 +110,9 @@ jobs:
               --platform windows-x64 --output "target/capture-replay/${row%%/*}-windows.json" replay \
               "fixtures/snapshots/issue-486/$row/headed-windows-x64"/snapshot-*.txt
           done
+          python -m scripts.capture.probe --baseline scripts/capture/baselines/firefox-macos-arm64.json \
+            --platform macos-arm64 --output target/capture-replay/firefox-macos.json replay \
+            fixtures/snapshots/firefox/162.0.2/probe-macos-arm64/samples/snapshot-*.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -921,6 +935,247 @@ jobs:
           printf '%s={"captured":%s,"artifact":"%s","version":"%s"}\n' \
             "$BROWSER" "$CAPTURED" "$ARTIFACT" "$VERSION" >> "$GITHUB_OUTPUT"
 
+  firefox:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'firefox') ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    name: Firefox wire probe (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      # One platform's failure leaves the others' captures in place.
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-arm64
+            runner: macos-latest
+            python: "3.12"
+            architecture: arm64
+          - platform: windows-x64
+            runner: windows-2025
+            python: "3.12.10"
+            architecture: x64
+          - platform: linux-x64
+            runner: ubuntu-24.04
+            python: "3.12"
+            architecture: x64
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+          architecture: ${{ matrix.architecture }}
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Stage the official Firefox package
+        env:
+          FIREFOX_VERSION: ${{ inputs.firefox_version }}
+        run: |
+          set -euo pipefail
+          # Firefox keeps Unix sockets under its temporary directory, and on
+          # Windows it does not start from a long profile path, so the report,
+          # its manifest, logs and samples go under one short directory.
+          output="$RUNNER_TEMP/f"
+          mkdir -p "$output" "$RUNNER_TEMP/fp" "$RUNNER_TEMP/fb"
+          arguments=(--platform "$PLATFORM" --directory "$RUNNER_TEMP/fp")
+          if [ -n "${FIREFOX_VERSION:-}" ]; then
+            arguments+=(--version "$FIREFOX_VERSION")
+          fi
+          # Downloads from Mozilla's release host and checks the package
+          # against the SHA-256 in the release's own SHA256SUMS.
+          python -m scripts.capture.firefox_release "${arguments[@]}" > "$output/package.json"
+          cat "$output/package.json"
+
+      - name: Unpack Firefox without installing it
+        run: |
+          set -euo pipefail
+          unpacked="$RUNNER_TEMP/fb"
+          package="$RUNNER_TEMP/fp/$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["package"])' "$RUNNER_TEMP/f/package.json")"
+          case "$PLATFORM" in
+            macos-arm64)
+              mount="$RUNNER_TEMP/fm"
+              mkdir -p "$mount"
+              hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$package" > /dev/null
+              ditto --noextattr --norsrc "$mount/Firefox.app" "$unpacked/Firefox.app"
+              hdiutil detach "$mount" > /dev/null
+              codesign --verify --deep --strict "$unpacked/Firefox.app"
+              browser="$unpacked/Firefox.app/Contents/MacOS/firefox"
+              ini="$unpacked/Firefox.app/Contents/Resources/application.ini"
+              library="$unpacked/Firefox.app/Contents/MacOS/XUL"
+              ;;
+            windows-x64)
+              # The installer is a self-extracting 7z archive of the files.
+              7z x -y "-o$unpacked" "$package" > /dev/null
+              browser="$unpacked/core/firefox.exe"
+              ini="$unpacked/core/application.ini"
+              library="$unpacked/core/xul.dll"
+              ;;
+            linux-x64)
+              tar -xJf "$package" -C "$unpacked"
+              directory="$unpacked/firefox"
+              # Ubuntu restricts unprivileged user namespaces, which Firefox's
+              # sandbox uses, to programs with an AppArmor profile. The image's
+              # Firefox profile names /opt/firefox, so run the tarball there
+              # when that path is free.
+              if [ -e /etc/apparmor.d/firefox ] && [ ! -e /opt/firefox ]; then
+                sudo mv "$directory" /opt/firefox
+                directory=/opt/firefox
+              fi
+              browser="$directory/firefox"
+              ini="$directory/application.ini"
+              library="$directory/libxul.so"
+              ;;
+          esac
+          test -f "$browser"
+          {
+            echo "FIREFOX_BROWSER=$browser"
+            echo "FIREFOX_INI=$ini"
+            echo "FIREFOX_LIBRARY=$library"
+          } >> "$GITHUB_ENV"
+
+      - name: Identify the staged build and prepare capture
+        id: firefox
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import configparser
+          import hashlib
+          import json
+          import os
+          import platform
+          import subprocess
+          from pathlib import Path
+
+          output = Path(os.environ["RUNNER_TEMP"], "f")
+          staged = json.loads((output / "package.json").read_bytes())
+          browser = Path(os.environ["FIREFOX_BROWSER"])
+          ini = configparser.ConfigParser(interpolation=None)
+          ini.read(os.environ["FIREFOX_INI"], encoding="utf-8")
+          version = ini["App"]["Version"]
+          if version != staged["version"]:
+              raise SystemExit(
+                  f"staged Firefox {staged['version']}, but the files are {version}"
+              )
+          key = os.environ["PLATFORM"]
+          if key == "macos-arm64":
+              label = f"macOS {platform.mac_ver()[0]} arm64"
+          elif key == "windows-x64":
+              import winreg
+
+              with winreg.OpenKey(
+                  winreg.HKEY_LOCAL_MACHINE,
+                  r"SOFTWARE\Microsoft\Windows NT\CurrentVersion",
+              ) as current:
+                  build = winreg.QueryValueEx(current, "CurrentBuildNumber")[0]
+                  revision = winreg.QueryValueEx(current, "UBR")[0]
+              # The caption names the server release; the registry's product
+              # name can still say Windows 10 for it.
+              caption = subprocess.check_output(
+                  [
+                      "powershell",
+                      "-NoProfile",
+                      "-Command",
+                      "(Get-CimInstance Win32_OperatingSystem).Caption",
+                  ],
+                  text=True,
+              ).strip()
+              label = f"{caption} 10.0.{build}.{revision} x64"
+          else:
+              release = platform.freedesktop_os_release()["PRETTY_NAME"]
+              label = f"{release} x86_64"
+          print(f"Mozilla Firefox {version} on {label}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
+              print(f"version={version}", file=outputs)
+
+          def digest(path):
+              with open(path, "rb") as file:
+                  return hashlib.file_digest(file, "sha256").hexdigest()
+
+          manifest = {
+              "operating_system": label,
+              "repeat": 3,
+              "browsers": {"firefox": {"path": str(browser), "version": version}},
+              "captures": [{
+                  "tool": "snapshot",
+                  "browsers": ["firefox"],
+                  "output_dir": "samples",
+                  # Catalog templates come from a headed browser.
+                  "args": ["--headful", "--allow-partial", "--run-timeout", "30"],
+              }],
+          }
+          (output / "matrix.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          library = Path(os.environ["FIREFOX_LIBRARY"])
+          provenance = {
+              "source_sha": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "image_os": os.environ.get("ImageOS"),
+              "image_version": os.environ.get("ImageVersion"),
+              "operating_system": label,
+              **({"display": "Xvfb"} if key == "linux-x64" else {}),
+              "browser_build": version,
+              "browser_build_id": ini["App"].get("BuildID"),
+              "browser_source_stamp": ini["App"].get("SourceStamp"),
+              "browser_executable": str(browser),
+              "browser_sha256": digest(browser),
+              "browser_library": library.name,
+              "browser_library_sha256": digest(library),
+              **{
+                  name: staged[name]
+                  for name in (
+                      "version_source",
+                      "package_url",
+                      "package_sha256",
+                      "package_sha256_source",
+                  )
+              },
+          }
+          (output / "provenance.json").write_text(
+              json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+
+      - name: Capture three headed samples
+        id: capture
+        run: |
+          set -euo pipefail
+          output="$RUNNER_TEMP/f"
+          probe=(python -m scripts.capture.probe
+            --baseline "scripts/capture/baselines/firefox-$PLATFORM.json"
+            --platform "$PLATFORM" --output "$output/report.json"
+            capture "$output/matrix.json" --work-dir "$output/m")
+          if [ "$PLATFORM" = linux-x64 ]; then
+            # Xvfb gives the headed window a display.
+            probe=(xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" "${probe[@]}")
+          fi
+          "${probe[@]}" 2>&1 | tee "$output/probe.log"
+
+      - name: Retain probe report and raw samples
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firefox-probe-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+          # The logs, and none of the browser's own files.
+          path: |
+            ${{ runner.temp }}/f/
+            !${{ runner.temp }}/f/m/tmp/
+          if-no-files-found: warn
+          retention-days: 14
+
   edge:
     if: github.event_name == 'workflow_dispatch' && inputs.probe == 'edge-157'
     name: Edge 157 wire capture (Windows x64)
@@ -1507,5 +1762,36 @@ jobs:
       retained-report: ${{ matrix.report }}
       artifact: ${{ fromJSON(needs.family-linux.outputs[matrix.browser] || '{"artifact":""}').artifact }}
       verified-key: ${{ matrix.browser }}-linux-x64-v1-${{ fromJSON(needs.family-linux.outputs[matrix.browser] || '{"version":""}').version }}
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+
+  catalog-firefox:
+    needs: firefox
+    # Each platform plans from its own artifact, so one platform's failed
+    # capture fails only its own candidate.
+    if: >-
+      always() && !cancelled() &&
+      (needs.firefox.result == 'success' || needs.firefox.result == 'failure')
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macos-arm64, windows-x64, linux-x64]
+    name: Firefox catalog candidate (${{ matrix.platform }})
+    uses: ./.github/workflows/catalog-candidate.yml
+    with:
+      browser: firefox
+      platform: ${{ matrix.platform }}
+      artifact-name: firefox-probe-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+
+  catalog-firefox-replay:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate-firefox'
+    name: Firefox catalog candidate (retained macOS report)
+    uses: ./.github/workflows/catalog-candidate.yml
+    with:
+      browser: firefox
+      platform: macos-arm64
+      retained-report: fixtures/snapshots/firefox/162.0.2/probe-macos-arm64/report.json
     secrets:
       PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
