@@ -1,0 +1,26 @@
+{
+  "status": "match",
+  "evidence_key": "b0a54b4299d65afbbfa9f7b34a06568ae5392d7486a2c4626e6cc872db31d160",
+  "candidate_id": "opera/142.0.6098.63/macos-15.5-arm64/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h2_next_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "440af87614bf9d5a99b32ac910d81e2227e3c6bc8be0980cca11ac0ce9535412",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "0964b0c3ff7058538c8f92c6973b3607a789740f7ef1ef417f3834ee1e7b626d",
+    "error": null
+  }
+}

@@ -47,7 +47,8 @@ is `ubuntu-24.04.5`. The planner refuses a label it does not recognise.
 | Windows x64 | `chrome-159-windows` | `chrome_windows_<digest>_hints`, `chrome_windows_<digest>_navigation` | `chrome-156-windows` |
 | Linux x64 | `chrome-159-linux` | `chrome_linux_<digest>_hints`, `chrome_linux_<digest>_navigation` | `chrome-156-linux` |
 
-The same jobs propose Edge, Brave and Opera rows on Windows x64; see
+Weekly jobs also propose Edge, Brave and Opera rows on Windows x64 and macOS
+arm64 and Linux x64; see
 [Edge, Brave and Opera](#edge-brave-and-opera).
 
 A capture's follow-up navigation normally arrives on HTTP/3. Chrome sends it
@@ -138,7 +139,8 @@ runner's installed Chrome against the Windows baseline and attach the same
 artifact. The hosted Chrome and Edge captures run headed.
 The `chrome-linux` input, and the weekly schedule, do the same for the Ubuntu
 runner's installed Chrome; see [Linux probe](#linux-probe).
-The `family-windows` input captures Edge, Brave and Opera; see
+The `family-windows`, `family-macos` and `family-linux` inputs capture Edge,
+Brave and Opera; see
 [Edge, Brave and Opera](#edge-brave-and-opera).
 The `catalog-candidate`, `catalog-candidate-windows` and
 `catalog-candidate-linux` inputs plan and verify a candidate from the retained
@@ -324,13 +326,49 @@ What the job trusts, and what it checks:
 documents, both signatures and signers, the executable's SHA-256 and the
 runner image. A candidate's `browser_sha256` is the executable's digest.
 
+#### macOS
+
+The `family-macos` input, and the weekly schedule, do the same for all three
+on a hosted arm64 runner. Each browser is the vendor's current stable
+package, run from its unpacked bundle without installing it:
+
+| Browser | Version | Package and SHA-256 | Apple team |
+| --- | --- | --- | --- |
+| Edge | The newest stable universal release in `https://edgeupdates.microsoft.com/api/products` | `MicrosoftEdge-<version>.pkg` on `msedge.sf.dl.delivery.mp.microsoft.com`, with the digest of the same list | `UBF8T346G9` |
+| Brave | `https://versions.brave.com/latest/release-macos-arm64.version` | `Brave-Browser-arm64.dmg` and its `.sha256` file from the GitHub release. The release's `darwin` ZIP is not signed | `KL8N8XSYF4` |
+| Opera | The newest build listed at `https://get.opera.com/pub/opera/desktop/` | `<build>/mac/Opera_<build>_Autoupdate_arm64.tar.xz` and its `.sha256sum` file | `A2P9LX4JPN` |
+
+The job checks the package digest, `codesign --verify --deep --strict`, the
+notarization requirement and the signing team, and checks that the
+executable is unchanged after the capture. The indexes are trusted through
+TLS only; the signature does not depend on them.
+
+Edge takes `Accept-Language` from the system's language list, so its launch
+passes `--accept-lang=en-US`. A capture without it on a Mac set to another
+language fails verification on that field.
+
+Each browser's macOS baseline pins its Windows samples, and a new macOS row
+is based on its Windows row, under the same rule as
+[on Linux](#linux): every transport and request-order layer must equal what
+the browser sends on Windows. The `catalog-candidate-family-macos` input
+replays the retained reports.
+
+`edge-159-macos`, `brave-159-macos` and `opera-142-macos` were captured on a
+local Mac, macOS 15.5 on arm64, with the same package sources and checks, not
+by this job. Their evidence is under
+[`edge/159.0.4402.72/macos-arm64/`](../../fixtures/snapshots/issue-486/edge/159.0.4402.72/macos-arm64/),
+[`brave/159.1.101.68/macos-arm64/`](../../fixtures/snapshots/issue-486/brave/159.1.101.68/macos-arm64/)
+and
+[`opera/142.0.6098.63/macos-arm64/`](../../fixtures/snapshots/issue-486/opera/142.0.6098.63/macos-arm64/).
+The first launch of the new Opera bundle did not reach the server within 30
+seconds; the next runs did. The job therefore waits up to 90 seconds.
+
 #### Linux
 
-The `family-linux` input, and the weekly schedule, do the same for Edge and
-Brave on an Ubuntu runner, on an Xvfb display with the sandbox on. Both come
-from the vendor's apt repository, because the image carries only Edge and
-its Edge is behind the stable channel. Opera is not captured on Linux; see
-[Opera on Linux](#opera-on-linux). `vendor_stable.py <browser> linux-x64`
+The `family-linux` input, and the weekly schedule, do the same for all three
+on an Ubuntu runner, on an Xvfb display with the sandbox on. Each comes from
+the vendor's apt repository, because the image carries only Edge and its Edge
+is behind the stable channel. `vendor_stable.py <browser> linux-x64`
 names the newest package:
 
 | Browser | Repository | Package | Signing key fingerprint |
@@ -364,14 +402,15 @@ the fingerprint that signed the index. When a vendor rotates its key, the
 lookup fails until the new fingerprint is pinned; Opera's key expires in
 May 2027.
 
-`edge-159-linux` and `brave-159-linux` came from this job. Their evidence is
-under
-[`edge/159.0.4402.72/linux-x64/`](../../fixtures/snapshots/issue-486/edge/159.0.4402.72/linux-x64/)
+`edge-159-linux`, `brave-159-linux` and `opera-143-linux` came from this job.
+Their evidence is under
+[`edge/159.0.4402.72/linux-x64/`](../../fixtures/snapshots/issue-486/edge/159.0.4402.72/linux-x64/),
+[`brave/159.1.101.68/linux-x64/`](../../fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/)
 and
-[`brave/159.1.101.68/linux-x64/`](../../fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/),
-and the `catalog-candidate-family-linux` input replays both reports.
+[`opera/143.0.6115.8/linux-x64/`](../../fixtures/snapshots/issue-486/opera/143.0.6115.8/linux-x64/),
+and the `catalog-candidate-family-linux` input replays the three reports.
 
-Edge and Brave had no Linux rows to start from. Each Linux baseline,
+Edge, Brave and Opera had no Linux rows to start from. Each Linux baseline,
 such as `baselines/edge-linux-x64.json`, therefore pins the same browser's
 Windows samples, and a new Linux row is based on that browser's Windows row.
 The planner stages a Linux row only when the capture's TLS and QUIC
@@ -382,15 +421,22 @@ templates for Windows, Linux and macOS differ only in `User-Agent`.
 
 #### Opera on Linux
 
-Opera has no Linux capture and no Linux row. `vendor_stable.py opera
-linux-x64` names Opera's package from its signed apt index, and a hosted run
-installed `opera-stable_143.0.6115.8_amd64.deb` and started
-`/usr/lib/x86_64-linux-gnu/opera-stable/opera` headed on Xvfb. In all three
-runs Opera opened no TCP connection to the capture server within 30 seconds,
-so the samples hold no ClientHello and no request. The capture kept none of
-the browser's own output, so the cause is unknown. The job therefore has no
-Opera leg, and the planner has no Opera target for Linux.
-[Hosted run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
+Opera's package does not pull in every file it needs. Without the GSettings
+schema `org.gnome.desktop.background`, Opera 143.0.6115.8 aborts shortly
+after start, before it connects, and the samples hold no ClientHello and no
+request.
+[Diagnostic run](https://github.com/bywayhq/phantom/actions/runs/53032765701)
+The Opera jobs therefore also install Ubuntu's `gsettings-desktop-schemas`
+package, which holds that schema. With it, Opera connected and
+`opera-143-linux` was captured.
+[Hosted run](https://github.com/bywayhq/phantom/actions/runs/53033483149)
+
+The dispatch-only `opera-linux-diagnostic` input starts the same package and
+keeps what Opera writes: it sets `PHANTOM_CAPTURE_BROWSER_LOG` to a file that
+receives the browser's standard output and error, and passes
+`--enable-logging=stderr`, `--v=1` and `--log-net-log`. Its artifact,
+`opera-diagnostic-linux-x64-<run>-<attempt>`, also holds the samples. It
+stages nothing.
 
 ### Stable Chrome packages
 
@@ -953,8 +999,8 @@ host, Firefox 156 loaded its page in 5 of 9 launches in groups of three,
 versus 12 of 12 in groups of four with the lock. Chromium loaded 8 of 8
 in groups of four.
 
-`client_hints.py` and `http2_websocket.py` take `--browser-switch=<switch>`,
-repeatable, for a Chromium browser. The switch is appended to the launch
+`snapshot.py`, `client_hints.py` and `http2_websocket.py` take
+`--browser-switch=<switch>`, repeatable, for a Chromium browser. The switch is appended to the launch
 arguments and recorded with them. On macOS, Edge takes `Accept-Language`
 from the system's language list and ignores `--lang`, so its captures pass
 `--browser-switch=--accept-lang=en-US`.

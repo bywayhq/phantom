@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "09d65c11ab1e7cb1663f972abbfce9248849ed132e062976062baf4eb2ababb1",
+  "candidate_id": "brave/159.1.101.68/macos-15.5-arm64/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "6bdd83c6ac3ed0a7331af731362238ac4dbf055a5372a53fdda4f80b51dea4a5",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "cf263355848e85ecef130706b8aced093eced86fda0544852b86a40ac89078c7",
+    "error": null
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "source_sha": "95025fe74d5b1c304a4d9686b4fd4064a312af94",
+  "run_id": null,
+  "run_attempt": null,
+  "host": "local",
+  "host_os_version": "15.5",
+  "host_os_build": "24F74",
+  "operating_system": "macOS 15.5 arm64",
+  "browser": "opera",
+  "package_version": "142.0.6098.63",
+  "package_url": "https://get.opera.com/pub/opera/desktop/142.0.6098.63/mac/Opera_142.0.6098.63_Autoupdate_arm64.tar.xz",
+  "package_sha256": "c887015334cf1c82b4280e2fa9b1428a910dd7e6909e73cd83f5c76de4fad64c",
+  "package_index": [
+    {
+      "url": "https://get.opera.com/pub/opera/desktop/",
+      "sha256": "f4ab68e3aece4f46ee0beb3e33fd4ee65a8a519891fd3fdb48281f8b1c67bdb2"
+    },
+    {
+      "url": "https://get.opera.com/pub/opera/desktop/142.0.6098.63/mac/Opera_142.0.6098.63_Autoupdate_arm64.tar.xz.sha256sum",
+      "sha256": "b685e701a7140d778c192e58e07d8d06ed788c1387a58f46bd40296b1e3d93c8"
+    }
+  ],
+  "browser_build": "142.0.6098.63",
+  "browser_executable": "Opera.app/Contents/MacOS/Opera",
+  "browser_sha256": "bc05f94713b5a675dee96cf81ad97fdabcc866be993e1a890178ac9cbc797239",
+  "browser_signature": "Valid",
+  "browser_signer": "Developer ID Application: Opera Software AS (A2P9LX4JPN)",
+  "browser_assessment": "accepted, Notarized Developer ID",
+  "capture_exit": 0
+}

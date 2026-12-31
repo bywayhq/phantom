@@ -1,6 +1,7 @@
 """Name a vendor's stable package from index documents, without the network."""
 
 import hashlib
+import json
 import unittest
 
 from scripts.capture import vendor_stable
@@ -106,6 +107,89 @@ class VendorStableTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "no stable package source"),
             ):
                 vendor_stable.resolve(browser, platform, served({}))
+
+
+EDGE_URL = (
+    "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/"
+    "d3586723/MicrosoftEdge-159.0.4402.72.pkg"
+)
+
+
+def edge_products(url=EDGE_URL, algorithm="SHA256"):
+    def release(version, location, platform="MacOS"):
+        return {
+            "Platform": platform,
+            "Architecture": "universal",
+            "ProductVersion": version,
+            "Artifacts": [
+                {"ArtifactName": "plist", "Location": "", "Hash": ""},
+                {
+                    "ArtifactName": "pkg",
+                    "Location": location,
+                    "Hash": DIGEST.upper(),
+                    "HashAlgorithm": algorithm,
+                },
+            ],
+        }
+
+    stable = [
+        release("99.0.1150.30", "old"),
+        release("159.0.4402.72", url),
+        release("160.0.4500.1", "windows", "Windows"),
+    ]
+    return json.dumps(
+        [
+            {"Product": "Beta", "Releases": [release("161.0.1.1", "beta")]},
+            {"Product": "Stable", "Releases": stable},
+        ]
+    )
+
+
+EDGE_PRODUCTS = "https://edgeupdates.microsoft.com/api/products"
+
+
+class MacStableTests(unittest.TestCase):
+    def package(self, browser, documents):
+        package = vendor_stable.resolve(browser, "macos-arm64", served(documents))
+        self.assertEqual([item["url"] for item in package["index"]], list(documents))
+        return package["version"], package["package_url"], package["package_sha256"]
+
+    def test_edge_package_is_the_newest_stable_macos_installer(self):
+        self.assertEqual(
+            self.package("edge", {EDGE_PRODUCTS: edge_products()}),
+            ("159.0.4402.72", EDGE_URL, DIGEST),
+        )
+
+    def test_edge_package_on_another_host_or_digest_is_refused(self):
+        for document in (
+            edge_products("https://example.test/MicrosoftEdge-159.0.4402.72.pkg"),
+            edge_products(EDGE_URL.replace("159.0.4402.72", "158.0.1.1")),
+            edge_products(algorithm="SHA1"),
+        ):
+            with (
+                self.subTest(document=document[-80:]),
+                self.assertRaisesRegex(ValueError, "usable"),
+            ):
+                self.package("edge", {EDGE_PRODUCTS: document})
+
+    def test_brave_package_is_the_signed_disk_image(self):
+        url = BRAVE_ZIP.replace(
+            "brave-v1.101.68-win32-x64.zip", "Brave-Browser-arm64.dmg"
+        )
+        documents = {
+            "https://versions.brave.com/latest/release-macos-arm64.version": "1.101.68",
+            f"{url}.sha256": f"{DIGEST}  Brave-Browser-arm64.dmg\n",
+        }
+        self.assertEqual(self.package("brave", documents), ("1.101.68", url, DIGEST))
+
+    def test_opera_package_is_the_arm64_update_archive(self):
+        url = (
+            f"{OPERA_ROOT}142.0.6098.63/mac/Opera_142.0.6098.63_Autoupdate_arm64.tar.xz"
+        )
+        documents = {OPERA_ROOT: OPERA_LISTING, f"{url}.sha256sum": DIGEST}
+        self.assertEqual(
+            self.package("opera", documents), ("142.0.6098.63", url, DIGEST)
+        )
 
 
 EDGE = vendor_stable.APT["edge"]

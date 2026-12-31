@@ -1,0 +1,26 @@
+{
+  "source_sha": "95025fe74d5b1c304a4d9686b4fd4064a312af94",
+  "run_id": null,
+  "run_attempt": null,
+  "host": "local",
+  "host_os_version": "15.5",
+  "host_os_build": "24F74",
+  "operating_system": "macOS 15.5 arm64",
+  "browser": "edge",
+  "package_version": "159.0.4402.72",
+  "package_url": "https://msedge.sf.dl.delivery.mp.microsoft.com/filestreamingservice/files/d3586723-8888-478a-885c-4655671a1ae1/MicrosoftEdge-159.0.4402.72.pkg",
+  "package_sha256": "3ff8715bf4d0b7ea3960369573da5990eae0b04023d90ec92b1db8de4f42fdd3",
+  "package_index": [
+    {
+      "url": "https://edgeupdates.microsoft.com/api/products",
+      "sha256": "555c89ae1608390f1468f6094d3ece9f443c6c6f05ffb6add40f13ecdd20b6fb"
+    }
+  ],
+  "browser_build": "159.0.4402.72",
+  "browser_executable": "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+  "browser_sha256": "5866baa377b0752bf482d6efa3d0d733d5e8ab200bf33ce3024771678d0b71a4",
+  "browser_signature": "Valid",
+  "browser_signer": "Developer ID Application: Microsoft Corporation (UBF8T346G9)",
+  "browser_assessment": "accepted, Notarized Developer ID",
+  "capture_exit": 0
+}

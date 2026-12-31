@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "b5d5ef2b46cd2c3214e8dcd7c3e63ad2205dec4369b20a26450150729516a3a9",
+  "candidate_id": "edge/159.0.4402.72/macos-15.5-arm64/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "1ea1e22305c02f2b5f8d5cf24aa274c93a9c8fb4bc48a55ada981ef4075c0671",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "1ed40b08714262322ae6f90d5823d6a695744a817cc87f1bbdb5ab4613436473",
+    "error": null
+  }
+}

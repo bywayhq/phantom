@@ -1,0 +1,25 @@
+{
+  "operating_system": "macOS 15.5 arm64",
+  "repeat": 3,
+  "browsers": {
+    "opera": {
+      "path": "/tmp/pm-opera.1Sbupq/x/Opera.app/Contents/MacOS/Opera",
+      "version": "142.0.6098.63"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "opera"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

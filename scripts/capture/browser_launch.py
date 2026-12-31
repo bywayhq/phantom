@@ -46,6 +46,9 @@ PROFILE_PLACEHOLDER = "<temporary-profile>"
 # processes that start at the same moment can each lose their page load, so
 # launches then take turns until each has restored its first window.
 LAUNCH_LOCK_DIRECTORY = "PHANTOM_CAPTURE_LOCK_DIR"
+# A diagnostic run names a file here to keep what a desktop browser writes to
+# its standard output and error, which a capture otherwise discards.
+BROWSER_LOG = "PHANTOM_CAPTURE_BROWSER_LOG"
 FIREFOX_STARTED_CHECKPOINT = "sessionstore-windows-restored"
 FIREFOX_START_LIMIT_SECONDS = 15.0
 CLIENT_NAMES = {
@@ -310,6 +313,17 @@ class LaunchPlan:
         )
 
 
+@contextmanager
+def browser_output() -> Iterator:
+    """Where a launched browser's standard output and error go."""
+    path = os.environ.get(BROWSER_LOG)
+    if not path:
+        yield subprocess.DEVNULL
+        return
+    with open(path, "ab") as log:
+        yield log
+
+
 def _remove_launch_profile(profile: Path) -> None:
     try:
         shutil.rmtree(profile)
@@ -415,32 +429,34 @@ class LaunchedBrowser:
             extra=self.plan.extra_arguments,
         )
         if sys.platform == "win32":
-            try:
-                process = ProcessContainer(
-                    [str(self.plan.executable), *arguments],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    confirm_start=True,
-                )
-            except BaseException as error:
-                # Construction may retain an owner whose native cleanup failed.
-                # Keep it available to _cleanup before considering profile removal.
-                owner = getattr(error, "container", None)
-                if isinstance(owner, ProcessContainer):
-                    self.process = owner
-                raise
+            with browser_output() as output:
+                try:
+                    process = ProcessContainer(
+                        [str(self.plan.executable), *arguments],
+                        stdout=output,
+                        stderr=output,
+                        confirm_start=True,
+                    )
+                except BaseException as error:
+                    # Construction may retain an owner whose native cleanup failed.
+                    # Keep it available to _cleanup before considering profile removal.
+                    owner = getattr(error, "container", None)
+                    if isinstance(owner, ProcessContainer):
+                        self.process = owner
+                    raise
             # Own the gated process before releasing it; start can also fail.
             self.process = process
             process.start()
             return process
         options: dict[str, object] = {"start_new_session": True}
-        return subprocess.Popen(
-            [str(self.plan.executable), *arguments],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            **options,
-        )
+        with browser_output() as output:
+            return subprocess.Popen(
+                [str(self.plan.executable), *arguments],
+                stdin=subprocess.DEVNULL,
+                stdout=output,
+                stderr=output,
+                **options,
+            )
 
     def __exit__(self, *details: object) -> None:
         primary = details[1] if len(details) > 1 else None

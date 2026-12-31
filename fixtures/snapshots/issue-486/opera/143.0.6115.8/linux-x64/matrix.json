@@ -1,0 +1,25 @@
+{
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "repeat": 3,
+  "browsers": {
+    "opera": {
+      "path": "/usr/lib/x86_64-linux-gnu/opera-stable/opera",
+      "version": "143.0.6115.8"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "opera"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

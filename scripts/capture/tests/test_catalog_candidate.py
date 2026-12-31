@@ -221,6 +221,35 @@ LANDED_FAMILY = [
         "brave-159-linux",
         '"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
     ),
+    (
+        "opera",
+        "opera/143.0.6115.8/linux-x64/report.json",
+        "8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229",
+        "opera-143-linux",
+        '"Chromium";v="160", "Opera";v="143", "Not)A;Brand";v="99"',
+    ),
+    # Captured on a local Mac. Each base row is the browser's Windows row.
+    (
+        "edge",
+        "edge/159.0.4402.72/macos-arm64/report.json",
+        "b5d5ef2b46cd2c3214e8dcd7c3e63ad2205dec4369b20a26450150729516a3a9",
+        "edge-159-macos",
+        '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
+    (
+        "brave",
+        "brave/159.1.101.68/macos-arm64/report.json",
+        "09d65c11ab1e7cb1663f972abbfce9248849ed132e062976062baf4eb2ababb1",
+        "brave-159-macos",
+        '"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
+    (
+        "opera",
+        "opera/142.0.6098.63/macos-arm64/report.json",
+        "b0a54b4299d65afbbfa9f7b34a06568ae5392d7486a2c4626e6cc872db31d160",
+        "opera-142-macos",
+        '"Opera";v="142", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
 ]
 # The headed samples each family baseline pins, and the row authored by hand
 # for that build.
@@ -1315,8 +1344,9 @@ class CatalogCandidateTests(unittest.TestCase):
             platform = target.platform
             with self.subTest(browser=target.browser.key, platform=platform.key):
                 build = json.loads(target.baseline.read_bytes())["browser_build"]
-                # A family baseline for Linux pins the browser's Windows
-                # samples, and its base row is that build's Windows row.
+                # A family baseline for Linux or macOS pins the browser's
+                # Windows samples, and its base row is that build's Windows
+                # row.
                 base = profiles[target.base_selector]
                 (pinned,) = (
                     item
@@ -1569,14 +1599,15 @@ class CatalogCandidateTests(unittest.TestCase):
         self.assertEqual(platform("chrome-159-macos").key, "macos-arm64")
         self.assertEqual(platform("chrome-158-0-8127-88-macos").key, "macos-arm64")
         self.assertEqual(platform("chrome-159-windows").key, "windows-x64")
+        self.assertEqual(platform("edge-159-macos").key, "macos-arm64")
+        self.assertEqual(platform("opera-143-linux").key, "linux-x64")
         self.assertEqual(platform("chrome-159-linux").key, "linux-x64")
         self.assertEqual(platform("chrome-158-0-8127-88-linux").key, "linux-x64")
         for selector in (
             "chrome-159-linux-arm64",
             "chrome-156-macos-intel",
             # No baseline pins these browsers on these platforms.
-            "opera-143-linux",
-            "edge-157-macos",
+            "edge-157-macos-intel",
             "opera-102-android",
             "firefox-161-windows",
         ):
@@ -1774,10 +1805,21 @@ class CatalogCandidateTests(unittest.TestCase):
                 (retained.parent / "provenance.json").read_text(encoding="utf-8-sig")
             )
             self.assertEqual(provenance["browser_build"], row["build"])
-            self.assertEqual(provenance["run_id"], row["source"]["run_id"])
-            if slug == "windows":
+            # A local capture names no workflow run.
+            self.assertEqual(provenance["run_id"], row["source"].get("run_id"))
+            if slug != "linux":
                 self.assertEqual(provenance["browser_sha256"], row["browser_sha256"])
                 self.assertEqual(provenance["browser_signature"], "Valid")
+                if slug == "macos":
+                    self.assertEqual(profile["metadata"]["platform"], "Macos")
+                    self.assertIn(
+                        "Notarized Developer ID", provenance["browser_assessment"]
+                    )
+                    values = {
+                        item["name"]: item["value"]["value"]
+                        for item in hints["values"]["hints"]
+                    }
+                    self.assertEqual(values["sec-ch-ua-platform"], '"macOS"')
             else:
                 # The binary identifies the browser, not the launcher script.
                 self.assertEqual(
