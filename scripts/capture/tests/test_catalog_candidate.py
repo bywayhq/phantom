@@ -1571,6 +1571,7 @@ class CatalogCandidateTests(unittest.TestCase):
         self.assertEqual(platform("chrome-159-windows").key, "windows-x64")
         self.assertEqual(platform("chrome-159-linux").key, "linux-x64")
         self.assertEqual(platform("chrome-158-0-8127-88-linux").key, "linux-x64")
+        self.assertEqual(platform("firefox-163-windows").key, "windows-x64")
         for selector in (
             "chrome-159-linux-arm64",
             "chrome-156-macos-intel",
@@ -1578,7 +1579,7 @@ class CatalogCandidateTests(unittest.TestCase):
             "opera-143-linux",
             "edge-157-macos",
             "opera-102-android",
-            "firefox-161-windows",
+            "firefox-156-android",
         ):
             with self.subTest(selector=selector), self.assertRaises(ValueError):
                 platform(selector)

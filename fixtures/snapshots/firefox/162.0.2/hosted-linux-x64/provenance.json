@@ -1,0 +1,20 @@
+{
+  "source_sha": "50fc69b7433403753590b30c722e6a1a51155f20",
+  "run_id": "53034326092",
+  "run_attempt": "1",
+  "image_os": "ubuntu24",
+  "image_version": "20261129.29.1",
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "display": "Xvfb",
+  "browser_build": "162.0.2",
+  "browser_build_id": "20261218144139",
+  "browser_source_stamp": "b9752a64d66f3a56ba7c6ae2811da23650f41a50",
+  "browser_executable": "/opt/firefox/firefox",
+  "browser_sha256": "fc49b1e88dea0c87947672010b8b4f2ddcb41771f7d8f9b974e98422bd661b8c",
+  "browser_library": "libxul.so",
+  "browser_library_sha256": "2f2f37757b98070edf5928bfbc2ce4b71faa47775578dc303a18ffb2a82952bc",
+  "version_source": "pinned",
+  "package_url": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/linux-x86_64/en-US/firefox-162.0.2.tar.xz",
+  "package_sha256": "3d49013a713e8b3d17782bfc691fc1990f8a29b95c6548b6916b9c7a15106a31",
+  "package_sha256_source": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/SHA256SUMS"
+}

@@ -1,0 +1,476 @@
+{
+  "format": "phantom-probe-report-v1",
+  "mode": "capture",
+  "browser": "firefox",
+  "platform": "windows-x64",
+  "baseline": {
+    "path": "../../phantom/phantom/scripts/capture/baselines/firefox-windows-x64.json",
+    "sha256": "f678937fd5a710e86563649267c193fd9a357474e400992e353729e94d47dd76",
+    "error": null,
+    "browser": "firefox",
+    "browser_build": "157.0",
+    "platform": "windows-x64",
+    "samples": [
+      {
+        "path": "../../phantom/phantom/fixtures/http3/firefox/157.0/windows-11-26200/snapshot-1.txt",
+        "sha256": "5a1557cc5ed1b05dafde668b2a2df420784c733bf882f783e69250e198b8ba10",
+        "error": null,
+        "metadata": {
+          "client": "Mozilla Firefox",
+          "client_version": "157.0",
+          "operating_system": "Windows 11 Home 10.0.26200 x64",
+          "captured_at_unix": "1790926036",
+          "launch_mode": "headless",
+          "launch_arguments": "--headless --wait-for-browser --no-remote --profile '<temporary-profile>' 'https://server.phantom.test:<port>/?run=<token>'",
+          "firefox_preferences": "network.dns.localDomains=\"server.phantom.test\";network.dns.disableIPv6=true;network.http.http3.enable=true;network.http.http3.disable_when_third_party_roots_found=false",
+          "profile_files": "cert_override.txt",
+          "capture_tool": "python 3.10.20 h2 4.4.1 hpack 4.2.0 aioquic 1.3.0"
+        },
+        "problems": []
+      }
+    ]
+  },
+  "capture": {
+    "manifest": "D:\\a\\_temp\\f\\matrix.json",
+    "concurrency": 1,
+    "interrupted": false,
+    "wall_seconds": 8.594,
+    "jobs": [
+      {
+        "id": "snapshot/firefox",
+        "tool": "snapshot",
+        "browser": "firefox",
+        "browser_version": "162.0.2",
+        "scenario": null,
+        "repeat": 3,
+        "exclusive": false,
+        "shared_host": false,
+        "status": "ok",
+        "seconds": 8.59,
+        "outputs": [
+          "D:\\a\\_temp\\f\\samples\\snapshot-1.txt",
+          "D:\\a\\_temp\\f\\samples\\snapshot-2.txt",
+          "D:\\a\\_temp\\f\\samples\\snapshot-3.txt"
+        ],
+        "attempts": [
+          {
+            "ok": true,
+            "seconds": 8.59,
+            "detail": "",
+            "log": "D:\\a\\_temp\\f\\m\\logs\\snapshot-firefox.1.log"
+          }
+        ]
+      }
+    ],
+    "manifest_artifact": {
+      "path": "matrix.json",
+      "sha256": "5441a643ff036719cbc008c2e203dbb07ec943f6d07423c87dafdae14bf5545f",
+      "error": null
+    },
+    "browser_artifact": {
+      "path": "../fb/core/firefox.exe",
+      "sha256": "7ed19f3f8f3a35b52e849b16db172f15a2bae0b858cff7511db2143b0bf3122e",
+      "error": null
+    },
+    "arguments": [
+      "C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe",
+      "-m",
+      "scripts.capture.snapshot",
+      "--browser",
+      "firefox",
+      "--browser-path",
+      "D:\\a\\_temp\\fb\\core\\firefox.exe",
+      "--client-version",
+      "162.0.2",
+      "--operating-system",
+      "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+      "--headful",
+      "--allow-partial",
+      "--run-timeout",
+      "30",
+      "--repeat",
+      "3",
+      "--output-dir",
+      "D:\\a\\_temp\\f\\samples"
+    ],
+    "hosted_runner": {
+      "image_os": "win25-vs2026",
+      "image_version": "20261213.340.1",
+      "source_sha": "50fc69b7433403753590b30c722e6a1a51155f20",
+      "run_id": "53034326092",
+      "run_attempt": "1"
+    },
+    "logs": [
+      {
+        "path": "m/logs/snapshot-firefox.1.log",
+        "sha256": "362c8c4313d895d4553d8803fdc217c15f8dfa972f19f65caf232d475f8340c4",
+        "error": null
+      }
+    ]
+  },
+  "capture_error": null,
+  "samples": [
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "bb6fd0528721f0633ddc0a3ca07f9504cf3030987f760672f4aa37e6e83157d4",
+      "error": null,
+      "metadata": {
+        "client": "Mozilla Firefox",
+        "client_version": "162.0.2",
+        "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+        "captured_at_unix": "1798749570",
+        "launch_mode": "headful",
+        "launch_arguments": "--wait-for-browser --no-remote --profile '<temporary-profile>' 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "network.dns.localDomains=\"server.phantom.test\";network.dns.disableIPv6=true;network.http.http3.enable=true;network.http.http3.disable_when_third_party_roots_found=false",
+        "profile_files": "cert_override.txt",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "0fd7b4c62ac666d2306ffd06ac9ff95f85d4d36a2d449a5bbc11debe3805544b",
+      "error": null,
+      "metadata": {
+        "client": "Mozilla Firefox",
+        "client_version": "162.0.2",
+        "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+        "captured_at_unix": "1798749572",
+        "launch_mode": "headful",
+        "launch_arguments": "--wait-for-browser --no-remote --profile '<temporary-profile>' 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "network.dns.localDomains=\"server.phantom.test\";network.dns.disableIPv6=true;network.http.http3.enable=true;network.http.http3.disable_when_third_party_roots_found=false",
+        "profile_files": "cert_override.txt",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "0507105ee8bdcdfe34505dc7b3ffb297e5925a24fb84f915b40abe570e4fd914",
+      "error": null,
+      "metadata": {
+        "client": "Mozilla Firefox",
+        "client_version": "162.0.2",
+        "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+        "captured_at_unix": "1798749575",
+        "launch_mode": "headful",
+        "launch_arguments": "--wait-for-browser --no-remote --profile '<temporary-profile>' 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "network.dns.localDomains=\"server.phantom.test\";network.dns.disableIPv6=true;network.http.http3.enable=true;network.http.http3.disable_when_third_party_roots_found=false",
+        "profile_files": "cert_override.txt",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    }
+  ],
+  "layers": {
+    "browser_version": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 157.0, observed build 162.0.2"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 157.0, observed build 162.0.2"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 157.0, observed build 162.0.2"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "tls": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2_navigation": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "quic_client_hello": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h3": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "hints": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http1_requests": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "done: retained ['Host,User-Agent,Accept,Accept-Language,Accept-Encoding,Referer,Connection,Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Priority,Pragma,Cache-Control'], snapshot ['Host,User-Agent,Accept,Accept-Language,Accept-Encoding,Referer,Connection,Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Pragma,Cache-Control']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "done: retained ['Host,User-Agent,Accept,Accept-Language,Accept-Encoding,Referer,Connection,Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Priority,Pragma,Cache-Control'], snapshot ['Host,User-Agent,Accept,Accept-Language,Accept-Encoding,Referer,Connection,Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Pragma,Cache-Control']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "done: retained ['Host,User-Agent,Accept,Accept-Language,Accept-Encoding,Referer,Connection,Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Priority,Pragma,Cache-Control'], snapshot ['Host,User-Agent,Accept,Accept-Language,Accept-Encoding,Referer,Connection,Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Pragma,Cache-Control']"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http2_requests": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "fetch: retained [':method,:path,:authority,:scheme,user-agent,accept,accept-language,accept-encoding,referer,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority,pragma,cache-control,te'], snapshot [':method,:path,:authority,:scheme,user-agent,accept,accept-language,accept-encoding,referer,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,pragma,cache-control,te']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "fetch: retained [':method,:path,:authority,:scheme,user-agent,accept,accept-language,accept-encoding,referer,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority,pragma,cache-control,te'], snapshot [':method,:path,:authority,:scheme,user-agent,accept,accept-language,accept-encoding,referer,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,pragma,cache-control,te']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "fetch: retained [':method,:path,:authority,:scheme,user-agent,accept,accept-language,accept-encoding,referer,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority,pragma,cache-control,te'], snapshot [':method,:path,:authority,:scheme,user-agent,accept,accept-language,accept-encoding,referer,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,pragma,cache-control,te']"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http3_requests": {
+      "status": "unstable",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "fetch: retained [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,alt-used,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority,pragma,cache-control'], snapshot [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,alt-used,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,pragma,cache-control']",
+            "next: retained [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority'], snapshot [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,alt-used,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "fetch: retained [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,alt-used,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority,pragma,cache-control'], snapshot [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,alt-used,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,pragma,cache-control']"
+          ],
+          "series_differences": [
+            "next: retained [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,alt-used,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority'], snapshot [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority']"
+          ]
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "fetch: retained [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,alt-used,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority,pragma,cache-control'], snapshot [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,alt-used,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,pragma,cache-control']"
+          ],
+          "series_differences": [
+            "next: retained [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,alt-used,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority'], snapshot [':method,:scheme,:authority,:path,user-agent,accept,accept-language,accept-encoding,referer,upgrade-insecure-requests,sec-fetch-dest,sec-fetch-mode,sec-fetch-site,priority']"
+          ]
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    }
+  }
+}

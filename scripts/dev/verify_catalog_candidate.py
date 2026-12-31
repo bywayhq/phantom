@@ -233,6 +233,10 @@ def compare_firefox(candidate, samples):
         differences = []
         for sample in samples:
             expected = startup_layer(sample.values, layer)
+            if layer == "h2":
+                expected = firefox_candidate.unused_connection_startup(
+                    sample.values, expected
+                )
             if actual is None or expected is None:
                 differences.append("required peer observation missing")
             else:

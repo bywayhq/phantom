@@ -11,6 +11,9 @@ every request.
 | 162.0.2 | macOS 15.5 (24F74) arm64, local Mac | [Three samples](162.0.2/macos-arm64/) |
 | 162.0.2 | The same, as a probe against the macOS baseline | [Report and three samples](162.0.2/probe-macos-arm64/) |
 | 162.0.2 | The same, with `--priority-probe` | [Three samples](162.0.2/priority-probe-macos-arm64/) |
+| 162.0.2 | Hosted macOS 26.7.3 arm64, headed | [Report and three samples](162.0.2/hosted-macos-arm64/) |
+| 162.0.2 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, headed | [Report and three samples](162.0.2/hosted-windows-x64/) |
+| 162.0.2 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, headed | [Report and three samples](162.0.2/hosted-linux-x64/) |
 | 161.0.1 | macOS 15.5 (24F74) arm64, local Mac | [Three samples](161.0.1/macos-arm64/) |
 | 161.0.1 | The same, with `--priority-probe` | [One sample](161.0.1/priority-probe-macos-arm64/) |
 
@@ -27,6 +30,31 @@ sample of the row. Every layer matched. The Firefox planner reads this report
 and proposes no new row, because `firefox-162-macos` already has the build;
 the catalog tests plan from it. It ran from a clone of the lane at the commit
 in its `provenance.json`; the baseline it names is the same file.
+
+## Hosted captures
+
+One hosted run captured the official 162.0.2 package on all three platforms.
+Each directory has the probe report, manifest, log, samples, and a
+`provenance.json` with the runner image, the package URL and SHA-256, and
+the SHA-256 of the executable and the XUL library.
+[Hosted Firefox 162 run](https://github.com/bywayhq/phantom/actions/runs/53034326092)
+
+`firefox-162-windows` and `firefox-162-linux` were authored from the Windows
+and Linux samples, and each platform's baseline pins its first sample. Their
+reports compared with the Firefox 157 baselines of the time, so they record
+the request layers as `changed`. The Windows and Linux samples equal the
+macOS ones on every layer below the `User-Agent`: both ClientHellos, HTTP/2
+startup and priorities, HTTP/3 SETTINGS, the order of every request's
+fields, and the `PRIORITY_UPDATE` frame.
+
+In the first hosted macOS sample Firefox opened two TLS connections for the
+first navigation and sent the request on the second. It closed the first
+with `GOAWAY` (last stream 0, `NO_ERROR`) after its preface, SETTINGS and
+WINDOW_UPDATE. A snapshot's `h2.` section describes the first HTTP/2
+connection, so that sample lists the `GOAWAY` among the frames before the
+first HEADERS. The planner and the verifier leave out a final `GOAWAY` on a
+connection that carried no HEADERS; on a connection with a request it stays
+a difference.
 
 ## What changed between 161 and 162
 

@@ -52,6 +52,55 @@ def priority_updates(values: dict) -> list[str] | None:
     return frames
 
 
+GOAWAY_NO_ERROR = "0000080700000000000000000000000000"
+
+
+def unused_connection_startup(values: dict, startup: dict | None) -> dict | None:
+    """A sample's HTTP/2 startup without the close of an unused connection.
+
+    Firefox sometimes opens two TLS connections for its first navigation and
+    sends the request on the second. A snapshot's `h2.` section describes the
+    first HTTP/2 connection, which then carries no HEADERS at all: Firefox
+    writes its preface, SETTINGS and WINDOW_UPDATE and closes it with
+    GOAWAY(last stream 0, NO_ERROR). That GOAWAY ends a connection Firefox
+    never used; it is not part of the startup before a request. It is removed
+    only when the section's connection carried no HEADERS and the GOAWAY is
+    its last frame.
+    """
+    if startup is None:
+        return None
+    frames = [
+        value for key, value in values.items() if key.startswith("h2.client_frame_")
+    ]
+    count = int(startup["frame_count"])
+    if (
+        any(frame.startswith("type:HEADERS,") for frame in frames)
+        or count < 2
+        or startup.get(f"frame_{count - 1}_hex") != GOAWAY_NO_ERROR
+    ):
+        return startup
+    startup = dict(startup)
+    del startup[f"frame_{count - 1}_hex"]
+    startup["frame_count"] = str(count - 1)
+    return startup
+
+
+def startup_status(samples, retained) -> str:
+    """Probe status of the `h2` layer once unused connections are settled."""
+    series = [
+        [
+            probe.Observation(
+                unused_connection_startup(
+                    sample.values, snapshot_compare.read_layer(sample.values, "h2")
+                )
+            )
+            for sample in group
+        ]
+        for group in (samples, retained)
+    ]
+    return probe.compare_series("h2", "firefox", *series, capture_error=None)["status"]
+
+
 def settled_requests(values: dict) -> dict[str, dict[str, list[str]]] | None:
     """A sample's request orders without what Firefox's alternative race varies.
 
@@ -160,6 +209,7 @@ def plan(report_path: Path):
     statuses = dict(observations)
     retained = baseline_samples(target)
     settled = request_statuses(samples, retained)
+    settled["h2"] = startup_status(samples, retained)
     race = sorted(
         layer
         for layer, status in settled.items()
@@ -218,7 +268,8 @@ def plan(report_path: Path):
         row["variant"] = variant
     if race:
         # Why these layers are not unresolved although the probe did not
-        # report `match` for them.
+        # report `match` for them: Firefox's alternative-service race, or a
+        # connection it opened and closed unused.
         row["alternative_race_layers"] = race
     return row, samples
 

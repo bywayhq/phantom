@@ -267,6 +267,110 @@ class AlternativeRaceTests(unittest.TestCase):
         self.assertIsNone(firefox_candidate.priority_updates(retained.values))
 
 
+class HostedCaptureTests(unittest.TestCase):
+    """The hosted run that captured Firefox 162.0.2 on all three platforms."""
+
+    HOSTED = EVIDENCE / "162.0.2"
+
+    def test_each_platform_capture_verifies_its_landed_row(self):
+        for key, selector, identifier in (
+            ("macos-arm64", "firefox-162-macos", "firefox/162.0.2/macos-15.5-arm64/r1"),
+            (
+                "windows-x64",
+                "firefox-162-windows",
+                "firefox/162.0.2/windows-server-2025-26100/r1",
+            ),
+            ("linux-x64", "firefox-162-linux", "firefox/162.0.2/ubuntu-24.04.5/r1"),
+        ):
+            with self.subTest(platform=key):
+                report = self.HOSTED / f"hosted-{key}/report.json"
+                if key == "macos-arm64":
+                    # The same build on a later macOS release than the row's.
+                    row, _ = firefox_candidate.plan(report)
+                    self.assertEqual(row["action"], "verify")
+                    self.assertEqual(row["selector"], selector)
+                    self.assertEqual(row["unresolved"], {})
+                    self.assertIn("h2", row["alternative_race_layers"])
+                else:
+                    # These reports compared with the Firefox 157 baselines of
+                    # the time; the rows were authored from their samples.
+                    captured = samples(report.parent / "samples")
+                    self.assertEqual(
+                        {s.values["launch_mode"] for s in captured}, {"headful"}
+                    )
+                profiles, _ = catalog_candidate.document(
+                    ROOT / catalog_candidate.CATALOG / "profiles.json"
+                )
+                rows = {item["selector"]: item for item in profiles["profiles"]}
+                self.assertEqual(rows[selector]["id"], identifier)
+                target = catalog_candidate.TARGETS["firefox", key]
+                self.assertEqual(target.base_selector, selector)
+
+    def test_wire_below_the_user_agent_is_the_same_on_every_platform(self):
+        macos = samples(ROW_SAMPLES)
+        for key in ("windows-x64", "linux-x64"):
+            captured = samples(self.HOSTED / f"hosted-{key}/samples")
+            with self.subTest(platform=key):
+                for layer in ("tls", "h2", "h2_navigation", "quic_client_hello", "h3"):
+                    result = probe.compare_series(
+                        layer,
+                        "firefox",
+                        [probe.read_evidence(s, layer, "firefox") for s in captured],
+                        [probe.read_evidence(macos[0], layer, "firefox")],
+                        capture_error=None,
+                    )
+                    self.assertEqual(result["status"], "match", layer)
+                self.assertEqual(
+                    firefox_candidate.request_statuses(captured, macos[:1]),
+                    {"http2_requests": "match", "http3_requests": "match"},
+                )
+                self.assertEqual(
+                    [firefox_candidate.priority_updates(s.values) for s in captured],
+                    [["00753d302c69"]] * 3,
+                )
+
+    def test_goaway_on_a_connection_firefox_never_used_is_not_startup(self):
+        captured = samples(self.HOSTED / "hosted-macos-arm64/samples")
+        first = captured[0].values
+        # The first sample's requests went on the second TLS connection; the
+        # `h2.` section describes the first, which Firefox closed unused.
+        self.assertTrue(first["request_0"].startswith("protocol:h2,connection:1,"))
+        self.assertEqual(first["h2.connection"], "0")
+        self.assertEqual(
+            first["h2.client_frame_3"],
+            "type:GOAWAY,flags:0x00,stream:0,last_stream:0,error:NO_ERROR,debug_length:0",
+        )
+        self.assertNotIn("h2.client_frame_4", first)
+        startup = verify_catalog_candidate.startup_layer(first, "h2")
+        self.assertEqual(startup["frame_count"], "3")
+        settled = firefox_candidate.unused_connection_startup(first, startup)
+        self.assertEqual(settled["frame_count"], "2")
+        other = verify_catalog_candidate.startup_layer(captured[1].values, "h2")
+        self.assertEqual(settled, other)
+        self.assertEqual(
+            firefox_candidate.unused_connection_startup(captured[1].values, other),
+            other,
+        )
+        self.assertEqual(
+            firefox_candidate.startup_status(captured, captured[1:2]), "match"
+        )
+        peer = probe.read_fields(PEER.read_text(encoding="utf-8"))
+        differences = verify_catalog_candidate.compare_firefox(peer, captured)
+        self.assertEqual({layer: [] for layer in differences}, differences)
+
+    def test_goaway_on_a_connection_with_a_request_stays_a_difference(self):
+        captured = samples(self.HOSTED / "hosted-macos-arm64/samples")
+        values = dict(captured[0].values)
+        values["h2.client_frame_4"] = (
+            "type:HEADERS,flags:0x25,stream:3,exclusive:false,depends_on:0,"
+            "weight:42,block_length:306"
+        )
+        startup = verify_catalog_candidate.startup_layer(values, "h2")
+        self.assertIs(
+            firefox_candidate.unused_connection_startup(values, startup), startup
+        )
+
+
 class VerifierTests(unittest.TestCase):
     def setUp(self):
         self.peer = probe.read_fields(PEER.read_text(encoding="utf-8"))

@@ -138,6 +138,8 @@ BASE_SELECTORS = {
     ("edge", "linux-x64"): "edge-157-windows",
     ("brave", "linux-x64"): "brave-158-windows",
     ("firefox", "macos-arm64"): "firefox-162-macos",
+    ("firefox", "windows-x64"): "firefox-162-windows",
+    ("firefox", "linux-x64"): "firefox-162-linux",
 }
 
 
