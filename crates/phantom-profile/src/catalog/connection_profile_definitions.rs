@@ -229,6 +229,7 @@ pub(super) enum ClientHintsComponent {
     ChromeWindows157,
     ChromeWindows158,
     EdgeAndroid153,
+    EdgeLinux6d1b860a9c2eHints,
     EdgeWindows153,
     EdgeWindows154,
     EdgeWindows157,
@@ -267,6 +268,7 @@ impl ClientHintsComponent {
             Self::ChromeWindows157 => super::client_hints_components::chrome_windows_157_client_hints(),
             Self::ChromeWindows158 => super::client_hints_components::chrome_windows_158_client_hints(),
             Self::EdgeAndroid153 => super::client_hints_components::edge_android_153_client_hints(),
+            Self::EdgeLinux6d1b860a9c2eHints => super::client_hints_components::edge_linux_6d1b860a9c2e_hints(),
             Self::EdgeWindows153 => super::client_hints_components::edge_windows_153_client_hints(),
             Self::EdgeWindows154 => super::client_hints_components::edge_windows_154_client_hints(),
             Self::EdgeWindows157 => super::client_hints_components::edge_windows_157_client_hints(),
@@ -902,6 +904,26 @@ pub(super) static EDGEWINDOWS159: ConnectionProfileDefinition = ConnectionProfil
         request: Http3RequestComponent::Chromium154,
     }),
     client_hints: Some(ClientHintsComponent::EdgeWindows82b60c4a4703Hints),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static EDGELINUX159: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Edge154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Edge154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::EdgeLinux6d1b860a9c2eHints),
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,

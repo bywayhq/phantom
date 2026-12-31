@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "6d1b860a9c2e5c53749777ce8ec39c42ebe6291ca611aac80fba75df94d736ea",
+  "candidate_id": "edge/159.0.4402.72/ubuntu-24.04.5/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "05fd471ccd8ac3ab8a64e5e85e6e54b41654aa3def14d520ba3b7e524d5539d3",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "33c1738a82706308bf9aee7809ee68df1c4902d0c7400571b8ddfa737655aebe",
+    "error": null
+  }
+}
