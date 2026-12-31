@@ -82,8 +82,10 @@ across reruns.
 
 The same weekly schedule, and the `firefox` input, capture Firefox on macOS
 arm64, Windows x64 and Linux x64. Each job stages the current stable release
-from Mozilla's release host, runs it without installing it, and plans a
-catalog candidate from its report; see [Firefox probe](#firefox-probe).
+from Mozilla's release host, runs it without installing it, and compares
+it with the platform's baseline; see [Firefox probe](#firefox-probe). The
+macOS job then plans a catalog candidate from its report. Windows and Linux
+get candidates once their first rows land.
 
 | Platform | Selector | Template IDs | Based on |
 | --- | --- | --- | --- |
