@@ -705,6 +705,7 @@ jobs:
     outputs:
       edge: ${{ steps.result.outputs.edge }}
       brave: ${{ steps.result.outputs.brave }}
+      opera: ${{ steps.result.outputs.opera }}
     name: ${{ matrix.browser }} wire probe (Linux x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -714,10 +715,10 @@ jobs:
         # Each browser is the newest package in the vendor's signed apt
         # index, named by scripts/capture/vendor_stable.py and installed at
         # the package's own paths. `launcher` is what the package starts the
-        # browser with and `binary` is the executable it runs. Opera has no
-        # leg: on this runner Opera 143.0.6115.8 started from
-        # /usr/lib/x86_64-linux-gnu/opera-stable/opera and opened no
-        # connection in three headed runs.
+        # browser with and `binary` is the executable it runs. `requires` is
+        # an Ubuntu package the browser needs and its own package does not
+        # pull in: Opera 143 aborts at start without the GSettings schema
+        # org.gnome.desktop.background.
         include:
           - browser: edge
             package: microsoft-edge-stable
@@ -727,6 +728,11 @@ jobs:
             package: brave-browser
             launcher: /opt/brave.com/brave/brave-browser
             binary: /opt/brave.com/brave/brave
+          - browser: opera
+            package: opera-stable
+            launcher: /usr/lib/x86_64-linux-gnu/opera-stable/opera
+            binary: /usr/lib/x86_64-linux-gnu/opera-stable/opera
+            requires: gsettings-desktop-schemas
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -747,6 +753,7 @@ jobs:
         env:
           BROWSER: ${{ matrix.browser }}
           PACKAGE_NAME: ${{ matrix.package }}
+          REQUIRES: ${{ matrix.requires }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/c"
@@ -778,6 +785,9 @@ jobs:
             [ "$(dpkg-deb --field "$package" Version)" = "$version" ]
             packages+=("$package")
           done < "$RUNNER_TEMP/c/packages.txt"
+          if [ -n "$REQUIRES" ]; then
+            packages+=("$REQUIRES")
+          fi
           # Install at the package's own paths, on this disposable runner, so
           # the browser's sandbox works as the package sets it up. Every
           # vendor package installed here passed the checks above; the rest
@@ -1164,8 +1174,8 @@ jobs:
           printf '%s={"captured":%s,"artifact":"%s","version":"%s"}\n' \
             "$BROWSER" "$CAPTURED" "$ARTIFACT" "$VERSION" >> "$GITHUB_OUTPUT"
 
-  # Opera on Linux opens no connection to the capture server. This keeps what
-  # the browser itself writes, to find out why. It stages no catalog row.
+  # Keeps what Opera itself writes while it starts on Linux, for when the
+  # Opera leg of family-linux fails. It stages no catalog row.
   opera-linux-diagnostic:
     if: github.event_name == 'workflow_dispatch' && inputs.probe == 'opera-linux-diagnostic'
     name: Opera startup diagnostic (Linux x64)
@@ -1199,7 +1209,9 @@ jobs:
           curl --fail --silent --show-error --location --max-time 600 "$url" -o "$package"
           printf '%s  %s\n' "$sha" "$package" | sha256sum --check -
           [ "$(dpkg-deb --field "$package" Package)" = opera-stable ]
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "$package"
+          # Opera aborts at start without the schemas of this package.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends \
+            "$package" gsettings-desktop-schemas
 
       - name: Start Opera headed and keep its own output
         shell: bash
@@ -1804,6 +1816,8 @@ jobs:
             report: fixtures/snapshots/issue-486/edge/159.0.4402.72/linux-x64/report.json
           - browser: brave
             report: fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/report.json
+          - browser: opera
+            report: ""
     name: ${{ matrix.browser }} catalog candidate (Linux x64)
     uses: ./.github/workflows/catalog-candidate.yml
     with:

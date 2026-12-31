@@ -134,6 +134,7 @@ BASE_SELECTORS = {
     # hints, which name the platform, come from the capture.
     ("edge", "linux-x64"): "edge-157-windows",
     ("brave", "linux-x64"): "brave-158-windows",
+    ("opera", "linux-x64"): "opera-139-windows",
     ("edge", "macos-arm64"): "edge-157-windows",
     ("brave", "macos-arm64"): "brave-158-windows",
     ("opera", "macos-arm64"): "opera-139-windows",
