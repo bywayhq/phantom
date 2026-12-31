@@ -9,6 +9,7 @@ every request.
 | Build | Capture environment | Evidence |
 | --- | --- | --- |
 | 162.0.2 | macOS 15.5 (24F74) arm64, local Mac | [Three samples](162.0.2/macos-arm64/) |
+| 162.0.2 | The same, as a probe against the macOS baseline | [Report and three samples](162.0.2/probe-macos-arm64/) |
 | 162.0.2 | The same, with `--priority-probe` | [Three samples](162.0.2/priority-probe-macos-arm64/) |
 | 161.0.1 | macOS 15.5 (24F74) arm64, local Mac | [Three samples](161.0.1/macos-arm64/) |
 | 161.0.1 | The same, with `--priority-probe` | [One sample](161.0.1/priority-probe-macos-arm64/) |
@@ -19,6 +20,13 @@ every request.
 signature. The disk image was attached read-only and the app was copied out
 and run from a temporary directory; nothing was installed. `matrix.json`
 names a placeholder path for that copy.
+
+The probe run compared three more samples with
+`scripts/capture/baselines/firefox-macos-arm64.json`, which pins the first
+sample of the row. Every layer matched. The Firefox planner reads this report
+and proposes no new row, because `firefox-162-macos` already has the build;
+the catalog tests plan from it. It ran from a clone of the lane at the commit
+in its `provenance.json`; the baseline it names is the same file.
 
 ## What changed between 161 and 162
 

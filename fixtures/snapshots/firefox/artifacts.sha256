@@ -10,3 +10,14 @@ e1ffae5f480074521c10119e36bfa8269a196601e3c5d395fd88388445013a40  162.0.2/macos-
 81c6c59381be743d2e92067e6603972f9be8017a29039e47bfb9d89f2d9a6824  162.0.2/priority-probe-macos-arm64/snapshot-1.txt
 9793d276a29d5f61a4515bcb233855a6b09872b29e32801322554d39a97b84ec  162.0.2/priority-probe-macos-arm64/snapshot-2.txt
 dc215e31232b3107af809a0ea8f1d68b3898bb6043629d5284dcc007bbd6b4b8  162.0.2/priority-probe-macos-arm64/snapshot-3.txt
+dc78b3ac3754f05056953803795de230a42150ce6dd9c3babda595bde651cf31  162.0.2/probe-macos-arm64/matrix-work/logs/snapshot-firefox.1.log
+8d5d97cac66e62825706817a72de90f985b2a64e41d55b390d1cf720685adcba  162.0.2/probe-macos-arm64/matrix.json
+568d97bd551d7a6f1d8defc39ad3858065d71c44bfe2f51543aaaba628890c56  162.0.2/probe-macos-arm64/probe.log
+abbbed4d23717616c3bc5055141aa0eff72becaf962c839a80d53898c0138611  162.0.2/probe-macos-arm64/provenance.json
+5344af210d4ad9aeb73646fdbf8be4b3c1189ebca11afc1b1da383d18812471c  162.0.2/probe-macos-arm64/report.json
+a312d56009261c25048c57e1d5b85ec6025adfbd203da816be7cb0782708c199  162.0.2/probe-macos-arm64/samples/snapshot-1.txt
+00edb2dfc294c736d3eca72bd0fe9e2064d7b13ea9d6dd2b1ba3c0dffb7478f9  162.0.2/probe-macos-arm64/samples/snapshot-2.txt
+a1e5e2b323fbd21ab547b2feee477cdf1dd7d882c1354b50863667cff98829c5  162.0.2/probe-macos-arm64/samples/snapshot-3.txt
+58938b635799b385a109d953e2b7611d543ff5f95ce5989453bcaf926db35254  162.0.2/probe-macos-arm64/verification/peer-snapshot.txt
+10559bab80b764371437ca698ef8d5d0da102a84001ef6c58e7d92a8a6556d4e  162.0.2/probe-macos-arm64/verification/resolved-profile.json
+e628112d54c62a2881dd0ad84b04afa5fd8ada4721c69f9bdb76487f70c045d0  162.0.2/probe-macos-arm64/verification/verification.json

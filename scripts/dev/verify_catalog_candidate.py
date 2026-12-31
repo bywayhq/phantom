@@ -12,7 +12,7 @@ from pathlib import Path
 from scripts.capture import probe, snapshot, snapshot_compare
 from scripts.capture.cookie_crumbs import CaptureMetadata
 
-from . import catalog_candidate
+from . import catalog_candidate, firefox_candidate
 
 
 async def capture(selector: str, expected_id: str, output: Path):
@@ -219,19 +219,6 @@ def firefox_fields(values, protocol, kind):
     return result
 
 
-def priority_updates(values):
-    """The PRIORITY_UPDATE frames on the first QUIC connection's control stream."""
-    frames = []
-    for index in range(int(values.get("quic_connection_0_control_frame_count", 0))):
-        frame = dict(
-            item.split(":", 1)
-            for item in values[f"quic_connection_0_control_frame_{index}"].split(",")
-        )
-        if frame["type"] == "0xf0700":
-            frames.append(frame["payload_hex"])
-    return frames
-
-
 def compare_firefox(candidate, samples):
     """Compare the library's run with every Firefox sample.
 
@@ -276,11 +263,12 @@ def compare_firefox(candidate, samples):
                 if difference not in differences:
                     differences.append(difference)
         outputs[f"{label}_fields"] = differences
-    actual = priority_updates(candidate)
+    actual = firefox_candidate.priority_updates(candidate)
     outputs["h3_priority_updates"] = [
         {"expected": expected, "actual": actual}
         for expected in dict.fromkeys(
-            tuple(priority_updates(sample.values)) for sample in samples
+            tuple(firefox_candidate.priority_updates(sample.values) or ())
+            for sample in samples
         )
         if list(expected) != actual
     ]
