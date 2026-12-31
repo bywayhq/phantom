@@ -11,6 +11,7 @@ use tokio::io::ReadBuf;
 
 use crate::{
     buf::BufList,
+    control_send::PriorityUpdateFrame,
     error::{internal_error::InternalConnectionError, Code},
     frame::FrameStream,
     proto::{
@@ -48,6 +49,7 @@ where
 
 const WRITE_BUF_ENCODE_SIZE: usize =
     StreamType::MAX_ENCODED_SIZE + Frame::MAX_ENCODED_SIZE + ReservedFrame::MAX_ENCODED_SIZE;
+const _: () = assert!(PriorityUpdateFrame::MAX_ENCODED_SIZE <= WRITE_BUF_ENCODE_SIZE);
 
 /// Wrap frames to encode their header on the stack before sending them on the wire
 ///
@@ -70,6 +72,18 @@ impl<B> WriteBuf<B>
 where
     B: Buf,
 {
+    /// Encodes a value that fits the header buffer and has no payload.
+    pub(crate) fn encoded(value: impl Encode) -> Self {
+        let mut this = Self {
+            buf: [0; WRITE_BUF_ENCODE_SIZE],
+            len: 0,
+            pos: 0,
+            frame: None,
+        };
+        this.encode_value(value);
+        this
+    }
+
     fn encode_stream_type(&mut self, ty: StreamType) {
         let mut buf_mut = &mut self.buf[self.len..];
 

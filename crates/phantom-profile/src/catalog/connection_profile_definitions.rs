@@ -63,6 +63,8 @@ pub(super) enum TcpComponent {
     Chromium154Macos,
     Chromium154,
     Firefox156Android,
+    Firefox157Linux,
+    Firefox157Macos,
     Firefox157,
     Firefox157WindowsR3,
 }
@@ -75,6 +77,8 @@ impl TcpComponent {
             Self::Chromium154Macos => super::tcp_components::chromium_154_macos_tcp(),
             Self::Chromium154 => super::tcp_components::chromium_154_tcp(),
             Self::Firefox156Android => super::tcp_components::firefox_156_android_tcp(),
+            Self::Firefox157Linux => super::tcp_components::firefox_157_linux_tcp(),
+            Self::Firefox157Macos => super::tcp_components::firefox_157_macos_tcp(),
             Self::Firefox157 => super::tcp_components::firefox_157_tcp(),
             Self::Firefox157WindowsR3 => super::tcp_components::firefox_157_windows_r3_tcp(),
         }
@@ -194,6 +198,7 @@ impl Http3Component {
 pub(super) enum Http3RequestComponent {
     Chromium154,
     Firefox157,
+    Firefox162,
 }
 
 #[rustfmt::skip]
@@ -202,6 +207,7 @@ impl Http3RequestComponent {
         match self {
             Self::Chromium154 => super::http3_components::chromium_154_http3_request(),
             Self::Firefox157 => super::http3_components::firefox_157_http3_request(),
+            Self::Firefox162 => super::http3_components::firefox_162_http3_request(),
         }
     }
 }
@@ -1071,6 +1077,66 @@ pub(super) static FIREFOXANDROID162: ConnectionProfileDefinition = ConnectionPro
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static FIREFOXMACOS162: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Firefox157TcpTlsHttpsRecords,
+    tcp: Some(TcpComponent::Firefox157Macos),
+    udp: None,
+    dns_cache: None,
+    http1: Some(Http1Component::Firefox157),
+    http2: Some(Http2Component::Firefox157),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Firefox157Quic,
+        quic_transport: QuicComponent::Firefox157,
+        http3: Http3Component::Firefox157,
+        request: Http3RequestComponent::Firefox162,
+    }),
+    client_hints: None,
+    websocket: Some(WebSocketComponent::Firefox157),
+    proxy_connect: Some(ProxyConnectComponent::Firefox157),
+    cookie_placement: Some(CookieComponent::Firefox157),
+};
+
+#[rustfmt::skip]
+pub(super) static FIREFOXLINUX162: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Firefox157TcpTlsHttpsRecords,
+    tcp: Some(TcpComponent::Firefox157Linux),
+    udp: None,
+    dns_cache: None,
+    http1: Some(Http1Component::Firefox157),
+    http2: Some(Http2Component::Firefox157),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Firefox157Quic,
+        quic_transport: QuicComponent::Firefox157,
+        http3: Http3Component::Firefox157,
+        request: Http3RequestComponent::Firefox162,
+    }),
+    client_hints: None,
+    websocket: Some(WebSocketComponent::Firefox157),
+    proxy_connect: Some(ProxyConnectComponent::Firefox157),
+    cookie_placement: Some(CookieComponent::Firefox157),
+};
+
+#[rustfmt::skip]
+pub(super) static FIREFOXWINDOWS162: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Firefox157TcpTlsHttpsRecords,
+    tcp: Some(TcpComponent::Firefox157WindowsR3),
+    udp: None,
+    dns_cache: Some(DnsComponent::Firefox157),
+    http1: Some(Http1Component::Firefox157),
+    http2: Some(Http2Component::Firefox157),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Firefox157Quic,
+        quic_transport: QuicComponent::Firefox157,
+        http3: Http3Component::Firefox157,
+        request: Http3RequestComponent::Firefox162,
+    }),
+    client_hints: None,
+    websocket: Some(WebSocketComponent::Firefox157),
+    proxy_connect: Some(ProxyConnectComponent::Firefox157),
+    cookie_placement: Some(CookieComponent::Firefox157),
 };
 
 #[rustfmt::skip]

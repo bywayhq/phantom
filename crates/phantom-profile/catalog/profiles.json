@@ -9180,6 +9180,867 @@
         "ProxyConnect": null,
         "CookiePlacement": null
       }
+    },
+    {
+      "id": "firefox/162.0.2/macos-15.5-arm64/r1",
+      "selector": "firefox-162-macos",
+      "default_context": "Navigation",
+      "metadata": {
+        "browser": "Firefox",
+        "platform": "Macos",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "162.0.2",
+          "platform_release": "macos-15.5-arm64",
+          "architecture": "arm64",
+          "environment": "Desktop"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Tcp",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Source",
+              "location": "https://github.com/mozilla-firefox/firefox/blob/FIREFOX_157_0_RELEASE/netwerk/base/nsSocketTransport2.cpp",
+              "build": "157.0"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox.rs",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "From Firefox 157.0 source; not observed for this build or platform"
+          ]
+        },
+        {
+          "layer": "Http1",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0 on Windows; not observed for this build or platform"
+          ]
+        },
+        {
+          "layer": "Http2",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTransport",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Http3",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Http3Request",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox.rs",
+              "build": "162.0.2"
+            }
+          ]
+        },
+        {
+          "layer": "ClientHints",
+          "support": "IntentionallyAbsent",
+          "references": [
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox.rs",
+              "build": "162.0.2"
+            }
+          ]
+        },
+        {
+          "layer": "WebSocket",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0 on Windows; not observed for this build or platform"
+          ]
+        },
+        {
+          "layer": "ProxyConnect",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0 on Windows; not observed for this build or platform"
+          ]
+        },
+        {
+          "layer": "CookiePlacement",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0 on Windows; not observed for this build or platform"
+          ]
+        }
+      ],
+      "templates": {
+        "Fetch": "firefox_macos_162_fetch",
+        "FetchNoStore": "firefox_macos_162_fetch_no_store",
+        "FetchUpload": "firefox_macos_162_fetch_upload",
+        "Navigation": "firefox_macos_162_navigation"
+      },
+      "target": "FirefoxMacos162",
+      "composition": {
+        "TcpTls": "firefox_157_tcp_tls_https_records",
+        "Tcp": "firefox_157_macos_tcp",
+        "Udp": null,
+        "Dns": null,
+        "Http1": "firefox_157_http1",
+        "Http2": "firefox_157_http2",
+        "QuicTls": "firefox_157_quic_tls",
+        "QuicTransport": "firefox_157_quic",
+        "Http3": "firefox_157_http3",
+        "Http3Request": "firefox_162_http3_request",
+        "ClientHints": null,
+        "WebSocket": "firefox_157_websocket",
+        "ProxyConnect": "firefox_157_proxy_connect",
+        "CookiePlacement": "firefox_157_cookie"
+      }
+    },
+    {
+      "id": "firefox/162.0.2/windows-server-2025-26100/r1",
+      "selector": "firefox-162-windows",
+      "default_context": "Navigation",
+      "metadata": {
+        "browser": "Firefox",
+        "platform": "Windows",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "162.0.2",
+          "platform_release": "windows-server-2025-26100",
+          "architecture": "x86_64",
+          "environment": "Desktop"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Tcp",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0; not observed for this build"
+          ]
+        },
+        {
+          "layer": "Dns",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0; not observed for this build"
+          ]
+        },
+        {
+          "layer": "Http1",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0; not observed for this build"
+          ]
+        },
+        {
+          "layer": "Http2",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTransport",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Http3",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Http3Request",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox.rs",
+              "build": "162.0.2"
+            }
+          ]
+        },
+        {
+          "layer": "ClientHints",
+          "support": "IntentionallyAbsent",
+          "references": [
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox.rs",
+              "build": "162.0.2"
+            }
+          ]
+        },
+        {
+          "layer": "WebSocket",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0; not observed for this build"
+          ]
+        },
+        {
+          "layer": "ProxyConnect",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0; not observed for this build"
+          ]
+        },
+        {
+          "layer": "CookiePlacement",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0; not observed for this build"
+          ]
+        }
+      ],
+      "templates": {
+        "Fetch": "firefox_windows_162_fetch",
+        "FetchNoStore": "firefox_windows_162_fetch_no_store",
+        "FetchUpload": "firefox_windows_162_fetch_upload",
+        "Navigation": "firefox_windows_162_navigation"
+      },
+      "target": "FirefoxWindows162",
+      "composition": {
+        "TcpTls": "firefox_157_tcp_tls_https_records",
+        "Tcp": "firefox_157_windows_r3_tcp",
+        "Udp": null,
+        "Dns": "firefox_157_dns_cache",
+        "Http1": "firefox_157_http1",
+        "Http2": "firefox_157_http2",
+        "QuicTls": "firefox_157_quic_tls",
+        "QuicTransport": "firefox_157_quic",
+        "Http3": "firefox_157_http3",
+        "Http3Request": "firefox_162_http3_request",
+        "ClientHints": null,
+        "WebSocket": "firefox_157_websocket",
+        "ProxyConnect": "firefox_157_proxy_connect",
+        "CookiePlacement": "firefox_157_cookie"
+      }
+    },
+    {
+      "id": "firefox/162.0.2/ubuntu-24.04.5/r1",
+      "selector": "firefox-162-linux",
+      "default_context": "Navigation",
+      "metadata": {
+        "browser": "Firefox",
+        "platform": "Linux",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "162.0.2",
+          "platform_release": "ubuntu-24.04.5",
+          "architecture": "x86_64",
+          "environment": "Desktop"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Tcp",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Source",
+              "location": "https://github.com/mozilla-firefox/firefox/blob/FIREFOX_157_0_RELEASE/netwerk/base/nsSocketTransport2.cpp",
+              "build": "157.0"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox.rs",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "From Firefox 157.0 source; not observed for this build or platform"
+          ]
+        },
+        {
+          "layer": "Http1",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0 on Windows; not observed for this build or platform"
+          ]
+        },
+        {
+          "layer": "Http2",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTransport",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Http3",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ]
+        },
+        {
+          "layer": "Http3Request",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox.rs",
+              "build": "162.0.2"
+            }
+          ]
+        },
+        {
+          "layer": "ClientHints",
+          "support": "IntentionallyAbsent",
+          "references": [
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox.rs",
+              "build": "162.0.2"
+            }
+          ]
+        },
+        {
+          "layer": "WebSocket",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0 on Windows; not observed for this build or platform"
+          ]
+        },
+        {
+          "layer": "ProxyConnect",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0 on Windows; not observed for this build or platform"
+          ]
+        },
+        {
+          "layer": "CookiePlacement",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "157.0"
+            }
+          ],
+          "limitations": [
+            "Reused from Firefox 157.0 on Windows; not observed for this build or platform"
+          ]
+        }
+      ],
+      "templates": {
+        "Fetch": "firefox_linux_162_fetch",
+        "FetchNoStore": "firefox_linux_162_fetch_no_store",
+        "FetchUpload": "firefox_linux_162_fetch_upload",
+        "Navigation": "firefox_linux_162_navigation"
+      },
+      "target": "FirefoxLinux162",
+      "composition": {
+        "TcpTls": "firefox_157_tcp_tls_https_records",
+        "Tcp": "firefox_157_linux_tcp",
+        "Udp": null,
+        "Dns": null,
+        "Http1": "firefox_157_http1",
+        "Http2": "firefox_157_http2",
+        "QuicTls": "firefox_157_quic_tls",
+        "QuicTransport": "firefox_157_quic",
+        "Http3": "firefox_157_http3",
+        "Http3Request": "firefox_162_http3_request",
+        "ClientHints": null,
+        "WebSocket": "firefox_157_websocket",
+        "ProxyConnect": "firefox_157_proxy_connect",
+        "CookiePlacement": "firefox_157_cookie"
+      }
     }
   ]
 }

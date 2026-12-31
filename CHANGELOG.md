@@ -2,6 +2,44 @@
 
 ## Unreleased
 
+- Add the observed Firefox 162.0.2 recipes for Windows x64 and Linux
+  x86_64, selectors `firefox-162-windows` and `firefox-162-linux`, with
+  `firefox::v162_windows()` and `firefox::v162_linux()`. They follow
+  `firefox-162-macos` below with each platform's `User-Agent`; the Windows
+  recipe also has the Firefox 157 address cache.
+
+- Add the observed Firefox 162.0.2 macOS arm64 recipe, selector
+  `firefox-162-macos`, and `firefox::v162_macos()`. It was authored from
+  headed captures of the official Mozilla build. A default `fetch` sends no
+  `Priority` field, as Firefox 162 does; supply one to send it. The row
+  takes its TCP, HTTP/1.1, WebSocket, proxy CONNECT and cookie settings from
+  the Firefox 157 recipes, which were not observed again, and has no DNS
+  cache recipe.
+
+- The capture workflow now captures Firefox on macOS, Windows and Linux
+  each week from Mozilla's current stable release, and proposes a catalog
+  row for a new release whose wire matches the platform's baseline.
+
+- Breaking: add `Http3RequestSettings::priority_update` and
+  `Http3PriorityUpdate::{Omit, InitialFromPriorityField}`. With
+  `InitialFromPriorityField`, an HTTP/3 request whose `priority` field names
+  a priority other than the default is followed by one RFC 9218
+  `PRIORITY_UPDATE` frame for its stream on the control stream, as Firefox
+  162 sends. `priority: u=0, i` gives the frame value `u=0,i`. A request
+  without the field, or with urgency 3 and no incremental flag, sends no
+  frame. Every existing catalog profile uses `Omit` and sends what it sent
+  before; only the new `firefox_162_http3_request` component, and
+  `firefox::v162_http3_request()`, send the frame.
+  Migrate: add `priority_update: Http3PriorityUpdate::Omit` where you build
+  an `Http3RequestSettings`. A profile document may name
+  `http3.request.priority_update`; a document without it imports as `Omit`,
+  and a profile with `Omit` exports without it. Stored session tickets stay
+  valid for profiles with `Omit`.
+
+- Update the vendored `h3` fork to `phantom-h3` 0.0.9-phantom.2,
+  `phantom-h3-datagram` 0.0.3-phantom.2 and `phantom-h3-quinn`
+  0.0.12-phantom.2, which add `h3::ext::PriorityUpdate`.
+
 - Add an observed OkHttp 5.5.1 on Android recipe for TLS, HTTP/2 and plain GET
   requests, selector `okhttp-5-android`, and the `Browser::OkHttp` catalog
   value. Python's `ProfileBrowser` gains `"okhttp"`.

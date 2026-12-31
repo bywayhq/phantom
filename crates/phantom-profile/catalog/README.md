@@ -45,6 +45,11 @@ Brave and Opera rows for Windows x64, macOS arm64 and Linux x64 the same way.
 See
 [Hosted probe schedule](../../../scripts/capture/README.md#hosted-probe-schedule).
 
+The same workflow proposes Firefox rows for the three platforms from the
+current stable release on Mozilla's release host. A Firefox candidate gives
+its base row's request templates the captured `User-Agent` and keeps that
+row's components.
+
 For a version update, review what changed in the source and settings. Keep
 existing components, templates and observations where the behavior is unchanged.
 Keep each observation's original path and build. Use `Reused` for a shared

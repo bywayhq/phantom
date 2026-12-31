@@ -38,6 +38,7 @@ fn request_settings() -> Http3RequestSettings {
         cookie_crumbs: Http3CookieCrumbs::Whole,
         alt_used: Http3AltUsed::Omit,
         alt_used_port: Http3AltUsedPort::Explicit,
+        priority_update: crate::Http3PriorityUpdate::Omit,
     }
 }
 

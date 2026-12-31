@@ -1,0 +1,11 @@
+[1/1] ok snapshot/firefox 7.2s
+browser_version: changed
+tls: match
+h2: match
+h2_navigation: match
+quic_client_hello: match
+h3: match
+hints: match
+http1_requests: changed
+http2_requests: changed
+http3_requests: changed

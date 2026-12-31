@@ -44,6 +44,11 @@ class Http3ComponentTests(unittest.TestCase):
         self.assertIn("alt_used: crate::Http3AltUsed::ValidatedMapping", expected)
         self.assertIn("alt_used_port: crate::Http3AltUsedPort::Explicit", expected)
         self.assertIn("alt_used_port: crate::Http3AltUsedPort::OmitDefault", expected)
+        self.assertIn("priority_update: crate::Http3PriorityUpdate::Omit", expected)
+        self.assertIn(
+            "priority_update: crate::Http3PriorityUpdate::InitialFromPriorityField",
+            expected,
+        )
         self.assertIn("reserved_frame_after_settings: true", expected)
         self.assertNotIn("draw_", expected)
 
@@ -199,6 +204,8 @@ class Http3ComponentTests(unittest.TestCase):
             ("alt_used", True),
             ("alt_used_port", True),
             ("alt_used_port", "BrowserDefault"),
+            ("priority_update", True),
+            ("priority_update", "Always"),
         ):
             with self.subTest(field=field, value=value):
                 document = copy.deepcopy(self.document)

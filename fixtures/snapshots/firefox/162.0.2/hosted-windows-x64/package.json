@@ -1,0 +1,9 @@
+{
+  "platform": "windows-x64",
+  "version": "162.0.2",
+  "version_source": "pinned",
+  "package": "Firefox-Setup-162.0.2.exe",
+  "package_url": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/win64/en-US/Firefox%20Setup%20162.0.2.exe",
+  "package_sha256": "5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93",
+  "package_sha256_source": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/SHA256SUMS"
+}

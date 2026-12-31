@@ -1,0 +1,25 @@
+{
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "repeat": 3,
+  "browsers": {
+    "firefox": {
+      "path": "D:\\a\\_temp\\fb\\core\\firefox.exe",
+      "version": "162.0.2"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "firefox"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

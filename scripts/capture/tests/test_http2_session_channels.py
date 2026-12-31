@@ -71,6 +71,35 @@ class ChannelFailuresTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await channel.read(), b"")
             self.assertEqual(record.client_eof, 1.0)
 
+    async def test_write_after_the_peer_reset_the_connection_is_a_peer_failure(
+        self,
+    ) -> None:
+        # The reader saw the reset first; asyncio then fails the drain with an
+        # error that carries no errno. Firefox 161 did this to a snapshot run.
+        class Writer:
+            def write(self, data):
+                pass
+
+            def is_closing(self):
+                return True
+
+            async def drain(self):
+                raise ConnectionResetError("Connection lost")
+
+        for read_error, peer in (
+            (ConnectionResetError(errno.ECONNRESET, "reset"), True),
+            (OSError(errno.EIO, "local fault"), False),
+        ):
+            with self.subTest(read_error=read_error):
+                reader = asyncio.StreamReader()
+                reader.set_exception(read_error)
+                channel = PlainChannel(
+                    reader, Writer(), ConnectionRecord("plain", 0), lambda: 0
+                )
+                with self.assertRaises(ConnectionResetError) as caught:
+                    await channel.write_raw(b"response")
+                self.assertEqual(channel.peer_io_failure is caught.exception, peer)
+
     async def test_windows_netname_deleted_reset_is_raw_eof(self) -> None:
         failure = ConnectionResetError(errno.EINVAL, "network name deleted")
         failure.winerror = 64

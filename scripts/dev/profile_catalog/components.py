@@ -172,6 +172,7 @@ COMPONENT_FIELDS = {
         "cookie_crumbs",
         "alt_used",
         "alt_used_port",
+        "priority_update",
     ),
 }
 

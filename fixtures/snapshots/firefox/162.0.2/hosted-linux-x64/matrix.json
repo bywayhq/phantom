@@ -1,0 +1,25 @@
+{
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "repeat": 3,
+  "browsers": {
+    "firefox": {
+      "path": "/opt/firefox/firefox",
+      "version": "162.0.2"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "firefox"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}
