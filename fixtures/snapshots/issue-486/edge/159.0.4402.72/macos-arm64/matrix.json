@@ -1,0 +1,26 @@
+{
+  "operating_system": "macOS 15.5 arm64",
+  "repeat": 3,
+  "browsers": {
+    "edge": {
+      "path": "/tmp/pm-edge.gmDvIJ/x/MicrosoftEdge-159.0.4402.72.pkg/Payload/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+      "version": "159.0.4402.72"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "edge"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30",
+        "--browser-switch=--accept-lang=en-US"
+      ]
+    }
+  ]
+}

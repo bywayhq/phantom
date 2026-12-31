@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Add the observed Opera 142.0.6098.63 macOS arm64 navigation recipe,
+  selector `opera-142-macos`.
+
+- Add the observed Brave 159.1.101.68 macOS arm64 navigation recipe,
+  selector `brave-159-macos`.
+
+- Add the observed Edge 159.0.4402.72 macOS arm64 navigation recipe,
+  selector `edge-159-macos`.
+
 - Add the observed Brave 159.1.101.68 Linux x86_64 navigation recipe,
   selector `brave-159-linux`.
 

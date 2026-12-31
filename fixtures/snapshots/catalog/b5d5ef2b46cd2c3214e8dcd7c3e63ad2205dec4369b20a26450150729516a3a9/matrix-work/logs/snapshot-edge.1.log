@@ -1,0 +1,3 @@
+run 1: 1.8 s -> /private/tmp/pm-run.khn5as/cap/edge/samples/snapshot-1.txt
+run 2: 0.8 s -> /private/tmp/pm-run.khn5as/cap/edge/samples/snapshot-2.txt
+run 3: 0.9 s -> /private/tmp/pm-run.khn5as/cap/edge/samples/snapshot-3.txt

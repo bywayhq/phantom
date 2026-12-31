@@ -1,0 +1,71 @@
+{
+  "id": "brave/159.1.101.68/macos-15.5-arm64/r1",
+  "selector": "brave-159-macos",
+  "action": "add",
+  "platform_release": "macos-15.5-arm64",
+  "build": "159.1.101.68",
+  "evidence_key": "09d65c11ab1e7cb1663f972abbfce9248849ed132e062976062baf4eb2ababb1",
+  "changed": [
+    "build",
+    "client_hints",
+    "navigation template"
+  ],
+  "reused": [
+    "TcpTls",
+    "Http2",
+    "QuicTls",
+    "QuicTransport",
+    "Http3",
+    "Http3Request"
+  ],
+  "unresolved": {
+    "Tcp": "outside this capture",
+    "Udp": "outside this capture",
+    "Dns": "outside this capture",
+    "Http1": "outside this capture",
+    "WebSocket": "outside this capture",
+    "ProxyConnect": "outside this capture",
+    "CookiePlacement": "outside this capture",
+    "other request contexts": "outside this capture"
+  },
+  "observations": {
+    "browser_version": "changed",
+    "tls": "match",
+    "h2": "match",
+    "h2_navigation": "match",
+    "quic_client_hello": "match",
+    "h3": "match",
+    "hints": "changed",
+    "http1_requests": "match",
+    "http2_requests": "match",
+    "http3_requests": "match"
+  },
+  "source": {},
+  "browser_sha256": "b9453c68a3b12a978c65b060e66695f87f9c594c174bfc37714e25d3caa483e2",
+  "artifacts": [
+    {
+      "path": "report.json",
+      "sha256": "6b44cd8470b87accab0238a18b5832ca322a0c7aa8f7ad25de6d565647f7dc9d"
+    },
+    {
+      "path": "matrix.json",
+      "sha256": "ad1b5589099a1f9da4a004c27ad1072b7a5f26faf7b297c9e2329bef17d0eddc"
+    },
+    {
+      "path": "matrix-work/logs/snapshot-brave.1.log",
+      "sha256": "f2ff4492db258d32982b331e288893da7b47da0c49a1d3939b2abb9c578164a1"
+    },
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "6a1fac134c3dcbe2f6d45bea2b9e99214cd6fc5992b63caecc5029b81d480eef"
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "994227b587e2cba9527193d132966d0010779f013650eed8a0540724adc2c7b9"
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "17a47ad3f014d4d3140b98431dac9d2f2c27713896488f38a077c75e347cff64"
+    }
+  ]
+}
