@@ -244,6 +244,9 @@ matched every sample. Each `provenance.json` records the package, its index
 documents, the signer and the executable's SHA-256. Opera's first launch of
 the new bundle did not reach the server in its first 30-second run; the three
 retained samples are a later run.
+`source_sha` in these records is the commit the checkout was based on. The
+macOS package sources, baselines and `snapshot.py --browser-switch` were added
+in the same change as these rows.
 
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout
