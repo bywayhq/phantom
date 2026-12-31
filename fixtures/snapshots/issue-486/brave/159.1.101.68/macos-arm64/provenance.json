@@ -1,0 +1,30 @@
+{
+  "source_sha": "95025fe74d5b1c304a4d9686b4fd4064a312af94",
+  "run_id": null,
+  "run_attempt": null,
+  "host": "local",
+  "host_os_version": "15.5",
+  "host_os_build": "24F74",
+  "operating_system": "macOS 15.5 arm64",
+  "browser": "brave",
+  "package_version": "1.101.68",
+  "package_url": "https://github.com/brave/brave-browser/releases/download/v1.101.68/Brave-Browser-arm64.dmg",
+  "package_sha256": "3adb7cb9cf76eb9c4083a8eb763267db2f56bc07709fa9fc0223cec6186d8da9",
+  "package_index": [
+    {
+      "url": "https://versions.brave.com/latest/release-macos-arm64.version",
+      "sha256": "7494154b30dc3390c9a0e8571f371f17841f71c1c08746d909d822d4019f7009"
+    },
+    {
+      "url": "https://github.com/brave/brave-browser/releases/download/v1.101.68/Brave-Browser-arm64.dmg.sha256",
+      "sha256": "c9d24618037bc13e4bc01b703b4de6088bd75670970ca7868e76e0b567c26f90"
+    }
+  ],
+  "browser_build": "159.1.101.68",
+  "browser_executable": "Brave Browser.app/Contents/MacOS/Brave Browser",
+  "browser_sha256": "b9453c68a3b12a978c65b060e66695f87f9c594c174bfc37714e25d3caa483e2",
+  "browser_signature": "Valid",
+  "browser_signer": "Developer ID Application: Brave Software, Inc. (KL8N8XSYF4)",
+  "browser_assessment": "accepted, Notarized Developer ID",
+  "capture_exit": 0
+}

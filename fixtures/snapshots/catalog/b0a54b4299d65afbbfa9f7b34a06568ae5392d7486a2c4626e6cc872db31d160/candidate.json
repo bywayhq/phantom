@@ -1,0 +1,75 @@
+{
+  "id": "opera/142.0.6098.63/macos-15.5-arm64/r1",
+  "selector": "opera-142-macos",
+  "action": "add",
+  "platform_release": "macos-15.5-arm64",
+  "build": "142.0.6098.63",
+  "evidence_key": "b0a54b4299d65afbbfa9f7b34a06568ae5392d7486a2c4626e6cc872db31d160",
+  "changed": [
+    "build",
+    "client_hints",
+    "navigation template"
+  ],
+  "reused": [
+    "TcpTls",
+    "Http2",
+    "QuicTls",
+    "QuicTransport",
+    "Http3",
+    "Http3Request"
+  ],
+  "unresolved": {
+    "Tcp": "outside this capture",
+    "Udp": "outside this capture",
+    "Dns": "outside this capture",
+    "Http1": "outside this capture",
+    "WebSocket": "outside this capture",
+    "ProxyConnect": "outside this capture",
+    "CookiePlacement": "outside this capture",
+    "other request contexts": "outside this capture"
+  },
+  "observations": {
+    "browser_version": "changed",
+    "tls": "match",
+    "h2": "match",
+    "h2_navigation": "match",
+    "quic_client_hello": "match",
+    "h3": "match",
+    "hints": "changed",
+    "http1_requests": "match",
+    "http2_requests": "unstable",
+    "http3_requests": "match"
+  },
+  "source": {},
+  "browser_sha256": "bc05f94713b5a675dee96cf81ad97fdabcc866be993e1a890178ac9cbc797239",
+  "artifacts": [
+    {
+      "path": "report.json",
+      "sha256": "ef9671eb351447acd3dda07d4e245ec311be49da539727f1edba56743ae7719b"
+    },
+    {
+      "path": "matrix.json",
+      "sha256": "6a87bdfcd7932eade290dc53fc86e5779c46d7a093ed0c7f9d6be4696d0ede5a"
+    },
+    {
+      "path": "matrix-work/logs/snapshot-opera.1.log",
+      "sha256": "99a6dcf793e142f41bc60818d9f681b0fc5557eba4b3760b04b37339b1b038ef"
+    },
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "8667092769419b25fda494b397ce8bdb08faf3124f1228b6ccd508534fb05f0c"
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "ec0a29624be64f3e7d1dea4238e8c2ba01df7872b2fe6c11b0472ff91ae9389a"
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "d713ecdf4d8a5329047f9e96a72b19fdccfa37e74667c6c543e1a0ac45aa3326"
+    }
+  ],
+  "http2_follow_up_samples": [
+    2,
+    3
+  ]
+}

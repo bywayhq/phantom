@@ -1,0 +1,3 @@
+run 1: 1.3 s -> /private/tmp/pm-run.khn5as/cap/brave/samples/snapshot-1.txt
+run 2: 1.1 s -> /private/tmp/pm-run.khn5as/cap/brave/samples/snapshot-2.txt
+run 3: 1.1 s -> /private/tmp/pm-run.khn5as/cap/brave/samples/snapshot-3.txt
