@@ -34,6 +34,9 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Edge 159 | 159.0.4402.72 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, stable Edge installed from Microsoft's apt package, headed | [Complete](edge/159.0.4402.72/linux-x64/) |
 | Brave 159 | 159.1.101.68 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, Brave 1.101.68 installed from Brave's apt package, headed | [Complete](brave/159.1.101.68/linux-x64/) |
 | Opera 142 | 142.0.6098.63 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, extracted signed Opera installer, headed | [Complete](opera/142.0.6098.63/windows-x64/) |
+| Edge 159 | 159.0.4402.72 | macOS 15.5 arm64, stable Edge from Microsoft's installer package, unpacked and not installed, headed | [Complete](edge/159.0.4402.72/macos-arm64/) |
+| Brave 159 | 159.1.101.68 | macOS 15.5 arm64, Brave 1.101.68 release disk image, headed | [Complete](brave/159.1.101.68/macos-arm64/) |
+| Opera 142 | 142.0.6098.63 | macOS 15.5 arm64, Opera's arm64 update archive, headed | [Complete](opera/142.0.6098.63/macos-arm64/) |
 | Opera 139 | 139.0.6053.38 | Windows 11 25H2 10.0.26200.9711 x64, extracted signed Opera installer, headless | [Complete](opera/139.0.6053.38/windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, extracted signed Opera installer, headed | [Complete](opera/139.0.6053.38/headed-windows-x64/) |
 
@@ -226,6 +229,21 @@ library matched every sample in that run. Its `sec-ch-ua` is the list of
 `brave-159-windows`. Opera 143.0.6115.8 opened no connection in that run and
 has no Linux row.
 [Hosted Linux Brave run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
+
+Edge 159.0.4402.72, Brave 159.1.101.68 and Opera 142.0.6098.63 were captured
+headed on a local Mac, macOS 15.5 on arm64, not a hosted runner. Each package
+came from the vendor, matched the digest the vendor lists, passed
+`codesign --verify --deep --strict` and Gatekeeper assessment as notarized,
+and ran from its unpacked bundle with a fresh profile and
+`--use-mock-keychain`. Edge also took `--accept-lang=en-US`, because it
+otherwise sends the Mac's `en-CA` language list. Each baseline is the same
+browser's Windows samples, and every transport and request-order layer
+matched them. The planner staged `edge-159-macos`, `brave-159-macos` and
+`opera-142-macos` on the base of the Windows rows, and the installed library
+matched every sample. Each `provenance.json` records the package, its index
+documents, the signer and the executable's SHA-256. Opera's first launch of
+the new bundle did not reach the server in its first 30-second run; the three
+retained samples are a later run.
 
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout
