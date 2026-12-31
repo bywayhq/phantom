@@ -221,6 +221,13 @@ LANDED_FAMILY = [
         "brave-159-linux",
         '"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
     ),
+    (
+        "opera",
+        "opera/143.0.6115.8/linux-x64/report.json",
+        "8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229",
+        "opera-143-linux",
+        '"Opera";v="143", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
     # Captured on a local Mac. Each base row is the browser's Windows row.
     (
         "edge",

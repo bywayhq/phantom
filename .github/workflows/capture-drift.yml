@@ -1817,15 +1817,14 @@ jobs:
           - browser: brave
             report: fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/report.json
           - browser: opera
-            report: ""
+            report: fixtures/snapshots/issue-486/opera/143.0.6115.8/linux-x64/report.json
     name: ${{ matrix.browser }} catalog candidate (Linux x64)
     uses: ./.github/workflows/catalog-candidate.yml
     with:
       browser: ${{ matrix.browser }}
       platform: linux-x64
       skip: >-
-        ${{ needs.family-linux.result == 'skipped' && matrix.report == '' ||
-        needs.family-linux.result != 'skipped' &&
+        ${{ needs.family-linux.result != 'skipped' &&
         fromJSON(needs.family-linux.outputs[matrix.browser] || '{"captured":false}').captured != true }}
       retained-report: ${{ matrix.report }}
       artifact: ${{ fromJSON(needs.family-linux.outputs[matrix.browser] || '{"artifact":""}').artifact }}

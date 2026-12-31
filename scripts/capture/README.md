@@ -48,7 +48,7 @@ is `ubuntu-24.04.5`. The planner refuses a label it does not recognise.
 | Linux x64 | `chrome-159-linux` | `chrome_linux_<digest>_hints`, `chrome_linux_<digest>_navigation` | `chrome-156-linux` |
 
 Weekly jobs also propose Edge, Brave and Opera rows on Windows x64 and macOS
-arm64 and Linux x64 (there is no Opera Linux row yet); see
+arm64 and Linux x64; see
 [Edge, Brave and Opera](#edge-brave-and-opera).
 
 A capture's follow-up navigation normally arrives on HTTP/3. Chrome sends it
@@ -402,12 +402,13 @@ the fingerprint that signed the index. When a vendor rotates its key, the
 lookup fails until the new fingerprint is pinned; Opera's key expires in
 May 2027.
 
-`edge-159-linux` and `brave-159-linux` came from this job. Their evidence is
-under
-[`edge/159.0.4402.72/linux-x64/`](../../fixtures/snapshots/issue-486/edge/159.0.4402.72/linux-x64/)
+`edge-159-linux`, `brave-159-linux` and `opera-143-linux` came from this job.
+Their evidence is under
+[`edge/159.0.4402.72/linux-x64/`](../../fixtures/snapshots/issue-486/edge/159.0.4402.72/linux-x64/),
+[`brave/159.1.101.68/linux-x64/`](../../fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/)
 and
-[`brave/159.1.101.68/linux-x64/`](../../fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/),
-and the `catalog-candidate-family-linux` input replays both reports.
+[`opera/143.0.6115.8/linux-x64/`](../../fixtures/snapshots/issue-486/opera/143.0.6115.8/linux-x64/),
+and the `catalog-candidate-family-linux` input replays the three reports.
 
 Edge, Brave and Opera had no Linux rows to start from. Each Linux baseline,
 such as `baselines/edge-linux-x64.json`, therefore pins the same browser's
@@ -420,17 +421,15 @@ templates for Windows, Linux and macOS differ only in `User-Agent`.
 
 #### Opera on Linux
 
-Opera has no Linux row yet. In a hosted run,
-`opera-stable_143.0.6115.8_amd64.deb` installed, but Opera opened no TCP
-connection to the capture server in three 30-second headed runs.
-[Hosted run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
-A diagnostic run that kept the browser's own output showed why: Opera aborts
-shortly after start, before it connects, with `Settings schema
-'org.gnome.desktop.background' is not installed`.
+Opera's package does not pull in every file it needs. Without the GSettings
+schema `org.gnome.desktop.background`, Opera 143.0.6115.8 aborts shortly
+after start, before it connects, and the samples hold no ClientHello and no
+request.
 [Diagnostic run](https://github.com/bywayhq/phantom/actions/runs/53032765701)
-Ubuntu's `gsettings-desktop-schemas` package holds that schema. The Opera
-jobs now install it. No capture has run with it, so whether Opera then
-connects is not known.
+The Opera jobs therefore also install Ubuntu's `gsettings-desktop-schemas`
+package, which holds that schema. With it, Opera connected and
+`opera-143-linux` was captured.
+[Hosted run](https://github.com/bywayhq/phantom/actions/runs/53033483149)
 
 The dispatch-only `opera-linux-diagnostic` input starts the same package and
 keeps what Opera writes: it sets `PHANTOM_CAPTURE_BROWSER_LOG` to a file that
