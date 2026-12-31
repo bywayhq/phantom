@@ -1,0 +1,41 @@
+{
+  "source_sha": "411e73534b4b362efbb7cf6d04ca8d31424533b3",
+  "run_id": "52912409580",
+  "run_attempt": "1",
+  "image_os": "ubuntu24",
+  "image_version": "20261129.29.1",
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "display": "Xvfb",
+  "browser": "brave",
+  "browser_build": "159.1.101.68",
+  "browser_launcher": "/opt/brave.com/brave/brave-browser",
+  "browser_launcher_sha256": "9b321666f71690d1686d7108190bc1319636c11c2793ef4d83446b1dbe14ad5b",
+  "browser_binary": "/opt/brave.com/brave/brave",
+  "browser_binary_sha256": "ee3b6a3411d3008bb99e32fc63fa5df7c755ad88d41cd84d254bd86cb00c73e2",
+  "package_version": "1.101.68",
+  "package_url": "https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-browser/brave-browser_1.101.68_amd64.deb",
+  "package_sha256": "b42cd44a50005c4bae9779ce6376051336722da3de0672fb5260d9c472a0cb25",
+  "package_index": [
+    {
+      "url": "https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg",
+      "sha256": "c85e85aa3d1783ffaa649ee8dbbc22af7f87192d304602d37e3018226b394788"
+    },
+    {
+      "url": "https://brave-browser-apt-release.s3.brave.com/dists/stable/InRelease",
+      "sha256": "ebd7f00f36d9631d1dda95afd08a0e05c7ba0aec2192dfc0841c2e5ecc86aa22"
+    },
+    {
+      "url": "https://brave-browser-apt-release.s3.brave.com/dists/stable/main/binary-amd64/Packages",
+      "sha256": "582ac7e5e543256a1bea0cc8d09547d479c702c69091fec15f45bc1e8a2759ef"
+    }
+  ],
+  "package_index_signer": "DBF1A116C220B8C7164F98230686B78420038257",
+  "package_companions": [
+    {
+      "package": "brave-keyring",
+      "version": "1.20",
+      "url": "https://brave-browser-apt-release.s3.brave.com/pool/main/b/brave-keyring/brave-keyring_1.20-1.deb",
+      "sha256": "9ea8725ad4241e4d30bc31b0d5213c7ce24b1dcd5247875b2de1bcba8c4e9b00"
+    }
+  ]
+}

@@ -104,6 +104,64 @@ pub(super) static BRAVE_ANDROID_153_NAVIGATION: RequestTemplateDefinition = Requ
 };
 
 #[rustfmt::skip]
+pub(super) static BRAVE_LINUX_DE7CBE341723_NAVIGATION: RequestTemplateDefinition = RequestTemplateDefinition {
+    http1_fields: &[
+        Field::ByForwarding { name: "Connection", unforwarded: Some("keep-alive"), forwarded: None },
+        Field::ByForwarding { name: "Proxy-Connection", unforwarded: None, forwarded: Some("keep-alive") },
+        Field::ProxyAuthorization { name: "Proxy-Authorization", attempt: crate::ProxyAuthorizationAttempt::Every },
+        Field::ClientHints,
+        Field::Literal { name: "Upgrade-Insecure-Requests", value: "1" },
+        Field::Literal { name: "User-Agent", value: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36" },
+        Field::Literal { name: "Accept", value: "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8" },
+        Field::Literal { name: "Sec-GPC", value: "1" },
+        Field::RestartClientHints,
+        Field::ByTrust { name: "Sec-Fetch-Site", trustworthy: Some("none"), untrustworthy: None },
+        Field::ByTrust { name: "Sec-Fetch-Mode", trustworthy: Some("navigate"), untrustworthy: None },
+        Field::Caller { name: "Sec-Fetch-User", required: false },
+        Field::ByTrust { name: "Sec-Fetch-Dest", trustworthy: Some("document"), untrustworthy: None },
+        Field::Caller { name: "Referer", required: false },
+        Field::ByTrust { name: "Accept-Encoding", trustworthy: Some("gzip, deflate, br, zstd"), untrustworthy: Some("gzip, deflate") },
+        Field::Literal { name: "Accept-Language", value: "en-US,en;q=0.6" },
+    ],
+    http2_fields: &[
+        Field::ProxyAuthorization { name: "proxy-authorization", attempt: crate::ProxyAuthorizationAttempt::Every },
+        Field::ClientHints,
+        Field::Literal { name: "upgrade-insecure-requests", value: "1" },
+        Field::Literal { name: "user-agent", value: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36" },
+        Field::Literal { name: "accept", value: "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8" },
+        Field::Literal { name: "sec-gpc", value: "1" },
+        Field::RestartClientHints,
+        Field::ByTrust { name: "sec-fetch-site", trustworthy: Some("none"), untrustworthy: None },
+        Field::ByTrust { name: "sec-fetch-mode", trustworthy: Some("navigate"), untrustworthy: None },
+        Field::Caller { name: "sec-fetch-user", required: false },
+        Field::ByTrust { name: "sec-fetch-dest", trustworthy: Some("document"), untrustworthy: None },
+        Field::Caller { name: "referer", required: false },
+        Field::ByTrust { name: "accept-encoding", trustworthy: Some("gzip, deflate, br, zstd"), untrustworthy: Some("gzip, deflate") },
+        Field::Literal { name: "accept-language", value: "en-US,en;q=0.8" },
+        Field::Literal { name: "priority", value: "u=0, i" },
+    ],
+    http3_fields: Some(&[
+        Field::ClientHints,
+        Field::Literal { name: "upgrade-insecure-requests", value: "1" },
+        Field::Literal { name: "user-agent", value: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36" },
+        Field::Literal { name: "accept", value: "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8" },
+        Field::Literal { name: "sec-gpc", value: "1" },
+        Field::RestartClientHints,
+        Field::ByTrust { name: "sec-fetch-site", trustworthy: Some("none"), untrustworthy: None },
+        Field::ByTrust { name: "sec-fetch-mode", trustworthy: Some("navigate"), untrustworthy: None },
+        Field::Caller { name: "sec-fetch-user", required: false },
+        Field::ByTrust { name: "sec-fetch-dest", trustworthy: Some("document"), untrustworthy: None },
+        Field::Caller { name: "referer", required: false },
+        Field::ByTrust { name: "accept-encoding", trustworthy: Some("gzip, deflate, br, zstd"), untrustworthy: Some("gzip, deflate") },
+        Field::Literal { name: "accept-language", value: "en-US,en;q=0.8" },
+        Field::Literal { name: "priority", value: "u=0, i" },
+    ]),
+    http2_priority: Some(crate::Http2RequestPriority::WeightBand { weight: 256, exclusive: true }),
+    requested_client_hint_placement: true,
+    restarts_for_connection_accept_ch: true,
+};
+
+#[rustfmt::skip]
 pub(super) static BRAVE_WINDOWS_0D44C00C0A12_NAVIGATION: RequestTemplateDefinition = RequestTemplateDefinition {
     http1_fields: &[
         Field::ByForwarding { name: "Connection", unforwarded: Some("keep-alive"), forwarded: None },

@@ -308,6 +308,18 @@ pub(crate) mod brave {
             ))
     }
 
+    /// Returns Brave 159 settings for Linux, without a request template.
+    ///
+    /// Catalog: [`brave-159-linux`](crate::catalog::profile).
+    #[must_use]
+    pub fn v159_linux() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::BRAVELINUX159
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "brave/159.1.101.68/ubuntu-24.04.5/r1",
+            ))
+    }
+
     /// Returns Brave 154 settings for Windows, without a request template.
     ///
     /// Catalog: [`brave-154-windows`](crate::catalog::profile).

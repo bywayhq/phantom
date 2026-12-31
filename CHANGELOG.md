@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the observed Brave 159.1.101.68 Linux x86_64 navigation recipe,
+  selector `brave-159-linux`.
+
 - Add the observed Edge 159.0.4402.72 Linux x86_64 navigation recipe,
   selector `edge-159-linux`.
 

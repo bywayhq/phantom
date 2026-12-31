@@ -32,6 +32,7 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Brave 159 | 159.1.101.68 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, Brave 1.101.68 release archive, headed | [Complete](brave/159.1.101.68/windows-x64/) |
 | Edge 159 | 159.0.4402.55 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, the runner's installed Edge, headed | [Complete](edge/159.0.4402.55/windows-x64/) |
 | Edge 159 | 159.0.4402.72 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, stable Edge installed from Microsoft's apt package, headed | [Complete](edge/159.0.4402.72/linux-x64/) |
+| Brave 159 | 159.1.101.68 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, Brave 1.101.68 installed from Brave's apt package, headed | [Complete](brave/159.1.101.68/linux-x64/) |
 | Opera 142 | 142.0.6098.63 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, extracted signed Opera installer, headed | [Complete](opera/142.0.6098.63/windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Windows 11 25H2 10.0.26200.9711 x64, extracted signed Opera installer, headless | [Complete](opera/139.0.6053.38/windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, extracted signed Opera installer, headed | [Complete](opera/139.0.6053.38/headed-windows-x64/) |
@@ -215,6 +216,16 @@ on the base of `edge-157-windows`, with the capture's Linux `User-Agent` and
 hints, and in the same run the installed library matched every sample. Its
 `sec-ch-ua` is the list of `edge-159-windows`.
 [Hosted Linux Edge run](https://github.com/bywayhq/phantom/actions/runs/52864808972)
+
+A later run of the same job installed `brave-browser_1.101.68_amd64.deb`
+and `brave-keyring_1.20-1.deb` from Brave's signed apt index and captured
+Brave 159.1.101.68 the same way. Every transport and request-order layer
+matched the Windows samples of Brave 158.1.100.59. The planner staged
+`brave-159-linux` on the base of `brave-158-windows`, and the installed
+library matched every sample in that run. Its `sec-ch-ua` is the list of
+`brave-159-windows`. Opera 143.0.6115.8 opened no connection in that run and
+has no Linux row.
+[Hosted Linux Brave run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
 
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout
