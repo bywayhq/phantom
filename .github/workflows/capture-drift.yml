@@ -25,6 +25,8 @@ on:
           - chrome-linux
           - family-windows
           - family-linux
+          - family-macos
+          - opera-linux-diagnostic
           - edge-157
           - pinned-headed
           - sweep
@@ -33,6 +35,7 @@ on:
           - catalog-candidate-linux
           - catalog-candidate-family-windows
           - catalog-candidate-family-linux
+          - catalog-candidate-family-macos
         default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
@@ -921,6 +924,312 @@ jobs:
           printf '%s={"captured":%s,"artifact":"%s","version":"%s"}\n' \
             "$BROWSER" "$CAPTURED" "$ARTIFACT" "$VERSION" >> "$GITHUB_OUTPUT"
 
+  family-macos:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'family-macos') ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    # One output for each browser, as in family-windows.
+    outputs:
+      edge: ${{ steps.result.outputs.edge }}
+      brave: ${{ steps.result.outputs.brave }}
+      opera: ${{ steps.result.outputs.opera }}
+    name: ${{ matrix.browser }} wire probe (macOS arm64)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each browser is the vendor's current stable package, named by
+        # scripts/capture/vendor_stable.py and run from its unpacked bundle,
+        # not installed. `version_key` is the Info.plist key that holds the
+        # build, and `team` is the Apple team that must have signed it.
+        # `switches` are recorded with each sample's launch arguments. Edge
+        # takes Accept-Language from the system's language list, so its
+        # language is fixed.
+        include:
+          - browser: edge
+            bundle: Microsoft Edge.app
+            executable: Microsoft Edge
+            version_key: CFBundleVersion
+            team: UBF8T346G9
+            switches: --browser-switch=--accept-lang=en-US
+          - browser: brave
+            bundle: Brave Browser.app
+            executable: Brave Browser
+            version_key: CFBundleShortVersionString
+            team: KL8N8XSYF4
+          - browser: opera
+            bundle: Opera.app
+            executable: Opera
+            version_key: CFBundleVersion
+            team: A2P9LX4JPN
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: arm64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Stage the vendor's current stable package
+        id: stage
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+          BUNDLE: ${{ matrix.bundle }}
+          TEAM: ${{ matrix.team }}
+        run: |
+          set -euo pipefail
+          [ "$(uname -m)" = arm64 ]
+          mkdir -p target/capture-drift
+          stable=target/capture-drift/package.json
+          python -m scripts.capture.vendor_stable "$BROWSER" macos-arm64 > "$stable"
+          url=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["package_url"])' "$stable")
+          sha=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["package_sha256"])' "$stable")
+          download=$(mktemp -d "$RUNNER_TEMP/download.XXXXXX")
+          stage=$(mktemp -d "$RUNNER_TEMP/browser.XXXXXX")
+          package="$download/${url##*/}"
+          curl --fail --silent --show-error --location --max-time 600 "$url" -o "$package"
+          printf '%s  %s\n' "$sha" "$package" | shasum -a 256 --check -
+          case "$package" in
+            *.pkg)
+              pkgutil --check-signature "$package" | grep -F "($TEAM)"
+              pkgutil --expand-full "$package" "$stage/pkg"
+              app=$(find "$stage/pkg" -type d -name "$BUNDLE" -path '*/Payload/*' -prune -print)
+              ;;
+            *.dmg)
+              mount=$(mktemp -d "$RUNNER_TEMP/mount.XXXXXX")
+              hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$package"
+              app="$stage/$BUNDLE"
+              # Finder attributes of the image would fail the strict check.
+              ditto --noextattr --norsrc "$mount/$BUNDLE" "$app"
+              hdiutil detach "$mount"
+              ;;
+            *.tar.xz)
+              tar -xJf "$package" -C "$stage"
+              app="$stage/$BUNDLE"
+              ;;
+            *)
+              echo "::error::Unexpected package $package"
+              exit 1
+              ;;
+          esac
+          [ -d "$app" ]
+          codesign --verify --deep --strict "$app"
+          codesign --verify --test-requirement="=notarized" --check-notarization "$app"
+          signing=$(codesign -dvv "$app" 2>&1)
+          grep -Fx "TeamIdentifier=$TEAM" <<< "$signing"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "signer=$(sed -n 's/^Authority=\(Developer ID Application: .*\)$/\1/p' <<< "$signing")" >> "$GITHUB_OUTPUT"
+
+      - name: Identify the browser and prepare capture
+        id: browser
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+          APP: ${{ steps.stage.outputs.app }}
+          EXECUTABLE: ${{ matrix.executable }}
+          VERSION_KEY: ${{ matrix.version_key }}
+          SWITCHES: ${{ matrix.switches }}
+          SIGNER: ${{ steps.stage.outputs.signer }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import platform
+          import plistlib
+          import re
+          from pathlib import Path
+
+          browser = os.environ["BROWSER"]
+          app = Path(os.environ["APP"])
+          executable = app / "Contents" / "MacOS" / os.environ["EXECUTABLE"]
+          output = Path("target/capture-drift")
+          stable = json.loads((output / "package.json").read_bytes())
+          info = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+          version = info[os.environ["VERSION_KEY"]]
+          if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", version):
+              raise SystemExit(f"unexpected {browser} build {version!r}")
+          # Brave's build is its Chromium major version, then its own version.
+          named = stable["version"]
+          if version != named and not version.endswith(f".{named}"):
+              raise SystemExit(f"the index names {named}, but the package holds {version}")
+          label = f"macOS {platform.mac_ver()[0]} arm64"
+          digest = hashlib.sha256(executable.read_bytes()).hexdigest()
+          print(f"{browser} {version} on {label}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
+              print(f"version={version}", file=outputs)
+              print(f"path={executable}", file=outputs)
+              print(f"sha256={digest}", file=outputs)
+          manifest = {
+              "operating_system": label,
+              "repeat": 3,
+              "browsers": {browser: {"path": str(executable), "version": version}},
+              "captures": [{
+                  "tool": "snapshot",
+                  "browsers": [browser],
+                  "output_dir": "samples",
+                  # Catalog templates come from a headed browser. The first
+                  # launch of a new bundle can be slow to reach the server.
+                  "args": [
+                      "--headful", "--allow-partial", "--run-timeout", "90",
+                      *os.environ["SWITCHES"].split(),
+                  ],
+              }],
+          }
+          (output / "matrix.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          provenance = {
+              "source_sha": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "image_os": os.environ.get("ImageOS"),
+              "image_version": os.environ.get("ImageVersion"),
+              "operating_system": label,
+              "browser": browser,
+              "package_version": stable["version"],
+              "package_url": stable["package_url"],
+              "package_sha256": stable["package_sha256"],
+              "package_index": stable["index"],
+              "browser_build": version,
+              "browser_executable": executable.relative_to(app.parent).as_posix(),
+              "browser_sha256": digest,
+              "browser_signature": "Valid",
+              "browser_signer": os.environ["SIGNER"],
+              "browser_assessment": "codesign: notarized",
+          }
+          (output / "provenance.json").write_text(
+              json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+
+      - name: Look up completed verification for this build
+        if: github.event_name == 'schedule'
+        id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/catalog-verification/verification.json
+          lookup-only: true
+          key: ${{ matrix.browser }}-macos-arm64-v1-${{ steps.browser.outputs.version }}
+
+      - name: Capture three headed samples
+        id: capture
+        if: steps.seen.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+          BROWSER_PATH: ${{ steps.browser.outputs.path }}
+          BROWSER_SHA256: ${{ steps.browser.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          output=target/capture-drift
+          python -m scripts.capture.probe \
+            --baseline "scripts/capture/baselines/$BROWSER-macos-arm64.json" \
+            --platform macos-arm64 --output "$output/report.json" \
+            capture "$output/matrix.json" --work-dir "$output/matrix-work" 2>&1 |
+            tee "$output/probe.log"
+          # A browser's own updater can replace the bundle while it runs.
+          printf '%s  %s\n' "$BROWSER_SHA256" "$BROWSER_PATH" | shasum -a 256 --check -
+
+      - name: Retain probe report and raw samples
+        id: evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.browser }}-probe-macos-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: target/capture-drift/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Report this browser's capture to the candidate job
+        id: result
+        if: always()
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+          CAPTURED: ${{ steps.capture.outcome == 'success' }}
+          ARTIFACT: ${{ steps.evidence.outputs.artifact-id }}
+          VERSION: ${{ steps.browser.outputs.version }}
+        run: |
+          printf '%s={"captured":%s,"artifact":"%s","version":"%s"}\n' \
+            "$BROWSER" "$CAPTURED" "$ARTIFACT" "$VERSION" >> "$GITHUB_OUTPUT"
+
+  # Opera on Linux opens no connection to the capture server. This keeps what
+  # the browser itself writes, to find out why. It stages no catalog row.
+  opera-linux-diagnostic:
+    if: github.event_name == 'workflow_dispatch' && inputs.probe == 'opera-linux-diagnostic'
+    name: Opera startup diagnostic (Linux x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Install Opera's current stable package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/c"
+          stable="$RUNNER_TEMP/c/package.json"
+          python -m scripts.capture.vendor_stable opera linux-x64 > "$stable"
+          url=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["package_url"])' "$stable")
+          sha=$(python -c 'import json,sys; print(json.load(open(sys.argv[1]))["package_sha256"])' "$stable")
+          package="$RUNNER_TEMP/${url##*/}"
+          curl --fail --silent --show-error --location --max-time 600 "$url" -o "$package"
+          printf '%s  %s\n' "$sha" "$package" | sha256sum --check -
+          [ "$(dpkg-deb --field "$package" Package)" = opera-stable ]
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "$package"
+
+      - name: Start Opera headed and keep its own output
+        shell: bash
+        env:
+          PHANTOM_CAPTURE_BROWSER_LOG: ${{ runner.temp }}/c/browser.log
+        run: |
+          set -uo pipefail
+          output="$RUNNER_TEMP/c"
+          exec > >(tee "$output/capture.log") 2>&1
+          opera=/usr/lib/x86_64-linux-gnu/opera-stable/opera
+          "$opera" --version
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+            python -m scripts.capture.snapshot \
+            --browser opera --browser-path "$opera" \
+            --client-version diagnostic --operating-system "Ubuntu x86_64" \
+            --headful --allow-partial --run-timeout 60 --repeat 3 \
+            --browser-switch=--enable-logging=stderr --browser-switch=--v=1 \
+            "--browser-switch=--log-net-log=$output/netlog.json" \
+            --output-dir "$output/samples"
+          echo "snapshot exit $?"
+
+      - name: Retain the browser's output
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: opera-diagnostic-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/c/
+          if-no-files-found: warn
+          retention-days: 7
+
   edge:
     if: github.event_name == 'workflow_dispatch' && inputs.probe == 'edge-157'
     name: Edge 157 wire capture (Windows x64)
@@ -1507,5 +1816,38 @@ jobs:
       retained-report: ${{ matrix.report }}
       artifact: ${{ fromJSON(needs.family-linux.outputs[matrix.browser] || '{"artifact":""}').artifact }}
       verified-key: ${{ matrix.browser }}-linux-x64-v1-${{ fromJSON(needs.family-linux.outputs[matrix.browser] || '{"version":""}').version }}
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+
+  catalog-family-macos:
+    needs: family-macos
+    if: >-
+      always() && !cancelled() &&
+      (needs.family-macos.result != 'skipped' ||
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate-family-macos'))
+    strategy:
+      fail-fast: false
+      matrix:
+        # `report` is the retained local capture a landed row was staged
+        # from. The catalog-candidate-family-macos input replays it.
+        include:
+          - browser: edge
+            report: fixtures/snapshots/issue-486/edge/159.0.4402.72/macos-arm64/report.json
+          - browser: brave
+            report: fixtures/snapshots/issue-486/brave/159.1.101.68/macos-arm64/report.json
+          - browser: opera
+            report: fixtures/snapshots/issue-486/opera/142.0.6098.63/macos-arm64/report.json
+    name: ${{ matrix.browser }} catalog candidate (macOS arm64)
+    uses: ./.github/workflows/catalog-candidate.yml
+    with:
+      browser: ${{ matrix.browser }}
+      platform: macos-arm64
+      skip: >-
+        ${{ needs.family-macos.result == 'skipped' && matrix.report == '' ||
+        needs.family-macos.result != 'skipped' &&
+        fromJSON(needs.family-macos.outputs[matrix.browser] || '{"captured":false}').captured != true }}
+      retained-report: ${{ matrix.report }}
+      artifact: ${{ fromJSON(needs.family-macos.outputs[matrix.browser] || '{"artifact":""}').artifact }}
+      verified-key: ${{ matrix.browser }}-macos-arm64-v1-${{ fromJSON(needs.family-macos.outputs[matrix.browser] || '{"version":""}').version }}
     secrets:
       PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
