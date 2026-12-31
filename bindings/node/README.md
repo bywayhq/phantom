@@ -78,8 +78,9 @@ Packages are not published to npm yet. Download a matching candidate from the
 npm install ./package.tgz
 ```
 
-Candidates cover Linux x64 GNU, Windows x64 MSVC and macOS arm64 on Node 22
-and 24. Each includes licenses and a receipt with source, checksums and tested
+Candidates cover Linux x64 and arm64 (glibc 2.28 or later, or musl), Windows
+x64 MSVC, and macOS x64 and arm64 on Node 22 and 24. On Alpine, the addon uses
+the system `libstdc++` and `libgcc`, which Node.js also needs. Each includes licenses and a receipt with source, checksums and tested
 hosts. The native library is included. Windows needs the x64 Visual
 C++ v14 runtime at least as recent as the recorded build tools.
 

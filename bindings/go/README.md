@@ -214,7 +214,10 @@ Verify its checksum, extract it, and set `PHANTOM_GO_LIBRARY` to the absolute
 path of the native library in `lib/`. The bundled `module/` is available for
 local installation when you cannot fetch the tag.
 
-Downloads cover Windows x64 MSVC, Linux x64 GNU and macOS arm64. Check the
+The v0.8.1 downloads cover Windows x64 MSVC, Linux x64 GNU and macOS arm64.
+Candidates built from later source also cover Linux arm64 GNU and macOS x64.
+Alpine and other musl systems are not supported: the module loads its library
+without cgo, which needs GNU libc. Check the
 receipt for source, checksums and tested hosts. Windows needs the x64 Visual C++
 v14 runtime at least as recent as the recorded build tools; runtime DLLs are
 not bundled. Keep the included notices when redistributing.

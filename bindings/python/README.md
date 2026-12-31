@@ -86,7 +86,9 @@ from the [wheel workflow](https://github.com/bywayhq/phantom/blob/main/.github/w
 python -m pip install path/to/file.whl
 ```
 
-Candidates cover Linux x64 GNU (manylinux 2.28), Windows x64 MSVC and macOS arm64.
+Candidates cover Linux x64 and arm64 with GNU libc (manylinux 2.28) or musl
+(musllinux 1.2), Windows x64 MSVC, and macOS x64 and arm64. The musl wheels
+bundle `libgcc` and `libstdc++`.
 The wheels include dependency licenses and receipts with source, checksums and
 tested hosts. Windows needs the x64 Visual C++ v14 runtime at least as recent as
 the recorded build tools.

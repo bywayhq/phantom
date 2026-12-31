@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Build and verify Python wheels, Node packages and CLI archives for Linux
+  arm64, Alpine Linux (musl) x64 and arm64, and macOS x64; Go archives for
+  Linux arm64 and macOS x64. Linux Node addons now require glibc 2.28 or later.
+
 - Add the observed Opera 143.0.6115.8 Linux x86_64 navigation recipe,
   selector `opera-143-linux`.
 
