@@ -48,7 +48,7 @@ is `ubuntu-24.04.5`. The planner refuses a label it does not recognise.
 | Linux x64 | `chrome-159-linux` | `chrome_linux_<digest>_hints`, `chrome_linux_<digest>_navigation` | `chrome-156-linux` |
 
 Weekly jobs also propose Edge, Brave and Opera rows on Windows x64 and macOS
-arm64, and Edge and Brave rows on Linux x64; see
+arm64 and Linux x64 (there is no Opera Linux row yet); see
 [Edge, Brave and Opera](#edge-brave-and-opera).
 
 A capture's follow-up navigation normally arrives on HTTP/3. Chrome sends it
@@ -140,7 +140,7 @@ artifact. The hosted Chrome and Edge captures run headed.
 The `chrome-linux` input, and the weekly schedule, do the same for the Ubuntu
 runner's installed Chrome; see [Linux probe](#linux-probe).
 The `family-windows`, `family-macos` and `family-linux` inputs capture Edge,
-Brave and, except on Linux, Opera; see
+Brave and Opera; see
 [Edge, Brave and Opera](#edge-brave-and-opera).
 The `catalog-candidate`, `catalog-candidate-windows` and
 `catalog-candidate-linux` inputs plan and verify a candidate from the retained
@@ -365,11 +365,10 @@ seconds; the next runs did. The job therefore waits up to 90 seconds.
 
 #### Linux
 
-The `family-linux` input, and the weekly schedule, do the same for Edge and
-Brave on an Ubuntu runner, on an Xvfb display with the sandbox on. Both come
-from the vendor's apt repository, because the image carries only Edge and
-its Edge is behind the stable channel. Opera is not captured on Linux; see
-[Opera on Linux](#opera-on-linux). `vendor_stable.py <browser> linux-x64`
+The `family-linux` input, and the weekly schedule, do the same for all three
+on an Ubuntu runner, on an Xvfb display with the sandbox on. Each comes from
+the vendor's apt repository, because the image carries only Edge and its Edge
+is behind the stable channel. `vendor_stable.py <browser> linux-x64`
 names the newest package:
 
 | Browser | Repository | Package | Signing key fingerprint |
@@ -410,7 +409,7 @@ and
 [`brave/159.1.101.68/linux-x64/`](../../fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/),
 and the `catalog-candidate-family-linux` input replays both reports.
 
-Edge and Brave had no Linux rows to start from. Each Linux baseline,
+Edge, Brave and Opera had no Linux rows to start from. Each Linux baseline,
 such as `baselines/edge-linux-x64.json`, therefore pins the same browser's
 Windows samples, and a new Linux row is based on that browser's Windows row.
 The planner stages a Linux row only when the capture's TLS and QUIC
@@ -421,22 +420,24 @@ templates for Windows, Linux and macOS differ only in `User-Agent`.
 
 #### Opera on Linux
 
-Opera has no Linux capture and no Linux row. `vendor_stable.py opera
-linux-x64` names Opera's package from its signed apt index, and a hosted run
-installed `opera-stable_143.0.6115.8_amd64.deb` and started
-`/usr/lib/x86_64-linux-gnu/opera-stable/opera` headed on Xvfb. In all three
-runs Opera opened no TCP connection to the capture server within 30 seconds,
-so the samples hold no ClientHello and no request. The capture kept none of
-the browser's own output, so the cause is unknown. The job therefore has no
-Opera leg, and the planner has no Opera target for Linux.
+Opera has no Linux row yet. In a hosted run,
+`opera-stable_143.0.6115.8_amd64.deb` installed, but Opera opened no TCP
+connection to the capture server in three 30-second headed runs.
+[Hosted run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
+A diagnostic run that kept the browser's own output showed why: Opera aborts
+shortly after start, before it connects, with `Settings schema
+'org.gnome.desktop.background' is not installed`.
+[Diagnostic run](https://github.com/bywayhq/phantom/actions/runs/53032765701)
+Ubuntu's `gsettings-desktop-schemas` package holds that schema. The Opera
+jobs now install it. No capture has run with it, so whether Opera then
+connects is not known.
 
-The dispatch-only `opera-linux-diagnostic` input starts the same package
-again and keeps what Opera writes: it sets `PHANTOM_CAPTURE_BROWSER_LOG` to a
-file that receives the browser's standard output and error, and passes
+The dispatch-only `opera-linux-diagnostic` input starts the same package and
+keeps what Opera writes: it sets `PHANTOM_CAPTURE_BROWSER_LOG` to a file that
+receives the browser's standard output and error, and passes
 `--enable-logging=stderr`, `--v=1` and `--log-net-log`. Its artifact,
 `opera-diagnostic-linux-x64-<run>-<attempt>`, also holds the samples. It
 stages nothing.
-[Hosted run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
 
 ### Stable Chrome packages
 

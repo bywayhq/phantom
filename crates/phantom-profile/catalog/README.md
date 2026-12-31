@@ -41,8 +41,8 @@ x64 from headed captures of the runner's installed browser. It names the row
 after the operating system the samples record: a hosted Windows runner gives
 `windows-server-2025-26100`, not a Windows 11 release, and a hosted Linux
 runner gives its Ubuntu release, such as `ubuntu-24.04.5`. It proposes Edge,
-Brave and Opera rows for Windows x64 and macOS arm64, and Edge and Brave rows
-for Linux x64, the same way. See
+Brave and Opera rows for Windows x64, macOS arm64 and Linux x64 the same way.
+See
 [Hosted probe schedule](../../../scripts/capture/README.md#hosted-probe-schedule).
 
 For a version update, review what changed in the source and settings. Keep
