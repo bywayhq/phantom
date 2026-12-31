@@ -206,6 +206,7 @@ impl Http3RequestComponent {
 #[rustfmt::skip]
 pub(super) enum ClientHintsComponent {
     BraveAndroid153,
+    BraveWindows0d44c00c0a12Hints,
     BraveWindows154,
     BraveWindows157,
     BraveWindows158,
@@ -231,9 +232,11 @@ pub(super) enum ClientHintsComponent {
     EdgeWindows153,
     EdgeWindows154,
     EdgeWindows157,
+    EdgeWindows82b60c4a4703Hints,
     OperaAndroid102,
     OperaWindows136,
     OperaWindows139,
+    OperaWindowsD8a00ed7719eHints,
 }
 
 #[rustfmt::skip]
@@ -241,6 +244,7 @@ impl ClientHintsComponent {
     pub(super) fn create(self) -> crate::ClientHintSettings {
         match self {
             Self::BraveAndroid153 => super::client_hints_components::brave_android_153_client_hints(),
+            Self::BraveWindows0d44c00c0a12Hints => super::client_hints_components::brave_windows_0d44c00c0a12_hints(),
             Self::BraveWindows154 => super::client_hints_components::brave_windows_154_client_hints(),
             Self::BraveWindows157 => super::client_hints_components::brave_windows_157_client_hints(),
             Self::BraveWindows158 => super::client_hints_components::brave_windows_158_client_hints(),
@@ -266,9 +270,11 @@ impl ClientHintsComponent {
             Self::EdgeWindows153 => super::client_hints_components::edge_windows_153_client_hints(),
             Self::EdgeWindows154 => super::client_hints_components::edge_windows_154_client_hints(),
             Self::EdgeWindows157 => super::client_hints_components::edge_windows_157_client_hints(),
+            Self::EdgeWindows82b60c4a4703Hints => super::client_hints_components::edge_windows_82b60c4a4703_hints(),
             Self::OperaAndroid102 => super::client_hints_components::opera_android_102_client_hints(),
             Self::OperaWindows136 => super::client_hints_components::opera_windows_136_client_hints(),
             Self::OperaWindows139 => super::client_hints_components::opera_windows_139_client_hints(),
+            Self::OperaWindowsD8a00ed7719eHints => super::client_hints_components::opera_windows_d8a00ed7719e_hints(),
         }
     }
 }
@@ -401,6 +407,26 @@ pub(super) static BRAVEWINDOWS158: ConnectionProfileDefinition = ConnectionProfi
         request: Http3RequestComponent::Chromium154,
     }),
     client_hints: Some(ClientHintsComponent::BraveWindows158),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static BRAVEWINDOWS159: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Brave154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Brave154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::BraveWindows0d44c00c0a12Hints),
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,
@@ -862,6 +888,26 @@ pub(super) static EDGEWINDOWS157: ConnectionProfileDefinition = ConnectionProfil
 };
 
 #[rustfmt::skip]
+pub(super) static EDGEWINDOWS159: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Edge154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Edge154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::EdgeWindows82b60c4a4703Hints),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
 pub(super) static FIREFOXANDROID156: ConnectionProfileDefinition = ConnectionProfileDefinition {
     tls: TlsComponent::Firefox156AndroidTcp,
     tcp: Some(TcpComponent::Firefox156Android),
@@ -966,6 +1012,26 @@ pub(super) static OPERAWINDOWS139: ConnectionProfileDefinition = ConnectionProfi
         request: Http3RequestComponent::Chromium154,
     }),
     client_hints: Some(ClientHintsComponent::OperaWindows139),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static OPERAWINDOWS142: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::OperaWindowsD8a00ed7719eHints),
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,

@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1",
+  "candidate_id": "brave/159.1.101.68/windows-server-2025-26100/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "08045cc7c0b6c1f31e53812a08611f63b4118c196c6459e67b2aedc49008f8f9",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "0f0e9de11f9854d3fd8db8be9b3bd7e7b817cf6a8ca99b696686b2c78e65579d",
+    "error": null
+  }
+}

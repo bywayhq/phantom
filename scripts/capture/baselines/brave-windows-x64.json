@@ -1,0 +1,9 @@
+{
+  "format": "phantom-probe-baseline-v1",
+  "browser": "brave",
+  "browser_build": "158.1.100.59",
+  "platform": "windows-x64",
+  "snapshots": [
+    "../../../fixtures/snapshots/issue-486/brave/158.1.100.59/headed-windows-x64/snapshot-1.txt"
+  ]
+}

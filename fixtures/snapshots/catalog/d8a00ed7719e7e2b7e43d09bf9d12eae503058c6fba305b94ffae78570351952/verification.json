@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952",
+  "candidate_id": "opera/142.0.6098.63/windows-server-2025-26100/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "4ff89ca548cc52089124d4b3cf4fa26758bf3f0107c7c562a518838fc55deed1",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "0176e988419b30c8efb40fb721a84e3a1c68f812fde80dd79ef8019511e44a58",
+    "error": null
+  }
+}

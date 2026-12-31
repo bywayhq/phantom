@@ -1,0 +1,25 @@
+{
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "repeat": 3,
+  "browsers": {
+    "brave": {
+      "path": "D:\\a\\_temp\\p\\b\\brave.exe",
+      "version": "159.1.101.68"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "brave"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

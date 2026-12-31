@@ -29,6 +29,9 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Brave 158 | 158.1.100.59 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, Brave 1.100.59 release archive, headed | [Complete](brave/158.1.100.59/headed-windows-x64/) |
 | Edge 157 | 157.0.4341.60 | Hosted Windows Server 2025 Datacenter 10.0.26100.33828 x64, headless | [Complete](edge/157.0.4341.60/windows-x64/) |
 | Edge 157 | 157.0.4341.60 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, headed | [Complete](edge/157.0.4341.60/headed-windows-x64/) |
+| Brave 159 | 159.1.101.68 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, Brave 1.101.68 release archive, headed | [Complete](brave/159.1.101.68/windows-x64/) |
+| Edge 159 | 159.0.4402.55 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, the runner's installed Edge, headed | [Complete](edge/159.0.4402.55/windows-x64/) |
+| Opera 142 | 142.0.6098.63 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, extracted signed Opera installer, headed | [Complete](opera/142.0.6098.63/windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Windows 11 25H2 10.0.26200.9711 x64, extracted signed Opera installer, headless | [Complete](opera/139.0.6053.38/windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, extracted signed Opera installer, headed | [Complete](opera/139.0.6053.38/headed-windows-x64/) |
 
@@ -175,6 +178,30 @@ Chrome 157 run above. The planner proposed the same row from it and the
 installed library matched all three samples, including that HTTP/2 request.
 The catalog tests plan from both reports.
 [Second hosted Linux run](https://github.com/bywayhq/phantom/actions/runs/52698567682)
+
+The hosted `family-windows` job captured Edge 159.0.4402.55, Brave
+159.1.101.68 and Opera 142.0.6098.63 headed and compared each with its own
+browser's baseline: Edge 157.0.4341.60, Brave 158.1.100.59 and Opera
+139.0.6053.38. For all three, the transport and request-order layers
+matched; the build and client hints changed. The planner staged
+`edge-159-windows`, `brave-159-windows` and `opera-142-windows` from these
+reports, and in the same run the installed library matched every sample of
+each. Each `provenance.json` records the executable's SHA-256 and
+Authenticode signer; for Brave and Opera it also records the package URL and
+SHA-256 and the vendor index documents that named them.
+[Hosted Edge, Brave and Opera run](https://github.com/bywayhq/phantom/actions/runs/52850856164)
+
+| Selector | Observed `sec-ch-ua` | Differs from Chrome 159.0.8154.59 on the same runner |
+| --- | --- | --- |
+| `edge-159-windows` | `"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"` | No `trust_anchors` extension (0xca34) in the TCP or QUIC ClientHello. `User-Agent` ends with `Edg/159.0.0.0`. `Accept` has no `image/jxl` |
+| `brave-159-windows` | `"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"` | No `trust_anchors` extension. `sec-gpc: 1` follows `accept`. `Accept` has no `application/signed-exchange`. No `sec-ch-ua-full-version` or `sec-ch-ua-form-factors` hint, and the full version list gives `159.0.0.0`. `Accept-Language` weight varies |
+| `opera-142-windows` | `"Opera";v="142", "Not/A)Brand";v="8", "Chromium";v="159"` | `User-Agent` ends with `OPR/142.0.0.0`. The ClientHellos and HTTP startup equal Chrome's |
+
+Every other startup layer and the order of every request field list equal
+Chrome's. The Brave samples sent `Accept-Language` weights from `q=0.5` to
+`q=0.9`, differing between samples and between protocols in one sample. The
+`brave-159-windows` template keeps the weights of `brave-158-windows`, and
+the verifier accepts any weight in that range for Brave.
 
 Each hosted Chrome directory retains the original report, launch manifest,
 log, and samples. Resolve the report's baseline paths in the checkout

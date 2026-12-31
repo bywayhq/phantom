@@ -1,4 +1,4 @@
-"""Stage one Chrome desktop catalog candidate from a verified probe report."""
+"""Stage one Chromium-family desktop catalog candidate from a probe report."""
 
 from __future__ import annotations
 
@@ -41,17 +41,6 @@ class Platform:
     @property
     def label(self):
         return f"{self.name} {self.machine}"
-
-    @property
-    def baseline(self):
-        return BASELINES / f"chrome-{self.key}.json"
-
-    @property
-    def base_selector(self):
-        # A new row takes its components and templates from this one. The row
-        # of the build each pinned baseline records composes the same
-        # components for every layer in REUSE.
-        return f"chrome-156-{self.slug}"
 
     def release(self, operating_system):
         """Name the platform release of a sample's operating system label."""
@@ -109,12 +98,102 @@ PLATFORMS = {
 }
 
 
+@dataclass(frozen=True)
+class Browser:
+    """One Chromium-family browser and the names its catalog rows use."""
+
+    key: str  # the probe's browser name; in baselines, selectors and identifiers
+    name: str  # metadata.browser, and part of the target
+    brand: str  # what the branded build names in `sec-ch-ua`
+
+
+BROWSERS = {
+    browser.key: browser
+    for browser in (
+        Browser(key="chrome", name="Chrome", brand="Google Chrome"),
+        Browser(key="edge", name="Edge", brand="Microsoft Edge"),
+        Browser(key="brave", name="Brave", brand="Brave"),
+        Browser(key="opera", name="Opera", brand="Opera"),
+    )
+}
+# A new row takes its components and templates from the row named here. The
+# row of the build each pinned baseline records composes the same components
+# for every layer in REUSE. A browser and platform absent from this table has
+# no catalog candidates.
+BASE_SELECTORS = {
+    ("chrome", "macos-arm64"): "chrome-156-macos",
+    ("chrome", "windows-x64"): "chrome-156-windows",
+    ("chrome", "linux-x64"): "chrome-156-linux",
+    ("edge", "windows-x64"): "edge-157-windows",
+    ("brave", "windows-x64"): "brave-158-windows",
+    ("opera", "windows-x64"): "opera-139-windows",
+}
+
+
+@dataclass(frozen=True)
+class Target:
+    """A browser on a platform that the planner proposes rows for."""
+
+    browser: Browser
+    platform: Platform
+
+    @property
+    def label(self):
+        return f"{self.browser.name} on {self.platform.label}"
+
+    @property
+    def baseline(self):
+        return BASELINES / f"{self.browser.key}-{self.platform.key}.json"
+
+    @property
+    def base_selector(self):
+        return BASE_SELECTORS[self.browser.key, self.platform.key]
+
+    @property
+    def component_prefix(self):
+        return f"{self.browser.key}_{self.platform.slug}"
+
+
+TARGETS = {key: Target(BROWSERS[key[0]], PLATFORMS[key[1]]) for key in BASE_SELECTORS}
+
+
+def report_target(report: dict) -> Target | None:
+    """Name the browser and platform a probe report records."""
+    browser, platform = report.get("browser"), report.get("platform")
+    if not isinstance(browser, str) or not isinstance(platform, str):
+        return None
+    return TARGETS.get((browser, platform))
+
+
+def selector_target(selector: str) -> Target:
+    """Name the browser and platform of a selector `plan` composed for a new row."""
+    for target in TARGETS.values():
+        if re.fullmatch(
+            rf"{target.browser.key}-[0-9]+(?:-[0-9]+){{0,3}}-{target.platform.slug}",
+            selector,
+        ):
+            return target
+    raise ValueError(f"selector {selector!r} names no row with catalog candidates")
+
+
 def selector_platform(selector: str) -> Platform:
     """Name the platform of a selector that `plan` composed for a new row."""
-    for platform in PLATFORMS.values():
-        if re.fullmatch(rf"chrome-[0-9]+(?:-[0-9]+){{0,3}}-{platform.slug}", selector):
-            return platform
-    raise ValueError(f"selector {selector!r} names no platform with catalog candidates")
+    return selector_target(selector).platform
+
+
+def named_brands(samples) -> set[str]:
+    """The family brands that the samples' `sec-ch-ua` lists name."""
+    found = set()
+    for sample in samples:
+        for item in snapshot_compare.read_layer(sample.values, "hints") or ():
+            _, name, value = item.split("|", 2)
+            if name == "sec-ch-ua":
+                found |= {
+                    browser.key
+                    for browser in BROWSERS.values()
+                    if f'"{browser.brand}";v="' in value
+                }
+    return found
 
 
 def document(path):
@@ -137,23 +216,25 @@ def checked_artifact(directory: Path, entry: dict) -> probe.Artifact:
 
 def read_capture(path: Path):
     report, artifact = document(path)
-    platform = PLATFORMS.get(report["platform"])
+    target = report_target(report)
     if (
         report["format"] != probe.REPORT_FORMAT
         or report["mode"] != "capture"
-        or platform is None
-        or report["browser"] != "chrome"
+        or target is None
         or report["capture_error"] is not None
     ):
         raise ValueError(
-            "expected a successful Chrome capture report for "
-            + " or ".join(item.label for item in PLATFORMS.values())
+            "expected a successful capture report for "
+            + ", ".join(item.label for item in TARGETS.values())
         )
+    platform = target.platform
     directory = path.parent.resolve()
     capture = report["capture"]
     baselines, evidence = probe.read_baseline(
-        platform.baseline.resolve(), platform.key, directory
+        target.baseline.resolve(), platform.key, directory
     )
+    if baselines["browser"] != target.browser.key:
+        raise ValueError("pinned baseline records another browser")
     if baselines["sha256"] != report["baseline"]["sha256"] or [
         item["sha256"] for item in baselines["samples"]
     ] != [item["sha256"] for item in report["baseline"]["samples"]]:
@@ -165,7 +246,7 @@ def read_capture(path: Path):
     samples = []
     for entry in report["samples"]:
         sample_artifact = checked_artifact(directory, entry)
-        sample = probe.read_sample(sample_artifact.path, "chrome")
+        sample = probe.read_sample(sample_artifact.path, target.browser.key)
         if sample.artifact.error or sample.problems:
             raise ValueError(f"incomplete sample: {entry['path']}")
         samples.append(sample)
@@ -256,7 +337,7 @@ def captured_values(samples):
     return observations[0]
 
 
-def http2_follow_up(platform: Platform, samples, directory: Path):
+def http2_follow_up(target: Target, samples, directory: Path):
     """Number the samples whose follow-up navigation also arrived on HTTP/2.
 
     Chrome sends the follow-up navigation on a new HTTP/2 connection when its
@@ -269,12 +350,13 @@ def http2_follow_up(platform: Platform, samples, directory: Path):
     follow-up. The verifier compares the installed library's HTTP/2 follow-up
     with every one observed.
     """
+    browser = target.browser.key
     _, evidence = probe.read_baseline(
-        platform.baseline.resolve(), platform.key, directory
+        target.baseline.resolve(), target.platform.key, directory
     )
     series = {
         layer: (
-            [probe.read_evidence(sample, layer, "chrome") for sample in samples],
+            [probe.read_evidence(sample, layer, browser) for sample in samples],
             evidence[layer],
         )
         for layer in ("http2_requests", "http3_requests")
@@ -294,7 +376,7 @@ def http2_follow_up(platform: Platform, samples, directory: Path):
         ]
         for items in series["http2_requests"]
     ]
-    rest = probe.compare_series("http2_requests", "chrome", *shared, capture_error=None)
+    rest = probe.compare_series("http2_requests", browser, *shared, capture_error=None)
     if rest["status"] != "match":
         return None
     taken = []
@@ -318,7 +400,8 @@ def http2_follow_up(platform: Platform, samples, directory: Path):
 
 def plan(report_path: Path):
     report, artifacts, samples = read_capture(report_path)
-    platform = PLATFORMS[report["platform"]]
+    target = report_target(report)
+    platform, browser = target.platform, target.browser
     build = samples[0].values["client_version"]
     operating_system = samples[0].values["operating_system"]
     release = platform.release(operating_system)
@@ -337,13 +420,21 @@ def plan(report_path: Path):
             f"samples do not identify a single headed {platform.label} row"
         )
     major = build.split(".")[0]
-    identifier = f"chrome/{build}/{release}/r1"
+    # The capture tool labels a sample with the browser it was told to start.
+    # The brand list is what the browser itself sent, so a capture of one
+    # family member never plans a row of another.
+    brands = named_brands(samples)
+    if brands - {browser.key} or (browser.key != "chrome" and not brands):
+        raise ValueError(
+            f"samples do not name {browser.brand} alone in their brand lists"
+        )
+    identifier = f"{browser.key}/{build}/{release}/r1"
     profiles, _ = document(CATALOG / "profiles.json")
-    selector = f"chrome-{major}-{platform.slug}"
+    selector = f"{browser.key}-{major}-{platform.slug}"
     known_builds = [
         item
         for item in profiles["profiles"]
-        if item["metadata"]["browser"] == "Chrome"
+        if item["metadata"]["browser"] == browser.name
         and item["metadata"]["platform"] == platform.catalog
         and item["metadata"]["identity"].get("architecture") == platform.architecture
         and item["metadata"]["identity"].get("build") == build
@@ -351,14 +442,16 @@ def plan(report_path: Path):
     known = next((item for item in known_builds if item["id"] == identifier), None)
     if not known and known_builds:
         if len(known_builds) != 1:
-            raise ValueError("multiple catalog rows match the captured Chrome build")
+            raise ValueError(
+                f"multiple catalog rows match the captured {browser.name} build"
+            )
         known = known_builds[0]
     variant = None
     if known:
         identifier = known["id"]
         selector = known["selector"]
     elif any(item["selector"] == selector for item in profiles["profiles"]):
-        selector = f"chrome-{build.replace('.', '-')}-{platform.slug}"
+        selector = f"{browser.key}-{build.replace('.', '-')}-{platform.slug}"
         variant = "b" + build.split(".", 1)[1].replace(".", "x")
     observations = {name: item["status"] for name, item in report["layers"].items()}
     statuses = dict(observations)
@@ -367,7 +460,7 @@ def plan(report_path: Path):
         statuses["http2_requests"] in ("changed", "unstable")
         and statuses["http3_requests"] == "match"
     ):
-        follow_up = http2_follow_up(platform, samples, report_path.parent.resolve())
+        follow_up = http2_follow_up(target, samples, report_path.parent.resolve())
         if follow_up is not None:
             statuses["http2_requests"] = "match"
     reused = [
@@ -471,7 +564,10 @@ def navigation_overrides(template, user_agent):
                 # the field's position when the caller supplies activation.
                 field = {"variant": "Caller", "name": field["name"], "required": False}
             overrides[name].append(field)
-            if field_name == "sec-fetch-dest":
+            # A base template that a person authored already has this place.
+            if field_name == "sec-fetch-dest" and not any(
+                item.get("name", "").lower() == "referer" for item in fields
+            ):
                 overrides[name].append(
                     {
                         "variant": "Caller",
@@ -489,7 +585,8 @@ def stage(row, samples, report_path):
         raise ValueError(
             "unresolved wire differences require profile authoring and new verification"
         )
-    platform = PLATFORMS[document(report_path)[0]["platform"]]
+    target = report_target(document(report_path)[0])
+    platform, browser = target.platform, target.browser
     root = Path.cwd().resolve()
     report_root = report_path.parent.resolve()
     retained = root / "fixtures" / "snapshots" / "catalog" / row["evidence_key"]
@@ -507,7 +604,7 @@ def stage(row, samples, report_path):
     base = next(
         item
         for item in profiles["profiles"]
-        if item["selector"] == platform.base_selector
+        if item["selector"] == target.base_selector
     )
     hints, user_agent = captured_values(samples)
     hint_file = CATALOG / "client-hints-components.json"
@@ -516,8 +613,8 @@ def stage(row, samples, report_path):
     templates, _ = document(template_file)
     digest = row["evidence_key"][:12]
     hint_id, template_id = (
-        f"chrome_{platform.slug}_{digest}_hints",
-        f"chrome_{platform.slug}_{digest}_navigation",
+        f"{target.component_prefix}_{digest}_hints",
+        f"{target.component_prefix}_{digest}_navigation",
     )
     hint_records["components"].append(
         {
@@ -561,7 +658,7 @@ def stage(row, samples, report_path):
         "selector": row["selector"],
         "default_context": "Navigation",
         "metadata": {
-            "browser": "Chrome",
+            "browser": browser.name,
             "platform": platform.catalog,
             "revision": 1,
             "identity": {
@@ -593,7 +690,7 @@ def stage(row, samples, report_path):
             }
             for layer in layers
         ],
-        "target": f"Chrome{platform.catalog}{row['build'].split('.')[0]}",
+        "target": f"{browser.name}{platform.catalog}{row['build'].split('.')[0]}",
         "templates": {"Navigation": template_id},
         "composition": composition,
     }
@@ -613,7 +710,8 @@ def stage(row, samples, report_path):
     changelog = Path("CHANGELOG.md")
     notes = changelog.read_text(encoding="utf-8")
     entry = (
-        f"- Add the observed Chrome {row['build']} {platform.label} navigation recipe."
+        f"- Add the observed {browser.name} {row['build']} {platform.label} "
+        "navigation recipe."
     )
     write_atomically(
         changelog,

@@ -1,0 +1,30 @@
+{
+  "source_sha": "f4f357d9174257bb16e9332bd7adfb7cdfa7f8cb",
+  "run_id": "52850856164",
+  "run_attempt": "1",
+  "image_os": "win25-vs2026",
+  "image_version": "20261213.340.1",
+  "browser": "brave",
+  "browser_source": "vendor",
+  "package_version": "1.101.68",
+  "package_url": "https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-v1.101.68-win32-x64.zip",
+  "package_sha256": "3b0d195a71f5264e5bd22195adc22cd7d97ec1189b217d6e9c1a7b1dab6db891",
+  "package_index": [
+    {
+      "url": "https://versions.brave.com/latest/release-windows-x64.version",
+      "sha256": "7494154b30dc3390c9a0e8571f371f17841f71c1c08746d909d822d4019f7009"
+    },
+    {
+      "url": "https://github.com/brave/brave-browser/releases/download/v1.101.68/brave-v1.101.68-win32-x64.zip.sha256",
+      "sha256": "78dce4f163fc11c80eade3e2ed1c0443d83fcfe6213e1ad547cbb2ea7b2c05f3"
+    }
+  ],
+  "package_signature": "UnknownError",
+  "package_signer": null,
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "browser_build": "159.1.101.68",
+  "browser_executable": "brave.exe",
+  "browser_sha256": "eab5638920189751a6900b1d255304efe1b30af6a5fe046a22ebbae93d83d914",
+  "browser_signature": "Valid",
+  "browser_signer": "CN=\"Brave Software, Inc.\", O=\"Brave Software, Inc.\", L=San Francisco, S=California, C=US"
+}

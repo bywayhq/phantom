@@ -1,0 +1,459 @@
+{
+  "format": "phantom-probe-report-v1",
+  "mode": "capture",
+  "browser": "brave",
+  "platform": "windows-x64",
+  "baseline": {
+    "path": "../../scripts/capture/baselines/brave-windows-x64.json",
+    "sha256": "8954a5c6dc0f495696de386a9086588f35bd2590588ab9205e7f8e0e2b9b6c43",
+    "error": null,
+    "browser": "brave",
+    "browser_build": "158.1.100.59",
+    "platform": "windows-x64",
+    "samples": [
+      {
+        "path": "../../fixtures/snapshots/issue-486/brave/158.1.100.59/headed-windows-x64/snapshot-1.txt",
+        "sha256": "94f04b5d9a73c4e5abc922d8cc80028bdb78de7da8aa38dc79ee8b2b1771640a",
+        "error": null,
+        "metadata": {
+          "client": "Brave",
+          "client_version": "158.1.100.59",
+          "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+          "captured_at_unix": "1798521997",
+          "launch_mode": "headful",
+          "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+          "firefox_preferences": "none",
+          "profile_files": "none",
+          "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.9.2"
+        },
+        "problems": []
+      }
+    ]
+  },
+  "capture": {
+    "manifest": "D:\\a\\phantom\\phantom\\target\\capture-drift\\matrix.json",
+    "concurrency": 1,
+    "interrupted": false,
+    "wall_seconds": 8.771,
+    "jobs": [
+      {
+        "id": "snapshot/brave",
+        "tool": "snapshot",
+        "browser": "brave",
+        "browser_version": "159.1.101.68",
+        "scenario": null,
+        "repeat": 3,
+        "exclusive": false,
+        "shared_host": false,
+        "status": "ok",
+        "seconds": 8.766,
+        "outputs": [
+          "D:\\a\\phantom\\phantom\\target\\capture-drift\\samples\\snapshot-1.txt",
+          "D:\\a\\phantom\\phantom\\target\\capture-drift\\samples\\snapshot-2.txt",
+          "D:\\a\\phantom\\phantom\\target\\capture-drift\\samples\\snapshot-3.txt"
+        ],
+        "attempts": [
+          {
+            "ok": true,
+            "seconds": 8.766,
+            "detail": "",
+            "log": "D:\\a\\phantom\\phantom\\target\\capture-drift\\matrix-work\\logs\\snapshot-brave.1.log"
+          }
+        ]
+      }
+    ],
+    "manifest_artifact": {
+      "path": "matrix.json",
+      "sha256": "288755b4e7ebf1499d01608938ae873b592776c657dd658fbcfe498c63e0bda9",
+      "error": null
+    },
+    "browser_artifact": {
+      "path": "../../../../_temp/p/b/brave.exe",
+      "sha256": "eab5638920189751a6900b1d255304efe1b30af6a5fe046a22ebbae93d83d914",
+      "error": null
+    },
+    "arguments": [
+      "C:\\hostedtoolcache\\windows\\Python\\3.12.10\\x64\\python.exe",
+      "-m",
+      "scripts.capture.snapshot",
+      "--browser",
+      "brave",
+      "--browser-path",
+      "D:\\a\\_temp\\p\\b\\brave.exe",
+      "--client-version",
+      "159.1.101.68",
+      "--operating-system",
+      "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+      "--headful",
+      "--allow-partial",
+      "--run-timeout",
+      "30",
+      "--repeat",
+      "3",
+      "--output-dir",
+      "D:\\a\\phantom\\phantom\\target\\capture-drift\\samples"
+    ],
+    "hosted_runner": {
+      "image_os": "win25-vs2026",
+      "image_version": "20261213.340.1",
+      "source_sha": "f4f357d9174257bb16e9332bd7adfb7cdfa7f8cb",
+      "run_id": "52850856164",
+      "run_attempt": "1"
+    },
+    "logs": [
+      {
+        "path": "matrix-work/logs/snapshot-brave.1.log",
+        "sha256": "e65c773fa3aa0163079921b504b8698f80dd45ec0f9381a7eed1dc24e964d28e",
+        "error": null
+      }
+    ]
+  },
+  "capture_error": null,
+  "samples": [
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "ccb3326d52f99751f5d305bce4339b3249dcf4f342416397ab0adbc21d551576",
+      "error": null,
+      "metadata": {
+        "client": "Brave",
+        "client_version": "159.1.101.68",
+        "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+        "captured_at_unix": "1798669119",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "9df91ab928d03edb4140c1fd4448203994d65f2c3d021d9a9acd74ad20f264e5",
+      "error": null,
+      "metadata": {
+        "client": "Brave",
+        "client_version": "159.1.101.68",
+        "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+        "captured_at_unix": "1798669120",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "deb55ae9cdea1e9672bbfe9598d5744fa4ce3152c0b6b338d5034dbfc3d198eb",
+      "error": null,
+      "metadata": {
+        "client": "Brave",
+        "client_version": "159.1.101.68",
+        "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+        "captured_at_unix": "1798669122",
+        "launch_mode": "headful",
+        "launch_arguments": "'--user-data-dir=<temporary-profile>' --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --disable-default-apps --no-proxy-server --disable-client-side-phishing-detection --disable-component-extensions-with-background-pages --disable-domain-reliability --disable-sync --no-pings --disable-features=MediaRouter,OptimizationHints --enable-quic --origin-to-force-quic-on=server.phantom.test:9 '--host-resolver-rules=MAP server.phantom.test 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' --ignore-certificate-errors-spki-list=<certificate-spki> 'https://server.phantom.test:<port>/?run=<token>'",
+        "firefox_preferences": "none",
+        "profile_files": "none",
+        "capture_tool": "python 3.12.10 h2 4.4.1 hpack 4.2.0 aioquic 1.10.0"
+      },
+      "problems": []
+    }
+  ],
+  "layers": {
+    "browser_version": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 158.1.100.59, observed build 159.1.101.68"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 158.1.100.59, observed build 159.1.101.68"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "retained build 158.1.100.59, observed build 159.1.101.68"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "tls": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h2_navigation": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "quic_client_hello": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "h3": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "hints": {
+      "status": "changed",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Brave\";v=\"158\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Windows\"', 'accept-ch|sec-ch-ua-platform-version|\"19.0.0\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"158.0.0.0\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Brave\";v=\"158.0.0.0\"'], snapshot ['default|sec-ch-ua|\"Brave\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Windows\"', 'accept-ch|sec-ch-ua-platform-version|\"19.0.0\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Brave\";v=\"159.0.0.0\", \"Not/A)Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"159.0.0.0\"']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Brave\";v=\"158\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Windows\"', 'accept-ch|sec-ch-ua-platform-version|\"19.0.0\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"158.0.0.0\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Brave\";v=\"158.0.0.0\"'], snapshot ['default|sec-ch-ua|\"Brave\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Windows\"', 'accept-ch|sec-ch-ua-platform-version|\"19.0.0\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Brave\";v=\"159.0.0.0\", \"Not/A)Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"159.0.0.0\"']"
+          ],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "changed",
+          "error": null,
+          "baseline_differences": [
+            "client_hints: retained ['default|sec-ch-ua|\"Chromium\";v=\"158\", \"Not.A/Brand\";v=\"24\", \"Brave\";v=\"158\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Windows\"', 'accept-ch|sec-ch-ua-platform-version|\"19.0.0\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Chromium\";v=\"158.0.0.0\", \"Not.A/Brand\";v=\"24.0.0.0\", \"Brave\";v=\"158.0.0.0\"'], snapshot ['default|sec-ch-ua|\"Brave\";v=\"159\", \"Not/A)Brand\";v=\"8\", \"Chromium\";v=\"159\"', 'default|sec-ch-ua-mobile|?0', 'accept-ch|sec-ch-ua-arch|\"x86\"', 'default|sec-ch-ua-platform|\"Windows\"', 'accept-ch|sec-ch-ua-platform-version|\"19.0.0\"', 'accept-ch|sec-ch-ua-model|\"\"', 'accept-ch|sec-ch-ua-bitness|\"64\"', 'accept-ch|sec-ch-ua-wow64|?0', 'accept-ch|sec-ch-ua-full-version-list|\"Brave\";v=\"159.0.0.0\", \"Not/A)Brand\";v=\"8.0.0.0\", \"Chromium\";v=\"159.0.0.0\"']"
+          ],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http1_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http2_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    },
+    "http3_requests": {
+      "status": "match",
+      "samples": [
+        {
+          "sample": 1,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 2,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        },
+        {
+          "sample": 3,
+          "status": "match",
+          "error": null,
+          "baseline_differences": [],
+          "series_differences": []
+        }
+      ],
+      "baseline_errors": [],
+      "baseline_instability": []
+    }
+  }
+}

@@ -268,6 +268,18 @@ pub(crate) mod edge {
                 "edge/157.0.4341.60/windows-server-2025-26100/r1",
             ))
     }
+
+    /// Returns Edge 159 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`edge-159-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v159_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::EDGEWINDOWS159
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "edge/159.0.4402.55/windows-server-2025-26100/r1",
+            ))
+    }
 }
 
 #[rustfmt::skip]
@@ -317,6 +329,18 @@ pub(crate) mod brave {
             .instantiate()
             .with_request_context_profile(crate::catalog::ProfileId(
                 "brave/158.1.100.59/windows-11-26200/r1",
+            ))
+    }
+
+    /// Returns Brave 159 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`brave-159-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v159_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::BRAVEWINDOWS159
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "brave/159.1.101.68/windows-server-2025-26100/r1",
             ))
     }
 }
@@ -395,6 +419,18 @@ pub(crate) mod opera {
             .instantiate()
             .with_request_context_profile(crate::catalog::ProfileId(
                 "opera/139.0.6053.38/windows-11-26200/r1",
+            ))
+    }
+
+    /// Returns Opera 142 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`opera-142-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v142_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::OPERAWINDOWS142
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "opera/142.0.6098.63/windows-server-2025-26100/r1",
             ))
     }
 }

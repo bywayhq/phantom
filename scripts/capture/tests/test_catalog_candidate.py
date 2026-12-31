@@ -55,7 +55,7 @@ def read_catalog(root):
     }
 
 
-def restage(test, report, slug):
+def restage(test, report, slug, browser="chrome"):
     """Plan and stage a report in a scratch checkout that lacks its row.
 
     Returns the plan, the catalog entries the stage added, the committed
@@ -68,7 +68,7 @@ def restage(test, report, slug):
         shutil.copytree(ROOT / catalog_candidate.CATALOG, catalog)
         shutil.copyfile(ROOT / "CHANGELOG.md", work / "CHANGELOG.md")
         row, _ = catalog_candidate.plan(report)
-        prefix = f"chrome_{slug}_{row['evidence_key'][:12]}"
+        prefix = f"{browser}_{slug}_{row['evidence_key'][:12]}"
         removed = {row["id"], f"{prefix}_hints", f"{prefix}_navigation"}
         for filename, collection in COLLECTIONS:
             doc = json.loads((catalog / filename).read_bytes())
@@ -151,7 +151,7 @@ def linux_capture(test):
         artifact.hash_file()
     manifest, log = (artifact.describe(directory) for artifact in artifacts)
     baseline, evidence = probe.read_baseline(
-        catalog_candidate.PLATFORMS["linux-x64"].baseline.resolve(),
+        catalog_candidate.TARGETS["chrome", "linux-x64"].baseline.resolve(),
         "linux-x64",
         directory,
     )
@@ -175,6 +175,96 @@ def linux_capture(test):
                 "error": None,
             },
             "hosted_runner": {"run_id": provenance["run_id"]},
+            "logs": [log],
+        },
+    )
+    catalog_candidate.write_json(directory / "report.json", report)
+    return directory / "report.json"
+
+
+# The rows the hosted family-windows job planned and verified on a branch:
+# the retained report, the evidence key, the selector and the base row.
+LANDED_FAMILY = {
+    "edge": (
+        "edge/159.0.4402.55/windows-x64/report.json",
+        "82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a",
+        "edge-159-windows",
+        '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
+    "brave": (
+        "brave/159.1.101.68/windows-x64/report.json",
+        "0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1",
+        "brave-159-windows",
+        '"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
+    "opera": (
+        "opera/142.0.6098.63/windows-x64/report.json",
+        "d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952",
+        "opera-142-windows",
+        '"Opera";v="142", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
+}
+# The headed samples each family baseline pins, and the row authored by hand
+# for that build.
+FAMILY = {
+    "edge": ("edge/157.0.4341.60", "edge-157-windows"),
+    "brave": ("brave/158.1.100.59", "brave-158-windows"),
+    "opera": ("opera/139.0.6053.38", "opera-139-windows"),
+}
+
+
+def family_capture(test, browser, source=None, *, sample_browser=None):
+    """Write the report of a hosted Windows probe over retained headed samples.
+
+    The samples were retained without a probe report, so this lays them out
+    as the workflow artifact does. `source` and `sample_browser` give samples
+    of another browser, relabelled as the capture tool would label them if it
+    were told to start `browser` and given that other browser's executable.
+    """
+    scratch = tempfile.TemporaryDirectory()
+    test.addCleanup(scratch.cleanup)
+    directory = Path(scratch.name).resolve()
+    source = source or (
+        ROOT
+        / "fixtures/snapshots/issue-486"
+        / FAMILY[browser][0]
+        / "headed-windows-x64"
+    )
+    names = probe.CLIENT_NAMES
+    (directory / "samples").mkdir()
+    samples = []
+    for index in (1, 2, 3):
+        path = directory / "samples" / f"snapshot-{index}.txt"
+        text = (source / f"snapshot-{index}.txt").read_bytes()
+        if sample_browser:
+            was = f"\nclient={names[sample_browser]}\n".encode()
+            test.assertEqual(text.count(was), 1)
+            text = text.replace(was, f"\nclient={names[browser]}\n".encode())
+        path.write_bytes(text)
+        samples.append(probe.read_sample(path, browser))
+    catalog_candidate.write_json(directory / "matrix.json", {"repeat": 3})
+    log = directory / "matrix-work" / "logs" / f"snapshot-{browser}.1.log"
+    log.parent.mkdir(parents=True)
+    log.write_text("captured\n", encoding="utf-8")
+    artifacts = [probe.Artifact(directory / "matrix.json"), probe.Artifact(log)]
+    for artifact in artifacts:
+        artifact.hash_file()
+    manifest, log = (artifact.describe(directory) for artifact in artifacts)
+    baseline, evidence = probe.read_baseline(
+        catalog_candidate.TARGETS[browser, "windows-x64"].baseline.resolve(),
+        "windows-x64",
+        directory,
+    )
+    report = probe.build_report(
+        baseline,
+        evidence,
+        samples,
+        mode="capture",
+        output_dir=directory,
+        capture={
+            "manifest_artifact": manifest,
+            "browser_artifact": {"path": "browser.exe", "sha256": "0" * 64},
+            "hosted_runner": {"run_id": "1"},
             "logs": [log],
         },
     )
@@ -1203,19 +1293,20 @@ class CatalogCandidateTests(unittest.TestCase):
             item["selector"]: item
             for item in read_catalog(ROOT / catalog_candidate.CATALOG)["profiles"]
         }
-        for platform in catalog_candidate.PLATFORMS.values():
-            with self.subTest(platform=platform.key):
-                build = json.loads(platform.baseline.read_bytes())["browser_build"]
+        for target in catalog_candidate.TARGETS.values():
+            platform = target.platform
+            with self.subTest(browser=target.browser.key, platform=platform.key):
+                build = json.loads(target.baseline.read_bytes())["browser_build"]
                 (pinned,) = (
                     item
                     for item in profiles.values()
-                    if item["metadata"]["browser"] == "Chrome"
+                    if item["metadata"]["browser"] == target.browser.name
                     and item["metadata"]["platform"] == platform.catalog
                     and item["metadata"]["identity"].get("architecture")
                     == platform.architecture
                     and item["metadata"]["identity"].get("build") == build
                 )
-                base = profiles[platform.base_selector]
+                base = profiles[target.base_selector]
                 for layer in catalog_candidate.REUSE:
                     self.assertIsNotNone(base["composition"][layer], layer)
                     self.assertEqual(
@@ -1390,10 +1481,13 @@ class CatalogCandidateTests(unittest.TestCase):
 
     def test_draft_names_the_captured_platform(self):
         key = "a" * 64
-        for selector, platform, short in (
-            ("chrome-158-0-8127-88-macos", "macOS arm64", "macOS"),
-            ("chrome-159-windows", "Windows x64", "Windows"),
-            ("chrome-159-linux", "Linux x86_64", "Linux"),
+        for selector, platform, short, name in (
+            ("chrome-158-0-8127-88-macos", "macOS arm64", "macOS", "Chrome"),
+            ("chrome-159-windows", "Windows x64", "Windows", "Chrome"),
+            ("chrome-159-linux", "Linux x86_64", "Linux", "Chrome"),
+            ("edge-158-windows", "Windows x64", "Windows", "Edge"),
+            ("brave-158-windows", "Windows x64", "Windows", "Brave"),
+            ("opera-158-windows", "Windows x64", "Windows", "Opera"),
         ):
             with self.subTest(selector=selector), tempfile.TemporaryDirectory() as tmp:
                 work = Path(tmp)
@@ -1439,15 +1533,15 @@ class CatalogCandidateTests(unittest.TestCase):
                 commands = [call.args for call in run.call_args_list]
                 self.assertEqual(
                     commands[3][-1],
-                    f"feat(profile): add observed Chrome 158.0.8127.88 for {short}",
+                    f"feat(profile): add observed {name} 158.0.8127.88 for {short}",
                 )
                 self.assertEqual(
                     commands[-1][-1],
-                    f"feat(profile): add Chrome 158.0.8127.88 for {platform}",
+                    f"feat(profile): add {name} 158.0.8127.88 for {platform}",
                 )
                 guide = (retained / "README.md").read_text(encoding="utf-8")
                 self.assertEqual(
-                    guide.splitlines()[0], f"# Chrome 158.0.8127.88 on {platform}"
+                    guide.splitlines()[0], f"# {name} 158.0.8127.88 on {platform}"
                 )
 
     def test_only_a_planned_selector_names_a_draft_platform(self):
@@ -1460,7 +1554,296 @@ class CatalogCandidateTests(unittest.TestCase):
         for selector in (
             "chrome-159-linux-arm64",
             "chrome-156-macos-intel",
-            "edge-157-windows",
+            # No baseline pins these browsers on these platforms.
+            "edge-157-macos",
+            "opera-102-android",
+            "firefox-161-windows",
         ):
             with self.subTest(selector=selector), self.assertRaises(ValueError):
                 platform(selector)
+
+    def test_a_planned_selector_names_its_browser(self):
+        target = catalog_candidate.selector_target
+        for selector, browser in (
+            ("chrome-159-windows", "chrome"),
+            ("edge-159-windows", "edge"),
+            ("brave-159-1-101-68-windows", "brave"),
+            ("opera-142-windows", "opera"),
+        ):
+            with self.subTest(selector=selector):
+                self.assertEqual(target(selector).browser.key, browser)
+                self.assertEqual(target(selector).platform.key, "windows-x64")
+
+    def test_family_capture_of_the_cataloged_build_verifies_its_row(self):
+        before = read_catalog(ROOT / catalog_candidate.CATALOG)
+        for browser, (_, selector) in FAMILY.items():
+            with self.subTest(browser=browser):
+                report = family_capture(self, browser)
+                row, samples = catalog_candidate.plan(report)
+                self.assertEqual((row["action"], row["selector"]), ("verify", selector))
+                self.assertTrue(row["id"].startswith(f"{browser}/"))
+                self.assertEqual((row["changed"], row["reused"]), ([], []))
+                self.assertEqual(set(row["observations"].values()), {"match"})
+                catalog_candidate.stage(row, samples, report)
+                self.assertEqual(read_catalog(ROOT / catalog_candidate.CATALOG), before)
+
+    def test_family_capture_restages_the_row_a_person_authored(self):
+        declared = read_catalog(ROOT / catalog_candidate.CATALOG)
+        for browser, (_, selector) in FAMILY.items():
+            with self.subTest(browser=browser):
+                authored = next(
+                    item
+                    for item in declared["profiles"]
+                    if item["selector"] == selector
+                )
+                report = family_capture(self, browser)
+                profiles = [
+                    item for item in declared["profiles"] if item is not authored
+                ]
+                with tempfile.TemporaryDirectory() as directory:
+                    work = Path(directory)
+                    catalog = work / catalog_candidate.CATALOG
+                    shutil.copytree(ROOT / catalog_candidate.CATALOG, catalog)
+                    shutil.copyfile(ROOT / "CHANGELOG.md", work / "CHANGELOG.md")
+                    catalog_candidate.write_json(
+                        catalog / "profiles.json", {"schema": 2, "profiles": profiles}
+                    )
+                    with patch.object(catalog_candidate, "CATALOG", catalog):
+                        row, samples = catalog_candidate.plan(report)
+                    self.assertEqual(
+                        (row["action"], row["selector"]), ("add", selector)
+                    )
+                    self.assertEqual(
+                        row["reused"], list(catalog_candidate.REUSE), row["unresolved"]
+                    )
+                    # The planner holds back a new row whose build is the
+                    # baseline's own. Nothing else is unresolved, so lift
+                    # that here to stage the row beside the authored one.
+                    self.assertEqual(row["unresolved"].pop("browser_version"), "match")
+                    self.assertTrue(catalog_candidate.eligible(row))
+                    # The planner takes its base from the authored row, so
+                    # put that row back under another selector to stage.
+                    base = {**authored, "id": "base/r1", "selector": "base-row"}
+                    base["target"] = "BaseRow"
+                    catalog_candidate.write_json(
+                        catalog / "profiles.json",
+                        {"schema": 2, "profiles": [*profiles, base]},
+                    )
+                    previous = Path.cwd()
+                    try:
+                        os.chdir(work)
+                        with patch.dict(
+                            catalog_candidate.BASE_SELECTORS,
+                            {(browser, "windows-x64"): "base-row"},
+                        ):
+                            catalog_candidate.stage(row, samples, report)
+                    finally:
+                        os.chdir(previous)
+                    staged = read_catalog(catalog)
+                    notes = (work / "CHANGELOG.md").read_text(encoding="utf-8")
+                digest = row["evidence_key"][:12]
+                prefix = f"{browser}_windows_{digest}"
+                profile = staged["profiles"][-1]
+                hints = staged["components"][-1]
+                template = staged["templates"][-1]
+                self.assertEqual(profile["selector"], selector)
+                self.assertEqual(profile["target"], authored["target"])
+                self.assertEqual(
+                    profile["metadata"],
+                    {
+                        **authored["metadata"],
+                        "identity": {
+                            **authored["metadata"]["identity"],
+                            # A hosted runner is Windows Server 2025.
+                            "platform_release": "windows-server-2025-26100",
+                        },
+                    },
+                )
+                self.assertEqual(
+                    profile["composition"],
+                    {**authored["composition"], "ClientHints": f"{prefix}_hints"},
+                )
+                self.assertEqual(
+                    profile["templates"], {"Navigation": f"{prefix}_navigation"}
+                )
+                self.assertEqual(
+                    (hints["id"], template["id"]),
+                    tuple(f"{prefix}_{name}" for name in ("hints", "navigation")),
+                )
+                written = {
+                    collection: next(
+                        item
+                        for item in declared[collection]
+                        if item["id"] == identifier
+                    )
+                    for collection, identifier in (
+                        ("components", authored["composition"]["ClientHints"]),
+                        ("templates", authored["templates"]["Navigation"]),
+                    )
+                }
+                # The capture gives the hints and the template a person wrote
+                # for this build, with the browser's own brand.
+                self.assertEqual(
+                    hints["values"]["hints"], written["components"]["values"]["hints"]
+                )
+                brand = catalog_candidate.BROWSERS[browser].brand
+                self.assertIn(
+                    f'"{brand}";v="', hints["values"]["hints"][0]["value"]["value"]
+                )
+                self.assertEqual(template["values"], written["templates"]["values"])
+                name = catalog_candidate.BROWSERS[browser].name
+                self.assertIn(
+                    f"- Add the observed {name} {row['build']} Windows x64 "
+                    "navigation recipe.",
+                    notes,
+                )
+
+    def test_hosted_family_captures_replan_and_restage_identically(self):
+        declared = read_catalog(ROOT / catalog_candidate.CATALOG)
+        selectors = {item["selector"]: item for item in declared["profiles"]}
+        for browser, (path, key, selector, brands) in LANDED_FAMILY.items():
+            receipt = (RETAINED / key / "candidate.json").read_bytes()
+            retained = ROOT / "fixtures/snapshots/issue-486" / path
+            for report in (RETAINED / key / "report.json", retained):
+                with self.subTest(browser=browser, report=report.parent.name):
+                    staged = restage(self, report, "windows", browser)
+                    row = staged.row
+                    # The receipt is the plan as the hosted workflow printed it.
+                    self.assertEqual(json.dumps(row, indent=2) + "\n", receipt.decode())
+                    self.assertEqual(
+                        (row["action"], row["selector"], row["evidence_key"]),
+                        ("add", selector, key),
+                    )
+                    self.assertEqual(row["reused"], list(catalog_candidate.REUSE))
+                    self.assertTrue(catalog_candidate.eligible(row))
+                    self.assertEqual(row["source"]["run_id"], "52850856164")
+                    self.assertEqual(staged.added, staged.committed)
+                    self.assertEqual(
+                        [len(items) for items in staged.added.values()], [1, 1, 1]
+                    )
+                    self.assertEqual(staged.evidence["candidate.json"], receipt)
+                    for name in ("matrix.json", "samples/snapshot-1.txt"):
+                        self.assertEqual(
+                            staged.evidence[name], (report.parent / name).read_bytes()
+                        )
+            (profile,) = staged.added["profiles"]
+            (hints,) = staged.added["components"]
+            (template,) = staged.added["templates"]
+            target = catalog_candidate.TARGETS[browser, "windows-x64"]
+            base = selectors[target.base_selector]
+            digest = key[:12]
+            # Every layer but the hints comes from the browser's own row.
+            self.assertEqual(
+                profile["composition"],
+                {
+                    **base["composition"],
+                    "ClientHints": f"{browser}_windows_{digest}_hints",
+                },
+            )
+            self.assertEqual(
+                profile["templates"],
+                {"Navigation": f"{browser}_windows_{digest}_navigation"},
+            )
+            self.assertEqual(hints["base"], base["composition"]["ClientHints"])
+            self.assertEqual(template["base"], base["templates"]["Navigation"])
+            # The brand list is the one the branded build sent.
+            self.assertEqual(hints["values"]["hints"][0]["value"]["value"], brands)
+            provenance = json.loads(
+                (retained.parent / "provenance.json").read_text(encoding="utf-8-sig")
+            )
+            self.assertEqual(provenance["browser_build"], row["build"])
+            self.assertEqual(provenance["browser_sha256"], row["browser_sha256"])
+            self.assertEqual(provenance["browser_signature"], "Valid")
+
+    def test_retained_family_reports_verify_the_landed_rows(self):
+        before = read_catalog(ROOT / catalog_candidate.CATALOG)
+        for browser, (path, key, selector, _) in LANDED_FAMILY.items():
+            with self.subTest(browser=browser):
+                report = ROOT / "fixtures/snapshots/issue-486" / path
+                row, samples = catalog_candidate.plan(report)
+                self.assertEqual((row["action"], row["selector"]), ("verify", selector))
+                self.assertEqual((row["changed"], row["reused"]), ([], []))
+                catalog_candidate.stage(row, samples, report)
+                self.assertEqual(read_catalog(ROOT / catalog_candidate.CATALOG), before)
+                # What the installed library sent for the landed row.
+                emitted = probe.read_fields(
+                    (RETAINED / key / "peer-snapshot.txt").read_text(encoding="utf-8")
+                )
+                self.assertEqual(emitted["client_version"], selector)
+                differences = verify_catalog_candidate.compare(
+                    emitted, samples, browser
+                )
+                self.assertFalse(any(differences.values()), differences)
+                recorded = json.loads(
+                    (RETAINED / key / "verification.json").read_bytes()
+                )
+                self.assertEqual(
+                    (recorded["status"], recorded["candidate_id"]),
+                    ("match", row["id"]),
+                )
+
+    def test_landed_family_row_does_not_match_another_browsers_capture(self):
+        # The verifier tells the family apart: what the library sent for one
+        # browser's row differs from every other browser's samples.
+        samples = {}
+        emitted = {}
+        for browser, (path, key, _, _) in LANDED_FAMILY.items():
+            _, samples[browser] = catalog_candidate.plan(
+                ROOT / "fixtures/snapshots/issue-486" / path
+            )
+            emitted[browser] = probe.read_fields(
+                (RETAINED / key / "peer-snapshot.txt").read_text(encoding="utf-8")
+            )
+        _, samples["chrome"] = catalog_candidate.plan(WINDOWS_REPORT)
+        for row, sent in emitted.items():
+            for captured, observed in samples.items():
+                if captured == row:
+                    continue
+                with self.subTest(row=row, captured=captured):
+                    differences = verify_catalog_candidate.compare(
+                        sent, observed, captured
+                    )
+                    self.assertTrue(differences["h2_start_fields"])
+                    self.assertTrue(differences["h3_next_fields"])
+
+    def test_capture_of_one_browser_never_plans_a_row_of_another(self):
+        chrome = WINDOWS_REPORT.parent / "samples"
+        edge = (
+            ROOT / "fixtures/snapshots/issue-486/edge/157.0.4341.60/headed-windows-x64"
+        )
+        for browser, source, sample_browser in (
+            # Chrome's executable, started as each family browser.
+            ("edge", chrome, "chrome"),
+            ("brave", chrome, "chrome"),
+            ("opera", chrome, "chrome"),
+            # Edge's executable, started as Chrome or as Brave.
+            ("chrome", edge, "edge"),
+            ("brave", edge, "edge"),
+        ):
+            with self.subTest(planned=browser, captured=sample_browser):
+                report = family_capture(
+                    self, browser, source, sample_browser=sample_browser
+                )
+                with self.assertRaisesRegex(ValueError, "brand lists"):
+                    catalog_candidate.plan(report)
+
+    def test_report_of_one_browser_is_refused_for_another(self):
+        # A Chrome report whose browser is renamed no longer holds the bytes
+        # of the baseline it was compared with.
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory) / "capture"
+            shutil.copytree(WINDOWS_REPORT.parent, work)
+            report = json.loads((work / "report.json").read_bytes())
+            self.assertEqual(report["browser"], "chrome")
+            report["browser"] = "edge"
+            catalog_candidate.write_json(work / "report.json", report)
+            with self.assertRaisesRegex(ValueError, "pinned baseline"):
+                catalog_candidate.plan(work / "report.json")
+        # An Edge sample is not a Chrome sample.
+        sample = probe.read_sample(
+            ROOT
+            / "fixtures/snapshots/issue-486/edge/157.0.4341.60"
+            / "headed-windows-x64/snapshot-1.txt",
+            "chrome",
+        )
+        self.assertIn("sample client differs", sample.artifact.error)
