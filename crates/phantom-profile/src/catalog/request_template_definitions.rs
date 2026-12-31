@@ -3307,6 +3307,23 @@ pub(super) static FIREFOX_WINDOWS_157_NAVIGATION: RequestTemplateDefinition = Re
 };
 
 #[rustfmt::skip]
+pub(super) static OKHTTP_5_ANDROID_FETCH: RequestTemplateDefinition = RequestTemplateDefinition {
+    http1_fields: &[
+        Field::Literal { name: "Connection", value: "Keep-Alive" },
+        Field::Literal { name: "Accept-Encoding", value: "gzip" },
+        Field::Literal { name: "User-Agent", value: "okhttp/5.5.1" },
+    ],
+    http2_fields: &[
+        Field::Literal { name: "accept-encoding", value: "gzip" },
+        Field::Literal { name: "user-agent", value: "okhttp/5.5.1" },
+    ],
+    http3_fields: None,
+    http2_priority: None,
+    requested_client_hint_placement: false,
+    restarts_for_connection_accept_ch: false,
+};
+
+#[rustfmt::skip]
 pub(super) static OPERA_LINUX_8C254F652BDD_NAVIGATION: RequestTemplateDefinition = RequestTemplateDefinition {
     http1_fields: &[
         Field::ByForwarding { name: "Connection", unforwarded: Some("keep-alive"), forwarded: None },

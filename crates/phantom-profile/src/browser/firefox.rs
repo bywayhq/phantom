@@ -7,7 +7,7 @@ pub use crate::catalog::browser_profiles::firefox::*;
 
 mod android;
 
-pub use android::{v156_android_tcp, v156_android_tcp_tls};
+pub use android::{v156_android_tcp, v156_android_tcp_tls, v162_android_tcp, v162_android_tcp_tls};
 
 use crate::{
     cookie::CookiePlacement,

@@ -8740,6 +8740,310 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         ],
     },
     ProfileDefinition {
+        id: ProfileId("firefox/162.0.2/android-17-emulator/r1"),
+        selector: "firefox-162-android",
+        metadata: ProfileMetadata {
+            browser: Browser::Firefox,
+            platform: ProfilePlatform::Android,
+            identity: ProfileIdentity::Observed {
+                build: "162.0.2",
+                platform_release: "android-17-emulator",
+                architecture: Some("arm64"),
+                environment: CaptureEnvironment::Emulator,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/tls/firefox-android/162.0.2/android-17-emulator/client-hello.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox/android.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/src/browser/firefox/android.rs",
+                        build: "156.0.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox/android.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &["Socket settings are reused from Firefox 156.0.1; its source was not read again for 162."],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::IntentionallyAbsent,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox/android.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::FIREFOXANDROID162,
+        default_context: None,
+        templates: &[
+        ],
+    },
+    ProfileDefinition {
+        id: ProfileId("okhttp/5.5.1/android-17-emulator/r1"),
+        selector: "okhttp-5-android",
+        metadata: ProfileMetadata {
+            browser: Browser::OkHttp,
+            platform: ProfilePlatform::Android,
+            identity: ProfileIdentity::Observed {
+                build: "5.5.1",
+                platform_release: "android-17-emulator",
+                architecture: Some("arm64"),
+                environment: CaptureEnvironment::Emulator,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/tls/okhttp-android/5.5.1/android-17-emulator/client-hello.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/tls/okhttp-android/5.5.1/android-15-emulator/client-hello.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/okhttp/android.rs",
+                        build: "5.5.1",
+                    },
+                ],
+                limitations: &["The TLS stack is the device's Conscrypt, not OkHttp's; only Android 15 and 17 emulator images were observed.", "The session-ticket limit and order are not measured."],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/http2/okhttp-android/5.5.1/android-17-emulator/client-startup.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/http2/okhttp-android/5.5.1/android-17-emulator/requests.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/http2/okhttp-android/5.5.1/android-15-emulator/client-startup.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/http2/okhttp-android/5.5.1/android-15-emulator/requests.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/okhttp/android.rs",
+                        build: "5.5.1",
+                    },
+                ],
+                limitations: &["OkHttp flushes the preface, SETTINGS and WINDOW_UPDATE as three TLS records; the record grouping is not reproduced."],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::OKHTTPANDROID5,
+        default_context: Some(RequestTemplateKind::Fetch),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::OKHTTP_5_ANDROID_FETCH },
+        ],
+    },
+    ProfileDefinition {
         id: ProfileId("opera/102.1.5206.90382/android-17-pixel7-emulator/r1"),
         selector: "opera-102-android",
         metadata: ProfileMetadata {
