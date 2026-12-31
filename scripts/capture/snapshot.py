@@ -1800,9 +1800,7 @@ async def capture_run(args: argparse.Namespace, certificate: Certificate) -> str
             ),
         )
         if switches := getattr(args, "browser_switch", None):
-            plan = replace(
-                plan, extra_arguments=(*plan.extra_arguments, *switches)
-            )
+            plan = replace(plan, extra_arguments=(*plan.extra_arguments, *switches))
         url = page_url(args.browser, run.port, token)
         async with BrowserDriver(plan, url):
             try:

@@ -43,6 +43,25 @@ URL = "http://127.0.0.1:9450/run/token"
 
 
 class BrowserLaunchTests(unittest.TestCase):
+    def test_browser_output_is_discarded_unless_a_log_file_is_named(self):
+        with (
+            mock.patch.dict(os.environ, {browser_launch.BROWSER_LOG: ""}),
+            browser_launch.browser_output() as output,
+        ):
+            self.assertEqual(output, subprocess.DEVNULL)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "browser.log"
+            with mock.patch.dict(os.environ, {browser_launch.BROWSER_LOG: str(path)}):
+                # Each launch of a run appends.
+                for line in ("first", "second"):
+                    with browser_launch.browser_output() as output:
+                        subprocess.run(
+                            [sys.executable, "-c", f"print({line!r})"],
+                            stdout=output,
+                            check=True,
+                        )
+            self.assertEqual(path.read_text().split(), ["first", "second"])
+
     @unittest.skipUnless(sys.platform == "win32", "Windows argument parser")
     def test_profile_matches_whole_paths_including_quoted_windows_paths(self) -> None:
         profile = Path("C:/Users/O'Brien/temporary profile")
