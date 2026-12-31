@@ -3671,6 +3671,103 @@
           }
         ]
       }
+    },
+    {
+      "id": "opera_linux_8c254f652bdd_hints",
+      "kind": "ClientHintSettings",
+      "base": "opera_windows_139_client_hints",
+      "values": {
+        "hints": [
+          {
+            "name": "sec-ch-ua",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Chromium\";v=\"160\", \"Opera\";v=\"143\", \"Not)A;Brand\";v=\"99\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-mobile",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "?0"
+            }
+          },
+          {
+            "name": "sec-ch-ua-full-version",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"143.0.6115.8\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-arch",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"x86\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-platform",
+            "delivery": "Default",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Linux\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-platform-version",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-model",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-bitness",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"64\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-wow64",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "?0"
+            }
+          },
+          {
+            "name": "sec-ch-ua-full-version-list",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Chromium\";v=\"160.0.8195.45\", \"Opera\";v=\"143.0.6115.8\", \"Not)A;Brand\";v=\"99.0.0.0\""
+            }
+          },
+          {
+            "name": "sec-ch-ua-form-factors",
+            "delivery": "AcceptCh",
+            "value": {
+              "kind": "Literal",
+              "value": "\"Desktop\""
+            }
+          }
+        ]
+      }
     }
   ]
 }

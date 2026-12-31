@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add the observed Opera 143.0.6115.8 Linux x86_64 navigation recipe,
+  selector `opera-143-linux`.
+
 - Add the observed Opera 142.0.6098.63 macOS arm64 navigation recipe,
   selector `opera-142-macos`.
 

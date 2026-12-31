@@ -208,3 +208,11 @@ ef9671eb351447acd3dda07d4e245ec311be49da539727f1edba56743ae7719b  opera/142.0.60
 8667092769419b25fda494b397ce8bdb08faf3124f1228b6ccd508534fb05f0c  opera/142.0.6098.63/macos-arm64/samples/snapshot-1.txt
 ec0a29624be64f3e7d1dea4238e8c2ba01df7872b2fe6c11b0472ff91ae9389a  opera/142.0.6098.63/macos-arm64/samples/snapshot-2.txt
 d713ecdf4d8a5329047f9e96a72b19fdccfa37e74667c6c543e1a0ac45aa3326  opera/142.0.6098.63/macos-arm64/samples/snapshot-3.txt
+a0ad46293399a37ccc1bd3b6c9b78a8e1124769b204259f8f3f91cdeacff09c9  opera/143.0.6115.8/linux-x64/m/logs/snapshot-opera.1.log
+a9b2ae4156f90b04140d6ee4bcabc66d5a8dced98ea0a725b59acb2f84230a1e  opera/143.0.6115.8/linux-x64/matrix.json
+575e3d709c5c001034b1fddf1b160a2674d84014092adede09f8e7b603484fcb  opera/143.0.6115.8/linux-x64/probe.log
+3006ce385fe33b35c01b8a330b986dd84e485a8071a7cf1cbe81cb721c272984  opera/143.0.6115.8/linux-x64/provenance.json
+8f4cde57202f962522f6b3eb0a549c80f86f80e9621a7770409a03809d2c6e5b  opera/143.0.6115.8/linux-x64/report.json
+c2c0f93b6c2fb73b2099afc1f78e9e39edda2fbe987ade4c259653167d5ff86a  opera/143.0.6115.8/linux-x64/samples/snapshot-1.txt
+a0aa4cc56181a0f96681078dc1f30de143d62d2855c65b308c77466aee15b8af  opera/143.0.6115.8/linux-x64/samples/snapshot-2.txt
+498ab6e4dc9fcdf31c19b067a76050aa962230003f30324da91c6e8927e7245d  opera/143.0.6115.8/linux-x64/samples/snapshot-3.txt

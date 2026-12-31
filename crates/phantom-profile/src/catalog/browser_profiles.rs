@@ -446,6 +446,18 @@ pub(crate) mod opera {
             ))
     }
 
+    /// Returns Opera 143 settings for Linux, without a request template.
+    ///
+    /// Catalog: [`opera-143-linux`](crate::catalog::profile).
+    #[must_use]
+    pub fn v143_linux() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::OPERALINUX143
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "opera/143.0.6115.8/ubuntu-24.04.5/r1",
+            ))
+    }
+
     /// Returns Opera 142 settings for macOS, without a request template.
     ///
     /// Catalog: [`opera-142-macos`](crate::catalog::profile).

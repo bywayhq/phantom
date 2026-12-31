@@ -37,6 +37,7 @@ Use the raw snapshots as inputs when authoring catalog components.
 | Edge 159 | 159.0.4402.72 | macOS 15.5 arm64, stable Edge from Microsoft's installer package, unpacked and not installed, headed | [Complete](edge/159.0.4402.72/macos-arm64/) |
 | Brave 159 | 159.1.101.68 | macOS 15.5 arm64, Brave 1.101.68 release disk image, headed | [Complete](brave/159.1.101.68/macos-arm64/) |
 | Opera 142 | 142.0.6098.63 | macOS 15.5 arm64, Opera's arm64 update archive, headed | [Complete](opera/142.0.6098.63/macos-arm64/) |
+| Opera 143 | 143.0.6115.8 | Hosted Ubuntu 24.04.5 LTS x86_64 on Xvfb, stable Opera installed from Opera's apt package, headed | [Complete](opera/143.0.6115.8/linux-x64/) |
 | Opera 139 | 139.0.6053.38 | Windows 11 25H2 10.0.26200.9711 x64, extracted signed Opera installer, headless | [Complete](opera/139.0.6053.38/windows-x64/) |
 | Opera 139 | 139.0.6053.38 | Hosted Windows Server 2025 Datacenter 10.0.26100.34034 x64, extracted signed Opera installer, headed | [Complete](opera/139.0.6053.38/headed-windows-x64/) |
 
@@ -226,9 +227,19 @@ Brave 159.1.101.68 the same way. Every transport and request-order layer
 matched the Windows samples of Brave 158.1.100.59. The planner staged
 `brave-159-linux` on the base of `brave-158-windows`, and the installed
 library matched every sample in that run. Its `sec-ch-ua` is the list of
-`brave-159-windows`. Opera 143.0.6115.8 opened no connection in that run and
-has no Linux row.
+`brave-159-windows`. Opera 143.0.6115.8 opened no connection in that run.
 [Hosted Linux Brave run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
+
+A diagnostic run showed that Opera aborted at start for lack of the GSettings
+schema `org.gnome.desktop.background`. A later run of the same job installed
+`opera-stable_143.0.6115.8_amd64.deb` from Opera's signed apt index, together
+with Ubuntu's `gsettings-desktop-schemas`, and captured Opera 143.0.6115.8.
+Every transport and request-order layer matched the Windows samples of Opera
+139.0.6053.38. The planner staged `opera-143-linux` on the base of
+`opera-139-windows`, and the installed library matched every sample in that
+run.
+[Diagnostic run](https://github.com/bywayhq/phantom/actions/runs/53032765701)
+[Hosted Linux Opera run](https://github.com/bywayhq/phantom/actions/runs/53033483149)
 
 Edge 159.0.4402.72, Brave 159.1.101.68 and Opera 142.0.6098.63 were captured
 headed on a local Mac, macOS 15.5 on arm64, not a hosted runner. Each package

@@ -238,6 +238,7 @@ pub(super) enum ClientHintsComponent {
     EdgeWindows157,
     EdgeWindows82b60c4a4703Hints,
     OperaAndroid102,
+    OperaLinux8c254f652bddHints,
     OperaMacosB0a54b4299d6Hints,
     OperaWindows136,
     OperaWindows139,
@@ -281,6 +282,7 @@ impl ClientHintsComponent {
             Self::EdgeWindows157 => super::client_hints_components::edge_windows_157_client_hints(),
             Self::EdgeWindows82b60c4a4703Hints => super::client_hints_components::edge_windows_82b60c4a4703_hints(),
             Self::OperaAndroid102 => super::client_hints_components::opera_android_102_client_hints(),
+            Self::OperaLinux8c254f652bddHints => super::client_hints_components::opera_linux_8c254f652bdd_hints(),
             Self::OperaMacosB0a54b4299d6Hints => super::client_hints_components::opera_macos_b0a54b4299d6_hints(),
             Self::OperaWindows136 => super::client_hints_components::opera_windows_136_client_hints(),
             Self::OperaWindows139 => super::client_hints_components::opera_windows_139_client_hints(),
@@ -1142,6 +1144,26 @@ pub(super) static OPERAWINDOWS142: ConnectionProfileDefinition = ConnectionProfi
         request: Http3RequestComponent::Chromium154,
     }),
     client_hints: Some(ClientHintsComponent::OperaWindowsD8a00ed7719eHints),
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static OPERALINUX143: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Chromium154Tcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Chromium154),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Chromium154Quic,
+        quic_transport: QuicComponent::Chromium154,
+        http3: Http3Component::Chromium154,
+        request: Http3RequestComponent::Chromium154,
+    }),
+    client_hints: Some(ClientHintsComponent::OperaLinux8c254f652bddHints),
     websocket: None,
     proxy_connect: None,
     cookie_placement: None,

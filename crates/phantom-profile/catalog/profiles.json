@@ -8784,6 +8784,222 @@
         "ProxyConnect": null,
         "CookiePlacement": null
       }
+    },
+    {
+      "id": "opera/143.0.6115.8/ubuntu-24.04.5/r1",
+      "selector": "opera-143-linux",
+      "default_context": "Navigation",
+      "metadata": {
+        "browser": "Opera",
+        "platform": "Linux",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "143.0.6115.8",
+          "platform_release": "ubuntu-24.04.5",
+          "architecture": "x86_64",
+          "environment": "Desktop"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-1.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-2.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-3.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "Http2",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-1.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-2.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-3.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-1.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-2.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-3.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "QuicTransport",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-1.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-2.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-3.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "Http3",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-1.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-2.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-3.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "Http3Request",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-1.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-2.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-3.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/catalog/profiles.json",
+              "build": "139.0.6053.38"
+            }
+          ]
+        },
+        {
+          "layer": "ClientHints",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-1.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-2.txt",
+              "build": "143.0.6115.8"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/snapshots/catalog/8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229/samples/snapshot-3.txt",
+              "build": "143.0.6115.8"
+            }
+          ]
+        }
+      ],
+      "target": "OperaLinux143",
+      "templates": {
+        "Navigation": "opera_linux_8c254f652bdd_navigation"
+      },
+      "composition": {
+        "TcpTls": "chromium_154_tcp_tls",
+        "Tcp": null,
+        "Udp": null,
+        "Dns": null,
+        "Http1": null,
+        "Http2": "chromium_154_http2",
+        "QuicTls": "chromium_154_quic_tls",
+        "QuicTransport": "chromium_154_quic",
+        "Http3": "chromium_154_http3",
+        "Http3Request": "chromium_154_http3_request",
+        "ClientHints": "opera_linux_8c254f652bdd_hints",
+        "WebSocket": null,
+        "ProxyConnect": null,
+        "CookiePlacement": null
+      }
     }
   ]
 }
