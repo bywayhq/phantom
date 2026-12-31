@@ -24,6 +24,7 @@ on:
           - chrome-windows
           - chrome-linux
           - family-windows
+          - family-linux
           - edge-157
           - pinned-headed
           - sweep
@@ -31,6 +32,7 @@ on:
           - catalog-candidate-windows
           - catalog-candidate-linux
           - catalog-candidate-family-windows
+          - catalog-candidate-family-linux
         default: chrome
       chrome_build:
         description: Runner Chrome or a pinned Chrome for Testing build
@@ -692,6 +694,233 @@ jobs:
           } | ConvertTo-Json -Compress
           "$env:BROWSER=$result" | Out-File -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
+  family-linux:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'family-linux') ||
+      (github.event_name == 'schedule' && github.event.schedule == '17 7 * * 1')
+    # One output for each browser, as in family-windows.
+    outputs:
+      edge: ${{ steps.result.outputs.edge }}
+      brave: ${{ steps.result.outputs.brave }}
+    name: ${{ matrix.browser }} wire probe (Linux x64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each browser is the newest package in the vendor's signed apt
+        # index, named by scripts/capture/vendor_stable.py and installed at
+        # the package's own paths. `launcher` is what the package starts the
+        # browser with and `binary` is the executable it runs. Opera has no
+        # leg: on this runner Opera 143.0.6115.8 started from
+        # /usr/lib/x86_64-linux-gnu/opera-stable/opera and opened no
+        # connection in three headed runs.
+        include:
+          - browser: edge
+            package: microsoft-edge-stable
+            launcher: /opt/microsoft/msedge/microsoft-edge
+            binary: /opt/microsoft/msedge/msedge
+          - browser: brave
+            package: brave-browser
+            launcher: /opt/brave.com/brave/brave-browser
+            binary: /opt/brave.com/brave/brave
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          architecture: x64
+
+      - name: Install pinned capture dependencies
+        run: python -m pip install --require-hashes -r scripts/requirements.txt
+
+      - name: Install the vendor's current stable package
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+          PACKAGE_NAME: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/c"
+          [ "$(uname -m)" = x86_64 ]
+          stable="$RUNNER_TEMP/c/package.json"
+          python -m scripts.capture.vendor_stable "$BROWSER" linux-x64 > "$stable"
+          # One line for the browser package, then one for each package of
+          # the same signed index that it depends on: name, version, URL and
+          # SHA-256.
+          python - "$stable" "$PACKAGE_NAME" > "$RUNNER_TEMP/c/packages.txt" <<'PY'
+          import json
+          import sys
+
+          stable = json.load(open(sys.argv[1], encoding="utf-8"))
+          rows = [(sys.argv[2], stable["version"], stable["package_url"], stable["package_sha256"])]
+          rows += [
+              (item["package"], item["version"], item["url"], item["sha256"])
+              for item in stable["companions"]
+          ]
+          for row in rows:
+              print(*row)
+          PY
+          packages=()
+          while read -r name version url sha; do
+            package="$RUNNER_TEMP/${url##*/}"
+            curl --fail --silent --show-error --location --max-time 600 "$url" -o "$package"
+            printf '%s  %s\n' "$sha" "$package" | sha256sum --check -
+            [ "$(dpkg-deb --field "$package" Package)" = "$name" ]
+            [ "$(dpkg-deb --field "$package" Version)" = "$version" ]
+            packages+=("$package")
+          done < "$RUNNER_TEMP/c/packages.txt"
+          # Install at the package's own paths, on this disposable runner, so
+          # the browser's sandbox works as the package sets it up. Every
+          # vendor package installed here passed the checks above; the rest
+          # of the dependencies come from the runner's Ubuntu repositories.
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends "${packages[@]}"
+          dpkg --listfiles "$PACKAGE_NAME" > "$RUNNER_TEMP/c/package-files.txt"
+
+      - name: Identify the installed browser and prepare capture
+        id: browser
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+          BROWSER_LAUNCHER: ${{ matrix.launcher }}
+          BROWSER_BINARY: ${{ matrix.binary }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          import platform
+          import re
+          import subprocess
+          from pathlib import Path
+
+          browser = os.environ["BROWSER"]
+          launcher = Path(os.environ["BROWSER_LAUNCHER"])
+          binary = Path(os.environ["BROWSER_BINARY"])
+          output = Path(os.environ["RUNNER_TEMP"], "c")
+          stable = json.loads((output / "package.json").read_bytes())
+          version_output = subprocess.check_output(
+              [str(launcher), "--version"], text=True
+          ).strip()
+          match = re.fullmatch(r"(?:.* )?([0-9]+(?:\.[0-9]+){3})", version_output)
+          if match is None:
+              raise SystemExit(f"unexpected version output: {version_output!r}")
+          version = match.group(1)
+          # A package version can end with a package revision. Brave's build
+          # is its Chromium major version, then its own version.
+          packaged = re.sub(r"-[0-9]+$", "", stable["version"])
+          if version != packaged and not version.endswith(f".{packaged}"):
+              raise SystemExit(
+                  f"installed package {stable['version']}, but the browser reports {version}"
+              )
+          release = platform.freedesktop_os_release()["PRETTY_NAME"]
+          label = f"{release} x86_64"
+          print(f"{version_output} on {label}")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as outputs:
+              print(f"version={version}", file=outputs)
+          manifest = {
+              "operating_system": label,
+              "repeat": 3,
+              "browsers": {browser: {"path": str(launcher), "version": version}},
+              "captures": [{
+                  "tool": "snapshot",
+                  "browsers": [browser],
+                  "output_dir": "samples",
+                  # Catalog templates come from a headed browser.
+                  "args": ["--headful", "--allow-partial", "--run-timeout", "30"],
+              }],
+          }
+          (output / "matrix.json").write_text(
+              json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+          )
+          provenance = {
+              "source_sha": os.environ["GITHUB_SHA"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "image_os": os.environ.get("ImageOS"),
+              "image_version": os.environ.get("ImageVersion"),
+              "operating_system": label,
+              "display": "Xvfb",
+              "browser": browser,
+              "browser_build": version,
+              "browser_launcher": str(launcher),
+              "browser_launcher_sha256": hashlib.sha256(launcher.read_bytes()).hexdigest(),
+              "browser_binary": str(binary),
+              "browser_binary_sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+              "package_version": stable["version"],
+              "package_url": stable["package_url"],
+              "package_sha256": stable["package_sha256"],
+              "package_index": stable["index"],
+              "package_index_signer": stable["index_signer"],
+              "package_companions": stable["companions"],
+          }
+          (output / "provenance.json").write_text(
+              json.dumps(provenance, indent=2) + "\n", encoding="utf-8"
+          )
+          PY
+
+      - name: Look up completed verification for this build
+        if: github.event_name == 'schedule'
+        id: seen
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/catalog-verification/verification.json
+          lookup-only: true
+          key: ${{ matrix.browser }}-linux-x64-v1-${{ steps.browser.outputs.version }}
+
+      - name: Capture three headed samples on a virtual display
+        id: capture
+        if: steps.seen.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+          BROWSER_BINARY: ${{ matrix.binary }}
+        run: |
+          set -euo pipefail
+          # A short directory, as for Chrome: the browser keeps Unix sockets
+          # under its temporary directory.
+          output="$RUNNER_TEMP/c"
+          exec > >(tee "$output/probe.log") 2>&1
+          # The browser keeps its sandbox. Xvfb gives the headed window a display.
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x1024x24" \
+            python -m scripts.capture.probe \
+            --baseline "scripts/capture/baselines/$BROWSER-linux-x64.json" \
+            --platform linux-x64 --output "$output/report.json" \
+            capture "$output/matrix.json" --work-dir "$output/m" \
+            --browser-binary "$BROWSER_BINARY"
+
+      - name: Retain probe report and raw samples
+        id: evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.browser }}-probe-linux-x64-${{ github.run_id }}-${{ github.run_attempt }}
+          # Leave the logs in the artifact, and none of the browser's files.
+          path: |
+            ${{ runner.temp }}/c/
+            !${{ runner.temp }}/c/m/tmp/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Report this browser's capture to the candidate job
+        id: result
+        if: always()
+        shell: bash
+        env:
+          BROWSER: ${{ matrix.browser }}
+          CAPTURED: ${{ steps.capture.outcome == 'success' }}
+          ARTIFACT: ${{ steps.evidence.outputs.artifact-id }}
+          VERSION: ${{ steps.browser.outputs.version }}
+        run: |
+          printf '%s={"captured":%s,"artifact":"%s","version":"%s"}\n' \
+            "$BROWSER" "$CAPTURED" "$ARTIFACT" "$VERSION" >> "$GITHUB_OUTPUT"
+
   edge:
     if: github.event_name == 'workflow_dispatch' && inputs.probe == 'edge-157'
     name: Edge 157 wire capture (Windows x64)
@@ -1247,5 +1476,36 @@ jobs:
       artifact: ${{ fromJSON(needs.family-windows.outputs[matrix.browser] || '{"artifact":""}').artifact }}
       verified-key: ${{ matrix.browser }}-windows-x64-v1-${{ fromJSON(needs.family-windows.outputs[matrix.browser] || '{"version":""}').version }}
       cross-os-cache: true
+    secrets:
+      PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}
+
+  catalog-family-linux:
+    needs: family-linux
+    if: >-
+      always() && !cancelled() &&
+      (needs.family-linux.result != 'skipped' ||
+      (github.event_name == 'workflow_dispatch' && inputs.probe == 'catalog-candidate-family-linux'))
+    strategy:
+      fail-fast: false
+      matrix:
+        # `report` is the retained hosted capture a landed row was staged
+        # from. The catalog-candidate-family-linux input replays it.
+        include:
+          - browser: edge
+            report: fixtures/snapshots/issue-486/edge/159.0.4402.72/linux-x64/report.json
+          - browser: brave
+            report: fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/report.json
+    name: ${{ matrix.browser }} catalog candidate (Linux x64)
+    uses: ./.github/workflows/catalog-candidate.yml
+    with:
+      browser: ${{ matrix.browser }}
+      platform: linux-x64
+      skip: >-
+        ${{ needs.family-linux.result == 'skipped' && matrix.report == '' ||
+        needs.family-linux.result != 'skipped' &&
+        fromJSON(needs.family-linux.outputs[matrix.browser] || '{"captured":false}').captured != true }}
+      retained-report: ${{ matrix.report }}
+      artifact: ${{ fromJSON(needs.family-linux.outputs[matrix.browser] || '{"artifact":""}').artifact }}
+      verified-key: ${{ matrix.browser }}-linux-x64-v1-${{ fromJSON(needs.family-linux.outputs[matrix.browser] || '{"version":""}').version }}
     secrets:
       PHANTOM_CATALOG_PR_TOKEN: ${{ secrets.PHANTOM_CATALOG_PR_TOKEN }}

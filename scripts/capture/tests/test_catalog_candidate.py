@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from scripts.capture import probe
+from scripts.capture import probe, vendor_stable
 from scripts.dev import (
     catalog_candidate,
     publish_catalog_candidate,
@@ -184,26 +184,44 @@ def linux_capture(test):
 
 # The rows the hosted family-windows job planned and verified on a branch:
 # the retained report, the evidence key, the selector and the base row.
-LANDED_FAMILY = {
-    "edge": (
+LANDED_FAMILY = [
+    (
+        "edge",
         "edge/159.0.4402.55/windows-x64/report.json",
         "82b60c4a4703e2e5e995a7f50bd991178929ce71dbae327472d5af4e261c6c1a",
         "edge-159-windows",
         '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
     ),
-    "brave": (
+    (
+        "brave",
         "brave/159.1.101.68/windows-x64/report.json",
         "0d44c00c0a12044a470f8608052301c18ee6a636f3734435d5473190b5a4d0a1",
         "brave-159-windows",
         '"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
     ),
-    "opera": (
+    (
+        "opera",
         "opera/142.0.6098.63/windows-x64/report.json",
         "d8a00ed7719e7e2b7e43d09bf9d12eae503058c6fba305b94ffae78570351952",
         "opera-142-windows",
         '"Opera";v="142", "Not/A)Brand";v="8", "Chromium";v="159"',
     ),
-}
+    # From the hosted family-linux job. Its base row is Edge's Windows row.
+    (
+        "edge",
+        "edge/159.0.4402.72/linux-x64/report.json",
+        "6d1b860a9c2e5c53749777ce8ec39c42ebe6291ca611aac80fba75df94d736ea",
+        "edge-159-linux",
+        '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
+    (
+        "brave",
+        "brave/159.1.101.68/linux-x64/report.json",
+        "de7cbe3417239343c241b894f1f4ae916cdaada842768e5ff08dd87c70156b5a",
+        "brave-159-linux",
+        '"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
+]
 # The headed samples each family baseline pins, and the row authored by hand
 # for that build.
 FAMILY = {
@@ -1297,16 +1315,18 @@ class CatalogCandidateTests(unittest.TestCase):
             platform = target.platform
             with self.subTest(browser=target.browser.key, platform=platform.key):
                 build = json.loads(target.baseline.read_bytes())["browser_build"]
+                # A family baseline for Linux pins the browser's Windows
+                # samples, and its base row is that build's Windows row.
+                base = profiles[target.base_selector]
                 (pinned,) = (
                     item
                     for item in profiles.values()
                     if item["metadata"]["browser"] == target.browser.name
-                    and item["metadata"]["platform"] == platform.catalog
+                    and item["metadata"]["platform"] == base["metadata"]["platform"]
                     and item["metadata"]["identity"].get("architecture")
-                    == platform.architecture
+                    == base["metadata"]["identity"].get("architecture")
                     and item["metadata"]["identity"].get("build") == build
                 )
-                base = profiles[target.base_selector]
                 for layer in catalog_candidate.REUSE:
                     self.assertIsNotNone(base["composition"][layer], layer)
                     self.assertEqual(
@@ -1555,6 +1575,7 @@ class CatalogCandidateTests(unittest.TestCase):
             "chrome-159-linux-arm64",
             "chrome-156-macos-intel",
             # No baseline pins these browsers on these platforms.
+            "opera-143-linux",
             "edge-157-macos",
             "opera-102-android",
             "firefox-161-windows",
@@ -1701,12 +1722,14 @@ class CatalogCandidateTests(unittest.TestCase):
     def test_hosted_family_captures_replan_and_restage_identically(self):
         declared = read_catalog(ROOT / catalog_candidate.CATALOG)
         selectors = {item["selector"]: item for item in declared["profiles"]}
-        for browser, (path, key, selector, brands) in LANDED_FAMILY.items():
+        for browser, path, key, selector, brands in LANDED_FAMILY:
+            slug = selector.rsplit("-", 1)[1]
+            platform = path.split("/")[2]
             receipt = (RETAINED / key / "candidate.json").read_bytes()
             retained = ROOT / "fixtures/snapshots/issue-486" / path
             for report in (RETAINED / key / "report.json", retained):
                 with self.subTest(browser=browser, report=report.parent.name):
-                    staged = restage(self, report, "windows", browser)
+                    staged = restage(self, report, slug, browser)
                     row = staged.row
                     # The receipt is the plan as the hosted workflow printed it.
                     self.assertEqual(json.dumps(row, indent=2) + "\n", receipt.decode())
@@ -1716,7 +1739,6 @@ class CatalogCandidateTests(unittest.TestCase):
                     )
                     self.assertEqual(row["reused"], list(catalog_candidate.REUSE))
                     self.assertTrue(catalog_candidate.eligible(row))
-                    self.assertEqual(row["source"]["run_id"], "52850856164")
                     self.assertEqual(staged.added, staged.committed)
                     self.assertEqual(
                         [len(items) for items in staged.added.values()], [1, 1, 1]
@@ -1729,7 +1751,7 @@ class CatalogCandidateTests(unittest.TestCase):
             (profile,) = staged.added["profiles"]
             (hints,) = staged.added["components"]
             (template,) = staged.added["templates"]
-            target = catalog_candidate.TARGETS[browser, "windows-x64"]
+            target = catalog_candidate.TARGETS[browser, platform]
             base = selectors[target.base_selector]
             digest = key[:12]
             # Every layer but the hints comes from the browser's own row.
@@ -1737,12 +1759,12 @@ class CatalogCandidateTests(unittest.TestCase):
                 profile["composition"],
                 {
                     **base["composition"],
-                    "ClientHints": f"{browser}_windows_{digest}_hints",
+                    "ClientHints": f"{browser}_{slug}_{digest}_hints",
                 },
             )
             self.assertEqual(
                 profile["templates"],
-                {"Navigation": f"{browser}_windows_{digest}_navigation"},
+                {"Navigation": f"{browser}_{slug}_{digest}_navigation"},
             )
             self.assertEqual(hints["base"], base["composition"]["ClientHints"])
             self.assertEqual(template["base"], base["templates"]["Navigation"])
@@ -1752,13 +1774,38 @@ class CatalogCandidateTests(unittest.TestCase):
                 (retained.parent / "provenance.json").read_text(encoding="utf-8-sig")
             )
             self.assertEqual(provenance["browser_build"], row["build"])
-            self.assertEqual(provenance["browser_sha256"], row["browser_sha256"])
-            self.assertEqual(provenance["browser_signature"], "Valid")
+            self.assertEqual(provenance["run_id"], row["source"]["run_id"])
+            if slug == "windows":
+                self.assertEqual(provenance["browser_sha256"], row["browser_sha256"])
+                self.assertEqual(provenance["browser_signature"], "Valid")
+            else:
+                # The binary identifies the browser, not the launcher script.
+                self.assertEqual(
+                    provenance["browser_binary_sha256"], row["browser_sha256"]
+                )
+                self.assertEqual(
+                    provenance["package_index_signer"],
+                    vendor_stable.APT[browser].fingerprints[0],
+                )
+                self.assertEqual(profile["metadata"]["platform"], "Linux")
+                agents = {
+                    field["value"]
+                    for name in ("http1_fields", "http2_fields", "http3_fields")
+                    for field in template["values"][name]
+                    if field.get("name", "").lower() == "user-agent"
+                }
+                self.assertEqual(len(agents), 1)
+                self.assertIn("(X11; Linux x86_64)", agents.pop())
+                values = {
+                    item["name"]: item["value"]["value"]
+                    for item in hints["values"]["hints"]
+                }
+                self.assertEqual(values["sec-ch-ua-platform"], '"Linux"')
 
     def test_retained_family_reports_verify_the_landed_rows(self):
         before = read_catalog(ROOT / catalog_candidate.CATALOG)
-        for browser, (path, key, selector, _) in LANDED_FAMILY.items():
-            with self.subTest(browser=browser):
+        for browser, path, key, selector, _ in LANDED_FAMILY:
+            with self.subTest(selector=selector):
                 report = ROOT / "fixtures/snapshots/issue-486" / path
                 row, samples = catalog_candidate.plan(report)
                 self.assertEqual((row["action"], row["selector"]), ("verify", selector))
@@ -1787,7 +1834,7 @@ class CatalogCandidateTests(unittest.TestCase):
         # browser's row differs from every other browser's samples.
         samples = {}
         emitted = {}
-        for browser, (path, key, _, _) in LANDED_FAMILY.items():
+        for browser, path, key, _, _ in LANDED_FAMILY[:3]:
             _, samples[browser] = catalog_candidate.plan(
                 ROOT / "fixtures/snapshots/issue-486" / path
             )

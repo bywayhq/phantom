@@ -1,0 +1,33 @@
+{
+  "source_sha": "1653fa69379bae94a246557c5bf7d55d55f8f3c9",
+  "run_id": "52864808972",
+  "run_attempt": "1",
+  "image_os": "ubuntu24",
+  "image_version": "20261129.29.1",
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "display": "Xvfb",
+  "browser": "edge",
+  "browser_build": "159.0.4402.72",
+  "browser_launcher": "/opt/microsoft/msedge/microsoft-edge",
+  "browser_launcher_sha256": "fb493ba1f878261357a04db3fcf04e0c21554c8f245b9dfe7ec58be03e1dc19d",
+  "browser_binary": "/opt/microsoft/msedge/msedge",
+  "browser_binary_sha256": "f5d09a7f67a7087540d5a88743f312ecbb788c85efad0eb9c202b3a06825d500",
+  "package_version": "159.0.4402.72-1",
+  "package_url": "https://packages.microsoft.com/repos/edge/pool/main/m/microsoft-edge-stable/microsoft-edge-stable_159.0.4402.72-1_amd64.deb",
+  "package_sha256": "1cb6ff43d6bb9cb388353a1bc905a04c758bcb22a82aae6e7f1cef5ed8e159ea",
+  "package_index": [
+    {
+      "url": "https://packages.microsoft.com/keys/microsoft.asc",
+      "sha256": "2fa9c05d591a1582a9aba276272478c262e95ad00acf60eaee1644d93941e3c6"
+    },
+    {
+      "url": "https://packages.microsoft.com/repos/edge/dists/stable/InRelease",
+      "sha256": "b85241116091a7edcf1e0368f2fa698ef429d9e9be14bc94467e0603e6f94e7f"
+    },
+    {
+      "url": "https://packages.microsoft.com/repos/edge/dists/stable/main/binary-amd64/Packages",
+      "sha256": "505a1315afa2482db5df44a32ae82f1314843d880e547ea7a45336b34d80b51d"
+    }
+  ],
+  "package_index_signer": "BC528686B50D79E339D3721CEB3E94ADBE1229CF"
+}

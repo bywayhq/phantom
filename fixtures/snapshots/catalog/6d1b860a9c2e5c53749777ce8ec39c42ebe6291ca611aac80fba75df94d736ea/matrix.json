@@ -1,0 +1,25 @@
+{
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "repeat": 3,
+  "browsers": {
+    "edge": {
+      "path": "/opt/microsoft/msedge/microsoft-edge",
+      "version": "159.0.4402.72"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "edge"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

@@ -108,5 +108,173 @@ class VendorStableTests(unittest.TestCase):
                 vendor_stable.resolve(browser, platform, served({}))
 
 
+EDGE = vendor_stable.APT["edge"]
+PACKAGES = (
+    "Package: microsoft-edge-stable\nArchitecture: amd64\n"
+    "Version: 116.0.1938.76-1\nDepends: libc6 (>= 2.17)\n"
+    f"Filename: pool/main/m/microsoft-edge-stable/"
+    f"microsoft-edge-stable_116.0.1938.76-1_amd64.deb\nSHA256: {'1' * 64}\n"
+    "\n"
+    "Package: microsoft-edge-stable\nArchitecture: amd64\n"
+    "Version: 159.0.4402.72-1\n"
+    f"Filename: pool/main/m/microsoft-edge-stable/"
+    f"microsoft-edge-stable_159.0.4402.72-1_amd64.deb\nSHA256: {DIGEST}\n"
+    "\n"
+    "Package: microsoft-edge-beta\nArchitecture: amd64\n"
+    "Version: 160.0.4500.1-1\n"
+    f"Filename: pool/main/m/microsoft-edge-beta/"
+    f"microsoft-edge-beta_160.0.4500.1-1_amd64.deb\nSHA256: {'2' * 64}\n"
+)
+
+
+def release(packages=PACKAGES, path="main/binary-amd64/Packages"):
+    digest = hashlib.sha256(packages.encode()).hexdigest()
+    return (
+        "Origin: edge stable\nSHA256:\n"
+        f" {'3' * 64} 12 main/binary-arm64/Packages\n"
+        f" {digest} {len(packages)} {path}\n"
+    )
+
+
+def apt_documents(packages=PACKAGES, signed=None):
+    return {
+        EDGE.key: "key",
+        f"{EDGE.root}dists/stable/InRelease": signed or release(packages),
+        f"{EDGE.root}dists/stable/main/binary-amd64/Packages": packages,
+    }
+
+
+def signed_by(fingerprint=EDGE.fingerprints[0]):
+    def verify(key, signed):
+        # A stand-in for gpg: the signed text is the file itself.
+        return signed, fingerprint
+
+    return verify
+
+
+class AptStableTests(unittest.TestCase):
+    def resolve(self, documents, verify=None):
+        return vendor_stable.resolve(
+            "edge", "linux-x64", served(documents), verify or signed_by()
+        )
+
+    def test_newest_package_comes_from_the_signed_index(self):
+        documents = apt_documents()
+        package = self.resolve(documents)
+        self.assertEqual(
+            (package["version"], package["package_url"], package["package_sha256"]),
+            (
+                "159.0.4402.72-1",
+                f"{EDGE.root}pool/main/m/microsoft-edge-stable/"
+                "microsoft-edge-stable_159.0.4402.72-1_amd64.deb",
+                DIGEST,
+            ),
+        )
+        self.assertEqual(package["index_signer"], EDGE.fingerprints[0])
+        self.assertEqual([item["url"] for item in package["index"]], list(documents))
+
+    def test_index_signed_by_an_unpinned_key_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "unpinned key"):
+            self.resolve(apt_documents(), signed_by("A" * 40))
+
+    def test_index_without_a_valid_signature_is_refused(self):
+        def verify(key, signed):
+            raise ValueError("the index carries no single valid signature")
+
+        with self.assertRaisesRegex(ValueError, "valid signature"):
+            self.resolve(apt_documents(), verify)
+
+    def test_package_index_that_differs_from_the_signed_digest_is_refused(self):
+        documents = apt_documents()
+        url = f"{EDGE.root}dists/stable/main/binary-amd64/Packages"
+        documents[url] = PACKAGES.replace(DIGEST, "4" * 64)
+        with self.assertRaisesRegex(ValueError, "signed digest"):
+            self.resolve(documents)
+
+    def test_signed_index_must_name_the_package_index(self):
+        signed = release(path="main/binary-i386/Packages")
+        with self.assertRaisesRegex(ValueError, "does not name"):
+            self.resolve(apt_documents(signed=signed))
+
+    def test_package_path_cannot_leave_the_pool(self):
+        for filename in (
+            "pool/../../x/microsoft-edge-stable_159.0.4402.72-1_amd64.deb",
+            "https://example.test/microsoft-edge-stable_159.0.4402.72-1_amd64.deb",
+            "pool/main/m/microsoft-edge-stable/other_159.0.4402.72-1_amd64.deb",
+        ):
+            packages = PACKAGES.replace(
+                "pool/main/m/microsoft-edge-stable/"
+                "microsoft-edge-stable_159.0.4402.72-1_amd64.deb",
+                filename,
+            )
+            with self.subTest(filename=filename), self.assertRaises(ValueError):
+                self.resolve(apt_documents(packages))
+
+    def test_index_without_the_package_is_refused(self):
+        packages = PACKAGES.replace("microsoft-edge-stable\n", "microsoft-edge-dev\n")
+        with self.assertRaisesRegex(ValueError, "lists no"):
+            self.resolve(apt_documents(packages))
+
+    def test_companion_package_comes_from_the_same_signed_index(self):
+        brave = vendor_stable.APT["brave"]
+        pool = "pool/main/b"
+        packages = (
+            "Package: brave-browser\nArchitecture: amd64\nVersion: 1.101.68\n"
+            "Depends: brave-keyring, ca-certificates\n"
+            f"Filename: {pool}/brave-browser/brave-browser_1.101.68_amd64.deb\n"
+            f"SHA256: {DIGEST}\n\n"
+            "Package: brave-keyring\nArchitecture: all\nVersion: 1.9\n"
+            f"Filename: {pool}/brave-keyring/brave-keyring_1.9-1.deb\n"
+            f"SHA256: {'5' * 64}\n\n"
+            "Package: brave-keyring\nArchitecture: all\nVersion: 1.20\n"
+            f"Filename: {pool}/brave-keyring/brave-keyring_1.20-1.deb\n"
+            f"SHA256: {'6' * 64}\n"
+        )
+        documents = {
+            brave.key: "key",
+            f"{brave.root}dists/stable/InRelease": release(packages),
+            f"{brave.root}dists/stable/main/binary-amd64/Packages": packages,
+        }
+        resolve = vendor_stable.resolve
+        package = resolve(
+            "brave", "linux-x64", served(documents), signed_by(brave.fingerprints[0])
+        )
+        self.assertEqual(package["version"], "1.101.68")
+        self.assertEqual(
+            package["companions"],
+            [
+                {
+                    "package": "brave-keyring",
+                    "version": "1.20",
+                    "url": f"{brave.root}{pool}/brave-keyring/brave-keyring_1.20-1.deb",
+                    "sha256": "6" * 64,
+                }
+            ],
+        )
+        # A browser package whose companion the index does not list is refused.
+        url = f"{brave.root}dists/stable/main/binary-amd64/Packages"
+        without = packages.replace("Package: brave-keyring", "Package: other")
+        documents[url] = without
+        documents[f"{brave.root}dists/stable/InRelease"] = release(without)
+        with self.assertRaisesRegex(ValueError, "lists no brave-keyring"):
+            resolve(
+                "brave",
+                "linux-x64",
+                served(documents),
+                signed_by(brave.fingerprints[0]),
+            )
+        self.assertEqual(self.resolve(apt_documents())["companions"], [])
+
+    def test_every_linux_browser_pins_a_signing_key(self):
+        for browser, repository in vendor_stable.APT.items():
+            with self.subTest(browser=browser):
+                self.assertTrue(repository.fingerprints)
+                for fingerprint in repository.fingerprints:
+                    self.assertRegex(fingerprint, r"^[0-9A-F]{40}$")
+                for url in (repository.root, repository.key):
+                    host = url.split("/")[2]
+                    self.assertIn(host, vendor_stable.HOSTS[browser])
+
+
 if __name__ == "__main__":
     unittest.main()

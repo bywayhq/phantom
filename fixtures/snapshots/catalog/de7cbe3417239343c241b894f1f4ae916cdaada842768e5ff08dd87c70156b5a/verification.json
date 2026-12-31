@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "de7cbe3417239343c241b894f1f4ae916cdaada842768e5ff08dd87c70156b5a",
+  "candidate_id": "brave/159.1.101.68/ubuntu-24.04.5/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "2c4b033544dbf467fc1c2bfd703be4e02339870b272070cf3c478ec4af7efd41",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "dc53287bd4890a7ee703c3705fd86ed2221bd6038393cad1fd77e1aac65d70a9",
+    "error": null
+  }
+}
