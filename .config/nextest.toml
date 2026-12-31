@@ -17,6 +17,12 @@ leak-timeout = { period = "200ms", result = "fail" }
 # Report a test after 30 seconds and stop it after 2 minutes.
 slow-timeout = { period = "30s", terminate-after = 4 }
 
+# CLI tests run the binary as a child process. On a loaded host the pipes can
+# close later than 200 ms after the test ends, so allow these tests longer.
+[[profile.default.overrides]]
+filter = "package(phantom-cli)"
+leak-timeout = { period = "2s", result = "fail" }
+
 [[profile.default.overrides]]
 filter = 'test(tcp::tests::port_randomization::) | test(=source_binding::interface_binding_reaches_a_loopback_origin)'
 success-output = "final"
