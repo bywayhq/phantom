@@ -708,6 +708,7 @@ async fn join_server(server: JoinHandle<TestResult<()>>) -> TestResult<()> {
 }
 
 mod adversarial;
+mod chromium;
 mod connect_udp;
 mod connection;
 mod connector;

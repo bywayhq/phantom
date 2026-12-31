@@ -89,7 +89,8 @@ fn chrome_original() -> QuicTransportSettings {
         min_ack_delay_us: None,
         reset_stream_at: false,
         initial_path_mtu: None,
-        initial_destination_connection_id: None,
+        initial_udp_payload_size: Some(1_250),
+        initial_destination_connection_id: Some(QuicConnectionIdLength::Fixed(8)),
         wire_parameters: vec![
             parameter(Kind::InitialMaxStreamsBidi { value_width: Two }, One, One),
             parameter(
@@ -166,6 +167,7 @@ fn firefox_original() -> QuicTransportSettings {
         min_ack_delay_us: Some(1_000),
         reset_stream_at: true,
         initial_path_mtu: Some(1_280),
+        initial_udp_payload_size: None,
         initial_destination_connection_id: Some(QuicConnectionIdLength::MaskedRandom {
             minimum: 8,
             base: 5,

@@ -632,9 +632,9 @@ fn control_prefix_complete(bytes: &[u8], settings_len: usize) -> TestResult<bool
 
 /// One client Initial datagram: size, version, and the lengths of its
 /// Destination and Source Connection IDs.
-type InitialDatagram = (usize, u32, usize, usize);
+pub(super) type InitialDatagram = (usize, u32, usize, usize);
 
-fn captured_initial_datagram(snapshot: &str, index: usize) -> TestResult<InitialDatagram> {
+pub(super) fn captured_initial_datagram(snapshot: &str, index: usize) -> TestResult<InitialDatagram> {
     let key = format!("quic_connection_0_initial_datagram_{index}=");
     let line = snapshot
         .lines()
@@ -662,7 +662,7 @@ async fn first_flight(bind: SocketAddr) -> TestResult<Vec<InitialDatagram>> {
 }
 
 /// Sends `connector`'s first flight as [`first_flight`] does.
-async fn first_flight_of(
+pub(super) async fn first_flight_of(
     connector: Http3Connector,
     bind: SocketAddr,
 ) -> TestResult<Vec<InitialDatagram>> {

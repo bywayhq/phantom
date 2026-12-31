@@ -134,6 +134,13 @@ def validate_quic_values(values):
         bounded_integer(mtu, 0, 65_535, "initial_path_mtu")
         if not 1_248 <= mtu <= values["max_udp_payload_size"] + 28:
             raise DeclarationError("path MTU exceeds the IPv4/IPv6 payload bounds")
+    size = values["initial_udp_payload_size"]
+    if size is not None:
+        bounded_integer(size, 0, 65_535, "initial_udp_payload_size")
+        if mtu is not None:
+            raise DeclarationError("set a path MTU or a UDP payload size, not both")
+        if not 1_200 <= size <= values["max_udp_payload_size"]:
+            raise DeclarationError("starting UDP payload exceeds the payload bounds")
     cid = values["initial_destination_connection_id"]
     if cid is not None:
         if not isinstance(cid, dict):
@@ -235,6 +242,12 @@ def rust_quic_value(field, value):
             "Some(crate::QuicConnectionIdLength::MaskedRandom {"
             f" minimum: {value['minimum']}, base: {value['base']} }})"
         )
-    if field in ("max_datagram_frame_size", "min_ack_delay_us", "initial_path_mtu"):
+    optional = (
+        "max_datagram_frame_size",
+        "min_ack_delay_us",
+        "initial_path_mtu",
+        "initial_udp_payload_size",
+    )
+    if field in optional:
         return rust_option(value, str)
     return str(value).lower()

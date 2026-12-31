@@ -725,8 +725,12 @@
         "max_datagram_frame_size": 65536,
         "min_ack_delay_us": null,
         "initial_path_mtu": null,
+        "initial_udp_payload_size": 1250,
         "reset_stream_at": false,
-        "initial_destination_connection_id": null,
+        "initial_destination_connection_id": {
+          "kind": "Fixed",
+          "length": 8
+        },
         "wire_parameters": [
           {
             "kind": {

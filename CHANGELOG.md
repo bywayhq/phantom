@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Breaking: the Chromium-family QUIC recipes now start with 1250-byte Initial
+  datagrams and an 8-byte Destination Connection ID, as the Chrome, Edge,
+  Brave and Opera captures show, instead of 1200 and 20 bytes. This covers
+  the Android recipes, whose datagrams were not captured; Chromium sets both
+  values the same way there. Stored session tickets for these profiles no
+  longer match.
+  `QuicTransportSettings` gains `initial_udp_payload_size`, a starting size
+  that is the same over IPv4 and IPv6, beside `initial_path_mtu`. A profile
+  document may name `http3.quic_transport.initial_udp_payload_size`; a
+  document without it imports with none.
+  Migrate: add `initial_udp_payload_size: None` where you build a
+  `QuicTransportSettings`. For the earlier first flight, set
+  `initial_udp_payload_size` and `initial_destination_connection_id` to
+  `None`.
+
 - Breaking: navigation templates for Chrome 157 and later, Edge 157 and
   later, Brave 157 and later, Opera 139 and later (desktop) and Firefox 162
   now send `sec-fetch-user: ?1` by default, as a navigation from the address

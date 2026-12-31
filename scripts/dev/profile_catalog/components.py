@@ -105,6 +105,7 @@ COMPONENT_FIELDS = {
         "min_ack_delay_us",
         "reset_stream_at",
         "initial_path_mtu",
+        "initial_udp_payload_size",
         "initial_destination_connection_id",
         "wire_parameters",
         "parameter_order",

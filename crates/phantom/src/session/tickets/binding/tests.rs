@@ -865,7 +865,7 @@ fn preparations_and_errors_keep_profile_field_values_out_of_debug() -> TestResul
 }
 
 #[test]
-fn all_eighteen_quic_fields_change_policy_identity() -> TestResult {
+fn all_nineteen_quic_fields_change_policy_identity() -> TestResult {
     let base = chrome::v154_quic();
     let mut changed = Vec::new();
     macro_rules! field {
@@ -901,9 +901,10 @@ fn all_eighteen_quic_fields_change_policy_identity() -> TestResult {
     field!(min_ack_delay_us, Some(1));
     field!(reset_stream_at, !base.reset_stream_at);
     field!(initial_path_mtu, Some(1400));
+    field!(initial_udp_payload_size, None);
     field!(
         initial_destination_connection_id,
-        Some(phantom_profile::QuicConnectionIdLength::Fixed(8))
+        Some(phantom_profile::QuicConnectionIdLength::Fixed(12))
     );
     field!(
         wire_parameters,
@@ -914,7 +915,7 @@ fn all_eighteen_quic_fields_change_policy_identity() -> TestResult {
         phantom_profile::QuicTransportParameterOrder::Fixed
     );
     field!(early_data, !base.early_data);
-    assert_eq!(changed.len(), 18);
+    assert_eq!(changed.len(), 19);
     let encode = |settings| {
         profile::encode(
             &ClientProfile::new(chrome::v154_tcp_tls()).with_http3(Http3ClientSettings::new(
