@@ -29,7 +29,7 @@ from urllib.parse import urlsplit
 # The vendors' own hosts. Brave publishes its release packages and their
 # digests as assets of its GitHub releases.
 HOSTS = {
-    "edge": ("packages.microsoft.com",),
+    "edge": ("packages.microsoft.com", "edgeupdates.microsoft.com"),
     "brave": (
         "versions.brave.com",
         "github.com",
@@ -121,14 +121,17 @@ def fetch(url: str) -> bytes:
         return response.read(MAX_INDEX_BYTES + 1)
 
 
-def brave_windows(index: Index) -> tuple[str, str, str]:
-    """Brave's release channel pointer, then the digest file of that release."""
+def brave_release(index: Index, channel: str, name: str) -> tuple[str, str, str]:
+    """Brave's release channel pointer, then the digest file of one asset.
+
+    `name` is the asset's file name, with `{version}` for the release.
+    """
     version = index.read(
-        "https://versions.brave.com/latest/release-windows-x64.version"
+        f"https://versions.brave.com/latest/release-{channel}.version"
     ).strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError(f"unexpected Brave release version {version!r}")
-    name = f"brave-v{version}-win32-x64.zip"
+    name = name.format(version=version)
     url = f"https://github.com/brave/brave-browser/releases/download/v{version}/{name}"
     listed = index.read(f"{url}.sha256")
     match = re.fullmatch(rf"({SHA256}) [ *]{re.escape(name)}\n?", listed)
@@ -137,27 +140,88 @@ def brave_windows(index: Index) -> tuple[str, str, str]:
     return version, url, match[1]
 
 
+def brave_windows(index: Index) -> tuple[str, str, str]:
+    return brave_release(index, "windows-x64", "brave-v{version}-win32-x64.zip")
+
+
+def brave_macos(index: Index) -> tuple[str, str, str]:
+    """The signed disk image. The release's `darwin` ZIP is not signed."""
+    return brave_release(index, "macos-arm64", "Brave-Browser-arm64.dmg")
+
+
 def opera_versions(listing: str) -> list[str]:
     """The builds in Opera's desktop directory listing, newest last."""
     versions = set(re.findall(r'href="([0-9]+(?:\.[0-9]+){3})/"', listing))
     return sorted(versions, key=lambda item: [int(part) for part in item.split(".")])
 
 
-def opera_windows(index: Index) -> tuple[str, str, str]:
+def opera_release(index: Index, path: str) -> tuple[str, str, str]:
     """The newest build in Opera's desktop directory, then its digest file.
 
-    The directory holds stable builds only. A newest build without a Windows
-    installer fails here; an older build is never taken in its place.
+    The directory holds stable builds only. A newest build without the asked
+    package fails here; an older build is never taken in its place.
     """
     root = "https://get.opera.com/pub/opera/desktop/"
     versions = opera_versions(index.read(root))
     if not versions:
         raise ValueError("Opera's desktop directory lists no build")
     version = versions[-1]
-    url = f"{root}{version}/win/Opera_{version}_Setup_x64.exe"
+    url = f"{root}{version}/{path.format(version=version)}"
     digest = index.read(f"{url}.sha256sum").strip()
     if not re.fullmatch(SHA256, digest):
         raise ValueError("Opera's digest file holds no SHA-256")
+    return version, url, digest
+
+
+def opera_windows(index: Index) -> tuple[str, str, str]:
+    return opera_release(index, "win/Opera_{version}_Setup_x64.exe")
+
+
+def opera_macos(index: Index) -> tuple[str, str, str]:
+    """The arm64 update archive, which holds the whole application."""
+    return opera_release(index, "mac/Opera_{version}_Autoupdate_arm64.tar.xz")
+
+
+EDGE_PACKAGES = "https://msedge.sf.dl.delivery.mp.microsoft.com/"
+
+
+def edge_macos(index: Index) -> tuple[str, str, str]:
+    """The newest stable universal installer in Microsoft's Edge update list."""
+    products = json.loads(
+        index.read_bytes("https://edgeupdates.microsoft.com/api/products")
+    )
+    releases = [
+        release
+        for product in products
+        if product["Product"] == "Stable"
+        for release in product["Releases"]
+        if release["Platform"] == "MacOS" and release["Architecture"] == "universal"
+    ]
+    if not releases:
+        raise ValueError("Microsoft lists no stable Edge for macOS")
+    if any(
+        not re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", release["ProductVersion"])
+        for release in releases
+    ):
+        raise ValueError("unexpected Edge release version")
+    newest = max(
+        releases,
+        key=lambda release: deb_version_key(release["ProductVersion"]),
+    )
+    version = newest["ProductVersion"]
+    packages = [item for item in newest["Artifacts"] if item["ArtifactName"] == "pkg"]
+    if len(packages) != 1:
+        raise ValueError(f"Edge {version} has no single installer package")
+    package = packages[0]
+    url, digest = package["Location"], package["Hash"].lower()
+    if (
+        package["HashAlgorithm"] != "SHA256"
+        or not re.fullmatch(SHA256, digest)
+        or not url.startswith(EDGE_PACKAGES)
+        or not re.fullmatch(r"[A-Za-z0-9/._-]+", url[len(EDGE_PACKAGES) :])
+        or not url.endswith(f"/MicrosoftEdge-{version}.pkg")
+    ):
+        raise ValueError("Microsoft's list names no usable Edge package")
     return version, url, digest
 
 
@@ -272,6 +336,9 @@ def newest_package(repository: AptRepository, stanzas, package: str, architectur
 SOURCES = {
     ("brave", "windows-x64"): brave_windows,
     ("opera", "windows-x64"): opera_windows,
+    ("edge", "macos-arm64"): edge_macos,
+    ("brave", "macos-arm64"): brave_macos,
+    ("opera", "macos-arm64"): opera_macos,
 }
 
 

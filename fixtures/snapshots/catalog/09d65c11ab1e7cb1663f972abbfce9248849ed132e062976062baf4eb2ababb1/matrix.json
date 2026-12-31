@@ -1,0 +1,25 @@
+{
+  "operating_system": "macOS 15.5 arm64",
+  "repeat": 3,
+  "browsers": {
+    "brave": {
+      "path": "/tmp/pm-bravedmg.FJ8KoC/x/Brave Browser.app/Contents/MacOS/Brave Browser",
+      "version": "159.1.101.68"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "brave"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "30"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "id": "edge/159.0.4402.72/macos-15.5-arm64/r1",
+  "selector": "edge-159-macos",
+  "action": "add",
+  "platform_release": "macos-15.5-arm64",
+  "build": "159.0.4402.72",
+  "evidence_key": "b5d5ef2b46cd2c3214e8dcd7c3e63ad2205dec4369b20a26450150729516a3a9",
+  "changed": [
+    "build",
+    "client_hints",
+    "navigation template"
+  ],
+  "reused": [
+    "TcpTls",
+    "Http2",
+    "QuicTls",
+    "QuicTransport",
+    "Http3",
+    "Http3Request"
+  ],
+  "unresolved": {
+    "Tcp": "outside this capture",
+    "Udp": "outside this capture",
+    "Dns": "outside this capture",
+    "Http1": "outside this capture",
+    "WebSocket": "outside this capture",
+    "ProxyConnect": "outside this capture",
+    "CookiePlacement": "outside this capture",
+    "other request contexts": "outside this capture"
+  },
+  "observations": {
+    "browser_version": "changed",
+    "tls": "match",
+    "h2": "match",
+    "h2_navigation": "match",
+    "quic_client_hello": "match",
+    "h3": "match",
+    "hints": "changed",
+    "http1_requests": "match",
+    "http2_requests": "match",
+    "http3_requests": "match"
+  },
+  "source": {},
+  "browser_sha256": "5866baa377b0752bf482d6efa3d0d733d5e8ab200bf33ce3024771678d0b71a4",
+  "artifacts": [
+    {
+      "path": "report.json",
+      "sha256": "e7ebe0c6a2bcb45171dd64969750732294b6d4c73e79e2d5989eff340eeb5e4d"
+    },
+    {
+      "path": "matrix.json",
+      "sha256": "145b551e1b3e6bab37ea789555936d92564152a56210fd82fabca625f8963ac2"
+    },
+    {
+      "path": "matrix-work/logs/snapshot-edge.1.log",
+      "sha256": "67fa1c5a2e322ce071e47b05882551f7ea3aa717d715f4e4547b9e02855a056a"
+    },
+    {
+      "path": "samples/snapshot-1.txt",
+      "sha256": "57587fe0f69fc5f309554fa7be74f14a4312654323f61b7c9b7892e863421780"
+    },
+    {
+      "path": "samples/snapshot-2.txt",
+      "sha256": "4d04c6221d8751238d22d734bd784362f3e20c42b3c5c0682562625a7caf05cb"
+    },
+    {
+      "path": "samples/snapshot-3.txt",
+      "sha256": "93a424904026b014c365d4ea00da39e3cdf97917836a8c4a1f2dcb8cff7714ee"
+    }
+  ]
+}

@@ -130,13 +130,17 @@ BASE_SELECTORS = {
     ("edge", "windows-x64"): "edge-157-windows",
     ("brave", "windows-x64"): "brave-158-windows",
     ("opera", "windows-x64"): "opera-139-windows",
-    # These browsers had no Linux row to start from. Their Linux baselines
-    # pin the Windows samples of the same browser, so a Linux capture stages
-    # a row only when every transport and request-order layer equals what
-    # that browser sends on Windows. The User-Agent and client hints, which
-    # name the platform, come from the capture.
+    # These browsers had no Linux or macOS row to start from. Their baselines
+    # for those platforms pin the Windows samples of the same browser, so such
+    # a capture stages a row only when every transport and request-order layer
+    # equals what that browser sends on Windows. The User-Agent and client
+    # hints, which name the platform, come from the capture.
     ("edge", "linux-x64"): "edge-157-windows",
     ("brave", "linux-x64"): "brave-158-windows",
+    ("opera", "linux-x64"): "opera-139-windows",
+    ("edge", "macos-arm64"): "edge-157-windows",
+    ("brave", "macos-arm64"): "brave-158-windows",
+    ("opera", "macos-arm64"): "opera-139-windows",
     ("firefox", "macos-arm64"): "firefox-162-macos",
     ("firefox", "windows-x64"): "firefox-162-windows",
     ("firefox", "linux-x64"): "firefox-162-linux",

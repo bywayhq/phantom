@@ -1,0 +1,34 @@
+{
+  "source_sha": "e5b752efe4ff358c9abfd8d324835fde4254fa6b",
+  "run_id": "53033483149",
+  "run_attempt": "1",
+  "image_os": "ubuntu24",
+  "image_version": "20261129.29.1",
+  "operating_system": "Ubuntu 24.04.5 LTS x86_64",
+  "display": "Xvfb",
+  "browser": "opera",
+  "browser_build": "143.0.6115.8",
+  "browser_launcher": "/usr/lib/x86_64-linux-gnu/opera-stable/opera",
+  "browser_launcher_sha256": "ded7cd3c6910ed26940a7ed3cebd8f42ca6e70f4543d557ca7e0b3d58f36d9c8",
+  "browser_binary": "/usr/lib/x86_64-linux-gnu/opera-stable/opera",
+  "browser_binary_sha256": "ded7cd3c6910ed26940a7ed3cebd8f42ca6e70f4543d557ca7e0b3d58f36d9c8",
+  "package_version": "143.0.6115.8",
+  "package_url": "https://deb.opera.com/opera-stable/pool/non-free/o/opera-stable/opera-stable_143.0.6115.8_amd64.deb",
+  "package_sha256": "ffbc14c12e0240d7f4a764395275fb49bb090746f0500c6c99ca842372d11db3",
+  "package_index": [
+    {
+      "url": "https://deb.opera.com/archive.key",
+      "sha256": "c9201811b767dff60df9fc6e23087ab027ef014cbafec6bc01417e45b6574ac7"
+    },
+    {
+      "url": "https://deb.opera.com/opera-stable/dists/stable/InRelease",
+      "sha256": "78ba0de72747011bd843b1f384402ee47e57c7ee72e4679664401b1778ee42c4"
+    },
+    {
+      "url": "https://deb.opera.com/opera-stable/dists/stable/non-free/binary-amd64/Packages",
+      "sha256": "ccb07d6293b488b4586e2333476bf3cf6980c2742f6d98ceaa839844182c1ec5"
+    }
+  ],
+  "package_index_signer": "6C86BE214648376680CA957B11EE8C00B693A745",
+  "package_companions": []
+}

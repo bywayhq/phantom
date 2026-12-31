@@ -56,6 +56,33 @@ A refresh therefore changes the code behind the ClientHello and the record
 layer, and every TLS and QUIC fingerprint fixture has to be proven again. The
 upstream freshness check reports `btls` as behind until then.
 
+## Security fixes while held
+
+Holding the revision does not hold security fixes. Backport each BoringSSL fix
+that affects Phantom into `btls-sys`, as `relative-crldp-security.patch` does
+for CVE-2026-35189.
+
+1. Watch the BoringSSL advisories and the advisory report of the release
+   workflow. [SECURITY.md](../../SECURITY.md) describes the assessment.
+2. If the affected code is built into Phantom, add the upstream commit as a
+   patch in `vendor/btls-sys/patches/series`. Do not move the submodule.
+3. Record the upstream commit and CVE in `vendor/btls-sys/PHANTOM.md` and in
+   `scripts/release/advisory-fixes.json`.
+4. Run `scripts/ci/check-vendor.sh btls-sys` and the TLS and QUIC fingerprint
+   tests.
+
+## Ending the hold
+
+End the hold when a fix cannot be backported cleanly, when a browser profile
+needs a feature only the newer wrapper has, or after six months (by
+2027-06-30), whichever comes first. The refresh is its own project:
+
+1. Rebase the `bywayhq/btls` dependency fork onto the new upstream.
+2. Move `btls`, `btls-sys` and `tokio-btls` together, rewriting each wrapper
+   patch against upstream's interfaces and dropping those upstream now covers.
+3. Prove every TLS and QUIC fingerprint fixture again against retained
+   captures, including record sizes, ALPS and ECH GREASE.
+
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It

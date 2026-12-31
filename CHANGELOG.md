@@ -40,6 +40,18 @@
   `phantom-h3-datagram` 0.0.3-phantom.2 and `phantom-h3-quinn`
   0.0.12-phantom.2, which add `h3::ext::PriorityUpdate`.
 
+- Add the observed Opera 143.0.6115.8 Linux x86_64 navigation recipe,
+  selector `opera-143-linux`.
+
+- Add the observed Opera 142.0.6098.63 macOS arm64 navigation recipe,
+  selector `opera-142-macos`.
+
+- Add the observed Brave 159.1.101.68 macOS arm64 navigation recipe,
+  selector `brave-159-macos`.
+
+- Add the observed Edge 159.0.4402.72 macOS arm64 navigation recipe,
+  selector `edge-159-macos`.
+
 - Add the observed Brave 159.1.101.68 Linux x86_64 navigation recipe,
   selector `brave-159-linux`.
 

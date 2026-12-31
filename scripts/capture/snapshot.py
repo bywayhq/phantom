@@ -32,7 +32,7 @@ import socket
 import sys
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib import metadata
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -45,6 +45,8 @@ from .browser_launch import (
     DESKTOP_CHROMIUM_BROWSERS,
     BrowserDriver,
     LaunchPlan,
+    add_browser_switch_option,
+    check_browser_switches,
     render_preferences,
 )
 from .client_hints import (
@@ -1916,6 +1918,8 @@ async def capture_run(args: argparse.Namespace, certificate: Certificate) -> str
                 args, "disable_field_trial_config", False
             ),
         )
+        if switches := getattr(args, "browser_switch", None):
+            plan = replace(plan, extra_arguments=(*plan.extra_arguments, *switches))
         url = page_url(args.browser, run.port, token)
         async with BrowserDriver(plan, url):
             try:
@@ -2026,6 +2030,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         action="store_true",
         help="exit 0 even when a run timed out, missed HTTP/3, or has *_error lines",
     )
+    add_browser_switch_option(parser)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument(
         "--split",
@@ -2034,6 +2039,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="write the complete fixtures a snapshot embeds into --output-dir",
     )
     args = parser.parse_args(argv)
+    check_browser_switches(parser, args)
     if args.split is not None:
         args.output_dir.mkdir(parents=True, exist_ok=True)
         for name, body in split_snapshot(args.split.read_text("utf-8")).items():

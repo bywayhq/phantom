@@ -1,0 +1,25 @@
+{
+  "status": "match",
+  "evidence_key": "8c254f652bdd02d1701aac2c98482150beb2471366766f1a7f5fa0a719e69229",
+  "candidate_id": "opera/143.0.6115.8/ubuntu-24.04.5/r1",
+  "differences": {
+    "tls": [],
+    "h2": [],
+    "h2_navigation": [],
+    "quic_client_hello": [],
+    "h3": [],
+    "h2_start_fields": [],
+    "h3_next_fields": [],
+    "h1_plain_fields": []
+  },
+  "peer_snapshot": {
+    "path": "peer-snapshot.txt",
+    "sha256": "8271171bfb724903dac4349122c85b882736265784c8d0c24575635af1118a39",
+    "error": null
+  },
+  "resolved_profile": {
+    "path": "resolved-profile.json",
+    "sha256": "23a89f1e6e13513ceb2bdad7a2dbe87072e70062f7b57d004ba2e4b5e09d6e67",
+    "error": null
+  }
+}
