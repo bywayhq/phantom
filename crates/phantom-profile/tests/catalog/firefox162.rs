@@ -7,6 +7,47 @@ use phantom_profile::{
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
+macro_rules! hosted {
+    ($platform:literal) => {
+        [
+            include_str!(concat!(
+                "../../../../fixtures/snapshots/firefox/162.0.2/hosted-",
+                $platform,
+                "/samples/snapshot-1.txt"
+            )),
+            include_str!(concat!(
+                "../../../../fixtures/snapshots/firefox/162.0.2/hosted-",
+                $platform,
+                "/samples/snapshot-2.txt"
+            )),
+            include_str!(concat!(
+                "../../../../fixtures/snapshots/firefox/162.0.2/hosted-",
+                $platform,
+                "/samples/snapshot-3.txt"
+            )),
+        ]
+    };
+}
+
+/// Each row with the samples it was authored from and its `User-Agent`.
+const ROWS: [(&str, [&str; 3], &str); 3] = [
+    (
+        "firefox-162-macos",
+        MACOS_SAMPLES,
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0",
+    ),
+    (
+        "firefox-162-windows",
+        hosted!("windows-x64"),
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    ),
+    (
+        "firefox-162-linux",
+        hosted!("linux-x64"),
+        "Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0",
+    ),
+];
+
 const MACOS_SAMPLES: [&str; 3] = [
     include_str!(
         "../../../../fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt"
@@ -61,8 +102,8 @@ fn template_order<'a>(fields: &'a [RequestField], supplied: &[&str]) -> Vec<&'a 
         .collect()
 }
 
-fn template(kind: RequestTemplateKind) -> TestResult<RequestTemplate> {
-    Ok(profile_for("firefox-162-macos", kind)?
+fn template(selector: &str, kind: RequestTemplateKind) -> TestResult<RequestTemplate> {
+    Ok(profile_for(selector, kind)?
         .request_template()
         .ok_or("row has no template of this kind")?
         .clone())
@@ -114,10 +155,17 @@ fn macos_row_reuses_firefox_157_components_and_states_priorities() -> TestResult
 }
 
 #[test]
-fn macos_templates_send_the_observed_fields_in_order() -> TestResult {
-    let navigation = template(RequestTemplateKind::Navigation)?;
-    let fetch = template(RequestTemplateKind::FetchNoStore)?;
-    for sample in MACOS_SAMPLES {
+fn templates_send_the_observed_fields_in_order() -> TestResult {
+    for (selector, samples, _) in ROWS {
+        observed_orders_match(selector, samples)?;
+    }
+    Ok(())
+}
+
+fn observed_orders_match(selector: &str, samples: [&str; 3]) -> TestResult {
+    let navigation = template(selector, RequestTemplateKind::Navigation)?;
+    let fetch = template(selector, RequestTemplateKind::FetchNoStore)?;
+    for sample in samples {
         assert_eq!(
             template_order(&navigation.http2_fields, &["sec-fetch-user"]),
             without_pseudo(&observed_order(sample, "h2", "start")?)
@@ -160,15 +208,24 @@ fn macos_templates_send_the_observed_fields_in_order() -> TestResult {
 }
 
 #[test]
-fn macos_templates_carry_the_observed_user_agent_and_no_fetch_priority() -> TestResult {
-    const USER_AGENT: &str =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:162.0) Gecko/20100101 Firefox/162.0";
+fn templates_carry_the_observed_user_agent_and_no_fetch_priority() -> TestResult {
+    for (selector, samples, user_agent) in ROWS {
+        user_agent_and_priority_match(selector, samples, user_agent)?;
+    }
+    Ok(())
+}
+
+fn user_agent_and_priority_match(
+    selector: &str,
+    samples: [&str; 3],
+    user_agent: &str,
+) -> TestResult {
     // `User-Agent: <value>` as the plaintext request line holds it.
-    let line: String = format!("User-Agent: {USER_AGENT}")
+    let line: String = format!("User-Agent: {user_agent}")
         .bytes()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    for sample in MACOS_SAMPLES {
+    for sample in samples {
         assert!(sample.contains(&line));
     }
     for kind in [
@@ -177,7 +234,7 @@ fn macos_templates_carry_the_observed_user_agent_and_no_fetch_priority() -> Test
         RequestTemplateKind::FetchNoStore,
         RequestTemplateKind::FetchUpload,
     ] {
-        let template = template(kind)?;
+        let template = template(selector, kind)?;
         for fields in [
             Some(&template.http1_fields),
             Some(&template.http2_fields),
@@ -192,7 +249,7 @@ fn macos_templates_carry_the_observed_user_agent_and_no_fetch_priority() -> Test
                 } else {
                     "user-agent"
                 },
-                USER_AGENT
+                user_agent
             )));
             let priority = fields
                 .iter()
@@ -218,5 +275,35 @@ fn macos_templates_carry_the_observed_user_agent_and_no_fetch_priority() -> Test
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn windows_and_linux_rows_differ_from_macos_in_platform_settings_only() -> TestResult {
+    let macos = browser::firefox::v162_macos();
+    let windows = browser::firefox::v162_windows();
+    let linux = browser::firefox::v162_linux();
+    assert_eq!(
+        profile("firefox-162-windows")?.id().as_str(),
+        "firefox/162.0.2/windows-server-2025-26100/r1"
+    );
+    assert_eq!(
+        profile("firefox-162-linux")?.id().as_str(),
+        "firefox/162.0.2/ubuntu-24.04.5/r1"
+    );
+    for row in [&windows, &linux] {
+        assert_eq!(row.tls(), macos.tls());
+        assert_eq!(row.http2(), macos.http2());
+        assert_eq!(row.http3(), macos.http3());
+        assert_eq!(row.http1(), macos.http1());
+    }
+    assert_eq!(windows.tcp(), browser::firefox::v157_windows().tcp());
+    assert_eq!(linux.tcp(), Some(&browser::firefox::v157_linux_tcp()));
+    // Native record lifetimes are a Windows resolver behavior.
+    assert_eq!(
+        windows.dns_cache(),
+        Some(&browser::firefox::v157_dns_cache())
+    );
+    assert!(linux.dns_cache().is_none());
     Ok(())
 }

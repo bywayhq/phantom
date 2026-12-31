@@ -1,9 +1,9 @@
 {
   "format": "phantom-probe-baseline-v1",
   "browser": "firefox",
-  "browser_build": "157.0",
+  "browser_build": "162.0.2",
   "platform": "linux-x64",
   "snapshots": [
-    "../../../fixtures/http3/firefox/157.0/ubuntu-24.04.4-wsl2-x86_64/snapshot-1.txt"
+    "../../../fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt"
   ]
 }

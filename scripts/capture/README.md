@@ -83,15 +83,14 @@ across reruns.
 The same weekly schedule, and the `firefox` input, capture Firefox on macOS
 arm64, Windows x64 and Linux x64. Each job stages the current stable release
 from Mozilla's release host, runs it without installing it, and compares
-it with the platform's baseline; see [Firefox probe](#firefox-probe). The
-macOS job then plans a catalog candidate from its report. Windows and Linux
-get candidates once their first rows land.
+it with the platform's baseline, and plans a catalog candidate from its
+report; see [Firefox probe](#firefox-probe).
 
 | Platform | Selector | Template IDs | Based on |
 | --- | --- | --- | --- |
 | macOS arm64 | `firefox-163-macos` | `firefox_macos_<digest>_navigation`, `_fetch`, `_fetch_no_store`, `_fetch_upload` | `firefox-162-macos` |
-| Windows x64 | `firefox-163-windows` | `firefox_windows_<digest>_...` | `firefox-162-windows`, not landed yet |
-| Linux x64 | `firefox-163-linux` | `firefox_linux_<digest>_...` | `firefox-162-linux`, not landed yet |
+| Windows x64 | `firefox-163-windows` | `firefox_windows_<digest>_...` | `firefox-162-windows` |
+| Linux x64 | `firefox-163-linux` | `firefox_linux_<digest>_...` | `firefox-162-linux` |
 
 A Firefox candidate reuses its base row's components on every layer the
 probe reports as `match`, and gives each of the base row's request templates
@@ -108,6 +107,8 @@ kind, and the planner does not hold a candidate back for them:
   validated the alternative.
 - A follow-up navigation that first loads over HTTP/2, when it holds the
   fields of the HTTP/3 one.
+- A first HTTP/2 connection that Firefox opened and closed with `GOAWAY`
+  without sending a request, because the request went on a second one.
 
 The plan lists the layers this applied to in `alternative_race_layers`. The
 planner also compares the `PRIORITY_UPDATE` frames on the HTTP/3 control
@@ -461,12 +462,11 @@ python -m scripts.capture.firefox_release --platform macos-arm64 \
   --directory <empty-directory> --version 162.0.2
 ```
 
-The macOS baseline pins Firefox 162.0.2 from
-[`fixtures/snapshots/firefox/162.0.2/macos-arm64/`](../../fixtures/snapshots/firefox/162.0.2/macos-arm64/),
-the build of `firefox-162-macos`. The Windows and Linux baselines still pin
-retained headless Firefox 157.0 snapshots, so a Firefox 162 capture there
-reports the request layers as `changed` and proposes no row. Move each to
-its platform's 162 samples once they are retained, as under
+Each baseline pins the first sample of its platform's Firefox 162.0.2 row:
+the local capture in
+[`fixtures/snapshots/firefox/162.0.2/macos-arm64/`](../../fixtures/snapshots/firefox/162.0.2/macos-arm64/)
+for macOS, and the hosted captures in `hosted-windows-x64/` and
+`hosted-linux-x64/` beside it. Move a baseline as under
 [Linux probe](#linux-probe).
 
 The `catalog-candidate-firefox` input plans and verifies from the retained

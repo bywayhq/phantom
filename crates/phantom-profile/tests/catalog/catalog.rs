@@ -172,7 +172,12 @@ fn short_selectors_keep_their_exact_recipe_identity() -> TestResult {
             "firefox-157-windows-r3",
             "firefox/157.0/windows-11-26200/r3",
         ),
+        ("firefox-162-linux", "firefox/162.0.2/ubuntu-24.04.5/r1"),
         ("firefox-162-macos", "firefox/162.0.2/macos-15.5-arm64/r1"),
+        (
+            "firefox-162-windows",
+            "firefox/162.0.2/windows-server-2025-26100/r1",
+        ),
         (
             "opera-102-android",
             "opera/102.1.5206.90382/android-17-pixel7-emulator/r1",

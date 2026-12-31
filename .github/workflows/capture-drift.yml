@@ -1775,9 +1775,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Add windows-x64 and linux-x64 with their rows: a platform needs a
-        # base row in the planner before it has candidates.
-        platform: [macos-arm64]
+        platform: [macos-arm64, windows-x64, linux-x64]
     name: Firefox catalog candidate (${{ matrix.platform }})
     uses: ./.github/workflows/catalog-candidate.yml
     with:

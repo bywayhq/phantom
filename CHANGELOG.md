@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add the observed Firefox 162.0.2 recipes for Windows x64 and Linux
+  x86_64, selectors `firefox-162-windows` and `firefox-162-linux`, with
+  `firefox::v162_windows()` and `firefox::v162_linux()`. They follow
+  `firefox-162-macos` below with each platform's `User-Agent`; the Windows
+  recipe also has the Firefox 157 address cache.
+
 - Add the observed Firefox 162.0.2 macOS arm64 recipe, selector
   `firefox-162-macos`, and `firefox::v162_macos()`. It was authored from
   headed captures of the official Mozilla build. A default `fetch` sends no
