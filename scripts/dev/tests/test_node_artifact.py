@@ -122,6 +122,18 @@ class NodeArtifactTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "private"):
             artifact.package_metadata(source, source["version"], TARGET)
 
+    def test_linux_addon_may_not_require_a_newer_glibc_than_node(self):
+        def inspection(versions):
+            return [
+                {"arguments": ["-h", "-d", "-V"], "output": versions},
+                {"arguments": ["--version"], "output": "ldd (GLIBC_2.39)"},
+            ]
+
+        artifact.check_glibc_floor(inspection("GLIBC_2.2.5 GLIBC_2.28"))
+        for versions in ("GLIBC_2.28 GLIBC_2.34", ""):
+            with self.assertRaisesRegex(ValueError, "floor"):
+                artifact.check_glibc_floor(inspection(versions))
+
     def test_runtime_dependencies_and_source_version_mismatch_fail(self):
         source = json.loads((artifact.ROOT / "bindings/node/package.json").read_text())
         with self.assertRaisesRegex(ValueError, "identity"):

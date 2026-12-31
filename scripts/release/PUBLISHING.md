@@ -70,3 +70,6 @@ gh workflow run publish-packages.yml --ref main -f dry_run=true
 If an upload stops partway, use **Re-run failed jobs**. It reuses the run's
 verified files, and files already published are skipped. A new run rebuilds
 them, and both registries refuse different bytes under a published version.
+
+Node.js 22 bundles an npm that omits `libc` from lockfiles, so `npm ci` on
+Linux can also download the other libc's package. Only the matching one loads.

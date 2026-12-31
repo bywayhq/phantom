@@ -496,6 +496,11 @@ class RegistryAssemblyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incompatible"):
             registry.installed_payloads(consumer, manifest["packages"], selected, tools)
         extra.rmdir()
+        linux = registry.PACKAGES["x86_64-unknown-linux-gnu"]
+        both = self.root / "both-libc"
+        self.install_payloads(both, manifest["packages"], output, linux)
+        (both / "node_modules" / linux.replace("-gnu", "-musl")).mkdir()
+        registry.installed_payloads(both, manifest["packages"], linux, tools)
         (consumer / "node_modules" / selected / "phantom.node").write_bytes(
             b"changed native input"
         )

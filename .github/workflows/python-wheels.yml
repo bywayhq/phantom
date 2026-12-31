@@ -170,7 +170,8 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.10.0
+          # Newer cryptography releases ship no Intel macOS wheel.
+          "$peer" -m pip install --disable-pip-version-check --only-binary=cryptography aioquic==1.10.0
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Install project toolchain

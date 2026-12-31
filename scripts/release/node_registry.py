@@ -555,9 +555,15 @@ def read_assembly(directory, revision, node, promotion):
 
 def installed_payloads(consumer, packages, selected, tools):
     scope = consumer / "node_modules/@byway"
+    native = selected.removeprefix("@byway/")
+    required = {"phantom", native}
+    # npm 10, which Node.js 22 bundles, omits libc from lockfiles, so `npm ci`
+    # also unpacks the other Linux libc's package. The loader ignores it.
+    stem, _, libc = native.rpartition("-")
+    sibling = {"gnu": f"{stem}-musl", "musl": f"{stem}-gnu"}.get(libc)
+    installed = {p.name for p in scope.iterdir()}
     require(
-        {p.name for p in scope.iterdir()}
-        == {"phantom", selected.removeprefix("@byway/")},
+        required <= installed <= required | ({sibling} if sibling else set()),
         "npm installed missing or incompatible native packages",
     )
     for package in packages:
