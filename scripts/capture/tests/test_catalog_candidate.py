@@ -214,6 +214,13 @@ LANDED_FAMILY = [
         "edge-159-linux",
         '"Microsoft Edge";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
     ),
+    (
+        "brave",
+        "brave/159.1.101.68/linux-x64/report.json",
+        "de7cbe3417239343c241b894f1f4ae916cdaada842768e5ff08dd87c70156b5a",
+        "brave-159-linux",
+        '"Brave";v="159", "Not/A)Brand";v="8", "Chromium";v="159"',
+    ),
 ]
 # The headed samples each family baseline pins, and the row authored by hand
 # for that build.
@@ -1568,6 +1575,7 @@ class CatalogCandidateTests(unittest.TestCase):
             "chrome-159-linux-arm64",
             "chrome-156-macos-intel",
             # No baseline pins these browsers on these platforms.
+            "opera-143-linux",
             "edge-157-macos",
             "opera-102-android",
             "firefox-161-windows",

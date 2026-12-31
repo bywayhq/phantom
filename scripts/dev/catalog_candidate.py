@@ -134,7 +134,6 @@ BASE_SELECTORS = {
     # name the platform, come from the capture.
     ("edge", "linux-x64"): "edge-157-windows",
     ("brave", "linux-x64"): "brave-158-windows",
-    ("opera", "linux-x64"): "opera-139-windows",
 }
 
 

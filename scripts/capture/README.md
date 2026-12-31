@@ -326,10 +326,11 @@ runner image. A candidate's `browser_sha256` is the executable's digest.
 
 #### Linux
 
-The `family-linux` input, and the weekly schedule, do the same on an Ubuntu
-runner, on an Xvfb display with the sandbox on. All three browsers come from
-the vendor's apt repository, because the image carries only Edge and its
-Edge is behind the stable channel. `vendor_stable.py <browser> linux-x64`
+The `family-linux` input, and the weekly schedule, do the same for Edge and
+Brave on an Ubuntu runner, on an Xvfb display with the sandbox on. Both come
+from the vendor's apt repository, because the image carries only Edge and
+its Edge is behind the stable channel. Opera is not captured on Linux; see
+[Opera on Linux](#opera-on-linux). `vendor_stable.py <browser> linux-x64`
 names the newest package:
 
 | Browser | Repository | Package | Signing key fingerprint |
@@ -363,7 +364,14 @@ the fingerprint that signed the index. When a vendor rotates its key, the
 lookup fails until the new fingerprint is pinned; Opera's key expires in
 May 2027.
 
-Edge, Brave and Opera had no Linux rows to start from. Each Linux baseline,
+`edge-159-linux` and `brave-159-linux` came from this job. Their evidence is
+under
+[`edge/159.0.4402.72/linux-x64/`](../../fixtures/snapshots/issue-486/edge/159.0.4402.72/linux-x64/)
+and
+[`brave/159.1.101.68/linux-x64/`](../../fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/),
+and the `catalog-candidate-family-linux` input replays both reports.
+
+Edge and Brave had no Linux rows to start from. Each Linux baseline,
 such as `baselines/edge-linux-x64.json`, therefore pins the same browser's
 Windows samples, and a new Linux row is based on that browser's Windows row.
 The planner stages a Linux row only when the capture's TLS and QUIC
@@ -371,6 +379,18 @@ ClientHellos, HTTP/2 and HTTP/3 startup and request field orders equal what
 that browser sends on Windows. The `User-Agent` and the client hints, which
 name the platform, come from the Linux capture. Chrome's own navigation
 templates for Windows, Linux and macOS differ only in `User-Agent`.
+
+#### Opera on Linux
+
+Opera has no Linux capture and no Linux row. `vendor_stable.py opera
+linux-x64` names Opera's package from its signed apt index, and a hosted run
+installed `opera-stable_143.0.6115.8_amd64.deb` and started
+`/usr/lib/x86_64-linux-gnu/opera-stable/opera` headed on Xvfb. In all three
+runs Opera opened no TCP connection to the capture server within 30 seconds,
+so the samples hold no ClientHello and no request. The capture kept none of
+the browser's own output, so the cause is unknown. The job therefore has no
+Opera leg, and the planner has no Opera target for Linux.
+[Hosted run](https://github.com/bywayhq/phantom/actions/runs/52912409580)
 
 ### Stable Chrome packages
 

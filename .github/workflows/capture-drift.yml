@@ -702,7 +702,6 @@ jobs:
     outputs:
       edge: ${{ steps.result.outputs.edge }}
       brave: ${{ steps.result.outputs.brave }}
-      opera: ${{ steps.result.outputs.opera }}
     name: ${{ matrix.browser }} wire probe (Linux x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -712,7 +711,10 @@ jobs:
         # Each browser is the newest package in the vendor's signed apt
         # index, named by scripts/capture/vendor_stable.py and installed at
         # the package's own paths. `launcher` is what the package starts the
-        # browser with and `binary` is the executable it runs.
+        # browser with and `binary` is the executable it runs. Opera has no
+        # leg: on this runner Opera 143.0.6115.8 started from
+        # /usr/lib/x86_64-linux-gnu/opera-stable/opera and opened no
+        # connection in three headed runs.
         include:
           - browser: edge
             package: microsoft-edge-stable
@@ -722,11 +724,6 @@ jobs:
             package: brave-browser
             launcher: /opt/brave.com/brave/brave-browser
             binary: /opt/brave.com/brave/brave
-          - browser: opera
-            package: opera-stable
-            # The paths in opera-stable_143.0.6115.8_amd64.deb.
-            launcher: /usr/lib/x86_64-linux-gnu/opera-stable/opera
-            binary: /usr/lib/x86_64-linux-gnu/opera-stable/opera
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1492,15 +1489,12 @@ jobs:
       fail-fast: false
       matrix:
         # `report` is the retained hosted capture a landed row was staged
-        # from. The catalog-candidate-family-linux input replays it; a
-        # browser without one is skipped there.
+        # from. The catalog-candidate-family-linux input replays it.
         include:
           - browser: edge
             report: fixtures/snapshots/issue-486/edge/159.0.4402.72/linux-x64/report.json
           - browser: brave
-            report: ""
-          - browser: opera
-            report: ""
+            report: fixtures/snapshots/issue-486/brave/159.1.101.68/linux-x64/report.json
     name: ${{ matrix.browser }} catalog candidate (Linux x64)
     uses: ./.github/workflows/catalog-candidate.yml
     with:
