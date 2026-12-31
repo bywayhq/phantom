@@ -1072,7 +1072,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-h3"
-version = "0.0.9-phantom.2"
+version = "0.0.9-phantom.3"
 dependencies = [
  "bytes",
  "fastrand",
@@ -1085,7 +1085,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-h3-datagram"
-version = "0.0.3-phantom.2"
+version = "0.0.3-phantom.3"
 dependencies = [
  "bytes",
  "phantom-h3",
@@ -1094,7 +1094,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-h3-quinn"
-version = "0.0.12-phantom.2"
+version = "0.0.12-phantom.3"
 dependencies = [
  "bytes",
  "futures-util",

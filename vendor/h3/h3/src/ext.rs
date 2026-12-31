@@ -71,6 +71,7 @@ impl OrderedHeaders {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PriorityUpdate {
     value: Vec<u8>,
+    before_headers: bool,
 }
 
 impl PriorityUpdate {
@@ -92,7 +93,22 @@ impl PriorityUpdate {
         }
         Ok(Self {
             value: value.to_vec(),
+            before_headers: false,
         })
+    }
+
+    /// Writes the frame before the request's HEADERS frame, as QUICHE does,
+    /// instead of after it.
+    #[must_use]
+    pub fn before_headers(mut self) -> Self {
+        self.before_headers = true;
+        self
+    }
+
+    /// Returns whether the frame goes before the HEADERS frame.
+    #[must_use]
+    pub fn is_before_headers(&self) -> bool {
+        self.before_headers
     }
 
     /// Returns the Priority Field Value.

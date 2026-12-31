@@ -61,9 +61,9 @@
   and a profile with `Omit` exports without it. Stored session tickets stay
   valid for profiles with `Omit`.
 
-- Update the vendored `h3` fork to `phantom-h3` 0.0.9-phantom.2,
-  `phantom-h3-datagram` 0.0.3-phantom.2 and `phantom-h3-quinn`
-  0.0.12-phantom.2, which add `h3::ext::PriorityUpdate`.
+- Update the vendored `h3` fork to `phantom-h3` 0.0.9-phantom.3,
+  `phantom-h3-datagram` 0.0.3-phantom.3 and `phantom-h3-quinn`
+  0.0.12-phantom.3, which add `h3::ext::PriorityUpdate`.
 
 - Add the observed Opera 143.0.6115.8 Linux x86_64 navigation recipe,
   selector `opera-143-linux`.

@@ -29,5 +29,6 @@ received-field-validation.patch
 buffered-write-tests.patch
 direct-qpack-strings.patch
 priority-update.patch
+quiche-control-frames.patch
 supported-rust-version.patch
 publish-identity.patch

@@ -412,7 +412,10 @@ where
         let (control, decoder, encoder) = future::join3(
             self.control_send.write(WriteBuf::from(
                 if self.config.reserved_frame_after_settings {
-                    UniStreamHeader::ControlWithReservedFrame(settings, ReservedFrame::random())
+                    UniStreamHeader::ControlWithReservedFrame(
+                        settings,
+                        ReservedFrame::random(self.config.reserved_frame_shape),
+                    )
                 } else {
                     UniStreamHeader::Control(settings)
                 },

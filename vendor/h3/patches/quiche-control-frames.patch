@@ -1,0 +1,308 @@
+diff --git a/h3/src/client/builder.rs b/h3/src/client/builder.rs
+index b91f14b..3810e3c 100644
+--- a/h3/src/client/builder.rs
++++ b/h3/src/client/builder.rs
+@@ -349,6 +349,13 @@ impl Builder {
+         self
+     }
+ 
++    /// Sets how the frame of [`Self::reserved_frame_after_settings`] is
++    /// drawn. The default is [`ReservedFrameShape::Neqo`](super::ReservedFrameShape::Neqo).
++    pub fn reserved_frame_shape(&mut self, shape: super::ReservedFrameShape) -> &mut Self {
++        self.config.reserved_frame_shape = shape;
++        self
++    }
++
+     /// Create a new HTTP/3 client from a `quic` connection
+     pub async fn build<C, O, B>(
+         &mut self,
+diff --git a/h3/src/client/connection.rs b/h3/src/client/connection.rs
+index 1b62ef7..9a54beb 100644
+--- a/h3/src/client/connection.rs
++++ b/h3/src/client/connection.rs
+@@ -230,6 +230,10 @@ where
+             ..
+         } = parts;
+         let priority_update = extensions.remove::<PriorityUpdate>();
++        let (first_update, priority_update) = match priority_update {
++            Some(update) if update.is_before_headers() => (Some(update), None),
++            update => (None, update),
++        };
+         let headers = Header::request(method, uri, headers, extensions).map_err(|error| {
+             if matches!(
+                 error,
+@@ -298,6 +302,7 @@ where
+                 .await
+                 .map_err(|error| self.handle_quic_stream_error(error))?;
+             let stream_id = quic::SendStream::send_id(&stream).into_inner();
++            self.send_priority_update(stream_id, first_update)?;
+             let (command, encoded) = outbound_qpack::EncodeCommand::new(stream_id, fields);
+             let _ = permit.send(command);
+             let mut unsent = ResetUnsentRequest::new(&mut stream);
+@@ -350,11 +355,12 @@ where
+                 });
+             }
+ 
++            let stream_id = quic::SendStream::send_id(&stream).into_inner();
++            self.send_priority_update(stream_id, first_update)?;
+             let mut unsent = ResetUnsentRequest::new(&mut stream);
+             let written = stream::write(&mut *unsent, Frame::Headers(block.freeze())).await;
+             unsent.keep();
+             written.map_err(|error| self.handle_quic_stream_error(error))?;
+-            let stream_id = quic::SendStream::send_id(&stream).into_inner();
+             self.send_priority_update(stream_id, priority_update)?;
+             stream
+         };
+@@ -388,9 +394,9 @@ where
+ 
+     /// Writes the request's `PRIORITY_UPDATE` frame on the control stream.
+     ///
+-    /// The caller has handed the request's HEADERS frame to the transport, so
+-    /// the request stream's bytes are queued before these. What the control
+-    /// stream cannot take now is left to the connection driver.
++    /// The caller chooses whether the frame goes before or after it hands the
++    /// request's HEADERS frame to the transport. What the control stream
++    /// cannot take now is left to the connection driver.
+     fn send_priority_update(
+         &mut self,
+         stream_id: u64,
+diff --git a/h3/src/client/mod.rs b/h3/src/client/mod.rs
+index 560a4c2..1b2e9cb 100644
+--- a/h3/src/client/mod.rs
++++ b/h3/src/client/mod.rs
+@@ -6,7 +6,7 @@ mod stream;
+ 
+ mod builder;
+ 
+-pub use crate::config::{QpackHuffman, QpackInsertPolicy};
++pub use crate::config::{QpackHuffman, QpackInsertPolicy, ReservedFrameShape};
+ pub use crate::proto::frame::SettingsError;
+ pub use builder::{builder, new, ApplicationSettingsError, Builder};
+ pub use connection::{Connection, PeerSettings, SendRequest};
+diff --git a/h3/src/config.rs b/h3/src/config.rs
+index 1cb64a3..95dfa05 100644
+--- a/h3/src/config.rs
++++ b/h3/src/config.rs
+@@ -45,6 +45,23 @@ pub enum QpackHuffman {
+     Always,
+ }
+ 
++/// How the reserved frame that follows SETTINGS on the control stream is
++/// drawn.
++///
++/// Both types have the reserved form `0x1f * N + 0x21` (RFC 9114, section
++/// 7.2.8) and a random payload.
++#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
++#[non_exhaustive]
++pub enum ReservedFrameShape {
++    /// `N` is the upper 57 bits of a random 64-bit value and the payload has
++    /// zero to seven bytes, as neqo draws it.
++    #[default]
++    Neqo,
++    /// `N` is a random 32-bit value and the payload has `N % 4` bytes, as
++    /// QUICHE draws it.
++    Quiche,
++}
++
+ /// Configures the HTTP/3 connection
+ #[derive(Debug, Clone, Copy)]
+ #[non_exhaustive]
+@@ -72,6 +89,9 @@ pub struct Config {
+     /// control stream.
+     pub(crate) reserved_frame_after_settings: bool,
+ 
++    /// How the control stream's reserved frame is drawn.
++    pub(crate) reserved_frame_shape: ReservedFrameShape,
++
+     /// Which request fields the stateful QPACK encoder inserts.
+     pub(crate) qpack_insert_policy: QpackInsertPolicy,
+ 
+@@ -177,6 +197,7 @@ impl TryFrom<Config> for frame::Settings {
+             qpack_decoder_stream_first: _,
+             defer_qpack_encoder_stream: _,
+             reserved_frame_after_settings: _,
++            reserved_frame_shape: _,
+             qpack_insert_policy: _,
+             qpack_huffman: _,
+             #[cfg(test)]
+@@ -301,6 +322,7 @@ impl Default for Config {
+             qpack_decoder_stream_first: false,
+             defer_qpack_encoder_stream: false,
+             reserved_frame_after_settings: false,
++            reserved_frame_shape: ReservedFrameShape::Neqo,
+             qpack_insert_policy: QpackInsertPolicy::EveryField,
+             qpack_huffman: QpackHuffman::WhenShorter,
+             #[cfg(test)]
+diff --git a/h3/src/connection.rs b/h3/src/connection.rs
+index 3d5fee8..4172eb3 100644
+--- a/h3/src/connection.rs
++++ b/h3/src/connection.rs
+@@ -412,7 +412,10 @@ where
+         let (control, decoder, encoder) = future::join3(
+             self.control_send.write(WriteBuf::from(
+                 if self.config.reserved_frame_after_settings {
+-                    UniStreamHeader::ControlWithReservedFrame(settings, ReservedFrame::random())
++                    UniStreamHeader::ControlWithReservedFrame(
++                        settings,
++                        ReservedFrame::random(self.config.reserved_frame_shape),
++                    )
+                 } else {
+                     UniStreamHeader::Control(settings)
+                 },
+diff --git a/h3/src/ext.rs b/h3/src/ext.rs
+index a64d85d..711c90d 100644
+--- a/h3/src/ext.rs
++++ b/h3/src/ext.rs
+@@ -71,6 +71,7 @@ impl OrderedHeaders {
+ #[derive(Clone, Debug, Eq, PartialEq)]
+ pub struct PriorityUpdate {
+     value: Vec<u8>,
++    before_headers: bool,
+ }
+ 
+ impl PriorityUpdate {
+@@ -92,9 +93,24 @@ impl PriorityUpdate {
+         }
+         Ok(Self {
+             value: value.to_vec(),
++            before_headers: false,
+         })
+     }
+ 
++    /// Writes the frame before the request's HEADERS frame, as QUICHE does,
++    /// instead of after it.
++    #[must_use]
++    pub fn before_headers(mut self) -> Self {
++        self.before_headers = true;
++        self
++    }
++
++    /// Returns whether the frame goes before the HEADERS frame.
++    #[must_use]
++    pub fn is_before_headers(&self) -> bool {
++        self.before_headers
++    }
++
+     /// Returns the Priority Field Value.
+     #[must_use]
+     pub fn as_bytes(&self) -> &[u8] {
+diff --git a/h3/src/stream.rs b/h3/src/stream.rs
+index ec07f90..9fecb66 100644
+--- a/h3/src/stream.rs
++++ b/h3/src/stream.rs
+@@ -9,6 +9,7 @@ use futures_util::{future, ready};
+ use pin_project_lite::pin_project;
+ use tokio::io::ReadBuf;
+ 
++use crate::config::ReservedFrameShape;
+ use crate::{
+     buf::BufList,
+     control_send::PriorityUpdateFrame,
+@@ -188,14 +189,22 @@ impl ReservedFrame {
+     /// An eight-byte type, a one-byte length, and the longest payload.
+     pub(crate) const MAX_ENCODED_SIZE: usize = VarInt::MAX_SIZE + 1 + Self::MAX_PAYLOAD_LEN;
+ 
+-    /// Draws the frame the way neqo draws its control-stream GREASE frame
+-    /// (`neqo-http3/src/frames/hframe.rs`): `N` is a random 64-bit value
+-    /// shifted right by 7, which keeps `0x1f * N + 0x21` below 2^62, and the
+-    /// low three bits of one random byte give the payload length.
+-    pub(crate) fn random() -> Self {
+-        let n = fastrand::u64(..) >> 7;
++    /// Draws a frame of `shape`.
++    ///
++    /// neqo's `N` is a random 64-bit value shifted right by 7, which keeps
++    /// `0x1f * N + 0x21` below 2^62, and the low three bits of one random
++    /// byte give the payload length (`neqo-http3/src/frames/hframe.rs`).
++    /// QUICHE draws a 32-bit `N` and takes `N % 4` as the payload length
++    /// (`HttpEncoder::SerializeGreasingFrame`).
++    pub(crate) fn random(shape: ReservedFrameShape) -> Self {
+         let bytes = fastrand::u64(..).to_ne_bytes();
+-        let len = bytes[0] & 0x7;
++        let (n, len) = match shape {
++            ReservedFrameShape::Neqo => (fastrand::u64(..) >> 7, bytes[0] & 0x7),
++            ReservedFrameShape::Quiche => {
++                let n = fastrand::u32(..);
++                (u64::from(n), (n % 4) as u8)
++            }
++        };
+         let mut payload = [0; Self::MAX_PAYLOAD_LEN];
+         payload.copy_from_slice(&bytes[1..]);
+         Self {
+@@ -879,7 +888,7 @@ mod tests {
+             .insert(crate::proto::frame::SettingId(0x01), 65_536)
+             .unwrap();
+         for _ in 0..64 {
+-            let reserved = ReservedFrame::random();
++            let reserved = ReservedFrame::random(ReservedFrameShape::Neqo);
+             let mut w = WriteBuf::<Bytes>::from(UniStreamHeader::ControlWithReservedFrame(
+                 settings, reserved,
+             ));
+diff --git a/h3/src/tests/connection.rs b/h3/src/tests/connection.rs
+index c4e8a27..89b50de 100644
+--- a/h3/src/tests/connection.rs
++++ b/h3/src/tests/connection.rs
+@@ -2805,6 +2805,64 @@ async fn priority_update_follows_only_the_request_that_carries_one() {
+     .expect("priority updates did not arrive");
+ }
+ 
++#[tokio::test]
++async fn quiche_shaped_frames_put_the_priority_update_before_headers() {
++    let mut pair = Pair::default();
++    let server = pair.server();
++
++    let client_fut = async {
++        let mut builder = client::builder();
++        builder
++            .send_grease(false)
++            .reserved_frame_after_settings(true)
++            .reserved_frame_shape(client::ReservedFrameShape::Quiche)
++            .ordered_settings(FIREFOX_SETTINGS)
++            .unwrap();
++        let (mut driver, mut client) = builder
++            .build::<_, _, Bytes>(pair.client().await)
++            .await
++            .unwrap();
++        let drive = async { future::poll_fn(|cx| driver.poll_close(cx)).await };
++        let requests = async move {
++            let mut navigation = Request::get("https://localhost/").body(()).unwrap();
++            navigation
++                .extensions_mut()
++                .insert(PriorityUpdate::new(b"u=0, i").unwrap().before_headers());
++            let mut first = client.send_request(navigation).await.unwrap();
++            first.finish().await.unwrap();
++            (client, first)
++        };
++        tokio::join!(requests, drive)
++    };
++
++    let server_fut = async {
++        let connection = server.endpoint.accept().await.unwrap().await.unwrap();
++        let mut control = connection.accept_uni().await.unwrap();
++        let mut prefix = vec![0; 1 + FIREFOX_SETTINGS_FRAME.len()];
++        control.read_exact(&mut prefix).await.unwrap();
++        let frame_type = read_quinn_varint(&mut control).await;
++        assert!(frame_type >= 0x21 && (frame_type - 0x21) % 0x1f == 0);
++        let n = (frame_type - 0x21) / 0x1f;
++        assert!(n <= u64::from(u32::MAX));
++        let length = read_quinn_varint(&mut control).await;
++        assert_eq!(length, n % 4);
++        let mut payload = vec![0; usize::try_from(length).unwrap()];
++        control.read_exact(&mut payload).await.unwrap();
++
++        let mut update = [0; 12];
++        control.read_exact(&mut update).await.unwrap();
++        assert_eq!(&update[..6], [0x80, 0x0f, 0x07, 0x00, 0x07, 0x00]);
++        assert_eq!(&update[6..], b"u=0, i");
++        connection.close(0_u32.into(), b"test complete");
++    };
++
++    tokio::time::timeout(Duration::from_secs(5), async {
++        tokio::join!(client_fut, server_fut);
++    })
++    .await
++    .expect("priority update did not arrive");
++}
++
+ #[tokio::test]
+ async fn priority_update_is_ignored_by_the_server() {
+     let mut pair = Pair::default();

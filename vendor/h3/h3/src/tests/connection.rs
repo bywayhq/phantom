@@ -2806,6 +2806,64 @@ async fn priority_update_follows_only_the_request_that_carries_one() {
 }
 
 #[tokio::test]
+async fn quiche_shaped_frames_put_the_priority_update_before_headers() {
+    let mut pair = Pair::default();
+    let server = pair.server();
+
+    let client_fut = async {
+        let mut builder = client::builder();
+        builder
+            .send_grease(false)
+            .reserved_frame_after_settings(true)
+            .reserved_frame_shape(client::ReservedFrameShape::Quiche)
+            .ordered_settings(FIREFOX_SETTINGS)
+            .unwrap();
+        let (mut driver, mut client) = builder
+            .build::<_, _, Bytes>(pair.client().await)
+            .await
+            .unwrap();
+        let drive = async { future::poll_fn(|cx| driver.poll_close(cx)).await };
+        let requests = async move {
+            let mut navigation = Request::get("https://localhost/").body(()).unwrap();
+            navigation
+                .extensions_mut()
+                .insert(PriorityUpdate::new(b"u=0, i").unwrap().before_headers());
+            let mut first = client.send_request(navigation).await.unwrap();
+            first.finish().await.unwrap();
+            (client, first)
+        };
+        tokio::join!(requests, drive)
+    };
+
+    let server_fut = async {
+        let connection = server.endpoint.accept().await.unwrap().await.unwrap();
+        let mut control = connection.accept_uni().await.unwrap();
+        let mut prefix = vec![0; 1 + FIREFOX_SETTINGS_FRAME.len()];
+        control.read_exact(&mut prefix).await.unwrap();
+        let frame_type = read_quinn_varint(&mut control).await;
+        assert!(frame_type >= 0x21 && (frame_type - 0x21) % 0x1f == 0);
+        let n = (frame_type - 0x21) / 0x1f;
+        assert!(n <= u64::from(u32::MAX));
+        let length = read_quinn_varint(&mut control).await;
+        assert_eq!(length, n % 4);
+        let mut payload = vec![0; usize::try_from(length).unwrap()];
+        control.read_exact(&mut payload).await.unwrap();
+
+        let mut update = [0; 12];
+        control.read_exact(&mut update).await.unwrap();
+        assert_eq!(&update[..6], [0x80, 0x0f, 0x07, 0x00, 0x07, 0x00]);
+        assert_eq!(&update[6..], b"u=0, i");
+        connection.close(0_u32.into(), b"test complete");
+    };
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(client_fut, server_fut);
+    })
+    .await
+    .expect("priority update did not arrive");
+}
+
+#[tokio::test]
 async fn priority_update_is_ignored_by_the_server() {
     let mut pair = Pair::default();
     let mut server = pair.server();

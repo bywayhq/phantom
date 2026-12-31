@@ -9,6 +9,7 @@ use futures_util::{future, ready};
 use pin_project_lite::pin_project;
 use tokio::io::ReadBuf;
 
+use crate::config::ReservedFrameShape;
 use crate::{
     buf::BufList,
     control_send::PriorityUpdateFrame,
@@ -188,14 +189,22 @@ impl ReservedFrame {
     /// An eight-byte type, a one-byte length, and the longest payload.
     pub(crate) const MAX_ENCODED_SIZE: usize = VarInt::MAX_SIZE + 1 + Self::MAX_PAYLOAD_LEN;
 
-    /// Draws the frame the way neqo draws its control-stream GREASE frame
-    /// (`neqo-http3/src/frames/hframe.rs`): `N` is a random 64-bit value
-    /// shifted right by 7, which keeps `0x1f * N + 0x21` below 2^62, and the
-    /// low three bits of one random byte give the payload length.
-    pub(crate) fn random() -> Self {
-        let n = fastrand::u64(..) >> 7;
+    /// Draws a frame of `shape`.
+    ///
+    /// neqo's `N` is a random 64-bit value shifted right by 7, which keeps
+    /// `0x1f * N + 0x21` below 2^62, and the low three bits of one random
+    /// byte give the payload length (`neqo-http3/src/frames/hframe.rs`).
+    /// QUICHE draws a 32-bit `N` and takes `N % 4` as the payload length
+    /// (`HttpEncoder::SerializeGreasingFrame`).
+    pub(crate) fn random(shape: ReservedFrameShape) -> Self {
         let bytes = fastrand::u64(..).to_ne_bytes();
-        let len = bytes[0] & 0x7;
+        let (n, len) = match shape {
+            ReservedFrameShape::Neqo => (fastrand::u64(..) >> 7, bytes[0] & 0x7),
+            ReservedFrameShape::Quiche => {
+                let n = fastrand::u32(..);
+                (u64::from(n), (n % 4) as u8)
+            }
+        };
         let mut payload = [0; Self::MAX_PAYLOAD_LEN];
         payload.copy_from_slice(&bytes[1..]);
         Self {
@@ -879,7 +888,7 @@ mod tests {
             .insert(crate::proto::frame::SettingId(0x01), 65_536)
             .unwrap();
         for _ in 0..64 {
-            let reserved = ReservedFrame::random();
+            let reserved = ReservedFrame::random(ReservedFrameShape::Neqo);
             let mut w = WriteBuf::<Bytes>::from(UniStreamHeader::ControlWithReservedFrame(
                 settings, reserved,
             ));

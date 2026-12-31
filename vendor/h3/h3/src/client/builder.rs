@@ -349,6 +349,13 @@ impl Builder {
         self
     }
 
+    /// Sets how the frame of [`Self::reserved_frame_after_settings`] is
+    /// drawn. The default is [`ReservedFrameShape::Neqo`](super::ReservedFrameShape::Neqo).
+    pub fn reserved_frame_shape(&mut self, shape: super::ReservedFrameShape) -> &mut Self {
+        self.config.reserved_frame_shape = shape;
+        self
+    }
+
     /// Create a new HTTP/3 client from a `quic` connection
     pub async fn build<C, O, B>(
         &mut self,
