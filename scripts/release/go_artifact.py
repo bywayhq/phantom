@@ -17,6 +17,8 @@ LIBRARIES = {
     "x86_64-pc-windows-msvc": "phantom_go.dll",
     "x86_64-unknown-linux-gnu": "libphantom_go.so",
     "aarch64-apple-darwin": "libphantom_go.dylib",
+    "aarch64-unknown-linux-gnu": "libphantom_go.so",
+    "x86_64-apple-darwin": "libphantom_go.dylib",
 }
 
 
@@ -184,6 +186,8 @@ def installation_environment(directory, library, target):
         "x86_64-pc-windows-msvc": ("windows", "amd64"),
         "x86_64-unknown-linux-gnu": ("linux", "amd64"),
         "aarch64-apple-darwin": ("darwin", "arm64"),
+        "aarch64-unknown-linux-gnu": ("linux", "arm64"),
+        "x86_64-apple-darwin": ("darwin", "amd64"),
     }[target]
     environment.update(
         GOWORK="off",

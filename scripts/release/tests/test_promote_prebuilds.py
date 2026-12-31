@@ -78,10 +78,14 @@ def candidate(family, target):
         )
         if family == "python":
             platform = {
-                "Windows": "win_amd64",
-                "Linux": "manylinux_2_28_x86_64",
-                "Darwin": "macosx_11_0_arm64",
-            }[system]
+                "x86_64-pc-windows-msvc": "win_amd64",
+                "x86_64-unknown-linux-gnu": "manylinux_2_28_x86_64",
+                "aarch64-unknown-linux-gnu": "manylinux_2_28_aarch64",
+                "x86_64-unknown-linux-musl": "musllinux_1_2_x86_64",
+                "aarch64-unknown-linux-musl": "musllinux_1_2_aarch64",
+                "aarch64-apple-darwin": "macosx_11_0_arm64",
+                "x86_64-apple-darwin": "macosx_11_0_x86_64",
+            }[target]
             filename = f"phantom_http-{VERSION}-cp310-abi3-{platform}.whl"
             identity.update(
                 wheel={"version": VERSION, "tags": [f"cp310-abi3-{platform}"]},
@@ -153,7 +157,7 @@ class FakeGitHub:
                 "workflow_id": run_id + 100,
             }
             self.artifacts[run_id] = []
-            for offset, target in enumerate(promotion.TARGETS):
+            for offset, target in enumerate(promotion.family_targets(family)):
                 filename, payload, receipt = candidate(family, target)
                 raw = zipped(filename, payload, receipt)
                 artifact_id = run_id * 10 + offset
@@ -298,8 +302,8 @@ class PromotionTests(unittest.TestCase):
                 api.artifacts[RUNS[family]].append({"id": offset, "name": name})
         with tempfile.TemporaryDirectory() as directory:
             manifest = self.run_promotion(api, Path(directory))
-            self.assertEqual(len(manifest["candidates"]), 12)
-            self.assertIn("manylinux_2_28_x86_64", manifest["compatibility"])
+            self.assertEqual(len(manifest["candidates"]), 26)
+            self.assertIn("musllinux_1_2", manifest["compatibility"])
         for family in additional:
             with self.subTest(family=family, mode="unknown"):
                 invalid = copy.deepcopy(api)
@@ -370,14 +374,14 @@ class PromotionTests(unittest.TestCase):
                 hashed(payload),
             )
 
-    def test_default_validation_preserves_all_twelve_payloads_and_receipt_bytes(self):
+    def test_default_validation_preserves_every_payload_and_receipt_bytes(self):
         api = FakeGitHub()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             manifest = self.run_promotion(api, root)
             self.assertEqual(api.uploads, [])
-            self.assertEqual(len(manifest["candidates"]), 12)
-            self.assertEqual(len(list((root / "verified").iterdir())), 26)
+            self.assertEqual(len(manifest["candidates"]), 26)
+            self.assertEqual(len(list((root / "verified").iterdir())), 54)
             for item in manifest["candidates"]:
                 with zipfile.ZipFile(
                     io.BytesIO(api.files[item["artifact_id"]])
@@ -395,13 +399,13 @@ class PromotionTests(unittest.TestCase):
                 for item in manifest["candidates"]
                 if item["family"] == "node"
             ]
-            self.assertEqual(len(set(node_names)), 3)
+            self.assertEqual(len(set(node_names)), 7)
             checksums = (
                 (root / "verified" / f"phantom-prebuilds-{VERSION}-SHA256SUMS.txt")
                 .read_text()
                 .splitlines()
             )
-            self.assertEqual(len(checksums), 25)
+            self.assertEqual(len(checksums), 53)
             for line in checksums:
                 sha, filename = line.split("  ")
                 self.assertEqual(promotion.digest(root / "verified" / filename), sha)
@@ -412,7 +416,7 @@ class PromotionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.run_promotion(api, Path(directory), publish=True)
         self.assertEqual(len(api.uploads), 2)
-        self.assertEqual(len(api.uploads[0]), 25)
+        self.assertEqual(len(api.uploads[0]), 53)
         self.assertEqual(api.uploads[1], [f"phantom-prebuilds-{VERSION}.json"])
 
     def test_windows_checksum_crlf_is_accepted_without_changing_candidate_bytes(self):

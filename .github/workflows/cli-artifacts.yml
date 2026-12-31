@@ -31,13 +31,21 @@ jobs:
   archive:
     name: CLI (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
           - runner: windows-2022
             target: x86_64-pc-windows-msvc
           - runner: macos-15
@@ -49,11 +57,13 @@ jobs:
           persist-credentials: false
 
       - name: Install Python
+        if: ${{ !endsWith(matrix.target, '-musl') }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Install project toolchain
+        if: ${{ !endsWith(matrix.target, '-musl') }}
         run: rustc --version
 
       - name: Install NASM on Windows
@@ -70,9 +80,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "NASM is unavailable" }
 
       - name: Check artifact helper
+        if: ${{ !endsWith(matrix.target, '-musl') }}
         run: python -m unittest discover -s scripts/dev/tests -p test_cli_artifact.py
 
+      - name: Build and check extracted CLI in Alpine
+        if: endsWith(matrix.target, '-musl')
+        shell: bash
+        env:
+          ARTIFACT_TARGET: ${{ matrix.target }}
+        run: |
+          # NODE22, NODE24 and TARGET expand inside the container.
+          # shellcheck disable=SC2016
+          scripts/release/in_container.sh "$ARTIFACT_TARGET" 'scripts/dev/with-cargo-lock.sh python3 scripts/release/cli_artifact.py \
+            --target "$TARGET" --output target/cli-artifact'
+
       - name: Build and check extracted CLI
+        if: ${{ !endsWith(matrix.target, '-musl') }}
         shell: bash
         env:
           ARTIFACT_TARGET: ${{ matrix.target }}

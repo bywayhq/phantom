@@ -55,7 +55,13 @@ TARGETS = {
     "x86_64-pc-windows-msvc": ("win32", "x64", "phantom_node.dll"),
     "x86_64-unknown-linux-gnu": ("linux", "x64", "libphantom_node.so"),
     "aarch64-apple-darwin": ("darwin", "arm64", "libphantom_node.dylib"),
+    "aarch64-unknown-linux-gnu": ("linux", "arm64", "libphantom_node.so"),
+    "x86_64-unknown-linux-musl": ("linux", "x64", "libphantom_node.so"),
+    "aarch64-unknown-linux-musl": ("linux", "arm64", "libphantom_node.so"),
+    "x86_64-apple-darwin": ("darwin", "x64", "libphantom_node.dylib"),
 }
+# The oldest glibc an npm addon may require: Node.js 22's own floor.
+GLIBC_FLOOR = (2, 28)
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 
 
@@ -189,6 +195,18 @@ def package_metadata(source, version, target):
         "notices",
     ]
     return package
+
+
+def check_glibc_floor(inspection):
+    """Reject an addon whose versioned symbols need a newer glibc than the floor."""
+    found = [
+        tuple(map(int, version.split(".")))
+        for record in inspection
+        for version in re.findall(r"GLIBC_(\d+(?:\.\d+)+)", record["output"])
+        if record["arguments"][:1] == ["-h"]
+    ]
+    if not found or max(found)[:2] > GLIBC_FLOOR:
+        raise ValueError(f"Node addon exceeds the glibc {GLIBC_FLOOR} floor: {found}")
 
 
 def inspect_archive(archive, staging, tools):
@@ -906,6 +924,8 @@ def verify(args):
     linkage = tools.dependency_inspection(
         staging / "phantom.node", args.target, commands
     )
+    if args.target.endswith("linux-gnu"):
+        check_glibc_floor(linkage)
     packed = output / "candidate"
     packed.mkdir()
     node, cli, _ = runtimes[0]
@@ -952,7 +972,15 @@ def verify(args):
         "build_jobs": jobs,
         "build_environment": {
             name: os.environ[name]
-            for name in ("MACOSX_DEPLOYMENT_TARGET", "CC", "CXX", "CFLAGS", "CXXFLAGS")
+            for name in (
+                "MACOSX_DEPLOYMENT_TARGET",
+                "RUSTC_WRAPPER",
+                "PHANTOM_BUILD_IMAGE",
+                "CC",
+                "CXX",
+                "CFLAGS",
+                "CXXFLAGS",
+            )
             if name in os.environ
         },
         "tested_host": host,
