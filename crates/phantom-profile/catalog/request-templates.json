@@ -9233,9 +9233,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9300,9 +9301,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9367,9 +9369,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9457,9 +9460,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9524,9 +9528,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9591,9 +9596,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9686,9 +9692,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9758,9 +9765,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9830,9 +9838,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9925,9 +9934,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -9997,9 +10007,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10069,9 +10080,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10159,9 +10171,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10226,9 +10239,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10293,9 +10307,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10383,9 +10398,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10450,9 +10466,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10517,9 +10534,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10607,9 +10625,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10674,9 +10693,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10741,9 +10761,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10831,9 +10852,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10898,9 +10920,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -10965,9 +10988,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11055,9 +11079,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11122,9 +11147,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11189,9 +11215,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11279,9 +11306,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11346,9 +11374,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11413,9 +11442,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11503,9 +11533,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11570,9 +11601,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11637,9 +11669,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11727,9 +11760,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11794,9 +11828,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11861,9 +11896,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -11951,9 +11987,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12018,9 +12055,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12085,9 +12123,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12175,9 +12214,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12242,9 +12282,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12309,9 +12350,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12399,9 +12441,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12466,9 +12509,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12533,9 +12577,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12623,9 +12668,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12690,9 +12736,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12757,9 +12804,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12852,9 +12900,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12924,9 +12973,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -12996,9 +13046,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13086,9 +13137,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13153,9 +13205,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13220,9 +13273,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13310,9 +13364,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13377,9 +13432,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13444,9 +13500,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13539,9 +13596,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13611,9 +13669,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13683,9 +13742,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13773,9 +13833,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13840,9 +13901,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -13907,9 +13969,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14002,9 +14065,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14074,9 +14138,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14146,9 +14211,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14236,9 +14302,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14303,9 +14370,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14370,9 +14438,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14460,9 +14529,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14527,9 +14597,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -14594,9 +14665,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "ByTrust",
@@ -15305,9 +15377,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",
@@ -15376,9 +15449,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",
@@ -15450,9 +15524,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",
@@ -16139,9 +16214,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",
@@ -16210,9 +16286,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",
@@ -16284,9 +16361,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",
@@ -16973,9 +17051,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "Sec-Fetch-User",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",
@@ -17044,9 +17123,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",
@@ -17118,9 +17198,10 @@
             "untrustworthy": null
           },
           {
-            "variant": "Caller",
+            "variant": "ByTrust",
             "name": "sec-fetch-user",
-            "required": false
+            "trustworthy": "?1",
+            "untrustworthy": null
           },
           {
             "variant": "Literal",

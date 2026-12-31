@@ -591,10 +591,6 @@ def navigation_overrides(template, user_agent):
             field_name = field.get("name", "").lower()
             if field_name == "user-agent":
                 field["value"] = user_agent
-            elif field_name == "sec-fetch-user":
-                # Script navigations do not carry user activation. Preserve
-                # the field's position when the caller supplies activation.
-                field = {"variant": "Caller", "name": field["name"], "required": False}
             overrides[name].append(field)
             # A base template that a person authored already has this place.
             if field_name == "sec-fetch-dest" and not any(

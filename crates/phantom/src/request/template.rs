@@ -315,6 +315,12 @@ pub(crate) fn expand_on_route_with_alt_used(
     };
     for field in fields {
         match field {
+            RequestField::Literal { name, .. } | RequestField::ByTrust { name, .. }
+                if declines_user_activation(name, caller) =>
+            {
+                // Take the caller's `?0` and send nothing in this position.
+                place(name, &mut Vec::new());
+            }
             RequestField::AltUsed => {
                 if let Some(value) = alt_used {
                     expanded.push(RequestHeader::new("alt-used", value.as_bytes()));
@@ -386,6 +392,20 @@ pub(crate) fn expand_on_route_with_alt_used(
     );
     let placed = route.credentials.is_some() && credentials.is_none();
     (expanded, placed)
+}
+
+/// Whether the caller marks a template navigation as one without user
+/// activation.
+///
+/// Fetch Metadata sends `Sec-Fetch-User` only as `?1`
+/// (<https://www.w3.org/TR/fetch-metadata/#sec-fetch-user-header>), and a
+/// browser omits it on a navigation the user did not start. The false value
+/// therefore names that case instead of a field to send.
+fn declines_user_activation(name: &str, caller: &[RequestHeader]) -> bool {
+    name.eq_ignore_ascii_case("sec-fetch-user")
+        && caller
+            .iter()
+            .any(|header| header.name().eq_ignore_ascii_case(name) && header.value() == b"?0")
 }
 
 /// Whether the actual URL and route would insert a managed field absent from the caller.

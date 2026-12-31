@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Breaking: navigation templates for Chrome 157 and later, Edge 157 and
+  later, Brave 157 and later, Opera 139 and later (desktop) and Firefox 162
+  now send `sec-fetch-user: ?1` by default, as a navigation from the address
+  bar does. They left it to the caller before, so a plain `GET` lacked a
+  field the browser sends.
+  Migrate: remove a `sec-fetch-user: ?1` you add yourself, or keep it; it is
+  sent once either way. For a navigation that script started without user
+  activation, supply `sec-fetch-user: ?0`, and the request carries no
+  `Sec-Fetch-User` field.
+
 - Add the observed Firefox 162.0.2 recipes for Windows x64 and Linux
   x86_64, selectors `firefox-162-windows` and `firefox-162-linux`, with
   `firefox::v162_windows()` and `firefox::v162_linux()`. They follow

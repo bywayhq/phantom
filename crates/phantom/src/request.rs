@@ -491,6 +491,11 @@ impl RequestBuilder {
     /// template entry's position and spelling. It keeps your value. A literal
     /// entry without a matching caller header sends the template's value.
     /// Other caller headers follow the template.
+    /// A navigation template sends `Sec-Fetch-User: ?1`, as a navigation from
+    /// the address bar or a link click does. For a navigation that script
+    /// started without user activation, supply `sec-fetch-user` with the value
+    /// `?0`: the request then carries no `Sec-Fetch-User` field. Also supply
+    /// the `sec-fetch-site` and `Referer` values of that navigation.
     /// Templates carry no `Cookie` entry: caller cookie fields, or the jar's
     /// field when none are supplied, follow the profile's
     /// [`CookiePlacement`](crate::profile::CookiePlacement), last by default.
