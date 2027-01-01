@@ -1,4 +1,4 @@
-FROM rust:1.100.1-bookworm@sha256:49b7b30d7c9511319995d1d5f6ad7a1859588064d6d8cb67dac487c548d71d86 AS builder
+FROM rust:1.101.0-bookworm@sha256:2c873f08f668851095c2df73442a1a3097ba696d5a3ad46b05b52b69cf6b2e19 AS builder
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends clang cmake ninja-build \
