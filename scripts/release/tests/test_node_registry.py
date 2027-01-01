@@ -149,7 +149,7 @@ class RegistryAssemblyTests(unittest.TestCase):
             directory, REVISION, VERSION, self.git, node, promotion
         )
 
-    def test_three_exact_candidates_retain_native_and_notice_bytes(self):
+    def test_every_exact_candidate_retain_native_and_notice_bytes(self):
         for target in registry.PACKAGES:
             directory, payload, receipt = self.candidate(target)
             actual_target, actual, identity, raw = self.read(directory)
@@ -158,11 +158,9 @@ class RegistryAssemblyTests(unittest.TestCase):
             self.assertEqual(json.loads(raw), receipt)
             self.assertEqual(identity["archive_sha256"], receipt["archive_sha256"])
 
-    def test_public_metadata_has_four_identities_exact_dependencies_and_host_filters(
-        self,
-    ):
+    def test_public_metadata_has_exact_identities_dependencies_and_host_filters(self):
         packages = registry.manifests(self.source, VERSION, node)
-        self.assertEqual(len(packages), 4)
+        self.assertEqual(len(packages), 8)
         self.assertEqual(
             packages[node.PACKAGE]["optionalDependencies"],
             dict.fromkeys(registry.PACKAGES.values(), VERSION),
@@ -171,8 +169,9 @@ class RegistryAssemblyTests(unittest.TestCase):
         for target, name in registry.PACKAGES.items():
             self.assertEqual(packages[name]["os"], [node.TARGETS[target][0]])
             self.assertEqual(packages[name]["cpu"], [node.TARGETS[target][1]])
+            libc = "musl" if target.endswith("musl") else "glibc"
             self.assertEqual(
-                packages[name].get("libc"), ["glibc"] if "linux" in target else None
+                packages[name].get("libc"), [libc] if "linux" in target else None
             )
         for package in packages.values():
             self.assertNotIn("private", package)
@@ -291,7 +290,7 @@ class RegistryAssemblyTests(unittest.TestCase):
         fake_node.artifact_tools = lambda: fake_tools
         args = SimpleNamespace(
             source_revision=REVISION,
-            candidate=[directory] * 3,
+            candidate=[directory] * len(registry.PACKAGES),
             output=self.root / "output",
         )
         with (
@@ -301,8 +300,29 @@ class RegistryAssemblyTests(unittest.TestCase):
             registry.assemble(args)
         self.assertFalse((args.output / "assembled").exists())
 
-    def test_assembly_publishes_four_exact_payloads_only_after_every_pack_passes(self):
+    def test_assembly_publishes_every_exact_payload_only_after_every_pack_passes(self):
         self.assembly_flow(fail_pack=False)
+
+    def test_publish_is_a_dry_run_and_refuses_other_published_bytes(self):
+        output = self.assembly_flow(fail_pack=False)
+        args = SimpleNamespace(assembly=output, source_revision=REVISION, publish=False)
+        uploads = []
+        with (
+            patch.object(registry, "load_module", side_effect=[node, promotion] * 2),
+            patch.object(registry, "published_integrity", return_value=None),
+            patch.object(
+                registry.subprocess, "run", side_effect=lambda a, **_: uploads.append(a)
+            ),
+        ):
+            registry.publish(args)
+            self.assertEqual(len(uploads), len(registry.PACKAGES) + 1)
+            self.assertTrue(all(call[-1] == "--dry-run" for call in uploads))
+            self.assertIn(f"byway-phantom-{VERSION}.tgz", uploads[-1][2])
+            uploads.clear()
+            registry.published_integrity.return_value = "sha512-other"
+            with self.assertRaisesRegex(ValueError, "other bytes"):
+                registry.publish(args)
+            self.assertFalse(uploads)
 
     def test_failed_pack_keeps_evidence_without_an_assembled_result(self):
         self.assembly_flow(fail_pack=True)
@@ -338,7 +358,7 @@ class RegistryAssemblyTests(unittest.TestCase):
                     urlopen(request, timeout=2)
                 self.assertEqual(caught.exception.code, status)
                 caught.exception.close()
-        self.assertEqual(len(requests), 11)
+        self.assertEqual(len(requests), 19)
 
     def test_fixture_consumes_split_post_body_before_returning_complete_405(self):
         output = self.assembly_flow(fail_pack=False)
@@ -476,6 +496,11 @@ class RegistryAssemblyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "incompatible"):
             registry.installed_payloads(consumer, manifest["packages"], selected, tools)
         extra.rmdir()
+        linux = registry.PACKAGES["x86_64-unknown-linux-gnu"]
+        both = self.root / "both-libc"
+        self.install_payloads(both, manifest["packages"], output, linux)
+        (both / "node_modules" / linux.replace("-gnu", "-musl")).mkdir()
+        registry.installed_payloads(both, manifest["packages"], linux, tools)
         (consumer / "node_modules" / selected / "phantom.node").write_bytes(
             b"changed native input"
         )
@@ -692,7 +717,7 @@ class RegistryAssemblyTests(unittest.TestCase):
                 return
             output = registry.assemble(args)
         manifest = json.loads((output / "manifest.json").read_text())
-        self.assertEqual(len(manifest["packages"]), 4)
+        self.assertEqual(len(manifest["packages"]), len(registry.PACKAGES) + 1)
         self.assertIn("install proof pending", manifest["validation"])
         for package in manifest["packages"]:
             archive = output / package["archive"]
@@ -714,7 +739,9 @@ class RegistryAssemblyTests(unittest.TestCase):
                 self.assertEqual(
                     payload["notices/package/LICENSE"], b"original native license text"
                 )
-        self.assertEqual(sum("pack" in call for call in calls), 4)
+        self.assertEqual(
+            sum("pack" in call for call in calls), len(registry.PACKAGES) + 1
+        )
         return output
 
 

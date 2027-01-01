@@ -16,13 +16,16 @@ function loadNative() {
     return load('../phantom.node');
   }
   let packageName;
+  const known = process.arch === 'x64' || process.arch === 'arm64';
   if (process.platform === 'win32' && process.arch === 'x64') packageName = '@byway/phantom-win32-x64-msvc';
-  else if (process.platform === 'darwin' && process.arch === 'arm64') packageName = '@byway/phantom-darwin-arm64';
-  else if (process.platform === 'linux' && process.arch === 'x64') {
+  else if (process.platform === 'darwin' && known) packageName = `@byway/phantom-darwin-${process.arch}`;
+  else if (process.platform === 'linux' && known) {
     let glibc;
     try { glibc = process.report.getReport().header.glibcVersionRuntime; }
     catch (cause) { throw failure('NativePlatformUnsupported', 'Phantom requires a supported native host', cause); }
-    if (typeof glibc === 'string' && glibc.length > 0) packageName = '@byway/phantom-linux-x64-gnu';
+    // A Linux Node.js that reports no glibc runtime is a musl build.
+    const libc = typeof glibc === 'string' && glibc.length > 0 ? 'gnu' : 'musl';
+    packageName = `@byway/phantom-linux-${process.arch}-${libc}`;
   }
   if (packageName === undefined) {
     throw failure('NativePlatformUnsupported', 'Phantom has no native package for this host');

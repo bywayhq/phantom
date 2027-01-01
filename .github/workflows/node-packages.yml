@@ -24,15 +24,17 @@ on:
       - scripts/conformance/binding_headers_h3.py
       - scripts/conformance/aioquic_versions.py
       - scripts/conformance/loopback_tls.py
+      - scripts/release/in_container.sh
       - .github/workflows/node-packages.yml
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
   group: node-package-candidates-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_INCREMENTAL: "0"
@@ -43,7 +45,7 @@ jobs:
   candidate:
     name: Node package (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -51,12 +53,31 @@ jobs:
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             architecture: x64
+            container: true
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            architecture: arm64
+            container: true
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            architecture: x64
+            container: true
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            architecture: arm64
+            container: true
           - runner: windows-2022
             target: x86_64-pc-windows-msvc
             architecture: x64
+            container: false
           - runner: macos-15
             target: aarch64-apple-darwin
             architecture: arm64
+            container: false
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            architecture: x64
+            container: false
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,17 +85,20 @@ jobs:
           persist-credentials: false
 
       - name: Install HTTP/3 peer Python
+        if: ${{ !matrix.container }}
         id: h3-python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.10"
 
       - name: Install Python
+        if: ${{ !matrix.container }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
       - name: Prepare isolated HTTP/3 peer
+        if: ${{ !matrix.container }}
         shell: bash
         env:
           H3_PYTHON: ${{ steps.h3-python.outputs.python-path }}
@@ -86,31 +110,47 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.10.0
+          # Newer cryptography releases ship no Intel macOS wheel.
+          "$peer" -m pip install --disable-pip-version-check --only-binary=cryptography aioquic==1.10.0
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Install Node.js 22
+        if: ${{ !matrix.container }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.23.3"
           architecture: ${{ matrix.architecture }}
 
       - name: Retain Node.js 22 executable
+        if: ${{ !matrix.container }}
         shell: bash
         run: node -p '"NODE22=" + process.execPath' >> "$GITHUB_ENV"
 
       - name: Install Node.js 24
+        if: ${{ !matrix.container }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.24.0"
           architecture: ${{ matrix.architecture }}
 
       - name: Retain Node.js 24 executable
+        if: ${{ !matrix.container }}
         shell: bash
         run: node -p '"NODE24=" + process.execPath' >> "$GITHUB_ENV"
 
       - name: Install project toolchain
-        run: rustc --version
+        if: ${{ !matrix.container }}
+        shell: bash
+        # A runner image can carry a partly installed toolchain that rustup
+        # cannot repair, so install into a fresh directory outside Windows.
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" != Windows ]]; then
+            RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/phantom-rustup.XXXXXX")
+            export RUSTUP_HOME
+            printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+          fi
+          rustc --version
 
       - name: Install NASM on Windows
         if: runner.os == 'Windows'
@@ -126,9 +166,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "NASM is unavailable" }
 
       - name: Check package helper
+        if: ${{ !matrix.container }}
         run: python -m unittest discover -s scripts/dev/tests -p test_node_artifact.py
 
       - name: Build and verify optimized native package
+        if: ${{ !matrix.container }}
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
@@ -136,6 +178,18 @@ jobs:
           scripts/dev/with-cargo-lock.sh python scripts/release/node_artifact.py \
             --target "$PACKAGE_TARGET" --node22 "$NODE22" --node24 "$NODE24" \
             --output target/node-package-candidate
+
+      - name: Build and verify in the target's Linux image
+        if: matrix.container
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: |
+          # NODE22, NODE24 and TARGET expand inside the container.
+          # shellcheck disable=SC2016
+          scripts/release/in_container.sh "$PACKAGE_TARGET" 'scripts/dev/with-cargo-lock.sh python3 scripts/release/node_artifact.py \
+            --target "$TARGET" --node22 "$NODE22" --node24 "$NODE24" \
+            --output target/node-package-candidate'
 
       - name: Upload verified package and receipt
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -173,11 +227,29 @@ jobs:
         with:
           node-version: "22.23.3"
 
-      - name: Download Linux candidate
+      - name: Download Linux x64 candidate
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: phantom-node-x86_64-unknown-linux-gnu
           path: target/npm-candidates/linux
+
+      - name: Download Linux arm64 candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phantom-node-aarch64-unknown-linux-gnu
+          path: target/npm-candidates/linux-arm64
+
+      - name: Download Alpine x64 candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phantom-node-x86_64-unknown-linux-musl
+          path: target/npm-candidates/musl
+
+      - name: Download Alpine arm64 candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phantom-node-aarch64-unknown-linux-musl
+          path: target/npm-candidates/musl-arm64
 
       - name: Download Windows candidate
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -185,11 +257,17 @@ jobs:
           name: phantom-node-x86_64-pc-windows-msvc
           path: target/npm-candidates/windows
 
-      - name: Download macOS candidate
+      - name: Download macOS arm64 candidate
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: phantom-node-aarch64-apple-darwin
           path: target/npm-candidates/macos
+
+      - name: Download macOS x64 candidate
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: phantom-node-x86_64-apple-darwin
+          path: target/npm-candidates/macos-x64
 
       - name: Check registry assembly helper
         run: python -m unittest discover -s scripts/release/tests -p test_node_registry.py
@@ -201,8 +279,12 @@ jobs:
           npm_cli="$(dirname "$node_exe")/../lib/node_modules/npm/bin/npm-cli.js"
           python scripts/release/node_registry.py assemble \
             --candidate target/npm-candidates/linux \
+            --candidate target/npm-candidates/linux-arm64 \
+            --candidate target/npm-candidates/musl \
+            --candidate target/npm-candidates/musl-arm64 \
             --candidate target/npm-candidates/windows \
             --candidate target/npm-candidates/macos \
+            --candidate target/npm-candidates/macos-x64 \
             --source-revision "$(git rev-parse HEAD)" \
             --node "$node_exe" --npm-cli "$npm_cli" \
             --output target/npm-registry-assembly
@@ -234,12 +316,31 @@ jobs:
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
             architecture: x64
+            container: false
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            architecture: arm64
+            container: false
+          - runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            architecture: x64
+            container: true
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            architecture: arm64
+            container: true
           - runner: windows-2022
             target: x86_64-pc-windows-msvc
             architecture: x64
+            container: false
           - runner: macos-15
             target: aarch64-apple-darwin
             architecture: arm64
+            container: false
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+            architecture: x64
+            container: false
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -247,12 +348,14 @@ jobs:
           persist-credentials: false
 
       - name: Install HTTP/3 peer Python
+        if: ${{ !matrix.container }}
         id: h3-python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12.10"
 
       - name: Prepare isolated HTTP/3 peer
+        if: ${{ !matrix.container }}
         shell: bash
         env:
           H3_PYTHON: ${{ steps.h3-python.outputs.python-path }}
@@ -264,26 +367,31 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.10.0
+          # Newer cryptography releases ship no Intel macOS wheel.
+          "$peer" -m pip install --disable-pip-version-check --only-binary=cryptography aioquic==1.10.0
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Install Node.js 22
+        if: ${{ !matrix.container }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.23.3"
           architecture: ${{ matrix.architecture }}
 
       - name: Retain Node.js 22 executable
+        if: ${{ !matrix.container }}
         shell: bash
         run: node -p '"NODE22=" + process.execPath' >> "$GITHUB_ENV"
 
       - name: Install Node.js 24
+        if: ${{ !matrix.container }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24.24.0"
           architecture: ${{ matrix.architecture }}
 
       - name: Retain Node.js 24 executable
+        if: ${{ !matrix.container }}
         shell: bash
         run: node -p '"NODE24=" + process.execPath' >> "$GITHUB_ENV"
 
@@ -294,6 +402,7 @@ jobs:
           path: target/npm-registry-assembly
 
       - name: Check normal and lockfile installs with installed APIs
+        if: ${{ !matrix.container }}
         shell: bash
         env:
           PACKAGE_TARGET: ${{ matrix.target }}
@@ -302,6 +411,19 @@ jobs:
             --assembly target/npm-registry-assembly --target "$PACKAGE_TARGET" \
             --node22 "$NODE22" --node24 "$NODE24" \
             --output target/npm-registry-installation
+
+      - name: Check installs in the target's Alpine image
+        if: matrix.container
+        shell: bash
+        env:
+          PACKAGE_TARGET: ${{ matrix.target }}
+        run: |
+          # NODE22, NODE24 and TARGET expand inside the container.
+          # shellcheck disable=SC2016
+          scripts/release/in_container.sh "$PACKAGE_TARGET" 'python3 scripts/release/node_registry.py check-install \
+            --assembly target/npm-registry-assembly --target "$TARGET" \
+            --node22 "$NODE22" --node24 "$NODE24" \
+            --output target/npm-registry-installation'
 
       - name: Retain installation receipts and logs
         if: always()

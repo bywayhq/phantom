@@ -440,13 +440,17 @@ class PythonWheelTests(unittest.TestCase):
                 },
             )
 
-    def test_source_assembly_requires_three_exact_installed_consumers(self):
+    def test_source_assembly_requires_every_exact_installed_consumer(self):
         archive, path, receipt, files = self.source_archive()
         consumers = []
         for target, tag, extension in (
             ("x86_64-unknown-linux-gnu", "manylinux_2_28_x86_64", "_native.abi3.so"),
             (TARGET, "win_amd64", "_native.pyd"),
             ("aarch64-apple-darwin", "macosx_11_0_arm64", "_native.abi3.so"),
+            ("x86_64-apple-darwin", "macosx_10_12_x86_64", "_native.abi3.so"),
+            ("aarch64-unknown-linux-gnu", "manylinux_2_28_aarch64", "_native.abi3.so"),
+            ("x86_64-unknown-linux-musl", "musllinux_1_2_x86_64", "_native.abi3.so"),
+            ("aarch64-unknown-linux-musl", "musllinux_1_2_aarch64", "_native.abi3.so"),
         ):
             directory = self.directory / target
             directory.mkdir()
@@ -468,7 +472,7 @@ class PythonWheelTests(unittest.TestCase):
                 )
             )
             consumers.append(directory)
-        for invalid in (consumers[:2], [consumers[0], consumers[0], consumers[2]]):
+        for invalid in (consumers[:-1], [consumers[0], *consumers[:-1]]):
             with self.assertRaises(ValueError):
                 binding.assemble_candidates(
                     self.directory, invalid, self.directory / "rejected"
@@ -494,7 +498,7 @@ class PythonWheelTests(unittest.TestCase):
             binding.assemble_candidates(
                 self.directory, consumers, self.directory / "ready"
             )
-        self.assertEqual(len(list((self.directory / "ready").glob("*.whl"))), 3)
+        self.assertEqual(len(list((self.directory / "ready").glob("*.whl"))), 7)
         self.assertEqual(
             (self.directory / "ready" / archive.name).read_bytes(), archive.read_bytes()
         )
