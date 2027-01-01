@@ -206,6 +206,9 @@ pub(super) fn route(
         Some("http" | "https") => {
             let mut proxy =
                 phantom::HttpProxy::new(uri).map_err(|_| error::input("invalid_http_proxy"))?;
+            if url_has_userinfo(uri) {
+                return Err(error::input("invalid_http_proxy"));
+            }
             if let Some((username, password)) = credentials {
                 proxy = proxy
                     .with_basic_auth(username, password)
@@ -219,6 +222,9 @@ pub(super) fn route(
         Some("socks5" | "socks5h") => {
             let mut proxy =
                 phantom::Socks5Proxy::new(uri).map_err(|_| error::input("invalid_socks5_proxy"))?;
+            if url_has_userinfo(uri) {
+                return Err(error::input("invalid_socks5_proxy"));
+            }
             if let Some((username, password)) = credentials {
                 proxy = proxy
                     .with_username_password(username, password)
@@ -303,6 +309,14 @@ pub(super) fn client_timeouts(
     input: Option<TimeoutFields>,
 ) -> PyResult<RequestTimeouts> {
     Ok(request_timeouts(timeout_ms, input)?.resolve(RequestTimeouts::new()))
+}
+
+/// The binding takes proxy credentials as separate options, never inside the
+/// URL.
+pub(super) fn url_has_userinfo(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority.contains('@')
 }
 
 #[cfg(test)]

@@ -72,8 +72,23 @@ let _body = response.into_body().collect_with_limit(1 << 20).await?;
 
 ## Authenticate to the proxy
 
-Pass credentials through the proxy configuration. [`HttpProxy::new`](crate::HttpProxy::new)
-rejects URLs containing a username or password.
+Providers usually give one URL with the credentials in it.
+[`Route::proxy`](crate::Route::proxy) takes it for any proxy scheme, and
+[`HttpProxy::new`](crate::HttpProxy::new) and
+[`Socks5Proxy::new`](crate::Socks5Proxy::new) take it for their own. Both parts
+are percent-decoded, and neither appears in `Debug` output or errors:
+
+```no_run
+use phantom::Route;
+
+# fn example() -> Result<(), Box<dyn std::error::Error>> {
+let route = Route::proxy(&std::env::var("PROXY_URL")?)?;
+# drop(route);
+# Ok(())
+# }
+```
+
+You can also set them separately:
 
 ```no_run
 use phantom::HttpProxy;
@@ -120,8 +135,8 @@ let route = Route::socks5(Socks5Proxy::new("socks5h://127.0.0.1:1080")?);
 
 Pass this route to the same client builder used above. The proxy's own
 hostname still needs local resolution. For authentication, use
-[`Socks5Proxy::with_username_password`](crate::Socks5Proxy::with_username_password);
-the constructor rejects credentials in the URL. SOCKS5 does not encrypt its
+[`Socks5Proxy::with_username_password`](crate::Socks5Proxy::with_username_password)
+or put them in the URL. SOCKS5 does not encrypt its
 username/password exchange. [`Socks4Proxy`](crate::Socks4Proxy) also supports
 local DNS or SOCKS4a proxy DNS, but carries only TCP and cannot target IPv6.
 
@@ -155,8 +170,8 @@ The snapshot recognizes `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and
 scheme setting wins over `ALL_PROXY`. An explicit client route overrides
 the snapshot, and a request route overrides both, regardless of setter order.
 
-Environment URLs may include encoded credentials, unlike the proxy
-constructors above. Protect these values as secrets. For exact matching,
+Environment URLs may include percent-encoded credentials. Protect these values
+as secrets. For exact matching,
 validation, and CGI rules, see [`EnvironmentProxies`](crate::EnvironmentProxies).
 
 ## Use HTTP/3 through a proxy

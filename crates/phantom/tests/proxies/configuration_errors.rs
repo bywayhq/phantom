@@ -75,23 +75,26 @@ fn oversized_credentials_keep_their_specific_validation_cause() -> TestResult {
 }
 
 #[test]
-fn uri_authority_validation_keeps_its_static_cause() -> TestResult {
+fn uri_credential_failures_omit_the_credentials() -> TestResult {
     let marker = canary()?;
-    let error = HttpProxy::new(&format!("http://{marker}:{marker}@proxy.example"))
-        .err()
-        .ok_or("URI credentials were accepted")?;
-
-    assert_eq!(error.kind(), ProxyConfigErrorKind::InvalidAuthority);
-    assert_eq!(
-        error.to_string(),
-        "authority must not contain user information"
-    );
-    let cause = error.source().ok_or("missing URI authority cause")?;
-    assert_eq!(
-        cause.to_string(),
-        "authority must not contain user information"
-    );
-    assert!(cause.source().is_none());
+    // A second `@`, a bad escape and an empty username are all refused.
+    for uri in [
+        format!("http://{marker}:{marker}@{marker}@proxy.example"),
+        format!("http://{marker}:{marker}%zz@proxy.example"),
+        format!("http://:{marker}@proxy.example"),
+    ] {
+        let error = HttpProxy::new(&uri)
+            .err()
+            .ok_or("invalid URI credentials were accepted")?;
+        assert_eq!(error.kind(), ProxyConfigErrorKind::InvalidCredentials);
+        let mut current: Option<&dyn Error> = Some(&error);
+        while let Some(cause) = current {
+            assert!(!format!("{cause} {cause:?}").contains(&marker));
+            current = cause.source();
+        }
+    }
+    let proxy = HttpProxy::new(&format!("http://{marker}:{marker}@proxy.example"))?;
+    assert!(!format!("{proxy:?}").contains(&marker));
     Ok(())
 }
 

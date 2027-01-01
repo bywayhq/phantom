@@ -350,6 +350,14 @@ fn route(
         }
         return Ok(Route::direct());
     };
+    // The Go API takes proxy credentials as fields, never inside the URL.
+    if url_has_userinfo(uri) {
+        return Err(Failure::new(match scheme {
+            Some("socks5" | "socks5h") => "invalid_socks5_proxy",
+            Some("socks4" | "socks4a") => "invalid_socks4_proxy",
+            _ => "invalid_http_proxy",
+        }));
+    }
     match scheme {
         Some("http" | "https") => {
             let mut proxy =
@@ -664,6 +672,14 @@ impl NativeClient {
         }
         policy.apply(request)
     }
+}
+
+/// The binding takes proxy credentials as separate options, never inside the
+/// URL.
+fn url_has_userinfo(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority.contains('@')
 }
 
 #[cfg(test)]

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `HttpProxy::new` and `Socks5Proxy::new` now accept `user:password@` in the
+  proxy URL, percent-decoded, where they returned an error before. The
+  credentials stay out of `Debug` output and errors. Add `Route::proxy(url)`,
+  which builds the route for an HTTP, HTTPS, SOCKS4 or SOCKS5 proxy URL. The
+  CLI accepts such URLs. The Python, Node and Go bindings still reject them.
+
 - HTTP/2 and HTTP/3 requests and extended CONNECT WebSocket openings now
   accept capitalised field names, such as `Accept`, and send them in
   lowercase at the same position. Requests that were accepted before are

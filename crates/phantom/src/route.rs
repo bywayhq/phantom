@@ -1,4 +1,4 @@
-use std::{error::Error as StdError, fmt, sync::Arc};
+use std::{borrow::Cow, error::Error as StdError, fmt, sync::Arc};
 
 use phantom_net::{
     ClientCertificate, ClientCertificateError,
@@ -104,6 +104,62 @@ pub(crate) fn transfer_credential_error(
 }
 
 impl Route {
+    /// Parses a proxy URL, such as `http://user:pass@host:8080`, into a route.
+    ///
+    /// The scheme selects the proxy: `http` and `https` give
+    /// [`HttpProxy::new`], `socks4` and `socks4a` give [`Socks4Proxy::new`],
+    /// and `socks5` and `socks5h` give [`Socks5Proxy::new`]. A username and
+    /// password before the host are percent-decoded and used; SOCKS4 takes a
+    /// username alone, as its user ID. Use the proxy types for other options,
+    /// such as HTTP/2 or Digest authentication.
+    ///
+    /// ```
+    /// use phantom::Route;
+    ///
+    /// # fn main() -> Result<(), phantom::ProxyConfigError> {
+    /// let route = Route::proxy("socks5h://user:p%40ss@127.0.0.1:1080")?;
+    /// assert!(!format!("{route:?}").contains("p@ss"));
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProxyConfigError`] with the category of the failure. Neither
+    /// the error nor its source repeats the URL.
+    pub fn proxy(url: &str) -> Result<Self, ProxyConfigError> {
+        let scheme = url
+            .split_once("://")
+            .map(|(scheme, _)| scheme.to_ascii_lowercase());
+        match scheme.as_deref() {
+            Some("socks4" | "socks4a") => {
+                let (clean, credentials) = split_userinfo(url)
+                    .filter(|(_, credentials)| {
+                        credentials
+                            .as_ref()
+                            .is_none_or(|(_, password)| password.is_empty())
+                    })
+                    .ok_or_else(|| {
+                        ProxyConfigError::without_source(
+                            ProxyConfigErrorKind::InvalidCredentials,
+                            "a SOCKS4 proxy URL takes a user ID and no password",
+                        )
+                    })?;
+                let mut proxy = Socks4Proxy::new(&clean).map_err(ProxyConfigError::socks4)?;
+                if let Some((user_id, _)) = credentials {
+                    proxy = proxy
+                        .with_user_id(user_id)
+                        .map_err(ProxyConfigError::socks4)?;
+                }
+                Ok(Self::socks4(proxy))
+            }
+            Some("socks5" | "socks5h") => Socks5Proxy::new(url)
+                .map(Self::socks5)
+                .map_err(ProxyConfigError::socks5),
+            _ => HttpProxy::new(url).map(Self::http_proxy),
+        }
+    }
+
     /// Returns a direct route.
     #[must_use]
     pub const fn direct() -> Self {
@@ -404,10 +460,15 @@ impl HttpProxy {
 
     /// Parses an HTTP or HTTPS proxy URI.
     ///
-    /// The URI must use `http` or `https`, contain only an authority and
-    /// optional `/`, and must not contain credentials. The default port is 80
-    /// for HTTP and 443 for HTTPS. Unicode hostnames are normalized to their
-    /// canonical ASCII form.
+    /// The URI must use `http` or `https` and contain only an authority and
+    /// optional `/`. The default port is 80 for HTTP and 443 for HTTPS.
+    /// Unicode hostnames are normalized to their canonical ASCII form.
+    ///
+    /// A `username:password@` before the host configures Basic
+    /// authentication, as [`Self::with_basic_auth`] does. Both parts are
+    /// percent-decoded, so write `@` as `%40`, `:` in a username as `%3A`,
+    /// and `/`, `?` and `#` as `%2F`, `%3F` and `%23`. The credentials are
+    /// kept out of `Debug` output and errors.
     ///
     /// # Errors
     ///
@@ -417,12 +478,21 @@ impl HttpProxy {
     /// - [`ProxyConfigErrorKind::UnsupportedScheme`] for a scheme other than
     ///   `http` or `https`;
     /// - [`ProxyConfigErrorKind::InvalidAuthority`] when the authority is
-    ///   missing, contains user information, or has an invalid host or port;
+    ///   missing or has an invalid host or port;
+    /// - [`ProxyConfigErrorKind::InvalidCredentials`] when the user
+    ///   information cannot be decoded or breaks
+    ///   [`Self::with_basic_auth`]'s rules;
     /// - [`ProxyConfigErrorKind::UnexpectedPath`] for a path other than `/`, a
     ///   query, or a fragment.
     pub fn new(uri: &str) -> Result<Self, ProxyConfigError> {
-        let (transport, endpoint) = parse_http_proxy_uri(uri)?;
-        Ok(Self {
+        let (clean, credentials) = split_userinfo(uri).ok_or_else(|| {
+            ProxyConfigError::without_source(
+                ProxyConfigErrorKind::InvalidCredentials,
+                "invalid HTTP proxy credentials",
+            )
+        })?;
+        let (transport, endpoint) = parse_http_proxy_uri(&clean)?;
+        let proxy = Self {
             transport,
             protocol: HttpsProxyProtocol::Http1,
             endpoint,
@@ -432,7 +502,11 @@ impl HttpProxy {
             credentials: None,
             speculative_tls: false,
             client_certificate: None,
-        })
+        };
+        match credentials {
+            Some((username, password)) => proxy.with_basic_auth(username, password),
+            None => Ok(proxy),
+        }
     }
 
     /// Configures challenge-driven HTTP Basic proxy authentication.
@@ -449,8 +523,6 @@ impl HttpProxy {
     /// client sends them on the first attempt of later tunnels and forwarded
     /// requests through this proxy; see
     /// [`ClientBuilder::preemptive_proxy_authentication`](crate::ClientBuilder::preemptive_proxy_authentication).
-    /// URI credentials remain unsupported.
-    ///
     /// Basic credentials sent to a plaintext `http://` proxy have no transport
     /// confidentiality. Use an `https://` proxy for sensitive credentials.
     ///
@@ -795,6 +867,48 @@ impl HttpProxy {
     }
 }
 
+/// A proxy URL without its user information, and the percent-decoded
+/// username and password it carried.
+pub(crate) type SplitProxyUrl<'a> = (Cow<'a, str>, Option<(String, String)>);
+
+/// Splits the user information off a proxy URL.
+///
+/// Returns `None` when the user information cannot be decoded: a second `@`,
+/// a malformed percent escape, invalid UTF-8 or a control character.
+pub(crate) fn split_userinfo(url: &str) -> Option<SplitProxyUrl<'_>> {
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Some((Cow::Borrowed(url), None));
+    };
+    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let Some((userinfo, host)) = rest[..authority_end].split_once('@') else {
+        return Some((Cow::Borrowed(url), None));
+    };
+    if host.contains('@') {
+        return None;
+    }
+    let (username, password) = userinfo.split_once(':').unwrap_or((userinfo, ""));
+    let credentials = (decode_credential(username)?, decode_credential(password)?);
+    let clean = format!("{scheme}://{host}{}", &rest[authority_end..]);
+    Some((Cow::Owned(clean), Some(credentials)))
+}
+
+fn decode_credential(value: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(value.len());
+    let mut input = value.as_bytes().iter().copied();
+    while let Some(byte) = input.next() {
+        let decoded = if byte == b'%' {
+            let high = char::from(input.next()?).to_digit(16)?;
+            let low = char::from(input.next()?).to_digit(16)?;
+            u8::try_from(high * 16 + low).ok()?
+        } else {
+            byte
+        };
+        bytes.push(decoded);
+    }
+    let decoded = String::from_utf8(bytes).ok()?;
+    (!decoded.chars().any(char::is_control)).then_some(decoded)
+}
+
 fn parse_http_proxy_uri(value: &str) -> Result<(HttpProxyTransport, Endpoint), ProxyConfigError> {
     let uri = parse_absolute_uri(value).map_err(|error| match error {
         ParseUriError::Syntax(error) => ProxyConfigError::invalid_uri(error),
@@ -888,6 +1002,7 @@ enum ProxyConfigSource {
     Credentials(Box<HttpConnectError>),
     ClientCertificate(ClientCertificateError),
     Target(ConnectUdpTargetError),
+    Socks(Box<dyn StdError + Send + Sync>),
 }
 
 impl ProxyConfigSource {
@@ -898,11 +1013,46 @@ impl ProxyConfigSource {
             Self::Credentials(error) => error.as_ref(),
             Self::ClientCertificate(error) => error,
             Self::Target(error) => error,
+            Self::Socks(error) => error.as_ref(),
         }
     }
 }
 
 impl ProxyConfigError {
+    fn socks4(source: Socks4ProxyConfigError) -> Self {
+        let kind = match source.kind() {
+            Socks4ProxyConfigErrorKind::InvalidUri => ProxyConfigErrorKind::InvalidUri,
+            Socks4ProxyConfigErrorKind::UnsupportedScheme => {
+                ProxyConfigErrorKind::UnsupportedScheme
+            }
+            Socks4ProxyConfigErrorKind::UnexpectedPath => ProxyConfigErrorKind::UnexpectedPath,
+            Socks4ProxyConfigErrorKind::InvalidAuthority => ProxyConfigErrorKind::InvalidAuthority,
+            _ => ProxyConfigErrorKind::InvalidCredentials,
+        };
+        Self {
+            kind,
+            message: "invalid SOCKS4 proxy URL",
+            source: Some(ProxyConfigSource::Socks(Box::new(source))),
+        }
+    }
+
+    fn socks5(source: Socks5ProxyConfigError) -> Self {
+        let kind = match source.kind() {
+            Socks5ProxyConfigErrorKind::InvalidUri => ProxyConfigErrorKind::InvalidUri,
+            Socks5ProxyConfigErrorKind::UnsupportedScheme => {
+                ProxyConfigErrorKind::UnsupportedScheme
+            }
+            Socks5ProxyConfigErrorKind::UnexpectedPath => ProxyConfigErrorKind::UnexpectedPath,
+            Socks5ProxyConfigErrorKind::InvalidAuthority => ProxyConfigErrorKind::InvalidAuthority,
+            _ => ProxyConfigErrorKind::InvalidCredentials,
+        };
+        Self {
+            kind,
+            message: "invalid SOCKS5 proxy URL",
+            source: Some(ProxyConfigSource::Socks(Box::new(source))),
+        }
+    }
+
     fn invalid_uri(source: http::uri::InvalidUri) -> Self {
         Self {
             kind: ProxyConfigErrorKind::InvalidUri,
@@ -986,7 +1136,9 @@ impl StdError for ProxyConfigError {
 mod tests {
     use phantom_net::proxy::HttpConnectHeader;
 
-    use super::{ConnectUdpProxy, HttpProxy, ProxyConfigErrorKind, Route, Socks5Proxy};
+    use super::{
+        ConnectUdpProxy, HttpProxy, ProxyConfigErrorKind, Route, Socks4Proxy, Socks5Proxy,
+    };
 
     #[test]
     fn negotiation_and_quic_alternatives_are_separate_route_capabilities()
@@ -1120,7 +1272,59 @@ mod tests {
     }
 
     #[test]
-    fn rejects_credentials_paths_queries_and_other_schemes() -> Result<(), &'static str> {
+    fn url_credentials_are_percent_decoded_into_the_route() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let from_url = HttpProxy::new("http://a%40b:p%3Aw%2F%23@proxy.example")?;
+        let explicit = HttpProxy::new("http://proxy.example")?.with_basic_auth("a@b", "p:w/#")?;
+        assert_eq!(from_url, explicit);
+        let socks = Socks5Proxy::new("socks5h://user:p%40ss@proxy.example")?;
+        let explicit =
+            Socks5Proxy::new("socks5h://proxy.example")?.with_username_password("user", "p@ss")?;
+        assert_eq!(socks, explicit);
+        Ok(())
+    }
+
+    #[test]
+    fn a_proxy_url_selects_its_route_by_scheme() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(
+            Route::proxy("http://user:secret@proxy.example:8080")?,
+            Route::http_proxy(
+                HttpProxy::new("http://proxy.example:8080")?.with_basic_auth("user", "secret")?
+            )
+        );
+        assert_eq!(
+            Route::proxy("socks5://proxy.example")?,
+            Route::socks5(Socks5Proxy::new("socks5://proxy.example")?)
+        );
+        assert_eq!(
+            Route::proxy("socks4a://user@proxy.example")?,
+            Route::socks4(Socks4Proxy::new("socks4a://proxy.example")?.with_user_id("user")?)
+        );
+        for (url, kind) in [
+            (
+                "ftp://user:secret@proxy.example",
+                ProxyConfigErrorKind::UnsupportedScheme,
+            ),
+            (
+                "socks4://user:secret@proxy.example",
+                ProxyConfigErrorKind::InvalidCredentials,
+            ),
+            (
+                "socks5://user:secret@proxy.example:65536",
+                ProxyConfigErrorKind::InvalidAuthority,
+            ),
+        ] {
+            let error = Route::proxy(url)
+                .err()
+                .ok_or("invalid proxy URL accepted")?;
+            assert_eq!(error.kind(), kind, "{url}");
+            assert!(!format!("{error} {error:?}").contains("secret"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_paths_queries_and_other_schemes() -> Result<(), &'static str> {
         for (uri, kind) in [
             (
                 "socks5://proxy.example",
@@ -1133,10 +1337,6 @@ mod tests {
             (
                 "http://proxy.example/?x=1",
                 ProxyConfigErrorKind::UnexpectedPath,
-            ),
-            (
-                "http://user:secret@proxy.example",
-                ProxyConfigErrorKind::InvalidAuthority,
             ),
             (
                 "http://\u{200d}.example",

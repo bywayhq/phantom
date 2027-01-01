@@ -44,7 +44,9 @@ The selected template still controls generated fields and their placement.
 
 The default route is direct. `--proxy URI` accepts `http`, `https`, `socks4`,
 `socks4a`, `socks5` and `socks5h` proxy URIs. Proxy environment variables are not
-read. Credentials in proxy URIs, proxy authentication flags and CONNECT-UDP
+read. An `http`, `https`, `socks5` or `socks5h` URI may carry a
+percent-encoded `user:password@`; other users of the machine can see it in the
+process list. SOCKS4 user IDs, proxy authentication flags and CONNECT-UDP
 configuration are not supported by the CLI.
 
 `--upload FILE` streams the opened file in 8 KiB chunks. It does not change the

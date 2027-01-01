@@ -5,6 +5,7 @@ use std::{
     net::IpAddr,
 };
 
+use crate::route::split_userinfo;
 use crate::{
     authority::Endpoint,
     route::{
@@ -327,24 +328,9 @@ fn parse_proxy((variable, value): (&'static str, String)) -> Result<Route, Envir
     ) {
         return Err(invalid(EnvironmentProxyErrorKind::UnsupportedProxyScheme));
     }
-    let authority_end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
-    let authority = &rest[..authority_end];
-    let (clean, credentials) = if let Some((userinfo, host)) = authority.split_once('@') {
-        if host.contains('@') {
-            return Err(invalid(EnvironmentProxyErrorKind::InvalidCredentials));
-        }
-        let (username, password) = userinfo.split_once(':').unwrap_or((userinfo, ""));
-        let username = decode_credential(username)
-            .ok_or_else(|| invalid(EnvironmentProxyErrorKind::InvalidCredentials))?;
-        let password = decode_credential(password)
-            .ok_or_else(|| invalid(EnvironmentProxyErrorKind::InvalidCredentials))?;
-        (
-            format!("{scheme}://{host}{}", &rest[authority_end..]),
-            Some((username, password)),
-        )
-    } else {
-        (format!("{scheme}://{rest}"), None)
-    };
+    let url = format!("{scheme}://{rest}");
+    let (clean, credentials) = split_userinfo(&url)
+        .ok_or_else(|| invalid(EnvironmentProxyErrorKind::InvalidCredentials))?;
     match scheme.as_str() {
         "http" | "https" => {
             let mut proxy = HttpProxy::new(&clean).map_err(|source| {
@@ -393,23 +379,6 @@ fn parse_proxy((variable, value): (&'static str, String)) -> Result<Route, Envir
             Ok(Route::socks5(proxy))
         }
     }
-}
-
-fn decode_credential(value: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(value.len());
-    let mut input = value.as_bytes().iter().copied();
-    while let Some(byte) = input.next() {
-        let decoded = if byte == b'%' {
-            let high = char::from(input.next()?).to_digit(16)?;
-            let low = char::from(input.next()?).to_digit(16)?;
-            u8::try_from(high * 16 + low).ok()?
-        } else {
-            byte
-        };
-        bytes.push(decoded);
-    }
-    let decoded = String::from_utf8(bytes).ok()?;
-    (!decoded.chars().any(char::is_control)).then_some(decoded)
 }
 
 #[derive(Clone, Eq, PartialEq)]
