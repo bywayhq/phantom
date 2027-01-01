@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Breaking: add `QuicTransportSettings::scramble_initials`, which divides a
+  two-packet ClientHello and splits, pads and reorders the frames of each
+  client Initial packet as QUICHE does. No catalog recipe sets it yet, so no
+  recipe sends different bytes; no retained capture records Chromium's
+  Initial frames. A profile document may name
+  `http3.quic_transport.scramble_initials`; a document without it imports as
+  `false`. The `quinn` forks move to `phantom-quinn-proto`
+  0.11.18-phantom.8 and `phantom-quinn` 0.11.12-phantom.8, and the `h3` forks
+  to suffix `phantom.4`, which pins them.
+  Migrate: add `scramble_initials: false` where you build a
+  `QuicTransportSettings`.
+
 - Breaking: the Chromium-family HTTP/3 recipes now write one reserved frame
   after SETTINGS, and send one `PRIORITY_UPDATE` frame before the HEADERS of
   a request whose `priority` field names a priority other than the default,

@@ -106,6 +106,7 @@ COMPONENT_FIELDS = {
         "reset_stream_at",
         "initial_path_mtu",
         "initial_udp_payload_size",
+        "scramble_initials",
         "initial_destination_connection_id",
         "wire_parameters",
         "parameter_order",

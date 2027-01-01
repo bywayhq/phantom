@@ -403,6 +403,17 @@ pub struct QuicTransportSettings {
     /// family, as Chromium does; [`Self::initial_path_mtu`] is for a client
     /// that derives the size from an IP packet size. Setting both is invalid.
     pub initial_udp_payload_size: Option<u16>,
+    /// Whether to rearrange the client's Initial packets as Chromium's QUIC
+    /// stack, QUICHE, does.
+    ///
+    /// A ClientHello that does not fit one packet is divided so that the first
+    /// carries its start and its end. Each Initial packet then gets its CRYPTO
+    /// frames split, PING frames added, and its frames and padding reordered,
+    /// without changing its length. Every draw is made per connection.
+    ///
+    /// No catalog recipe sets it: no retained capture records Chromium's
+    /// Initial frames.
+    pub scramble_initials: bool,
     /// Length of the random Destination Connection ID of the first Initial.
     ///
     /// `None` keeps the runtime's 20 random bytes.

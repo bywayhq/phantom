@@ -198,6 +198,27 @@ fn alt_used_import_keeps_all_typed_policies_and_rejects_unknown_values() -> Test
 }
 
 #[test]
+fn initial_scrambling_is_optional_and_exported_only_when_set() -> TestResult {
+    let mut value = document(0)?;
+    let scrambles = |imported: &phantom_profile::ClientProfile| {
+        imported
+            .http3()
+            .map(|http3| http3.quic_transport().scramble_initials)
+    };
+    let absent = import(&value)?;
+    assert_eq!(scrambles(&absent), Some(false));
+    let exported = super::super::export_profile_json(&absent)?;
+    assert!(!String::from_utf8_lossy(exported.as_ref()).contains("scramble_initials"));
+
+    value["profile"]["http3"]["quic_transport"]["scramble_initials"] = true.into();
+    let set = import(&value)?;
+    assert_eq!(scrambles(&set), Some(true));
+    let exported = super::super::export_profile_json(&set)?;
+    assert_eq!(super::super::import_profile_json(&exported)?, set);
+    Ok(())
+}
+
+#[test]
 fn priority_update_is_optional_and_exported_only_when_a_frame_is_sent() -> TestResult {
     use phantom_profile::Http3PriorityUpdate;
     let mut value = document(0)?;

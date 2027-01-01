@@ -104,6 +104,7 @@ impl Encode for QuicTransportSettings {
             reset_stream_at,
             initial_path_mtu,
             initial_udp_payload_size,
+            scramble_initials,
             initial_destination_connection_id,
             wire_parameters,
             parameter_order,
@@ -136,6 +137,12 @@ impl Encode for QuicTransportSettings {
             members.insert(
                 "initial_udp_payload_size".into(),
                 initial_udp_payload_size.encode(e, &format!("{f}.initial_udp_payload_size"))?,
+            );
+        }
+        if *scramble_initials && let Value::Object(members) = &mut value {
+            members.insert(
+                "scramble_initials".into(),
+                scramble_initials.encode(e, &format!("{f}.scramble_initials"))?,
             );
         }
         Ok(value)

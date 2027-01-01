@@ -654,7 +654,7 @@ The catalog verifier (`scripts/dev/verify_catalog_candidate.py`) compares the
 first datagram's size and connection ID lengths, whether the CRYPTO frames of
 the first flight are `sequential` or `split`, and the first three control
 stream frames. A difference in the CRYPTO layout is reported under
-`known_gaps` and does not fail, because Phantom does not split them. A check
+`known_gaps` and does not fail, because no catalog recipe splits them yet. A check
 that no retained sample records is listed under `unchecked`. Samples captured
 before these lines existed support only the datagram check.
 

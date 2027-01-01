@@ -83,7 +83,7 @@ def wire_checks(candidate, samples, browser):
     differences, gaps, unchecked = {}, {}, []
     for name, observe, report in (
         ("quic_first_datagram", lambda v: first_datagrams(v, browser), differences),
-        # Phantom does not split or reorder CRYPTO frames.
+        # No catalog recipe sets `scramble_initials` yet.
         ("quic_initial_layout", initial_layouts, gaps),
         ("h3_control_frames", control_openings, differences),
     ):

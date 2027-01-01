@@ -80,6 +80,7 @@ pub(super) fn encode(
         reset_stream_at,
         initial_path_mtu,
         initial_udp_payload_size,
+        scramble_initials,
         initial_destination_connection_id,
         wire_parameters,
         parameter_order,
@@ -117,6 +118,9 @@ pub(super) fn encode(
     if let Some(size) = initial_udp_payload_size {
         e.u8(1)?;
         e.u16(*size)?;
+    }
+    if *scramble_initials {
+        e.u8(2)?;
     }
     Ok(())
 }
