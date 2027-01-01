@@ -113,7 +113,7 @@ class SettingsPeer(http.server.ThreadingHTTPServer):
             # Some builds, including the musllinux CPython 3.10, report a close
             # without close_notify as a plain SSLError.
             isinstance(error, ssl.SSLError)
-            and error.reason == "UNEXPECTED_EOF_WHILE_READING"
+            and getattr(error, "reason", None) == "UNEXPECTED_EOF_WHILE_READING"
         ):
             self.disconnected.set()
             return
@@ -267,6 +267,20 @@ class PeerFailureTests(unittest.TestCase):
             self.assertEqual(len(server.errors), 1)
             self.assertIn("Traceback (most recent call last)", server.errors[0])
             self.assertIn("RuntimeError: unexpected test failure", server.errors[0])
+        finally:
+            server.server_close()
+
+    def test_unclean_tls_close_reported_as_ssl_error_is_a_disconnect(self):
+        server = SettingsPeer()
+        try:
+            try:
+                error = ssl.SSLError("unexpected eof while reading")
+                error.reason = "UNEXPECTED_EOF_WHILE_READING"
+                raise error
+            except ssl.SSLError:
+                server.handle_error()
+            self.assertTrue(server.disconnected.is_set())
+            self.assertEqual(server.errors, [])
         finally:
             server.server_close()
 
