@@ -1750,6 +1750,7 @@ impl RequestBuilder {
             request_trailers,
             body,
         );
+        let initial_origin = request.url.origin();
         let mut resolved = request;
 
         loop {
@@ -1841,6 +1842,23 @@ impl RequestBuilder {
             let target = redirect
                 .prepare(&response)
                 .map_err(|error| error.with_origin(resolved.origin()))?;
+            let target = match target {
+                // The client-wide certificate stays with the origin the
+                // caller named.
+                Some(target)
+                    if target.url().scheme() == "https"
+                        && target.url().origin() != initial_origin =>
+                {
+                    let next = ResolvedRequest::from_redirect_url(target.url())
+                        .map_err(|error| error.with_origin(resolved.origin()))?;
+                    (!client
+                        .inner
+                        .transport
+                        .presents_default_certificate(&next.endpoint))
+                    .then_some(target)
+                }
+                target => target,
+            };
             let action = if redirect.policy().has_async_callback() {
                 timeout_budget
                     .run(

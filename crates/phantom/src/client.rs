@@ -1263,6 +1263,11 @@ impl ClientBuilder {
     /// with the kind of the request's protocol, such as
     /// [`Http1`](crate::RequestErrorKind::Http1).
     ///
+    /// A redirect to another `https://` origin would present this identity to
+    /// an origin the server chose, so it is returned instead of followed. Map
+    /// that origin with
+    /// [`client_certificate_for`](Self::client_certificate_for) to follow it.
+    ///
     /// # Examples
     ///
     /// ```no_run
@@ -2411,6 +2416,7 @@ impl ClientBuilder {
                 #[cfg(feature = "websocket")]
                 websocket_http1,
                 certificate_origins: Box::default(),
+                default_certificate: self.client_certificate.is_some(),
                 #[cfg(feature = "diagnostics")]
                 key_log,
             },
