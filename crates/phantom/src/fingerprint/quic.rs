@@ -11,7 +11,8 @@ use phantom_profile::{
 };
 
 pub(super) fn parse(v: &Value) -> Result<QuicTransportSettings> {
-    v.record(
+    // Documents written before `initial_udp_payload_size` existed set none.
+    v.record_with_optional(
         &[
             "max_idle_timeout_ms",
             "max_udp_payload_size",
@@ -32,6 +33,7 @@ pub(super) fn parse(v: &Value) -> Result<QuicTransportSettings> {
             "parameter_order",
             "early_data",
         ],
+        &["initial_udp_payload_size"],
         "http3.quic_transport",
     )?;
     let settings = QuicTransportSettings {
@@ -104,6 +106,14 @@ pub(super) fn parse(v: &Value) -> Result<QuicTransportSettings> {
         initial_path_mtu: v
             .member("initial_path_mtu", "http3.quic_transport.initial_path_mtu")?
             .optional(|v| v.integer("http3.quic_transport.initial_path_mtu"))?,
+        initial_udp_payload_size: v
+            .optional_member(
+                "initial_udp_payload_size",
+                "http3.quic_transport.initial_udp_payload_size",
+            )?
+            .map(|v| v.optional(|v| v.integer("http3.quic_transport.initial_udp_payload_size")))
+            .transpose()?
+            .flatten(),
         initial_destination_connection_id: v
             .member(
                 "initial_destination_connection_id",

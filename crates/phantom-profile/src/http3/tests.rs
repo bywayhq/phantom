@@ -22,7 +22,7 @@ fn settings() -> Http3Settings {
         qpack_decoder_stream: Http3QpackDecoderStream::OnFeedback,
         qpack_encoder_stream: Http3QpackEncoderStream::OnFirstInstruction,
         qpack_stream_order: Http3QpackStreamOrder::DecoderFirst,
-        reserved_frame_after_settings: false,
+        reserved_frame_after_settings: crate::Http3ReservedFrame::Omit,
     }
 }
 

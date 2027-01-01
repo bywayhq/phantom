@@ -1069,3 +1069,25 @@ fn alt_used_slot_expands_only_the_trusted_transport_value() {
         );
     }
 }
+
+#[test]
+fn a_navigation_sends_user_activation_unless_the_caller_declines_it() {
+    let template = chrome::v154_windows_navigation_template();
+    let fields = &template.http2_fields;
+    let activation = |headers: &[RequestHeader]| {
+        headers
+            .iter()
+            .filter(|header| header.name().eq_ignore_ascii_case("sec-fetch-user"))
+            .map(|header| header.value().to_vec())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(activation(&expand(fields, &[], None, true)), [b"?1"]);
+
+    let declined = [RequestHeader::new("Sec-Fetch-User", "?0")];
+    assert!(activation(&expand(fields, &declined, None, true)).is_empty());
+
+    // Without a template entry, the caller's field is an ordinary field.
+    let other = [RequestField::literal("accept", "*/*")];
+    assert_eq!(activation(&expand(&other, &declined, None, true)), [b"?0"]);
+}

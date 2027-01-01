@@ -18,7 +18,9 @@ new format number: no snapshot had been retained without them, and a snapshot
 that lacks them is still read, by `--split` and by `snapshot_compare`. It
 gained the `quic_connection_<i>_control_frame_*` and
 `quic_connection_<i>_stream_event_*` lines the same way; retained snapshots
-without them are still read.
+without them are still read. So did `quic_connection_<i>_initial_frames_*`,
+which list the frames of the Initial packet that leads each first-flight
+datagram, in wire order.
 """
 
 from __future__ import annotations
@@ -95,6 +97,7 @@ from .http3_wire import (
     pull_varint,
     unidirectional_stream,
 )
+from .quic_crypto import validate_protected_packet
 from .quic_resumption import QUIC_TRANSPORT_PARAMETERS, parse_client_hello
 
 # The Initial datagram lines were added within version 1; see the module
@@ -262,6 +265,9 @@ class InitialDatagram:
     version: int
     destination_cid_length: int
     source_cid_length: int
+    # The Initial packet's frames in wire order, when the keys of the
+    # connection's first Destination Connection ID open it.
+    frames: str | None = field(default=None, compare=False)
 
 
 def initial_datagram(data: bytes) -> InitialDatagram | None:
@@ -317,6 +323,72 @@ def control_frame_lines(prefix: str, streams: dict[int, bytearray]) -> list[str]
             for number, frame in enumerate(frames)
         ),
     ]
+
+
+def initial_frames(data: bytes, original_cid: bytes) -> str | None:
+    """List the frames of the Initial packet that leads a client datagram.
+
+    The keys come from the Destination Connection ID of the connection's first
+    Initial (RFC 9001 section 5.2), so a datagram sent after the server chose
+    another one still opens. Returns None for a packet they do not open or a
+    frame this reader does not know.
+    """
+    from aioquic.quic.crypto import CryptoError, CryptoPair
+
+    header = initial_datagram(data)
+    if header is None:
+        return None
+    offset = 7 + header.destination_cid_length + header.source_cid_length
+    token = pull_varint(data, offset)
+    if token is None:
+        return None
+    offset += token[1] + token[0]
+    length = pull_varint(data, offset)
+    if length is None:
+        return None
+    offset += length[1]
+    packet = data[: offset + length[0]]
+    try:
+        validate_protected_packet(packet, offset)
+        keys = CryptoPair()
+        keys.setup_initial(cid=original_cid, is_client=False, version=header.version)
+        payload = keys.decrypt_packet(packet, offset, 0)[1]
+    except (CryptoError, ValueError):
+        return None
+    return frame_list(payload)
+
+
+def frame_list(payload: bytes) -> str | None:
+    """Name each frame of an Initial payload, merging adjacent PADDING bytes."""
+    frames = []
+    offset = padding = 0
+    while offset < len(payload):
+        kind = payload[offset]
+        offset += 1
+        if kind == 0x00:
+            padding += 1
+            continue
+        if padding:
+            frames.append(f"padding:{padding}")
+            padding = 0
+        if kind == 0x01:
+            frames.append("ping")
+        elif kind == 0x06:
+            start = pull_varint(payload, offset)
+            if start is None:
+                return None
+            offset += start[1]
+            size = pull_varint(payload, offset)
+            if size is None:
+                return None
+            offset += size[1] + size[0]
+            frames.append(f"crypto:{start[0]}:{size[0]}")
+        else:
+            # ACK and CONNECTION_CLOSE do not occur before the server answers.
+            return None
+    if padding:
+        frames.append(f"padding:{padding}")
+    return ",".join(frames)
 
 
 def initial_datagram_line(datagram: InitialDatagram) -> str:
@@ -964,6 +1036,7 @@ def quic_protocol(run: SnapshotRun, owner):
             super().__init__(*args, **kwargs)
             self.owner = owner
             self.observed_closed = False
+            self.original_cid: bytes | None = None
             owner.protocols.append(self)
             self.record = QuicRecord(run.now())
             self.index = len(run.quic_connections)
@@ -982,7 +1055,14 @@ def quic_protocol(run: SnapshotRun, owner):
                 if len(self.record.initial_datagrams) < MAX_INITIAL_DATAGRAMS:
                     datagram = initial_datagram(bytes(data))
                     if datagram is not None:
-                        self.record.initial_datagrams.append(datagram)
+                        if self.original_cid is None:
+                            self.original_cid = bytes(
+                                data[6 : 6 + datagram.destination_cid_length]
+                            )
+                        frames = initial_frames(bytes(data), self.original_cid)
+                        self.record.initial_datagrams.append(
+                            replace(datagram, frames=frames)
+                        )
                 super().datagram_received(data, addr)
             except BaseException as error:
                 self.failed(error)
@@ -1758,6 +1838,11 @@ def render_snapshot(run: SnapshotRun, capture: CaptureMetadata) -> str:
                 f"quic_connection_{index}_initial_datagram_{number}="
                 + initial_datagram_line(datagram)
             )
+        lines.extend(
+            f"quic_connection_{index}_initial_frames_{number}={datagram.frames}"
+            for number, datagram in enumerate(record.initial_datagrams)
+            if datagram.frames is not None
+        )
         lines.append(
             f"quic_connection_{index}_stream_event_count={len(record.stream_events)}"
         )

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use phantom_profile::{
     Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder,
-    Http3Setting, Http3SettingOrder, Http3Settings,
+    Http3ReservedFrame, Http3Setting, Http3SettingOrder, Http3Settings,
 };
 use phantom_quic_btls::QuicClientConfig;
 
@@ -71,7 +71,25 @@ fn builder_with_entropy(
             ));
         }
     }
-    builder.reserved_frame_after_settings(settings.reserved_frame_after_settings);
+    match settings.reserved_frame_after_settings {
+        Http3ReservedFrame::Omit => {
+            builder.reserved_frame_after_settings(false);
+        }
+        Http3ReservedFrame::Neqo => {
+            builder.reserved_frame_after_settings(true);
+        }
+        Http3ReservedFrame::Quiche => {
+            builder
+                .reserved_frame_after_settings(true)
+                .reserved_frame_shape(h3::client::ReservedFrameShape::Quiche);
+        }
+        _ => {
+            return Err(Http3Error::without_source(
+                Http3ErrorKind::Configuration,
+                "HTTP/3 reserved frame policy is not supported",
+            ));
+        }
+    }
     match settings.qpack_decoder_stream {
         Http3QpackDecoderStream::Eager => {}
         Http3QpackDecoderStream::OnFeedback => {

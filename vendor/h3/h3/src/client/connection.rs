@@ -230,6 +230,10 @@ where
             ..
         } = parts;
         let priority_update = extensions.remove::<PriorityUpdate>();
+        let (first_update, priority_update) = match priority_update {
+            Some(update) if update.is_before_headers() => (Some(update), None),
+            update => (None, update),
+        };
         let headers = Header::request(method, uri, headers, extensions).map_err(|error| {
             if matches!(
                 error,
@@ -298,6 +302,7 @@ where
                 .await
                 .map_err(|error| self.handle_quic_stream_error(error))?;
             let stream_id = quic::SendStream::send_id(&stream).into_inner();
+            self.send_priority_update(stream_id, first_update)?;
             let (command, encoded) = outbound_qpack::EncodeCommand::new(stream_id, fields);
             let _ = permit.send(command);
             let mut unsent = ResetUnsentRequest::new(&mut stream);
@@ -350,11 +355,12 @@ where
                 });
             }
 
+            let stream_id = quic::SendStream::send_id(&stream).into_inner();
+            self.send_priority_update(stream_id, first_update)?;
             let mut unsent = ResetUnsentRequest::new(&mut stream);
             let written = stream::write(&mut *unsent, Frame::Headers(block.freeze())).await;
             unsent.keep();
             written.map_err(|error| self.handle_quic_stream_error(error))?;
-            let stream_id = quic::SendStream::send_id(&stream).into_inner();
             self.send_priority_update(stream_id, priority_update)?;
             stream
         };
@@ -388,9 +394,9 @@ where
 
     /// Writes the request's `PRIORITY_UPDATE` frame on the control stream.
     ///
-    /// The caller has handed the request's HEADERS frame to the transport, so
-    /// the request stream's bytes are queued before these. What the control
-    /// stream cannot take now is left to the connection driver.
+    /// The caller chooses whether the frame goes before or after it hands the
+    /// request's HEADERS frame to the transport. What the control stream
+    /// cannot take now is left to the connection driver.
     fn send_priority_update(
         &mut self,
         stream_id: u64,

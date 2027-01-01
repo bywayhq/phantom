@@ -86,24 +86,58 @@ record!(
     minimum_payload_length,
     maximum_payload_length
 );
-record!(
-    QuicTransportSettings,
-    max_idle_timeout_ms,
-    max_udp_payload_size,
-    initial_max_data,
-    initial_max_stream_data_bidi_local,
-    initial_max_stream_data_bidi_remote,
-    initial_max_stream_data_uni,
-    initial_max_streams_bidi,
-    initial_max_streams_uni,
-    max_datagram_frame_size,
-    max_ack_delay_ms,
-    active_connection_id_limit,
-    min_ack_delay_us,
-    reset_stream_at,
-    initial_path_mtu,
-    initial_destination_connection_id,
-    wire_parameters,
-    parameter_order,
-    early_data
-);
+impl Encode for QuicTransportSettings {
+    fn encode(&self, e: &mut Encoder, f: &str) -> Result<Value> {
+        let Self {
+            max_idle_timeout_ms,
+            max_udp_payload_size,
+            initial_max_data,
+            initial_max_stream_data_bidi_local,
+            initial_max_stream_data_bidi_remote,
+            initial_max_stream_data_uni,
+            initial_max_streams_bidi,
+            initial_max_streams_uni,
+            max_datagram_frame_size,
+            max_ack_delay_ms,
+            active_connection_id_limit,
+            min_ack_delay_us,
+            reset_stream_at,
+            initial_path_mtu,
+            initial_udp_payload_size,
+            initial_destination_connection_id,
+            wire_parameters,
+            parameter_order,
+            early_data,
+        } = self;
+        let mut value: Value = object!(e, f,
+            "max_idle_timeout_ms" => max_idle_timeout_ms,
+            "max_udp_payload_size" => max_udp_payload_size,
+            "initial_max_data" => initial_max_data,
+            "initial_max_stream_data_bidi_local" => initial_max_stream_data_bidi_local,
+            "initial_max_stream_data_bidi_remote" => initial_max_stream_data_bidi_remote,
+            "initial_max_stream_data_uni" => initial_max_stream_data_uni,
+            "initial_max_streams_bidi" => initial_max_streams_bidi,
+            "initial_max_streams_uni" => initial_max_streams_uni,
+            "max_datagram_frame_size" => max_datagram_frame_size,
+            "max_ack_delay_ms" => max_ack_delay_ms,
+            "active_connection_id_limit" => active_connection_id_limit,
+            "min_ack_delay_us" => min_ack_delay_us,
+            "reset_stream_at" => reset_stream_at,
+            "initial_path_mtu" => initial_path_mtu,
+            "initial_destination_connection_id" => initial_destination_connection_id,
+            "wire_parameters" => wire_parameters,
+            "parameter_order" => parameter_order,
+            "early_data" => early_data)?;
+        // An absent member imports as `None`, so a profile without the size
+        // exports the document it exported before the member existed.
+        if initial_udp_payload_size.is_some()
+            && let Value::Object(members) = &mut value
+        {
+            members.insert(
+                "initial_udp_payload_size".into(),
+                initial_udp_payload_size.encode(e, &format!("{f}.initial_udp_payload_size"))?,
+            );
+        }
+        Ok(value)
+    }
+}

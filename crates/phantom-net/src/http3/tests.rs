@@ -571,7 +571,7 @@ fn test_settings() -> Http3Settings {
         qpack_decoder_stream: Http3QpackDecoderStream::Eager,
         qpack_encoder_stream: Http3QpackEncoderStream::Eager,
         qpack_stream_order: Http3QpackStreamOrder::EncoderFirst,
-        reserved_frame_after_settings: false,
+        reserved_frame_after_settings: phantom_profile::Http3ReservedFrame::Omit,
     }
 }
 
@@ -708,6 +708,7 @@ async fn join_server(server: JoinHandle<TestResult<()>>) -> TestResult<()> {
 }
 
 mod adversarial;
+mod chromium;
 mod connect_udp;
 mod connection;
 mod connector;

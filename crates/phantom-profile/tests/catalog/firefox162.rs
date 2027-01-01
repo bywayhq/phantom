@@ -86,6 +86,15 @@ fn observed_order<'a>(sample: &'a str, protocol: &str, kind: &str) -> TestResult
 
 /// The names a template sends for an `https` request when the caller fills
 /// the slots in `supplied` and no others.
+/// The follow-up navigations of a sample are script navigations, which carry
+/// no user activation.
+fn script_navigation(order: Vec<&str>) -> Vec<&str> {
+    order
+        .into_iter()
+        .filter(|name| !name.eq_ignore_ascii_case("sec-fetch-user"))
+        .collect()
+}
+
 fn template_order<'a>(fields: &'a [RequestField], supplied: &[&str]) -> Vec<&'a str> {
     fields
         .iter()
@@ -167,7 +176,7 @@ fn observed_orders_match(selector: &str, samples: [&str; 3]) -> TestResult {
     let fetch = template(selector, RequestTemplateKind::FetchNoStore)?;
     for sample in samples {
         assert_eq!(
-            template_order(&navigation.http2_fields, &["sec-fetch-user"]),
+            template_order(&navigation.http2_fields, &[]),
             without_pseudo(&observed_order(sample, "h2", "start")?)
         );
         assert_eq!(
@@ -180,10 +189,10 @@ fn observed_orders_match(selector: &str, samples: [&str; 3]) -> TestResult {
             supplied.push("alt-used");
         }
         assert_eq!(
-            template_order(
+            script_navigation(template_order(
                 navigation.http3_fields.as_deref().ok_or("no HTTP/3 list")?,
                 &supplied
-            ),
+            )),
             without_pseudo(&observed)
         );
         assert_eq!(
@@ -196,7 +205,7 @@ fn observed_orders_match(selector: &str, samples: [&str; 3]) -> TestResult {
         // The plaintext page is not a trustworthy URL to Firefox's fetch
         // metadata rules, but the sample's loopback address is.
         assert_eq!(
-            template_order(&navigation.http1_fields, &[]),
+            script_navigation(template_order(&navigation.http1_fields, &[])),
             without_pseudo(&observed_order(sample, "http/1.1", "plain")?)
         );
         assert_eq!(

@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+- Breaking: the Chromium-family HTTP/3 recipes now write one reserved frame
+  after SETTINGS, and send one `PRIORITY_UPDATE` frame before the HEADERS of
+  a request whose `priority` field names a priority other than the default,
+  with a value such as `u=0, i`. Both follow QUICHE at the revision Chrome
+  159 pins; no retained capture records Chromium's control stream after
+  SETTINGS. Stored session tickets for these profiles no longer match.
+  `Http3Settings::reserved_frame_after_settings` is now an `Http3ReservedFrame`
+  (`Omit`, `Neqo`, `Quiche`), and `Http3PriorityUpdate` gains
+  `BeforeHeadersFromPriorityField`. A profile document keeps `false` and
+  `true` for `Omit` and `Neqo` and names `"Quiche"` for the third.
+  Migrate: replace `reserved_frame_after_settings: false` with
+  `Http3ReservedFrame::Omit` and `true` with `Http3ReservedFrame::Neqo`. For
+  the earlier Chromium bytes, set `Omit` and `Http3PriorityUpdate::Omit`.
+
+- Breaking: the Chromium-family QUIC recipes now start with 1250-byte Initial
+  datagrams and an 8-byte Destination Connection ID, as the Chrome, Edge,
+  Brave and Opera captures show, instead of 1200 and 20 bytes. This covers
+  the Android recipes, whose datagrams were not captured; Chromium sets both
+  values the same way there. Stored session tickets for these profiles no
+  longer match.
+  `QuicTransportSettings` gains `initial_udp_payload_size`, a starting size
+  that is the same over IPv4 and IPv6, beside `initial_path_mtu`. A profile
+  document may name `http3.quic_transport.initial_udp_payload_size`; a
+  document without it imports with none.
+  Migrate: add `initial_udp_payload_size: None` where you build a
+  `QuicTransportSettings`. For the earlier first flight, set
+  `initial_udp_payload_size` and `initial_destination_connection_id` to
+  `None`.
+
+- Breaking: navigation templates for Chrome 157 and later, Edge 157 and
+  later, Brave 157 and later, Opera 139 and later (desktop) and Firefox 162
+  now send `sec-fetch-user: ?1` by default, as a navigation from the address
+  bar does. They left it to the caller before, so a plain `GET` lacked a
+  field the browser sends.
+  Migrate: remove a `sec-fetch-user: ?1` you add yourself, or keep it; it is
+  sent once either way. For a navigation that script started without user
+  activation, supply `sec-fetch-user: ?0`, and the request carries no
+  `Sec-Fetch-User` field.
+
 - Add the observed Firefox 162.0.2 recipes for Windows x64 and Linux
   x86_64, selectors `firefox-162-windows` and `firefox-162-linux`, with
   `firefox::v162_windows()` and `firefox::v162_linux()`. They follow
@@ -28,7 +67,8 @@
   162 sends. `priority: u=0, i` gives the frame value `u=0,i`. A request
   without the field, or with urgency 3 and no incremental flag, sends no
   frame. Every existing catalog profile uses `Omit` and sends what it sent
-  before; only the new `firefox_162_http3_request` component, and
+  before; of the Firefox recipes, only the new `firefox_162_http3_request`
+  component, and
   `firefox::v162_http3_request()`, send the frame.
   Migrate: add `priority_update: Http3PriorityUpdate::Omit` where you build
   an `Http3RequestSettings`. A profile document may name
@@ -36,9 +76,10 @@
   and a profile with `Omit` exports without it. Stored session tickets stay
   valid for profiles with `Omit`.
 
-- Update the vendored `h3` fork to `phantom-h3` 0.0.9-phantom.2,
-  `phantom-h3-datagram` 0.0.3-phantom.2 and `phantom-h3-quinn`
-  0.0.12-phantom.2, which add `h3::ext::PriorityUpdate`.
+- Update the vendored `h3` fork to `phantom-h3` 0.0.9-phantom.3,
+  `phantom-h3-datagram` 0.0.3-phantom.3 and `phantom-h3-quinn`
+  0.0.12-phantom.3, which add `h3::ext::PriorityUpdate`, a choice to send it
+  before HEADERS, and `h3::client::ReservedFrameShape`.
 
 - Add an observed OkHttp 5.5.1 on Android recipe for TLS, HTTP/2 and plain GET
   requests, selector `okhttp-5-android`, and the `Browser::OkHttp` catalog

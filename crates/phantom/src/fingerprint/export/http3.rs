@@ -34,7 +34,25 @@ record!(
     qpack_stream_order,
     reserved_frame_after_settings
 );
-tokens!(Http3PriorityUpdate, Omit, InitialFromPriorityField);
+tokens!(
+    Http3PriorityUpdate,
+    Omit,
+    InitialFromPriorityField,
+    BeforeHeadersFromPriorityField
+);
+
+impl Encode for Http3ReservedFrame {
+    fn encode(&self, e: &mut Encoder, f: &str) -> Result<Value> {
+        // `Omit` and `Neqo` keep the boolean that documents held before the
+        // second shape existed.
+        match self {
+            Self::Omit => false.encode(e, f),
+            Self::Neqo => true.encode(e, f),
+            Self::Quiche => "Quiche".to_owned().encode(e, f),
+            _ => Err(super::super::json::unsupported(f)),
+        }
+    }
+}
 
 impl Encode for Http3RequestSettings {
     fn encode(&self, e: &mut Encoder, f: &str) -> Result<Value> {

@@ -299,21 +299,25 @@ fn prepare_profiled_request_head(
     Ok(request)
 }
 
-/// The `PRIORITY_UPDATE` value for a request, when the profile sends one.
+/// The `PRIORITY_UPDATE` frame for a request, when the profile sends one.
 ///
 /// Reads the urgency and incremental flag of the request's only `priority`
-/// field and writes them as neqo does (`Priority`'s `Display` in
-/// `neqo-http3/src/priority.rs` at v0.36.0): no `u` at the default urgency 3,
-/// and a comma without a space. The default priority has no frame.
+/// field and writes them without `u` at the default urgency 3. neqo joins the
+/// two with a comma (`Priority`'s `Display` in `neqo-http3/src/priority.rs`
+/// at v0.36.0) and sends the frame after HEADERS. QUICHE serializes a
+/// structured-field dictionary, with a comma and a space
+/// (`SerializePriorityFieldValue`), and sends it when it sets the stream's
+/// priority, before HEADERS. The default priority has no frame.
 fn priority_update(
     request_settings: &Http3RequestSettings,
     headers: &[(HeaderName, HeaderValue)],
 ) -> Option<PriorityUpdate> {
-    match request_settings.priority_update {
-        Http3PriorityUpdate::InitialFromPriorityField => {}
+    let (separator, before_headers): (&[u8], bool) = match request_settings.priority_update {
+        Http3PriorityUpdate::InitialFromPriorityField => (b",", false),
+        Http3PriorityUpdate::BeforeHeadersFromPriorityField => (b", ", true),
         // `Omit`, and any policy this backend does not implement.
         _ => return None,
-    }
+    };
     let mut fields = headers
         .iter()
         .filter(|(name, _)| name.as_str() == "priority")
@@ -327,13 +331,18 @@ fn priority_update(
         b"i" => (b'3', true),
         _ => return None,
     };
-    let value: &[u8] = match (urgency, incremental) {
+    let value = match (urgency, incremental) {
         (b'3', false) => return None,
-        (b'3', true) => b"i",
-        (urgency, false) => &[b'u', b'=', urgency],
-        (urgency, true) => &[b'u', b'=', urgency, b',', b'i'],
+        (b'3', true) => b"i".to_vec(),
+        (urgency, false) => vec![b'u', b'=', urgency],
+        (urgency, true) => [&[b'u', b'=', urgency], separator, b"i"].concat(),
     };
-    PriorityUpdate::new(value).ok()
+    let update = PriorityUpdate::new(&value).ok()?;
+    Some(if before_headers {
+        update.before_headers()
+    } else {
+        update
+    })
 }
 
 #[cfg(test)]

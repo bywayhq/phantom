@@ -42,9 +42,9 @@ engine minimum or proof that every isolated core feature needs Rust 1.88.
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
-renames the package (`h3` becomes `phantom-h3` at `0.0.9-phantom.2`,
-`h3-datagram` becomes `phantom-h3-datagram` at `0.0.3-phantom.2`, `h3-quinn`
-becomes `phantom-h3-quinn` at `0.0.12-phantom.2`), keeps the upstream library
+renames the package (`h3` becomes `phantom-h3` at `0.0.9-phantom.3`,
+`h3-datagram` becomes `phantom-h3-datagram` at `0.0.3-phantom.3`, `h3-quinn`
+becomes `phantom-h3-quinn` at `0.0.12-phantom.3`), keeps the upstream library
 name so source, tests, and examples are unchanged, and points the repository
 metadata at Phantom. It removes the upstream documentation link, keeps Cargo's
 reserved archive files out of the packaged crate, and records the upstream
@@ -402,6 +402,18 @@ control-stream write there closes the connection with
 `client::Builder::build` and `client::new` now state
 `O: OpenStreams<B, SendStream = C::SendStream>`. `quic::Connection` already
 requires that of its opener, so no implementation changes.
+
+## QUICHE control frames
+
+QUICHE draws its control-stream reserved frame from a 32-bit `N` with `N % 4`
+payload bytes, and writes a request's `PRIORITY_UPDATE` before the HEADERS
+frame (`HttpEncoder::SerializeGreasingFrame` and
+`QuicStream::SetPriority`, QUICHE revision
+`ac027f3065b8dcdf268386040785a5dc759f79a9`, the one Chrome 159.0.8154.59
+pins). `patches/quiche-control-frames.patch` adds
+`h3::client::Builder::reserved_frame_shape` and
+`h3::ext::PriorityUpdate::before_headers` for both, and a regression test.
+Without them the fork behaves as before.
 
 ## Unmatched-names QPACK encoding
 

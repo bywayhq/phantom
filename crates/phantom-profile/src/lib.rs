@@ -32,8 +32,8 @@ pub use http3::{
     Http3AltSvcValidation, Http3AltUsed, Http3AltUsedPort, Http3ConnectionReuse, Http3CookieCrumbs,
     Http3MisdirectedRequest, Http3PriorityUpdate, Http3PseudoHeader, Http3QpackDecoderStream,
     Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder, Http3RequestSettings,
-    Http3Setting, Http3SettingOrder, Http3Settings, InvalidHttp3RequestSettings,
-    InvalidHttp3Settings,
+    Http3ReservedFrame, Http3Setting, Http3SettingOrder, Http3Settings,
+    InvalidHttp3RequestSettings, InvalidHttp3Settings,
 };
 pub use proxy_connect::{
     Http2ProxyConnections, Http2RejectedConnect, InvalidProxyConnectTemplate, ProxyConnectField,

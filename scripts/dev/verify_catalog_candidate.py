@@ -13,6 +13,7 @@ from scripts.capture import probe, snapshot, snapshot_compare
 from scripts.capture.cookie_crumbs import CaptureMetadata
 
 from . import catalog_candidate, firefox_candidate
+from .wire_checks import wire_checks
 
 
 async def capture(selector: str, expected_id: str, output: Path):
@@ -39,9 +40,12 @@ async def capture(selector: str, expected_id: str, output: Path):
             "timeout_ms": 10000,
         }
         next_url = f"{https}/next?run={token}"
-        next_headers = [("sec-fetch-site", "same-origin"), ("referer", start)]
+        # The browser's follow-up is a script navigation. The first one is the
+        # template's default, so it is sent with no activation field.
+        script = ("sec-fetch-user", "?0")
+        next_headers = [("sec-fetch-site", "same-origin"), script, ("referer", start)]
         async with AsyncClient(protocol="h2", **base_options) as client:
-            response = await client.get(start, headers=[("sec-fetch-user", "?1")])
+            response = await client.get(start)
             if response.status != 200:
                 raise ValueError("candidate HTTP/2 first navigation failed")
             await response.read(max_bytes=65536)
@@ -64,7 +68,11 @@ async def capture(selector: str, expected_id: str, output: Path):
             # the same page on H3. Replay that referrer as a separate request.
             response = await client.get(
                 next_url,
-                headers=[("sec-fetch-site", "same-origin"), ("referer", next_url)],
+                headers=[
+                    ("sec-fetch-site", "same-origin"),
+                    script,
+                    ("referer", next_url),
+                ],
             )
             if response.status != 200:
                 raise ValueError("candidate HTTP/3 repeated navigation failed")
@@ -132,9 +140,7 @@ async def capture_firefox(selector: str, expected_id: str, output: Path):
         plain = f"{http}/plain?run={token}"
         same_origin = ("sec-fetch-site", "same-origin")
         async with AsyncClient(**options) as client:
-            await get(
-                client, start, "first navigation", headers=[("sec-fetch-user", "?1")]
-            )
+            await get(client, start, "first navigation")
             await get(
                 client,
                 f"{https}/fetch?run={token}",
@@ -156,7 +162,8 @@ async def capture_firefox(selector: str, expected_id: str, output: Path):
                 client,
                 following,
                 "follow-up navigation",
-                headers=[same_origin, ("referer", start)],
+                # A script navigation, as the browser's follow-up is.
+                headers=[same_origin, ("sec-fetch-user", "?0"), ("referer", start)],
             )
             await get(
                 client,
@@ -456,7 +463,13 @@ def main():
             differences = compare_firefox(probe.read_fields(rendered), samples)
         else:
             differences = compare(probe.read_fields(rendered), samples, browser)
+        checked, gaps, unchecked = wire_checks(
+            probe.read_fields(rendered), samples, browser
+        )
+        differences.update(checked)
         result["differences"] = differences
+        result["known_gaps"] = gaps
+        result["unchecked"] = unchecked
         result["status"] = "different" if any(differences.values()) else "match"
         artifact = probe.Artifact(path)
         artifact.hash_file()
@@ -472,6 +485,10 @@ def main():
         print(result["error"])
     for layer, changes in result.get("differences", {}).items():
         print(f"{layer}: {'different' if changes else 'match'}")
+    for name, changes in result.get("known_gaps", {}).items():
+        print(f"{name}: {'known gap' if changes else 'match'}")
+    for name in result.get("unchecked", ()):
+        print(f"{name}: no retained sample records it")
     return int(result["status"] != "match")
 
 

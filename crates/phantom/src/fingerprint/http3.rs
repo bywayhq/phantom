@@ -8,7 +8,8 @@ use phantom_profile::{
     Http3AltSvcValidation, Http3AltUsed, Http3AltUsedPort, Http3ClientSettings,
     Http3ConnectionReuse, Http3CookieCrumbs, Http3MisdirectedRequest, Http3PriorityUpdate,
     Http3PseudoHeader, Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding,
-    Http3QpackStreamOrder, Http3RequestSettings, Http3Setting, Http3SettingOrder, Http3Settings,
+    Http3QpackStreamOrder, Http3RequestSettings, Http3ReservedFrame, Http3Setting,
+    Http3SettingOrder, Http3Settings,
 };
 
 pub(super) fn parse(v: &Value) -> Result<Http3ClientSettings> {
@@ -60,12 +61,10 @@ pub(super) fn settings(v: &Value) -> Result<Http3Settings> {
         qpack_stream_order: qpack_stream_order(
             v.member("qpack_stream_order", "http3.qpack_stream_order")?,
         )?,
-        reserved_frame_after_settings: v
-            .member(
-                "reserved_frame_after_settings",
-                "http3.reserved_frame_after_settings",
-            )?
-            .boolean("http3.reserved_frame_after_settings")?,
+        reserved_frame_after_settings: reserved_frame(v.member(
+            "reserved_frame_after_settings",
+            "http3.reserved_frame_after_settings",
+        )?)?,
     };
     settings
         .validate()
@@ -193,10 +192,28 @@ fn alt_used(v: &Value) -> Result<Http3AltUsed> {
     }
 }
 
+/// Reads the reserved-frame policy. Documents written before the second shape
+/// existed hold a boolean, where `true` names neqo's frame.
+fn reserved_frame(v: &Value) -> Result<Http3ReservedFrame> {
+    let field = "http3.reserved_frame_after_settings";
+    if let Ok(enabled) = v.boolean(field) {
+        return Ok(if enabled {
+            Http3ReservedFrame::Neqo
+        } else {
+            Http3ReservedFrame::Omit
+        });
+    }
+    match v.text(field)? {
+        "Quiche" => Ok(Http3ReservedFrame::Quiche),
+        _ => Err(json::unsupported(field)),
+    }
+}
+
 fn priority_update(v: &Value) -> Result<Http3PriorityUpdate> {
     match v.text("http3.request.priority_update")? {
         "Omit" => Ok(Http3PriorityUpdate::Omit),
         "InitialFromPriorityField" => Ok(Http3PriorityUpdate::InitialFromPriorityField),
+        "BeforeHeadersFromPriorityField" => Ok(Http3PriorityUpdate::BeforeHeadersFromPriorityField),
         _ => Err(json::unsupported("http3.request.priority_update")),
     }
 }

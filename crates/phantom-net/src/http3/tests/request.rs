@@ -222,9 +222,13 @@ fn priority_update_comes_from_the_request_priority_field_when_the_profile_sends_
     for fields in [&[][..], &["u=3"], &["u=8"], &["u=1,i"], &["u=1", "u=2"]] {
         assert_eq!(prepared(&firefox_162, fields)?, None, "{fields:?}");
     }
-    for settings in [firefox::v157_http3_request(), chrome::v154_http3_request()] {
-        assert_eq!(prepared(&settings, &["u=0, i"])?, None);
+    assert_eq!(prepared(&firefox::v157_http3_request(), &["u=0, i"])?, None);
+    // QUICHE writes the structured-field form, with a space.
+    let chromium = chrome::v154_http3_request();
+    for (field, frame) in [("u=0, i", &b"u=0, i"[..]), ("u=1, i", b"u=1, i")] {
+        assert_eq!(prepared(&chromium, &[field])?.as_deref(), Some(frame));
     }
+    assert_eq!(prepared(&chromium, &["u=3"])?, None);
     Ok(())
 }
 
@@ -970,7 +974,7 @@ async fn request_errors_precede_profile_errors() -> TestResult<()> {
         qpack_decoder_stream: Http3QpackDecoderStream::Eager,
         qpack_encoder_stream: Http3QpackEncoderStream::Eager,
         qpack_stream_order: Http3QpackStreamOrder::EncoderFirst,
-        reserved_frame_after_settings: false,
+        reserved_frame_after_settings: phantom_profile::Http3ReservedFrame::Omit,
     };
     let mut invalid_request_settings = chrome::v154_http3_request();
     invalid_request_settings.pseudo_header_order[3] = Http3PseudoHeader::Method;

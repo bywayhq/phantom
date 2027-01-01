@@ -725,8 +725,12 @@
         "max_datagram_frame_size": 65536,
         "min_ack_delay_us": null,
         "initial_path_mtu": null,
+        "initial_udp_payload_size": 1250,
         "reset_stream_at": false,
-        "initial_destination_connection_id": null,
+        "initial_destination_connection_id": {
+          "kind": "Fixed",
+          "length": 8
+        },
         "wire_parameters": [
           {
             "kind": {
@@ -878,7 +882,7 @@
         "qpack_decoder_stream": "OnFeedback",
         "qpack_encoder_stream": "OnFirstInstruction",
         "qpack_stream_order": "DecoderFirst",
-        "reserved_frame_after_settings": false
+        "reserved_frame_after_settings": "Quiche"
       },
       "request": {
         "pseudo_header_order": [
@@ -890,7 +894,8 @@
         "extended_connect_pseudo_header_order": null,
         "cookie_crumbs": "Split",
         "alt_used": "Omit",
-        "alt_used_port": "Explicit"
+        "alt_used_port": "Explicit",
+        "priority_update": "BeforeHeadersFromPriorityField"
       }
     },
     "client_hints": {
