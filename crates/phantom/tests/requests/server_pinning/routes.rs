@@ -25,7 +25,7 @@ async fn redirect_destinations_cannot_bypass_origin_pins() -> TestResult<()> {
             let target_acceptor = changed.acceptor(H1_ALPN)?;
             let client = builder(&first).add_root_certificate_der(changed.root_der.clone())
                 .server_spki_pins(pins(&first)?)
-                .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN)).build()?;
+                .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN).allow_https_downgrade()).build()?;
             let origin = async {
                 let mut socket = accept_tls(origin, first_acceptor).await?;
                 read_head(&mut socket).await?;

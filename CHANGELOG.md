@@ -40,6 +40,12 @@
   another origin too, and a one-shot streaming body fails. The CLI follows
   redirects; `--no-redirect` turns it off. The Python, Node and Go bindings
   behave as before.
+  A redirect from `https://` to `http://` is returned, not followed, unless
+  the policy has `RedirectPolicy::allow_https_downgrade`, also under a limit
+  you set. A client with `client_certificate` returns a redirect to another
+  `https://` origin that has no certificate from `client_certificate_for`.
+  This includes the bindings. Migrate: to follow a downgrade, add
+  `allow_https_downgrade()` to the policy.
   Migrate: to receive redirect responses, set
   `ClientBuilder::redirect_policy(RedirectPolicy::none())`.
 

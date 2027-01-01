@@ -284,8 +284,10 @@ Dropping a pending send or body-read future cancels that operation; it cannot
 undo a request the server already received.
 
 A client follows up to ten redirects by default. Each cross-origin hop drops
-`Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`. Configure the
-rest as you need it:
+`Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`. A redirect
+from `https://` to `http://` is returned to you unless the policy has
+[`allow_https_downgrade`](crate::RedirectPolicy::allow_https_downgrade).
+Configure the rest as you need it:
 
 - **Redirects:** [`ClientBuilder::redirect_policy`](crate::ClientBuilder::redirect_policy)
   with [`RedirectPolicy::limited`](crate::RedirectPolicy::limited) sets the

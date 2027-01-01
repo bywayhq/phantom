@@ -1183,7 +1183,7 @@ fn client_builder_debug_reports_public_policy_without_secrets() {
     );
     assert!(debug.contains(shown));
     assert!(debug.contains(
-        "redirect_policy: RedirectPolicy { maximum: Some(7), custom: false, credential_header_count: 1 }"
+        "redirect_policy: RedirectPolicy { maximum: Some(7), custom: false, credential_header_count: 1, https_downgrade: false }"
     ));
     assert!(!debug.contains(CREDENTIAL_NAME));
     assert!(debug.contains("max_retained_http1_connections: 7"));

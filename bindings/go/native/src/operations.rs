@@ -1814,7 +1814,8 @@ pub(super) fn execute_with_request_options(
                         phantom::RedirectPolicy::custom_async(maximum, move |attempt| {
                             Box::pin(global.redirect_hook(id, attempt))
                         })
-                        .credential_headers(names),
+                        .credential_headers(names)
+                        .allow_https_downgrade(),
                     );
                 }
                 let mut stream_upload = None;

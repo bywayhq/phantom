@@ -949,6 +949,47 @@ async fn a_default_client_stops_after_ten_redirects_and_none_follows_nothing() -
 }
 
 #[tokio::test]
+async fn a_downgrade_to_plaintext_is_returned_unless_allowed() -> TestResult<()> {
+    bounded(async {
+        let identity = TestIdentity::generate()?;
+        let secure = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let secure_address = secure.local_addr()?;
+        let plain = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let plain_address = plain.local_addr()?;
+        let acceptor = identity.acceptor(tls_support::H1_ALPN)?;
+        let server = async {
+            let mut stream = accept_tls(&secure, &acceptor).await?;
+            tls_support::read_head(&mut stream).await?;
+            let response = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://{plain_address}/\r\n\
+                 Content-Length: 0\r\n\r\n"
+            );
+            stream.write_all(response.as_bytes()).await?;
+            stream.flush().await?;
+            Ok::<_, Box<dyn Error + Send + Sync>>(stream)
+        };
+        let caller = async {
+            let response = client_builder(&identity, false)
+                .build()?
+                .get(&format!("https://{secure_address}/"))?
+                .protocol(HttpProtocol::Http1)
+                .send()
+                .await?;
+            Ok::<_, Box<dyn Error + Send + Sync>>(response)
+        };
+        let (_stream, response) = tokio::try_join!(server, caller)?;
+        assert_eq!(response.status(), StatusCode::FOUND);
+        assert!(
+            timeout(Duration::from_millis(50), plain.accept())
+                .await
+                .is_err()
+        );
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
 async fn redirect_to_plaintext_preserves_exact_http2_and_the_attempt_budget() -> TestResult<()> {
     let mut secure = None;
     let mut plain = None;
@@ -1002,7 +1043,7 @@ async fn redirect_to_plaintext_preserves_exact_http2_and_the_attempt_budget() ->
         }));
 
         let session = client_builder(&identity, true)
-            .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
+            .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN).allow_https_downgrade())
             .build()?;
         let budget = phantom::HttpAttemptBudget::new(2);
         let response = session
@@ -1080,7 +1121,7 @@ async fn negotiated_redirect_to_plaintext_is_followed_over_http1() -> TestResult
         }));
 
         let session = client_builder(&identity, true)
-            .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
+            .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN).allow_https_downgrade())
             .build()?;
         let response = session
             .get(&format!("https://{secure_address}/start"))?

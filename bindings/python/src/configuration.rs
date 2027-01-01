@@ -182,7 +182,10 @@ pub(super) fn redirect_policy(
             phantom::RedirectPolicy::limited,
         )
     };
-    Ok(Some(policy.credential_headers(parsed)))
+    // The Python API follows a downgrade when a policy follows redirects.
+    Ok(Some(
+        policy.credential_headers(parsed).allow_https_downgrade(),
+    ))
 }
 
 pub(super) fn route(

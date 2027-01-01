@@ -231,7 +231,7 @@ async fn redirect_activating_invalid_forwarded_coding_fails_before_the_next_hop(
         let client = Client::builder(forwarding_coding_profile("gzip;q=2"))
             .add_root_certificate_der(identity.root_der)
             .route(route)
-            .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
+            .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN).allow_https_downgrade())
             .build()?;
         let result = client
             .get("https://origin.test/start")?.protocol(HttpProtocol::Http1)
