@@ -1413,15 +1413,15 @@ impl ClientBuilder {
         self
     }
 
-    /// Sets the finite policy for following redirect responses.
+    /// Replaces how redirects are followed.
     ///
-    /// The default is [`RedirectPolicy::none`](crate::RedirectPolicy::none),
-    /// which returns a 3xx response without following it. Redirects are
-    /// followed to `http://` and `https://` targets. A target with another
-    /// scheme fails with
-    /// [`RequestErrorKind::Redirect`](crate::RequestErrorKind::Redirect), and a
-    /// hop the request's protocol selection or route cannot carry fails with
-    /// that combination's typed error before the hop is sent.
+    /// By default the client follows up to ten redirects
+    /// ([`RedirectPolicy::default`](crate::RedirectPolicy::default)), and
+    /// removes `Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`
+    /// from cross-origin hops. Use
+    /// [`RedirectPolicy::none`](crate::RedirectPolicy::none) to return
+    /// redirect responses. See [`RedirectPolicy`](crate::RedirectPolicy) for
+    /// what each hop keeps.
     pub fn redirect_policy(mut self, policy: crate::RedirectPolicy) -> Self {
         self.options.redirect_policy = policy;
         self

@@ -51,7 +51,7 @@ fn state(method: Method) -> Result<RedirectState, Box<dyn Error>> {
 
 #[test]
 fn policy_is_disabled_by_default() {
-    assert_eq!(RedirectPolicy::default().max_hops(), None);
+    assert_eq!(RedirectPolicy::default().max_hops(), NonZeroUsize::new(10));
     assert_eq!(RedirectPolicy::none().max_hops(), None);
 }
 

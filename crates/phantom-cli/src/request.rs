@@ -14,7 +14,8 @@ use http_body_util::BodyExt;
 use phantom::fingerprint::parse_profile_context;
 use phantom::{
     Bytes, Client, ContentDecoding, HttpAttemptBudget, HttpProtocol, HttpProxy, Method,
-    RequestBuilder, RequestHeader, RequestTimeouts, Route, Socks4Proxy, Socks5Proxy,
+    RedirectPolicy, RequestBuilder, RequestHeader, RequestTimeouts, Route, Socks4Proxy,
+    Socks5Proxy,
 };
 use phantom_profile::catalog;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
@@ -88,6 +89,9 @@ async fn prepare(arguments: &ArgMatches) -> Result<(Client, RequestBuilder)> {
         .request(method, url)
         .map_err(CliError::operation)?
         .response_body_limit(usize::MAX);
+    if arguments.get_flag("no-redirect") {
+        request = request.redirect_policy(RedirectPolicy::none());
+    }
     if arguments.get_flag("no-decode") {
         request = request.content_decoding(ContentDecoding::none());
     }

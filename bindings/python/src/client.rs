@@ -157,6 +157,8 @@ impl NativeClient {
         // The Python API decodes only what a request asks for.
         let mut builder = Client::builder(profile)
             .content_decoding(phantom::ContentDecoding::none())
+            // Redirects are followed only when the arguments ask.
+            .redirect_policy(phantom::RedirectPolicy::none())
             .request_timeouts(configuration::client_timeouts(timeout_ms, timeouts)?);
         if let Some(strategy) = http1_write_strategy {
             builder = builder.http1_write_strategy(strategy);

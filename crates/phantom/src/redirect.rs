@@ -12,8 +12,9 @@ pub use history::{RedirectHistory, RedirectHop};
 
 /// Client policy for following HTTP redirects.
 ///
-/// The default, equal to [`RedirectPolicy::none`], returns every redirect
-/// response to the caller. Set the policy for a whole client with
+/// A client follows up to ten redirects by default, as
+/// [`RedirectPolicy::default`] describes. [`RedirectPolicy::none`] returns
+/// every redirect response to the caller. Set the policy for a whole client with
 /// [`ClientBuilder::redirect_policy`](crate::ClientBuilder::redirect_policy),
 /// or replace it for one request with
 /// [`RequestBuilder::redirect_policy`](crate::RequestBuilder::redirect_policy).
@@ -58,7 +59,7 @@ pub use history::{RedirectHistory, RedirectHop};
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct RedirectPolicy {
     maximum: Option<NonZeroUsize>,
     callback: Option<RedirectCallback>,
@@ -194,6 +195,16 @@ impl fmt::Debug for RedirectAttempt<'_> {
             .field("next_method", &self.next_method)
             .field("hop", &self.hop)
             .finish_non_exhaustive()
+    }
+}
+
+/// The number of redirects [`RedirectPolicy::default`] follows.
+const DEFAULT_MAXIMUM: NonZeroUsize = NonZeroUsize::new(10).unwrap();
+
+impl Default for RedirectPolicy {
+    /// Follows up to ten redirects, the client default.
+    fn default() -> Self {
+        Self::limited(DEFAULT_MAXIMUM)
     }
 }
 

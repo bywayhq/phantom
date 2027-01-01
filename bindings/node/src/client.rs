@@ -207,7 +207,9 @@ impl ClientState {
         // The Node API decodes only what a request asks for.
         let mut builder = Client::builder(settings)
             .route(route)
-            .content_decoding(phantom::ContentDecoding::none());
+            .content_decoding(phantom::ContentDecoding::none())
+            // Redirects are followed only when the options ask.
+            .redirect_policy(phantom::RedirectPolicy::none());
 
         if let Some(resolver) = resolver {
             builder = builder.dns_resolver(resolver);

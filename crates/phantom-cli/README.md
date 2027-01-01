@@ -56,6 +56,10 @@ existing paths. A failed or interrupted download can leave a partial file.
 The CLI writes received content bytes without automatic content decoding.
 Response trailers are consumed but not printed. Use a pipe for binary stdout.
 
+Up to ten redirects are followed, and credentials are dropped from
+cross-origin hops. Pass `--no-redirect` to write the redirect response. An
+`--upload` body cannot be sent twice, so a redirect that resends it fails.
+
 The body is decoded when the request's `Accept-Encoding`, from a browser
 context or your own `--header`, advertises the response's coding. Pass
 `--no-decode` to write the bytes as received.

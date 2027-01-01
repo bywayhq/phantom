@@ -136,7 +136,8 @@ async fn request_redirect_policy_overrides_do_not_change_later_requests() -> Tes
 }
 
 #[tokio::test]
-async fn request_redirect_policy_can_enable_following_for_a_default_client() -> TestResult<()> {
+async fn request_redirect_policy_can_enable_following_for_a_client_that_does_not() -> TestResult<()>
+{
     let mut server = None;
     let primary = bounded(async {
         let identity = TestIdentity::generate()?;
@@ -146,7 +147,9 @@ async fn request_redirect_policy_can_enable_following_for_a_default_client() -> 
         server = Some(HopServer::spawn(listener, heads_tx, |path| {
             (path == "/start").then(|| "/final".into())
         }));
-        let client = client_builder(&identity, false).build()?;
+        let client = client_builder(&identity, false)
+            .redirect_policy(RedirectPolicy::none())
+            .build()?;
         let uri = format!("http://{address}/start");
         let followed = client
             .get(&uri)?

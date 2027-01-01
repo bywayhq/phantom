@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Breaking: a client now follows up to ten redirects by default, and
+  `RedirectPolicy::default()` means the same. Cross-origin hops drop
+  `Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`; other
+  headers you mark as credentials need
+  `RedirectPolicy::credential_headers`. A 307 or 308 resends the body, to
+  another origin too, and a one-shot streaming body fails. The CLI follows
+  redirects; `--no-redirect` turns it off. The Python, Node and Go bindings
+  behave as before.
+  Migrate: to receive redirect responses, set
+  `ClientBuilder::redirect_policy(RedirectPolicy::none())`.
+
 - Breaking: response bodies are now decoded by default. When a request's
   `Accept-Encoding` advertises the response's `gzip`, `deflate`, `br` or
   `zstd` coding, the body is decoded, up to the response body limit; other

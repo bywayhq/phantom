@@ -253,13 +253,15 @@ underlying request error and timeout phase.
 Dropping a pending send or body-read future cancels that operation; it cannot
 undo a request the server already received.
 
-Enable only the behavior you need:
+A client follows up to ten redirects by default. Each cross-origin hop drops
+`Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`. Configure the
+rest as you need it:
 
 - **Redirects:** [`ClientBuilder::redirect_policy`](crate::ClientBuilder::redirect_policy)
-  with [`RedirectPolicy::limited`](crate::RedirectPolicy::limited).
-  Override one request with
+  with [`RedirectPolicy::limited`](crate::RedirectPolicy::limited) sets the
+  limit. Override one request with
   [`RequestBuilder::redirect_policy`](crate::RequestBuilder::redirect_policy).
-  Use `RedirectPolicy::none()` to inspect its redirect response yourself.
+  Use `RedirectPolicy::none()` to inspect a redirect response yourself.
   Register custom secret headers with `RedirectPolicy::credential_headers`;
   they leave caller headers, static trailers and template values or caller
   slots when a hop changes origin.

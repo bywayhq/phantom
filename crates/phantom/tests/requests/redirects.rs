@@ -825,6 +825,130 @@ async fn required_credential_slot_leaves_at_a_cross_origin_hop() -> TestResult<(
 }
 
 #[tokio::test]
+async fn a_default_client_follows_across_origins_without_credentials() -> TestResult<()> {
+    let mut first = None;
+    let mut second = None;
+    let primary = bounded(async {
+        let first_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let first_address = first_listener.local_addr()?;
+        let second_listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let port = second_listener.local_addr()?.port();
+        let (heads_tx, mut heads) = tokio::sync::mpsc::unbounded_channel();
+        let routes = move |path: &str| {
+            (path == "/first").then(|| format!("http://other.test:{port}/second"))
+        };
+        first = Some(HopServer::spawn(first_listener, heads_tx.clone(), routes));
+        second = Some(HopServer::spawn(second_listener, heads_tx, routes));
+
+        let client = Client::builder(ClientProfile::new(tls_support::tls_settings()))
+            .resolve("other.test", [Ipv4Addr::LOCALHOST.into()]);
+        #[cfg(feature = "cookies")]
+        let client = {
+            let jar = phantom::CookieJar::default();
+            jar.set_cookie(&format!("http://{first_address}/"), "jar=first; Path=/")?;
+            client.cookie_jar(jar)
+        };
+        let response = client
+            .build()?
+            .get(&format!("http://{first_address}/first"))?
+            .protocol(HttpProtocol::Http1)
+            .header(RequestHeader::new("Authorization", "Bearer caller"))
+            .header(RequestHeader::new("Proxy-Authorization", "Basic caller"))
+            .header(RequestHeader::new("Cookie", "manual=1"))
+            .header(RequestHeader::new("X-Other", "kept"))
+            .send()
+            .await;
+        // A direct http:// request may not carry Proxy-Authorization at all.
+        assert!(response.is_err());
+
+        let client = Client::builder(ClientProfile::new(tls_support::tls_settings()))
+            .resolve("other.test", [Ipv4Addr::LOCALHOST.into()]);
+        #[cfg(feature = "cookies")]
+        let client = {
+            let jar = phantom::CookieJar::default();
+            jar.set_cookie(&format!("http://{first_address}/"), "jar=first; Path=/")?;
+            client.cookie_jar(jar)
+        };
+        let response = client
+            .build()?
+            .get(&format!("http://{first_address}/first"))?
+            .protocol(HttpProtocol::Http1)
+            .header(RequestHeader::new("Authorization", "Bearer caller"))
+            .header(RequestHeader::new("Cookie", "manual=1"))
+            .header(RequestHeader::new("X-Other", "kept"))
+            .send()
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let sent = heads
+            .recv()
+            .await
+            .ok_or("the first request was not served")?;
+        assert!(contains_header(&sent, b"authorization"));
+        assert!(contains_header(&sent, b"cookie"));
+        let followed = heads.recv().await.ok_or("the redirect was not served")?;
+        assert!(followed.starts_with(b"GET /second HTTP/1.1\r\n"));
+        assert!(!contains_header(&followed, b"authorization"));
+        assert!(!contains_header(&followed, b"cookie"));
+        assert!(contains_header(&followed, b"x-other"));
+        Ok(())
+    })
+    .await;
+    let first_cleanup = match first.as_mut() {
+        Some(peer) => peer.shutdown().await,
+        None => Ok(()),
+    };
+    let second_cleanup = match second.as_mut() {
+        Some(peer) => peer.shutdown().await,
+        None => Ok(()),
+    };
+    finish_with_cleanup(primary, finish_with_cleanup(first_cleanup, second_cleanup))
+}
+
+#[tokio::test]
+async fn a_default_client_stops_after_ten_redirects_and_none_follows_nothing() -> TestResult<()> {
+    let mut server = None;
+    let primary = bounded(async {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = listener.local_addr()?;
+        let (heads_tx, mut heads) = tokio::sync::mpsc::unbounded_channel();
+        let routes = move |path: &str| (path == "/loop").then(|| "/loop".to_owned());
+        server = Some(HopServer::spawn(listener, heads_tx, routes));
+        let url = format!("http://{address}/loop");
+        let client = Client::builder(ClientProfile::new(tls_support::tls_settings())).build()?;
+
+        let error = client
+            .get(&url)?
+            .protocol(HttpProtocol::Http1)
+            .send()
+            .await
+            .err()
+            .ok_or("an endless redirect succeeded")?;
+        assert_eq!(error.kind(), RequestErrorKind::Redirect);
+        let mut served = 0;
+        while heads.try_recv().is_ok() {
+            served += 1;
+        }
+        assert_eq!(served, 11);
+
+        let response = client
+            .get(&url)?
+            .protocol(HttpProtocol::Http1)
+            .redirect_policy(RedirectPolicy::none())
+            .send()
+            .await?;
+        assert_eq!(response.status(), StatusCode::FOUND);
+        Ok(())
+    })
+    .await;
+    let cleanup = match server.as_mut() {
+        Some(peer) => peer.shutdown().await,
+        None => Ok(()),
+    };
+    finish_with_cleanup(primary, cleanup)
+}
+
+#[tokio::test]
 async fn redirect_to_plaintext_preserves_exact_http2_and_the_attempt_budget() -> TestResult<()> {
     let mut secure = None;
     let mut plain = None;

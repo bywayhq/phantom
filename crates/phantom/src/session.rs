@@ -180,7 +180,7 @@ impl Default for ClientOptions {
         Self {
             content_decoding: ContentDecoding::automatic(),
             response_body_limit: crate::DEFAULT_RESPONSE_BODY_LIMIT,
-            redirect_policy: RedirectPolicy::none(),
+            redirect_policy: RedirectPolicy::default(),
             retry_policy: RetryPolicy::none(),
             request_timeouts: RequestTimeouts::default(),
             max_retained_http1_connections: DEFAULT_MAX_RETAINED_HTTP1_CONNECTIONS,
