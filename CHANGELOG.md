@@ -15,8 +15,8 @@
 
 - HTTP/2 and HTTP/3 requests and extended CONNECT WebSocket openings now
   accept capitalised field names, such as `Accept`, and send them in
-  lowercase at the same position. Requests that were accepted before are
-  sent unchanged. `RequestBuilder::header` also takes a `(name, value)` pair,
+  lowercase at the same position. This applies to the Python, Node and Go
+  bindings too. Requests that were accepted before are sent unchanged. `RequestBuilder::header` also takes a `(name, value)` pair,
   and `RequestBuilder::bearer_auth` and `basic_auth` add `authorization`
   fields.
 

@@ -298,6 +298,8 @@ pub fn phantom_net::request::RequestHeader::sensitive(self) -> Self
 pub fn phantom_net::request::RequestHeader::value(&self) -> &[u8]
 impl core::fmt::Debug for phantom_net::request::RequestHeader
 pub fn phantom_net::request::RequestHeader::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<N: core::convert::Into<alloc::boxed::Box<str>>, V: core::convert::AsRef<[u8]>> core::convert::From<(N, V)> for phantom_net::request::RequestHeader
+pub fn phantom_net::request::RequestHeader::from((N, V)) -> Self
 pub struct phantom_net::request::RequestTrailerName
 impl phantom_net::request::RequestTrailerName
 pub fn phantom_net::request::RequestTrailerName::name(&self) -> &str

@@ -39,6 +39,9 @@ settings and page-load headers once for the client. Choose another
 for fetches or uploads. Reuse the client across requests to reuse connections
 and session state.
 
+By default a client decodes the compressed codings its headers advertise,
+follows up to ten redirects, and reads at most 16 MiB of a response body.
+
 `chrome-159-windows` always means the same recipe. To follow the newest one
 instead, call `phantom::profile::catalog::latest` with a browser and platform.
 Upgrading Phantom can then change the fingerprint your client sends.

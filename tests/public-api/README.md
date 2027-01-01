@@ -31,8 +31,8 @@ inventory uses the Windows name: it was generated on macOS and
 
 | Package | All-feature lines | Interface |
 | --- | ---: | --- |
-| `phantom-http` | 1,654 | Application client, ordered requests, responses, state, custom profile authoring |
-| `phantom-net` | 478 | The types `phantom-http` re-exports |
+| `phantom-http` | 1,666 | Application client, ordered requests, responses, state, custom profile authoring |
+| `phantom-net` | 480 | The types `phantom-http` re-exports |
 | `phantom-profile` | 1,232 | Browser recipes and typed settings |
 | `phantom-quic-btls` | 306 | Quinn crypto provider, handshake state, ticket transfer, typed errors |
 | `phantom-testkit` | 389 | Wire inspection and loopback test tools |
