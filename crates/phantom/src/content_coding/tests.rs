@@ -67,7 +67,18 @@ fn decode_chunks(
     chunks: impl IntoIterator<Item = Vec<u8>>,
     maximum: u64,
 ) -> Result<Decoded, RequestError> {
-    let mut decoder = ContentDecoder::new(codings, maximum, HttpProtocol::Http1)?;
+    let decoder = ContentDecoder::new(codings, maximum, HttpProtocol::Http1)?;
+    decode_with(decoder, chunks)
+}
+
+fn drive(decoder: ContentDecoder, chunks: &[Vec<u8>]) -> Result<Vec<u8>, RequestError> {
+    decode_with(decoder, chunks.to_vec()).map(|decoded| decoded.data)
+}
+
+fn decode_with(
+    mut decoder: ContentDecoder,
+    chunks: impl IntoIterator<Item = Vec<u8>>,
+) -> Result<Decoded, RequestError> {
     let mut chunks = chunks.into_iter();
     let mut decoded = Decoded {
         data: Vec::new(),
@@ -308,6 +319,40 @@ fn gzip_rejects_bytes_after_the_first_member() -> TestResult {
         decoding_error_kind(decode(&[ContentCoding::Gzip], &encoded)),
         Some(RequestErrorKind::ContentDecoding)
     );
+    Ok(())
+}
+
+/// Chromium's `GzipSourceStream` ignores everything after the first member.
+#[test]
+fn automatic_decoding_discards_bytes_after_a_gzip_member_or_deflate_stream() -> TestResult {
+    let mut members = gzip(b"first")?;
+    members.extend(gzip(b"second")?);
+    let mut padded = gzip(b"first")?;
+    padded.extend([0; 16]);
+    let mut zlib_padded = zlib(b"first")?;
+    zlib_padded.extend(b"junk");
+    for (coding, encoded) in [
+        ("gzip", &members),
+        ("gzip", &padded),
+        ("deflate", &zlib_padded),
+    ] {
+        for chunks in [vec![encoded.clone()], single_bytes(encoded)] {
+            let mut headers = HeaderMap::new();
+            headers.insert("content-encoding", HeaderValue::from_static(coding));
+            let ContentDecodingPlan::Decode(decoder, _) = plan(
+                ContentDecoding::automatic(),
+                accept(&[coding]).map_err(|message| message.to_owned())?,
+                &Method::GET,
+                StatusCode::OK,
+                &headers,
+                false,
+                HttpProtocol::Http1,
+            ) else {
+                return Err("the coding was not decoded".into());
+            };
+            assert_eq!(drive(decoder, &chunks)?, b"first", "{coding}");
+        }
+    }
     Ok(())
 }
 
@@ -575,7 +620,7 @@ fn plan_passes_through_bodyless_and_disabled_responses() -> TestResult {
         (enabled, Method::GET, StatusCode::OK, true),
     ] {
         let decision = plan(
-            (policy, 1 << 24),
+            policy,
             advertised,
             &method,
             status,
@@ -596,7 +641,7 @@ fn plan_rejects_unadvertised_coding() -> TestResult {
         "gzip",
     )])?;
     let decision = plan(
-        (ContentDecoding::advertised(1), 1 << 24),
+        ContentDecoding::advertised(1),
         advertised,
         &Method::GET,
         StatusCode::OK,

@@ -445,6 +445,39 @@ async fn default_decoded_bytes_are_capped_at_the_response_body_limit() -> TestRe
 }
 
 #[tokio::test]
+async fn the_default_limit_does_not_cap_streaming_or_explicit_collection_of_coded_bodies()
+-> TestResult<()> {
+    bounded(async {
+        // Larger decoded than the default 16 MiB reading limit.
+        let data = vec![b'x'; phantom::DEFAULT_RESPONSE_BODY_LIMIT + (4 << 20)];
+        let encoded = gzip(&data)?;
+
+        let (_, response) =
+            default_exchange(plaintext_client()?, http1_response("gzip", &encoded)).await?;
+        let collected = response.into_body().collect_with_limit(data.len()).await?;
+        assert_eq!(collected.len(), data.len());
+
+        let (_, response) =
+            default_exchange(plaintext_client()?, http1_response("gzip", &encoded)).await?;
+        let mut body = response.into_body();
+        let mut streamed = 0;
+        while let Some(frame) = body.frame().await {
+            if let Ok(frame) = frame?.into_data() {
+                streamed += frame.len();
+            }
+        }
+        assert_eq!(streamed, data.len());
+
+        let (_, response) =
+            default_exchange(plaintext_client()?, http1_response("gzip", &encoded)).await?;
+        let error = response.bytes().await.err().ok_or("limit ignored")?;
+        assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
 async fn template_protocol_lists_that_differ_each_decode_their_own_coding() -> TestResult<()> {
     bounded(async {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;

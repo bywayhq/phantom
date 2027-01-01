@@ -83,7 +83,7 @@ impl ContentCoding {
 ///
 /// | Policy | Decoded bytes | Unadvertised or unknown coding |
 /// | --- | --- | --- |
-/// | [`Self::automatic`] (default) | Up to the response body limit | Body returned as received |
+/// | [`Self::automatic`] (default) | No cap of its own | Body returned as received |
 /// | [`Self::advertised`] | Up to the given cap | Body fails |
 /// | [`Self::none`] | Not decoded | Body returned as received |
 ///
@@ -119,18 +119,22 @@ enum Mode {
 }
 
 impl ContentDecoding {
-    /// Decodes advertised codings, up to the response body limit. This is the
-    /// default.
+    /// Decodes advertised codings. This is the default.
     ///
-    /// The cap on decoded bytes is the request's response body limit, so it
-    /// also bounds streaming reads of a coded body. Raise it with
-    /// [`RequestBuilder::response_body_limit`](crate::RequestBuilder::response_body_limit).
+    /// Decoding has no total size cap of its own, so a streaming read or
+    /// [`ResponseBody::collect_with_limit`](crate::ResponseBody::collect_with_limit)
+    /// is bounded by what you keep or pass to it. The
+    /// [`ResponseExt`](crate::ResponseExt) reading methods apply the response
+    /// body limit to the decoded bytes. Each decoding step produces a bounded
+    /// frame.
     ///
     /// A response whose `Content-Encoding` is malformed, unknown or not
     /// advertised by the request, and a `206 Partial Content` response, are
     /// returned as received;
     /// [`ResponseInfo::decoded_content_codings`](crate::ResponseInfo::decoded_content_codings)
     /// is then empty. Malformed data in an advertised coding fails the body.
+    /// Bytes after the end of a gzip or deflate stream, including further
+    /// gzip members, are discarded, as Chromium's `GzipSourceStream` does.
     #[must_use]
     pub const fn automatic() -> Self {
         Self {
@@ -208,7 +212,7 @@ pub(crate) enum ContentDecodingPlan {
 ///
 /// Bodyless responses are never validated or decoded.
 pub(crate) fn plan(
-    (policy, body_limit): (ContentDecoding, usize),
+    policy: ContentDecoding,
     advertised: AdvertisedContentCodings,
     method: &Method,
     status: StatusCode,
@@ -222,7 +226,9 @@ pub(crate) fn plan(
         Mode::Automatic if status == StatusCode::PARTIAL_CONTENT => {
             return ContentDecodingPlan::Passthrough;
         }
-        Mode::Automatic => u64::try_from(body_limit).unwrap_or(u64::MAX),
+        // Streaming reads have no total cap. Reading methods apply the
+        // response body limit as they collect.
+        Mode::Automatic => u64::MAX,
         Mode::Advertised(maximum) => maximum,
     };
     if method == Method::HEAD
@@ -258,7 +264,9 @@ pub(crate) fn plan(
     }
     match ContentDecoder::new(&codings, maximum_decoded_bytes, protocol) {
         Ok(mut decoder) => {
-            decoder.capped_by_body_limit = !policy.is_strict();
+            if !policy.is_strict() {
+                decoder.ignore_trailing_bytes();
+            }
             ContentDecodingPlan::Decode(decoder, codings.into_boxed_slice())
         }
         Err(error) => ContentDecodingPlan::Reject(error),
@@ -288,8 +296,6 @@ pub(crate) struct ContentDecoder {
     wire_ended: bool,
     decoded_bytes: u64,
     maximum_decoded_bytes: u64,
-    /// Exceeding the cap is then the response body limit's failure.
-    capped_by_body_limit: bool,
 }
 
 impl ContentDecoder {
@@ -313,8 +319,19 @@ impl ContentDecoder {
             wire_ended: false,
             decoded_bytes: 0,
             maximum_decoded_bytes,
-            capped_by_body_limit: false,
         })
+    }
+
+    /// Discards bytes after the end of a gzip member or deflate stream, as
+    /// browsers do, instead of failing.
+    fn ignore_trailing_bytes(&mut self) {
+        for stage in &mut self.stages {
+            match stage {
+                Stage::Gzip(decoder) => decoder.ignore_trailing_bytes(),
+                Stage::Deflate(decoder) => decoder.ignore_trailing_bytes(),
+                Stage::Brotli(_) | Stage::Zstd(_) => {}
+            }
+        }
     }
 
     /// Sets a wire frame on a new decoder or after [`Pump::NeedInput`].
@@ -373,11 +390,7 @@ impl ContentDecoder {
                 .decoded_bytes
                 .saturating_add(u64::try_from(written).unwrap_or(u64::MAX));
             if self.decoded_bytes > self.maximum_decoded_bytes {
-                return Err(if self.capped_by_body_limit {
-                    RequestError::response_body_limit()
-                } else {
-                    RequestError::decoded_body_limit(self.protocol)
-                });
+                return Err(RequestError::decoded_body_limit(self.protocol));
             }
             output.truncate(written);
             return Ok(Pump::Data(output.freeze()));

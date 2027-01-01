@@ -202,7 +202,8 @@ Response bodies are decoded by default. When the request advertises `gzip`,
 `deflate`, `br` or `zstd` with `Accept-Encoding`, as browser templates do, and
 the response uses one, the reading methods return the decoded bytes. Phantom
 never adds or changes `Accept-Encoding`. A coding the request did not advertise
-is returned as received. Decoded bytes count against the response body limit.
+is returned as received. The reading methods count decoded bytes against the
+response body limit; streaming reads have no total cap.
 
 Use [`ContentDecoding::none`](crate::ContentDecoding::none) for the wire bytes,
 on [`ClientBuilder::content_decoding`](crate::ClientBuilder::content_decoding)

@@ -45,8 +45,10 @@
 
 - Breaking: response bodies are now decoded by default. When a request's
   `Accept-Encoding` advertises the response's `gzip`, `deflate`, `br` or
-  `zstd` coding, the body is decoded, up to the response body limit; other
-  codings are returned as received. Request bytes are unchanged. The new
+  `zstd` coding, the body is decoded; other codings are returned as received,
+  and bytes after a gzip or deflate stream are discarded, as browsers do. The
+  response body limit applies to `ResponseExt` reads, not to streaming reads
+  or `collect_with_limit`. Request bytes are unchanged. The new
   `ContentDecoding::automatic` is the default, and
   `ClientBuilder::content_decoding` sets the client's policy. A request
   template whose protocol lists carry different `Accept-Encoding` values no

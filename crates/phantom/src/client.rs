@@ -1432,7 +1432,7 @@ impl ClientBuilder {
     ///
     /// The default is [`ContentDecoding::automatic`](crate::ContentDecoding::automatic):
     /// bodies coded as the request's `Accept-Encoding` advertises are
-    /// decoded, up to the response body limit.
+    /// decoded.
     /// [`ContentDecoding::none`](crate::ContentDecoding::none) returns wire
     /// bodies. The request bytes are the same either way. One request can
     /// replace the policy with [`RequestBuilder::content_decoding`].

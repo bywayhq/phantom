@@ -18,6 +18,7 @@ pub(super) struct GzipDecoder {
     header_crc: Crc,
     body_crc: Crc,
     seen_input: bool,
+    ignores_trailing_bytes: bool,
 }
 
 enum GzipState {
@@ -57,7 +58,12 @@ impl GzipDecoder {
             header_crc: Crc::new(),
             body_crc: Crc::new(),
             seen_input: false,
+            ignores_trailing_bytes: false,
         }
+    }
+
+    pub(super) fn ignore_trailing_bytes(&mut self) {
+        self.ignores_trailing_bytes = true;
     }
 
     pub(super) fn decode(&mut self, input: &[u8], output: &mut [u8]) -> Result<Step, StageError> {
@@ -83,6 +89,9 @@ impl GzipDecoder {
                         bytes: [0; FOOTER_BYTES],
                         length: 0,
                     };
+                }
+                GzipState::Done if self.ignores_trailing_bytes => {
+                    return Ok(Step::new(input.len(), produced));
                 }
                 GzipState::Done => {
                     trailing_input(input.len() - consumed).map_err(|_| {

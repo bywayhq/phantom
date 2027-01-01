@@ -84,11 +84,7 @@ async fn prepare(arguments: &ArgMatches) -> Result<(Client, RequestBuilder)> {
         "negotiated" => None,
         _ => return Err(CliError::invalid("unsupported protocol")),
     };
-    // The body streams to the output, so no size cap applies to it.
-    let mut request = client
-        .request(method, url)
-        .map_err(CliError::operation)?
-        .response_body_limit(usize::MAX);
+    let mut request = client.request(method, url).map_err(CliError::operation)?;
     if arguments.get_flag("no-redirect") {
         request = request.redirect_policy(RedirectPolicy::none());
     }

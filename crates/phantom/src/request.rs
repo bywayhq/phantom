@@ -1597,9 +1597,6 @@ impl RequestBuilder {
         let content_decoding = self
             .content_decoding
             .unwrap_or(self.client.state.content_decoding);
-        let body_limit = self
-            .response_body_limit
-            .unwrap_or(self.client.state.response_body_limit);
         if let Some(template) = &self.request.template {
             let route = self.selected_route();
             let scope = template::ProtocolScope {
@@ -1700,12 +1697,8 @@ impl RequestBuilder {
                 &request_headers,
                 route.forwards(&request.uri),
             )?;
-            let decoding = FinalDecoding::new(
-                content_decoding,
-                body_limit,
-                advertised.for_url(&request.url),
-                &method,
-            );
+            let decoding =
+                FinalDecoding::new(content_decoding, advertised.for_url(&request.url), &method);
             let outcome = send_once(
                 &client,
                 &request,
@@ -1869,7 +1862,6 @@ impl RequestBuilder {
                     }
                     let decoded_content_codings = FinalDecoding::new(
                         content_decoding,
-                        body_limit,
                         advertised.for_url(&resolved.url),
                         redirect.method(),
                     )
@@ -2050,7 +2042,6 @@ fn advertised_codings(
 /// Content-decoding inputs for the response `send` returns.
 struct FinalDecoding {
     policy: ContentDecoding,
-    body_limit: usize,
     advertised: [AdvertisedContentCodings; 3],
     method: Method,
 }
@@ -2058,13 +2049,11 @@ struct FinalDecoding {
 impl FinalDecoding {
     fn new(
         policy: ContentDecoding,
-        body_limit: usize,
         advertised: [AdvertisedContentCodings; 3],
         method: &Method,
     ) -> Self {
         Self {
             policy,
-            body_limit,
             advertised,
             method: method.clone(),
         }
@@ -2082,7 +2071,7 @@ impl FinalDecoding {
             HttpProtocol::Http3 => http3,
         };
         match content_coding::plan(
-            (self.policy, self.body_limit),
+            self.policy,
             advertised,
             &self.method,
             response.status(),
