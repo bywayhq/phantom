@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Breaking: `RequestBuilder::json` and `form` no longer take a byte limit.
+  They encode up to `DEFAULT_REQUEST_BODY_LIMIT`, 16 MiB. `prepared_body` and
+  `multipart_body` now send the body's `Content-Type` after your headers when
+  no template slot or header places it, instead of failing.
+  Migrate: replace `json(&value, n)` with `json(&value)` and `form(pairs, n)`
+  with `form(pairs)`. For another limit, encode with
+  `PreparedRequestBody::json` or `form` and pass it to `prepared_body`.
+- Add `RequestBuilder::multipart` and `Client::multipart_boundary`, which draw
+  a boundary in the format of the client's browser: Chromium and WebKit
+  `----WebKitFormBoundary`, Firefox `----geckoformboundary`, OkHttp a UUID.
+  A custom or imported profile names no browser, so supply the boundary.
+
 - Breaking: a client now follows up to ten redirects by default, and
   `RedirectPolicy::default()` means the same. Cross-origin hops drop
   `Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`; other

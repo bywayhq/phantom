@@ -101,6 +101,7 @@ async fn multipart_requires_content_type_placement_before_connecting() -> TestRe
             .request(Method::POST, &url)?
             .protocol(HttpProtocol::Http1)
             .multipart_body(body)
+            .require_declared_content_type()
             .send()
             .await
             .err()

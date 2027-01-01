@@ -20,6 +20,8 @@ pub(crate) struct RequestDefaults {
     /// The profile's template, validated once when the client is built.
     pub(crate) request_template: Option<PreparedRequestTemplate>,
     pub(super) request_contexts: Option<Arc<RequestContexts>>,
+    /// The catalog browser's boundary format, if the profile names one.
+    pub(crate) boundary_format: Option<crate::multipart_boundary::BoundaryFormat>,
     /// Profile position of caller and jar `Cookie` fields.
     pub(crate) cookie_placement: CookiePlacement,
     pub(super) route: Option<Route>,

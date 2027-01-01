@@ -78,8 +78,8 @@ pub use redirect::{
 };
 pub use request::{PreparedRequestTemplate, RequestBuilder};
 pub use request_body::{
-    MultipartPart, MultipartStreamError, PreparedBodyError, PreparedBodyErrorKind,
-    PreparedRequestBody, StreamingMultipartBody, StreamingMultipartPart,
+    DEFAULT_REQUEST_BODY_LIMIT, MultipartPart, MultipartStreamError, PreparedBodyError,
+    PreparedBodyErrorKind, PreparedRequestBody, StreamingMultipartBody, StreamingMultipartPart,
 };
 pub use request_hook::{
     AsyncRequestHooks, RequestErrorHookContext, RequestErrorHookFailure, RequestHookContext,
@@ -155,6 +155,7 @@ mod environment_proxy;
 mod error;
 mod header_hook;
 mod link;
+mod multipart_boundary;
 mod raw_request;
 mod redirect;
 mod request;

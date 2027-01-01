@@ -229,6 +229,47 @@ impl Client {
         self.inner.transport.key_log.as_deref()
     }
 
+    /// Draws a fresh `multipart/form-data` boundary in the format of this
+    /// client's browser.
+    ///
+    /// [`RequestBuilder::multipart`] draws one itself. Use this to build a
+    /// [`StreamingMultipartBody`](crate::StreamingMultipartBody) or a
+    /// [`PreparedRequestBody`](crate::PreparedRequestBody) with your own
+    /// limit.
+    ///
+    /// Chrome, Edge, Brave, Opera and Safari recipes give
+    /// `----WebKitFormBoundary` and 16 characters, Firefox recipes
+    /// `----geckoformboundary` and hexadecimal digits, and the OkHttp recipe
+    /// a random UUID.
+    ///
+    /// ```
+    /// use phantom::Client;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = Client::browser("chrome-159-windows")?.build()?;
+    /// assert!(client.multipart_boundary()?.starts_with("----WebKitFormBoundary"));
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns
+    /// [`UnknownBoundaryFormat`](crate::PreparedBodyErrorKind::UnknownBoundaryFormat)
+    /// when the profile does not come from a catalog recipe, as a custom or
+    /// imported profile, and [`Random`](crate::PreparedBodyErrorKind::Random)
+    /// when no random bytes are available.
+    pub fn multipart_boundary(&self) -> Result<String, crate::PreparedBodyError> {
+        use crate::{PreparedBodyError, PreparedBodyErrorKind};
+
+        self.inner
+            .defaults
+            .boundary_format
+            .ok_or_else(|| PreparedBodyError::new(PreparedBodyErrorKind::UnknownBoundaryFormat))?
+            .generate(btls::rand::rand_bytes)
+            .map_err(|_| PreparedBodyError::new(PreparedBodyErrorKind::Random))
+    }
+
     /// Imports one complete HTTP/1.1 request into the ordinary request builder.
     ///
     /// Supply an absolute HTTP(S) destination. Its path and query must match
@@ -2379,6 +2420,15 @@ impl ClientBuilder {
                 client_hints,
                 request_template,
                 request_contexts: RequestContexts::from_profile(&self.profile).map(Arc::new),
+                boundary_format: self
+                    .profile
+                    .request_context_profile()
+                    .and_then(|id| phantom_profile::catalog::profile(id.as_str()).ok())
+                    .and_then(|definition| {
+                        crate::multipart_boundary::BoundaryFormat::of(
+                            definition.metadata().browser(),
+                        )
+                    }),
                 cookie_placement: self.profile.cookie_placement().clone(),
                 route: self.route,
                 environment_proxies: self.environment_proxies,

@@ -270,6 +270,7 @@ async fn prepared_body_rejects_literal_conflicting_and_duplicate_content_types_b
             }
             let error = request
                 .prepared_body(body)
+                .require_declared_content_type()
                 .send()
                 .await
                 .err()

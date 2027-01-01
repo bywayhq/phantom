@@ -42,7 +42,7 @@ apply; this imports a request rather than replaying its original wire bytes.
 ## Send a body
 
 Use [`Client::request`](crate::Client::request) to select a method other than GET.
-The form helper encodes ordered pairs within your byte limit:
+The form helper encodes ordered pairs:
 
 ```no_run
 # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
@@ -50,7 +50,7 @@ use phantom::{Method, ResponseExt};
 
 let response = client
     .request(Method::POST, "https://example.com/messages")?
-    .form([("name", "Ada"), ("topic", "Rust")], 4096)?
+    .form([("name", "Ada"), ("topic", "Rust")])?
     .send()
     .await?;
 let response = response.bytes().await?;
@@ -62,15 +62,44 @@ println!("{}", response.status());
 With the `json` feature, use [`RequestBuilder::json`](crate::RequestBuilder::json)
 for values implementing `serde::Serialize`. Both helpers supply `Content-Type`
 in the template's slot, or after existing caller headers when there is no slot.
-An existing content type must match. Use [`PreparedRequestBody`](crate::PreparedRequestBody)
-when preparing reusable bodies separately or choosing the header position yourself.
+An existing content type must match.
+
+[`RequestBuilder::multipart`](crate::RequestBuilder::multipart) encodes form
+parts. It draws a boundary in the format of the client's browser, so it needs a
+profile from the catalog:
+
+```no_run
+# async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
+use phantom::{Method, MultipartPart};
+
+let response = client
+    .request(Method::POST, "https://example.com/upload")?
+    .multipart([
+        MultipartPart::text("label", "report")?,
+        MultipartPart::bytes("file", b"a,b\n1,2\n")?.with_filename("report.csv")?,
+    ])?
+    .send()
+    .await?;
+println!("{}", response.status());
+# Ok(())
+# }
+```
+
+These three helpers limit the encoded body to 16 MiB
+([`DEFAULT_REQUEST_BODY_LIMIT`](crate::DEFAULT_REQUEST_BODY_LIMIT)). For a
+larger body or your own boundary, use
+[`PreparedRequestBody`](crate::PreparedRequestBody) with your limit and
+[`prepared_body`](crate::RequestBuilder::prepared_body), which also sends the
+content type.
 
 For existing bytes, use [`RequestBuilder::body`](crate::RequestBuilder::body) and
 set their content type yourself. To upload files without collecting them, use
 [`StreamingMultipartBody`](crate::StreamingMultipartBody) and
 [`RequestBuilder::multipart_body`](crate::RequestBuilder::multipart_body).
-Supply a boundary and an encoded-byte limit. The body streams readers in order
-and cannot be resent. For other streaming bodies, use
+Supply a boundary, such as one from
+[`Client::multipart_boundary`](crate::Client::multipart_boundary), and an
+encoded-byte limit. The body streams readers in order and cannot be resent.
+For other streaming bodies, use
 [`RequestBuilder::streaming_body`](crate::RequestBuilder::streaming_body).
 
 ## Check the status
@@ -149,7 +178,7 @@ use phantom::{Method, ResponseExt};
 
 let response = client
     .request(Method::POST, "https://example.com/names")?
-    .json(&["Ada", "Grace"], 4096)?
+    .json(&["Ada", "Grace"])?
     .send().await?;
 let response = response.error_for_status()?.json::<Vec<String>>().await?;
 println!("{} names", response.body().len());

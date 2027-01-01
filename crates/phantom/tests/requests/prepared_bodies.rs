@@ -82,6 +82,7 @@ async fn prepared_body_requires_placement_before_any_connection() -> TestResult 
             )?
             .protocol(HttpProtocol::Http1)
             .prepared_body(PreparedRequestBody::form([("a", "b")], 128)?)
+            .require_declared_content_type()
             .send()
             .await
             .err()
@@ -111,6 +112,7 @@ async fn prepared_body_checks_enabled_http2_fallback_before_connecting() -> Test
             .template(&template(false, true)?)
             .retry_policy(RetryPolicy::none().with_http2_fallback(true))
             .prepared_body(PreparedRequestBody::form([("a", "b")], 128)?)
+            .require_declared_content_type()
             .send()
             .await
             .err()

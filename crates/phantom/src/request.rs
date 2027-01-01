@@ -80,6 +80,7 @@ pub struct RequestBuilder {
     trailers: Vec<RequestHeader>,
     body: RequestBodySource,
     prepared_content_type: Option<Box<str>>,
+    require_declared_content_type: bool,
     filled_slots: Vec<Box<str>>,
     header_hooks: Vec<crate::header_hook::HeaderHook>,
     request_hooks: Option<crate::request_hook::SharedRequestHooks>,
@@ -168,6 +169,7 @@ impl RequestBuilder {
             trailers: Vec::new(),
             body: RequestBodySource::Absent,
             prepared_content_type: None,
+            require_declared_content_type: false,
             filled_slots: Vec::new(),
             header_hooks: Vec::new(),
             request_hooks: None,
@@ -628,15 +630,17 @@ impl RequestBuilder {
 
     /// Encodes a replayable JSON body and supplies its `Content-Type` header.
     ///
-    /// `maximum_bytes` bounds the encoded body. An existing content type must
-    /// match `application/json`; duplicates and conflicts fail before sending.
+    /// The encoded body is limited to
+    /// [`DEFAULT_REQUEST_BODY_LIMIT`](crate::DEFAULT_REQUEST_BODY_LIMIT). An
+    /// existing content type must match `application/json`; duplicates and
+    /// conflicts fail before sending.
     /// Template slots retain their configured position. Without a slot, the
     /// header follows caller headers already added to this builder.
     ///
     /// ```no_run
     /// # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
     /// let response = client.request(phantom::Method::POST, "https://example.com/messages")?
-    ///     .json(&serde_json::json!({"message": "hello"}), 4096)?
+    ///     .json(&serde_json::json!({"message": "hello"}))?
     ///     .send().await?;
     /// # drop(response);
     /// # Ok(())
@@ -650,16 +654,16 @@ impl RequestBuilder {
     pub fn json<T: serde::Serialize + ?Sized>(
         self,
         value: &T,
-        maximum_bytes: usize,
     ) -> Result<Self, crate::PreparedBodyError> {
-        let body = crate::PreparedRequestBody::json(value, maximum_bytes)?;
+        let body = crate::PreparedRequestBody::json(value, crate::DEFAULT_REQUEST_BODY_LIMIT)?;
         Ok(self.encoded_body(body))
     }
 
     /// Encodes ordered form pairs and supplies their `Content-Type` header.
     ///
-    /// Duplicate names retain their order. `maximum_bytes` bounds the encoded
-    /// body. The content type is `application/x-www-form-urlencoded;charset=UTF-8`.
+    /// Duplicate names retain their order. The encoded body is limited to
+    /// [`DEFAULT_REQUEST_BODY_LIMIT`](crate::DEFAULT_REQUEST_BODY_LIMIT). The
+    /// content type is `application/x-www-form-urlencoded;charset=UTF-8`.
     /// An existing content type must match; duplicates and conflicts fail before
     /// sending. Template slots keep their position; otherwise the header follows
     /// caller headers already added to this builder.
@@ -667,7 +671,7 @@ impl RequestBuilder {
     /// ```no_run
     /// # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
     /// let response = client.request(phantom::Method::POST, "https://example.com/submit")?
-    ///     .form([("tag", "first"), ("tag", "last")], 4096)?
+    ///     .form([("tag", "first"), ("tag", "last")])?
     ///     .send().await?;
     /// # drop(response);
     /// # Ok(())
@@ -677,17 +681,56 @@ impl RequestBuilder {
     /// # Errors
     ///
     /// Returns [`crate::PreparedBodyError`] if encoding exceeds the limit.
-    pub fn form<I, K, V>(
-        self,
-        pairs: I,
-        maximum_bytes: usize,
-    ) -> Result<Self, crate::PreparedBodyError>
+    pub fn form<I, K, V>(self, pairs: I) -> Result<Self, crate::PreparedBodyError>
     where
         I: IntoIterator<Item = (K, V)>,
         K: AsRef<str>,
         V: AsRef<str>,
     {
-        let body = crate::PreparedRequestBody::form(pairs, maximum_bytes)?;
+        let body = crate::PreparedRequestBody::form(pairs, crate::DEFAULT_REQUEST_BODY_LIMIT)?;
+        Ok(self.encoded_body(body))
+    }
+
+    /// Encodes ordered multipart parts, with a boundary in the format of the
+    /// client's browser, and supplies their `Content-Type` header.
+    ///
+    /// The encoded body is limited to
+    /// [`DEFAULT_REQUEST_BODY_LIMIT`](crate::DEFAULT_REQUEST_BODY_LIMIT). To
+    /// choose the boundary or the limit, use
+    /// [`PreparedRequestBody::multipart`](crate::PreparedRequestBody::multipart)
+    /// with [`Self::prepared_body`].
+    ///
+    /// ```no_run
+    /// # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
+    /// use phantom::MultipartPart;
+    ///
+    /// let parts = [
+    ///     MultipartPart::text("label", "upload")?,
+    ///     MultipartPart::bytes("file", b"file bytes")?.with_filename("upload.bin")?,
+    /// ];
+    /// let response = client.request(phantom::Method::POST, "https://example.com/upload")?
+    ///     .multipart(parts)?
+    ///     .send().await?;
+    /// # drop(response);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of
+    /// [`Client::multipart_boundary`](crate::Client::multipart_boundary) and
+    /// [`PreparedRequestBody::multipart`](crate::PreparedRequestBody::multipart).
+    pub fn multipart<'a, I>(self, parts: I) -> Result<Self, crate::PreparedBodyError>
+    where
+        I: IntoIterator<Item = crate::MultipartPart<'a>>,
+    {
+        let boundary = self.client.multipart_boundary()?;
+        let body = crate::PreparedRequestBody::multipart(
+            &boundary,
+            parts,
+            crate::DEFAULT_REQUEST_BODY_LIMIT,
+        )?;
         Ok(self.encoded_body(body))
     }
 
@@ -706,10 +749,11 @@ impl RequestBuilder {
     /// Sets bounded, replayable bytes with an exact content type.
     ///
     /// At send time, a declared `Content-Type` caller slot receives the value.
-    /// Without that slot, supply one matching header in your chosen position.
-    /// Existing headers keep their order. Missing placement, duplicates, or
-    /// a different value fail with [`crate::RequestErrorKind::InvalidHeader`]
-    /// before I/O. Later body setters replace both bytes and this requirement.
+    /// Without that slot, and without a `Content-Type` header of your own, the
+    /// header follows your other headers. Existing headers keep their order.
+    /// Duplicates or a different value fail with
+    /// [`crate::RequestErrorKind::InvalidHeader`] before I/O. Later body
+    /// setters replace both bytes and content type.
     pub fn prepared_body(mut self, body: crate::PreparedRequestBody) -> Self {
         let (bytes, content_type) = body.into_parts();
         self.body = RequestBodySource::Bytes(bytes);
@@ -720,7 +764,9 @@ impl RequestBuilder {
 
     /// Streams multipart fields and files with ordered content-type placement.
     ///
-    /// Uses the same caller-slot or matching-header rules as [`Self::prepared_body`].
+    /// Places the content type as [`Self::prepared_body`] does. Draw a browser
+    /// format boundary with
+    /// [`Client::multipart_boundary`](crate::Client::multipart_boundary).
     /// The body is one-shot. A required resend fails before starting another attempt.
     ///
     /// ```no_run
@@ -741,6 +787,16 @@ impl RequestBuilder {
         self.prepared_content_type = Some(body.content_type().into());
         self.body = RequestBodySource::Streaming(Some(RequestBody::streaming(body)));
         self.body_declares_alt_used_trailer = false;
+        self
+    }
+
+    /// Fails a prepared or multipart body that has no declared `Content-Type`
+    /// slot or matching header, instead of appending the header.
+    ///
+    /// The language bindings use this to keep their documented behavior.
+    #[doc(hidden)]
+    pub fn require_declared_content_type(mut self) -> Self {
+        self.require_declared_content_type = true;
         self
     }
 
@@ -1342,6 +1398,12 @@ impl RequestBuilder {
             }
         }
 
+        // A hook may supply the content type, but not remove one already here.
+        let content_type_before_hooks = self
+            .headers
+            .iter()
+            .any(|header| header.name().eq_ignore_ascii_case("content-type"));
+
         {
             let mut context = crate::HeaderHookContext {
                 method: &self.method,
@@ -1387,6 +1449,16 @@ impl RequestBuilder {
         }
 
         if let Some(content_type) = &self.prepared_content_type {
+            if !self.require_declared_content_type
+                && !content_type_before_hooks
+                && !self
+                    .headers
+                    .iter()
+                    .any(|header| header.name().eq_ignore_ascii_case("content-type"))
+            {
+                self.headers
+                    .push(RequestHeader::new("content-type", content_type.as_bytes()));
+            }
             let mut fields = self
                 .headers
                 .iter()
@@ -1522,6 +1594,7 @@ impl RequestBuilder {
             trailers: request_trailers,
             body,
             prepared_content_type: _,
+            require_declared_content_type: _,
             filled_slots: _,
             header_hooks: _,
             request_hooks: _,

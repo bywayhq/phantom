@@ -1843,7 +1843,9 @@ pub(super) fn execute_with_request_options(
                         }
                     })();
                     match body {
-                        Ok(Streaming::Multipart(body)) => request = request.multipart_body(body),
+                        Ok(Streaming::Multipart(body)) => {
+                            request = request.multipart_body(body).require_declared_content_type()
+                        }
                         Ok(Streaming::Single(body)) => request = request.streaming_body(body),
                         Err(error) => {
                             state.operations.remove(&id);
@@ -1852,7 +1854,7 @@ pub(super) fn execute_with_request_options(
                         }
                     }
                 } else if let Some(body) = prepared {
-                    request = request.prepared_body(body);
+                    request = request.prepared_body(body).require_declared_content_type();
                 } else if has_body {
                     request = request.body(bytes.to_vec());
                 }

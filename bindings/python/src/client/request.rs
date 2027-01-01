@@ -447,7 +447,9 @@ impl<'py> Body<'py> {
             Self::Bytes(bytes) => (request.body(bytes), PendingUpload::None),
             Self::File(path) => (request, PendingUpload::File(path)),
             Self::Prepared(body) => (
-                request.prepared_body(body.inner.clone()),
+                request
+                    .prepared_body(body.inner.clone())
+                    .require_declared_content_type(),
                 PendingUpload::None,
             ),
             Self::Producer(producer) => {
@@ -458,7 +460,9 @@ impl<'py> Body<'py> {
                 )
             }
             Self::Multipart(multipart) => (
-                request.multipart_body(multipart.inner.take_body()?),
+                request
+                    .multipart_body(multipart.inner.take_body()?)
+                    .require_declared_content_type(),
                 PendingUpload::Stream(UploadOwner::Multipart(Arc::clone(&multipart.inner))),
             ),
         })

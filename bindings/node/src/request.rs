@@ -149,7 +149,7 @@ impl Prepared {
 
         let upload = match body {
             Some(BodyInput::Prepared(body)) => {
-                builder = builder.prepared_body(body);
+                builder = builder.prepared_body(body).require_declared_content_type();
                 None
             }
             Some(BodyInput::Bytes(body)) => {
@@ -213,7 +213,9 @@ impl Prepared {
 
         if let Some(upload) = upload {
             builder = if let Some(multipart) = upload.multipart() {
-                builder.multipart_body(multipart.take_body(&upload)?)
+                builder
+                    .multipart_body(multipart.take_body(&upload)?)
+                    .require_declared_content_type()
             } else {
                 builder.streaming_body(upload.body()?)
             };
