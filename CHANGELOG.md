@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Breaking: the Chromium-family HTTP/3 recipes now write one reserved frame
+  after SETTINGS, and send one `PRIORITY_UPDATE` frame before the HEADERS of
+  a request whose `priority` field names a priority other than the default,
+  with a value such as `u=0, i`. Both follow QUICHE at the revision Chrome
+  159 pins; no retained capture records Chromium's control stream after
+  SETTINGS. Stored session tickets for these profiles no longer match.
+  `Http3Settings::reserved_frame_after_settings` is now an `Http3ReservedFrame`
+  (`Omit`, `Neqo`, `Quiche`), and `Http3PriorityUpdate` gains
+  `BeforeHeadersFromPriorityField`. A profile document keeps `false` and
+  `true` for `Omit` and `Neqo` and names `"Quiche"` for the third.
+  Migrate: replace `reserved_frame_after_settings: false` with
+  `Http3ReservedFrame::Omit` and `true` with `Http3ReservedFrame::Neqo`. For
+  the earlier Chromium bytes, set `Omit` and `Http3PriorityUpdate::Omit`.
+
 - Breaking: the Chromium-family QUIC recipes now start with 1250-byte Initial
   datagrams and an 8-byte Destination Connection ID, as the Chrome, Edge,
   Brave and Opera captures show, instead of 1200 and 20 bytes. This covers
@@ -53,7 +67,8 @@
   162 sends. `priority: u=0, i` gives the frame value `u=0,i`. A request
   without the field, or with urgency 3 and no incremental flag, sends no
   frame. Every existing catalog profile uses `Omit` and sends what it sent
-  before; only the new `firefox_162_http3_request` component, and
+  before; of the Firefox recipes, only the new `firefox_162_http3_request`
+  component, and
   `firefox::v162_http3_request()`, send the frame.
   Migrate: add `priority_update: Http3PriorityUpdate::Omit` where you build
   an `Http3RequestSettings`. A profile document may name
@@ -63,7 +78,8 @@
 
 - Update the vendored `h3` fork to `phantom-h3` 0.0.9-phantom.3,
   `phantom-h3-datagram` 0.0.3-phantom.3 and `phantom-h3-quinn`
-  0.0.12-phantom.3, which add `h3::ext::PriorityUpdate`.
+  0.0.12-phantom.3, which add `h3::ext::PriorityUpdate`, a choice to send it
+  before HEADERS, and `h3::client::ReservedFrameShape`.
 
 - Add the observed Opera 143.0.6115.8 Linux x86_64 navigation recipe,
   selector `opera-143-linux`.

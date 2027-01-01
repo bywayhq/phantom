@@ -49,7 +49,11 @@ class Http3ComponentTests(unittest.TestCase):
             "priority_update: crate::Http3PriorityUpdate::InitialFromPriorityField",
             expected,
         )
-        self.assertIn("reserved_frame_after_settings: true", expected)
+        for shape in ("Neqo", "Quiche"):
+            self.assertIn(
+                f"reserved_frame_after_settings: crate::Http3ReservedFrame::{shape}",
+                expected,
+            )
         self.assertNotIn("draw_", expected)
 
     def test_same_kind_inheritance_replaces_complete_ordered_lists(self):

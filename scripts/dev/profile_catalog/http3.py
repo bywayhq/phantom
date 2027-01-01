@@ -33,7 +33,11 @@ COMPONENT_ENUMS = {
     "cookie_crumbs": ("Http3CookieCrumbs", ("Whole", "Split")),
     "alt_used": ("Http3AltUsed", ("Omit", "Append", "ValidatedMapping")),
     "alt_used_port": ("Http3AltUsedPort", ("Explicit", "OmitDefault")),
-    "priority_update": ("Http3PriorityUpdate", ("Omit", "InitialFromPriorityField")),
+    "priority_update": (
+        "Http3PriorityUpdate",
+        ("Omit", "InitialFromPriorityField", "BeforeHeadersFromPriorityField"),
+    ),
+    "reserved_frame_after_settings": ("Http3ReservedFrame", ("Omit", "Neqo", "Quiche")),
 }
 
 

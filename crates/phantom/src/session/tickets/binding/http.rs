@@ -4,8 +4,8 @@ use phantom_profile::{
     Http2StaticNameIndex, Http2TableSizeUpdates, Http2UnindexedMatch, Http3AltSvcValidation,
     Http3AltUsed, Http3AltUsedPort, Http3ConnectionReuse, Http3CookieCrumbs,
     Http3MisdirectedRequest, Http3PriorityUpdate, Http3PseudoHeader, Http3QpackDecoderStream,
-    Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder, Http3SettingOrder,
-    SocksProxyDnsFeedback, SystemDnsTtlPolicy, TcpAddressAdvance,
+    Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder, Http3ReservedFrame,
+    Http3SettingOrder, SocksProxyDnsFeedback, SystemDnsTtlPolicy, TcpAddressAdvance,
 };
 
 use super::{PreparationError, encoding::Encoder};
@@ -526,7 +526,14 @@ pub(super) fn http3(e: &mut Encoder, value: &Http3Settings) -> Result<(), Prepar
     http3_qpack_decoder_stream(e, qpack_decoder_stream)?;
     http3_qpack_encoder_stream(e, qpack_encoder_stream)?;
     http3_qpack_stream_order(e, qpack_stream_order)?;
-    e.bool(*reserved_frame_after_settings)?;
+    // 0 and 1 are what the earlier boolean wrote, so stored tickets keep
+    // their binding.
+    e.u8(match reserved_frame_after_settings {
+        Http3ReservedFrame::Omit => 0,
+        Http3ReservedFrame::Neqo => 1,
+        Http3ReservedFrame::Quiche => 2,
+        _ => return Err(PreparationError::Unsupported("Http3ReservedFrame")),
+    })?;
     Ok(())
 }
 
@@ -554,6 +561,7 @@ pub(super) fn http3_request(
     match priority_update {
         Http3PriorityUpdate::Omit => {}
         Http3PriorityUpdate::InitialFromPriorityField => e.u8(1)?,
+        Http3PriorityUpdate::BeforeHeadersFromPriorityField => e.u8(2)?,
         _ => return Err(PreparationError::Unsupported("Http3PriorityUpdate")),
     }
     Ok(())

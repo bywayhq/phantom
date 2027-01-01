@@ -634,7 +634,10 @@ fn control_prefix_complete(bytes: &[u8], settings_len: usize) -> TestResult<bool
 /// Destination and Source Connection IDs.
 pub(super) type InitialDatagram = (usize, u32, usize, usize);
 
-pub(super) fn captured_initial_datagram(snapshot: &str, index: usize) -> TestResult<InitialDatagram> {
+pub(super) fn captured_initial_datagram(
+    snapshot: &str,
+    index: usize,
+) -> TestResult<InitialDatagram> {
     let key = format!("quic_connection_0_initial_datagram_{index}=");
     let line = snapshot
         .lines()

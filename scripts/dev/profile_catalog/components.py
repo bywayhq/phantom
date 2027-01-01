@@ -219,8 +219,6 @@ def validate_component_values(kind, values):
             choice(value, COMPONENT_ENUMS[field][1], field)
         elif field == "initial_settings":
             validate_initial_settings(value)
-        elif field == "reserved_frame_after_settings":
-            boolean(value, field)
         elif field == "pseudo_header_order":
             validate_pseudo_headers(value, False)
         elif value is not None:
@@ -340,8 +338,6 @@ def rust_component_value(field, value, kind="Http3Settings"):
         return rust_http2_value(field, value)
     if field in COMPONENT_ENUMS:
         return f"crate::{COMPONENT_ENUMS[field][0]}::{value}"
-    if field == "reserved_frame_after_settings":
-        return str(value).lower()
     if field == "pseudo_header_order":
         return rust_header_order(value)
     if field == "extended_connect_pseudo_header_order":

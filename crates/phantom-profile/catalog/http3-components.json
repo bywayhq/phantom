@@ -21,7 +21,7 @@
         "qpack_decoder_stream": "OnFeedback",
         "qpack_encoder_stream": "OnFirstInstruction",
         "qpack_stream_order": "DecoderFirst",
-        "reserved_frame_after_settings": false
+        "reserved_frame_after_settings": "Quiche"
       }
     },
     {
@@ -34,7 +34,7 @@
         "cookie_crumbs": "Split",
         "alt_used": "Omit",
         "alt_used_port": "Explicit",
-        "priority_update": "Omit"
+        "priority_update": "BeforeHeadersFromPriorityField"
       }
     },
     {
@@ -58,7 +58,7 @@
         "qpack_decoder_stream": "Eager",
         "qpack_encoder_stream": "Eager",
         "qpack_stream_order": "EncoderFirst",
-        "reserved_frame_after_settings": true
+        "reserved_frame_after_settings": "Neqo"
       }
     },
     {
@@ -69,7 +69,8 @@
         "pseudo_header_order": ["Method", "Scheme", "Authority", "Path"],
         "cookie_crumbs": "Whole",
         "alt_used": "ValidatedMapping",
-        "alt_used_port": "OmitDefault"
+        "alt_used_port": "OmitDefault",
+        "priority_update": "Omit"
       }
     },
     {

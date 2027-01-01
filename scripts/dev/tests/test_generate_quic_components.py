@@ -222,6 +222,8 @@ class QuicComponentTests(unittest.TestCase):
             self.values[field] = 1 << 60 if "Streams" in kind else (1 << 62) - 1
             self.parameter(kind)["kind"]["value_width"] = "Eight"
         self.resolve()
+        # The two starting sizes are alternatives.
+        self.values["initial_udp_payload_size"] = None
         self.values["initial_path_mtu"] = 1248
         self.resolve()
 
