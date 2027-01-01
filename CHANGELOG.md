@@ -81,6 +81,13 @@
   0.0.12-phantom.3, which add `h3::ext::PriorityUpdate`, a choice to send it
   before HEADERS, and `h3::client::ReservedFrameShape`.
 
+- Add an observed OkHttp 5.5.1 on Android recipe for TLS, HTTP/2 and plain GET
+  requests, selector `okhttp-5-android`, and the `Browser::OkHttp` catalog
+  value. Python's `ProfileBrowser` gains `"okhttp"`.
+
+- Add the observed Firefox 162.0.2 Android TCP and TLS recipe, selector
+  `firefox-162-android`.
+
 - Add the observed Opera 143.0.6115.8 Linux x86_64 navigation recipe,
   selector `opera-143-linux`.
 

@@ -792,6 +792,39 @@ For Opera and Firefox pass `--run-timeout 5 --allow-partial`: nothing arrives
 after the certificate error, and every run is partial. Play serves Edge for
 Android as an arm64 build only; run it on an arm64 emulator.
 
+### OkHttp on Android
+
+OkHttp's TLS is the device's, so its captures come from a small app,
+[`android/okhttp`](android/okhttp/), on an emulator. Build it, install it, and
+record requests with `okhttp_requests.py`:
+
+```sh
+ANDROID_JAR=<sdk>/platforms/android-35/android.jar \
+  BUILD_TOOLS=<sdk>/build-tools/35.0.0 \
+  scripts/capture/android/okhttp/build.sh <new-directory>
+adb -s emulator-5590 install <new-directory>/okhttp-capture.apk
+uv run --no-project --python 3.12 --with-requirements scripts/requirements.txt \
+  python -m scripts.capture.okhttp_requests --adb "$ANDROID_SDK_ROOT/platform-tools/adb" \
+  --serial emulator-5590 --protocol h2 --requests 3 --client-version 5.5.1 \
+  --operating-system "Android 17 (API 37) sdk_gphone64_arm64 emulator CE2A.260420.051.A3" \
+  --output fixtures/http2/okhttp-android/5.5.1/android-17-emulator/requests.txt
+```
+
+`--protocol h1` records HTTP/1.1, and `--reconnect` drops the connection
+after each request, so later ClientHellos show session resumption. The app
+accepts the throwaway certificate with its own trust manager; its ClientHello
+is the same as a default client's. The `capture_client_hello` and
+`capture_http2_tls` examples record the ClientHello and the startup frames:
+start one, then run `adb shell am start -n
+test.phantom.okhttpcapture/.CaptureActivity --es url
+https://server.phantom.test:<port>/`, with `--ez trust_all true` for the
+HTTP/2 example. The app reaches the host's loopback at `10.0.2.2`.
+
+The OkHttp and Firefox 162 captures used cold-booted, throwaway Google APIs
+emulators (`system-images;android-35;google_apis;arm64-v8a` and
+`android-37.0`), without root, Magisk or a Pixel identity: neither layer
+carries the device model.
+
 ## Which tool to run
 
 | To record | Run | Fixture area |

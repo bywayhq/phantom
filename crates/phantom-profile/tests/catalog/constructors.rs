@@ -2,7 +2,7 @@
 
 use phantom_profile::{
     ClientProfile, Http3ClientSettings,
-    browser::{brave, chrome, edge, firefox, opera},
+    browser::{brave, chrome, edge, firefox, okhttp, opera},
 };
 
 #[test]
@@ -218,6 +218,36 @@ fn firefox_v157_windows() -> ClientProfile {
         .with_websocket(firefox::v157_websocket())
         .with_proxy_connect(firefox::v157_proxy_connect())
         .with_cookie_placement(firefox::v157_cookie_placement())
+}
+
+#[test]
+fn okhttp_v5_android_keeps_its_component_selection() {
+    let expected =
+        ClientProfile::new(okhttp::v5_android_tcp_tls()).with_http2(okhttp::v5_android_http2());
+    assert_eq!(okhttp::v5_android(), expected);
+}
+
+#[test]
+fn okhttp_catalog_template_matches_the_module_function() -> Result<(), Box<dyn std::error::Error>> {
+    use phantom_profile::catalog::{RequestTemplateKind, profile};
+
+    let selected = profile("okhttp-5-android")?.instantiate_browser()?;
+    assert_eq!(
+        selected.request_template(),
+        Some(&okhttp::v5_android_fetch_template())
+    );
+    assert_eq!(
+        profile("okhttp-5-android")?.default_context(),
+        Some(RequestTemplateKind::Fetch)
+    );
+    Ok(())
+}
+
+#[test]
+fn firefox_v162_android_keeps_its_component_selection() {
+    let expected =
+        ClientProfile::new(firefox::v162_android_tcp_tls()).with_tcp(firefox::v162_android_tcp());
+    assert_eq!(firefox::v162_android(), expected);
 }
 
 #[test]

@@ -10343,6 +10343,45 @@
       }
     },
     {
+      "id": "okhttp_5_android_fetch",
+      "base": null,
+      "values": {
+        "http1_fields": [
+          {
+            "variant": "Literal",
+            "name": "Connection",
+            "value": "Keep-Alive"
+          },
+          {
+            "variant": "Literal",
+            "name": "Accept-Encoding",
+            "value": "gzip"
+          },
+          {
+            "variant": "Literal",
+            "name": "User-Agent",
+            "value": "okhttp/5.5.1"
+          }
+        ],
+        "http2_fields": [
+          {
+            "variant": "Literal",
+            "name": "accept-encoding",
+            "value": "gzip"
+          },
+          {
+            "variant": "Literal",
+            "name": "user-agent",
+            "value": "okhttp/5.5.1"
+          }
+        ],
+        "http3_fields": null,
+        "http2_priority": null,
+        "requested_client_hint_placement": false,
+        "restarts_for_connection_accept_ch": false
+      }
+    },
+    {
       "id": "opera_windows_139_navigation",
       "base": "chrome_windows_156_navigation",
       "values": {

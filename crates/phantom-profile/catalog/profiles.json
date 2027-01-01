@@ -1999,6 +1999,88 @@
       }
     },
     {
+      "id": "firefox/162.0.2/android-17-emulator/r1",
+      "selector": "firefox-162-android",
+      "metadata": {
+        "browser": "Firefox",
+        "platform": "Android",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "162.0.2",
+          "platform_release": "android-17-emulator",
+          "architecture": "arm64",
+          "environment": "Emulator"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/tls/firefox-android/162.0.2/android-17-emulator/client-hello.txt",
+              "build": "162.0.2"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox/android.rs",
+              "build": "162.0.2"
+            }
+          ]
+        },
+        {
+          "layer": "Tcp",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Reused",
+              "location": "crates/phantom-profile/src/browser/firefox/android.rs",
+              "build": "156.0.1"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox/android.rs",
+              "build": "162.0.2"
+            }
+          ],
+          "limitations": [
+            "Socket settings are reused from Firefox 156.0.1; its source was not read again for 162."
+          ]
+        },
+        {
+          "layer": "ClientHints",
+          "support": "IntentionallyAbsent",
+          "references": [
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/firefox/android.rs",
+              "build": "162.0.2"
+            }
+          ]
+        }
+      ],
+      "templates": {},
+      "target": "FirefoxAndroid162",
+      "composition": {
+        "TcpTls": "firefox_156_android_tcp_tls",
+        "Tcp": "firefox_156_android_tcp",
+        "Udp": null,
+        "Dns": null,
+        "Http1": null,
+        "Http2": null,
+        "QuicTls": null,
+        "QuicTransport": null,
+        "Http3": null,
+        "Http3Request": null,
+        "ClientHints": null,
+        "WebSocket": null,
+        "ProxyConnect": null,
+        "CookiePlacement": null
+      }
+    },
+    {
       "id": "firefox/157.0/windows-11-26200/r2",
       "selector": "firefox-157-windows-r2",
       "default_context": "Navigation",
@@ -2462,6 +2544,104 @@
         "WebSocket": "firefox_157_websocket",
         "ProxyConnect": "firefox_157_proxy_connect",
         "CookiePlacement": "firefox_157_cookie"
+      }
+    },
+    {
+      "id": "okhttp/5.5.1/android-17-emulator/r1",
+      "selector": "okhttp-5-android",
+      "default_context": "Fetch",
+      "metadata": {
+        "browser": "OkHttp",
+        "platform": "Android",
+        "revision": 1,
+        "identity": {
+          "kind": "Observed",
+          "build": "5.5.1",
+          "platform_release": "android-17-emulator",
+          "architecture": "arm64",
+          "environment": "Emulator"
+        }
+      },
+      "layers": [
+        {
+          "layer": "TcpTls",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/tls/okhttp-android/5.5.1/android-17-emulator/client-hello.txt",
+              "build": "5.5.1"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/tls/okhttp-android/5.5.1/android-15-emulator/client-hello.txt",
+              "build": "5.5.1"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/okhttp/android.rs",
+              "build": "5.5.1"
+            }
+          ],
+          "limitations": [
+            "The TLS stack is the device's Conscrypt, not OkHttp's; only Android 15 and 17 emulator images were observed.",
+            "The session-ticket limit and order are not measured."
+          ]
+        },
+        {
+          "layer": "Http2",
+          "support": "Configured",
+          "references": [
+            {
+              "kind": "Capture",
+              "location": "fixtures/http2/okhttp-android/5.5.1/android-17-emulator/client-startup.txt",
+              "build": "5.5.1"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/http2/okhttp-android/5.5.1/android-17-emulator/requests.txt",
+              "build": "5.5.1"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/http2/okhttp-android/5.5.1/android-15-emulator/client-startup.txt",
+              "build": "5.5.1"
+            },
+            {
+              "kind": "Capture",
+              "location": "fixtures/http2/okhttp-android/5.5.1/android-15-emulator/requests.txt",
+              "build": "5.5.1"
+            },
+            {
+              "kind": "Recipe",
+              "location": "crates/phantom-profile/src/browser/okhttp/android.rs",
+              "build": "5.5.1"
+            }
+          ],
+          "limitations": [
+            "OkHttp flushes the preface, SETTINGS and WINDOW_UPDATE as three TLS records; the record grouping is not reproduced."
+          ]
+        }
+      ],
+      "templates": {
+        "Fetch": "okhttp_5_android_fetch"
+      },
+      "target": "OkHttpAndroid5",
+      "composition": {
+        "TcpTls": "okhttp_5_android_tcp_tls",
+        "Tcp": null,
+        "Udp": null,
+        "Dns": null,
+        "Http1": null,
+        "Http2": "okhttp_5_android_http2",
+        "QuicTls": null,
+        "QuicTransport": null,
+        "Http3": null,
+        "Http3Request": null,
+        "ClientHints": null,
+        "WebSocket": null,
+        "ProxyConnect": null,
+        "CookiePlacement": null
       }
     },
     {

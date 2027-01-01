@@ -195,6 +195,46 @@
           "sensitive_proxy_authorization": "FieldIndexing"
         }
       }
+    },
+    {
+      "id": "okhttp_5_android_http2",
+      "kind": "Http2Settings",
+      "base": null,
+      "values": {
+        "initial_settings": [
+          { "kind": "InitialWindowSize", "value": 16777216 }
+        ],
+        "initial_connection_window_size": 16777216,
+        "initial_stream_window_target": null,
+        "pseudo_header_order": ["Method", "Path", "Authority", "Scheme"],
+        "extended_connect_pseudo_header_order": null,
+        "headers_priority": null,
+        "extended_connect_priority": null,
+        "hpack": {
+          "literal_pseudo_headers": ["Method", "Path", "Scheme"],
+          "static_name_index": "Lowest",
+          "huffman_coding": "WhenShorter",
+          "cookie_crumbs": "Whole",
+          "field_indexing": "All",
+          "name_reference": "StaticThenNewest",
+          "unindexed_match": "Index",
+          "indexing_limit": "Unlimited",
+          "table_size_updates": "WhenChanged",
+          "sensitive_proxy_authorization": "FieldIndexing"
+        },
+        "streams": {
+          "first_stream_id": 3,
+          "assumed_max_concurrent_streams": null,
+          "max_concurrent_streams_cap": null
+        },
+        "preface_ping_after": null,
+        "ping_timeout": null,
+        "ping_failure_retries": 0,
+        "idle_ping_after": null,
+        "idle_ping_timeout": null,
+        "idle_timeout": { "kind": "Unlimited", "duration": null },
+        "writes": { "kind": "Buffered", "data_payload_limit": null }
+      }
     }
   ]
 }
