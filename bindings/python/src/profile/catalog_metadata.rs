@@ -55,6 +55,7 @@ fn metadata_fields(metadata: &ProfileMetadata) -> PyResult<MetadataFields> {
         Browser::Firefox => "firefox",
         Browser::Opera => "opera",
         Browser::Safari => "safari",
+        Browser::OkHttp => "okhttp",
         _ => return Err(unsupported_catalog_metadata()),
     };
     let platform = match metadata.platform() {

@@ -80,6 +80,11 @@ constructor's API documentation for the included layers and any limitations:
 - [Chrome on macOS](crate::profile::browser::chrome::v154_macos)
 - [Chrome on Android](crate::profile::browser::chrome::v154_android)
 - [Firefox on Windows](crate::profile::browser::firefox::v157_windows)
+- [OkHttp on Android](crate::profile::browser::okhttp::v5_android)
+
+`okhttp-5-android` imitates the OkHttp library, not a browser. Its TLS is the
+Android platform's, and it was observed on Android 15 and 17 emulators. It has
+TLS, HTTP/2 and a plain GET template, and no HTTP/3.
 
 These profiles do not all cover the same layers. For example, the Chrome Android
 profile leaves HTTP/1.1 connection policy and proxy CONNECT templates at generic

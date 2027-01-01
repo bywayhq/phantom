@@ -41,7 +41,7 @@ LAYERS = (
 )
 
 
-BROWSERS = ("Chrome", "Edge", "Brave", "Firefox", "Opera", "Safari")
+BROWSERS = ("Chrome", "Edge", "Brave", "Firefox", "Opera", "Safari", "OkHttp")
 PLATFORMS = ("Windows", "Macos", "Linux", "Android", "Ios")
 
 

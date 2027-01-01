@@ -256,6 +256,7 @@ fn every_unsupported_kind_keeps_the_exact_selection_error() -> TestResult {
                 }
                 // Checked against retained samples in `firefox162.rs`.
                 None if definition.selector().starts_with("firefox-162-")
+                    && definition.selector() != "firefox-162-android"
                     && matches!(
                         kind,
                         RequestTemplateKind::Fetch

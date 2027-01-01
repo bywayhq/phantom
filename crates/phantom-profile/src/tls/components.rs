@@ -480,6 +480,38 @@ pub(crate) fn firefox_157_tcp_tls_https_records() -> crate::TlsSettings {
 #[rustfmt::skip]
 const _: () = assert!(matches!(2, 1..=10));
 #[rustfmt::skip]
+pub(crate) fn okhttp_5_android_tcp_tls() -> crate::TlsSettings {
+    crate::TlsSettings {
+        versions: crate::TlsVersionRange { min: crate::TlsVersion::Tls12, max: crate::TlsVersion::Tls13 },
+        cipher_suites: vec![crate::CipherSuite::Aes128GcmSha256, crate::CipherSuite::Aes256GcmSha384, crate::CipherSuite::Chacha20Poly1305Sha256, crate::CipherSuite::EcdheEcdsaAes128GcmSha256, crate::CipherSuite::EcdheRsaAes128GcmSha256, crate::CipherSuite::EcdheEcdsaAes256GcmSha384, crate::CipherSuite::EcdheRsaAes256GcmSha384, crate::CipherSuite::EcdheEcdsaChacha20Poly1305Sha256, crate::CipherSuite::EcdheRsaChacha20Poly1305Sha256, crate::CipherSuite::EcdheRsaAes128CbcSha, crate::CipherSuite::EcdheRsaAes256CbcSha, crate::CipherSuite::RsaAes128GcmSha256, crate::CipherSuite::RsaAes256GcmSha384, crate::CipherSuite::RsaAes128CbcSha, crate::CipherSuite::RsaAes256CbcSha],
+        groups: vec![crate::NamedGroup::X25519, crate::NamedGroup::Secp256r1, crate::NamedGroup::Secp384r1],
+        key_shares: vec![crate::NamedGroup::X25519],
+        signature_schemes: vec![crate::SignatureScheme::EcdsaSecp256r1Sha256, crate::SignatureScheme::RsaPssRsaeSha256, crate::SignatureScheme::RsaPkcs1Sha256, crate::SignatureScheme::EcdsaSecp384r1Sha384, crate::SignatureScheme::RsaPssRsaeSha384, crate::SignatureScheme::RsaPkcs1Sha384, crate::SignatureScheme::RsaPssRsaeSha512, crate::SignatureScheme::RsaPkcs1Sha512, crate::SignatureScheme::RsaPkcs1Sha1],
+        delegated_credential_schemes: vec![],
+        alpn_protocols: vec![Box::<[u8]>::from(&[104, 50][..]), Box::<[u8]>::from(&[104, 116, 116, 112, 47, 49, 46, 49][..])],
+        alps: None,
+        certificate_compression: vec![],
+        session_tickets: crate::tls::TWO_SESSION_TICKETS,
+        session_ticket_order: crate::SessionTicketOrder::NewestFirst,
+        session_ticket_extension_when_resuming: true,
+        tcp_early_data: false,
+        record_size_limit: None,
+        tls12_extensions_in_tls13_client_hello: false,
+        requested_trust_anchor_ids: None,
+        grease: false,
+        grease_signature_algorithms: false,
+        extension_order: crate::ClientHelloExtensionOrder::BackendDefault,
+        ech: crate::EchSettings::Disabled,
+        request_ocsp_staple: true,
+        request_signed_certificate_timestamps: false,
+        aes_hardware: true,
+        close_notify: true,
+    }
+}
+
+#[rustfmt::skip]
+const _: () = assert!(matches!(2, 1..=10));
+#[rustfmt::skip]
 pub(crate) fn opera_102_android_tcp_tls() -> crate::TlsSettings {
     crate::TlsSettings {
         versions: crate::TlsVersionRange { min: crate::TlsVersion::Tls12, max: crate::TlsVersion::Tls13 },

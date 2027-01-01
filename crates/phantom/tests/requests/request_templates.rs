@@ -50,6 +50,7 @@ mod caller_cookie;
 mod context;
 mod default_profile;
 mod fixture;
+mod okhttp;
 mod owner_contract;
 mod reply_contract;
 mod resources;

@@ -24,6 +24,10 @@ const ANDROID_FIREFOX_156_CHACHA20_ECH_FIXTURE: &str = include_str!(concat!(
     "../../../../../fixtures/tls/firefox-android/156.0.1/",
     "android-35-emulator/client-hello-chacha20-ech.txt"
 ));
+const ANDROID_FIREFOX_162_FIXTURE: &str = include_str!(concat!(
+    "../../../../../fixtures/tls/firefox-android/162.0.2/",
+    "android-17-emulator/client-hello.txt"
+));
 macro_rules! ip_literal_fixture {
     ($name:literal) => {
         include_str!(concat!(
@@ -100,6 +104,12 @@ async fn firefox_android_156_tls_recipe_matches_android_captures() -> TestResult
     );
     assert_recipe_matches_fixture(ANDROID_FIREFOX_156_FIXTURE, &recipe, 282).await?;
     assert_recipe_matches_fixture(ANDROID_FIREFOX_156_CHACHA20_ECH_FIXTURE, &recipe, 282).await
+}
+
+#[tokio::test]
+async fn firefox_android_162_tls_recipe_matches_android_capture() -> TestResult<()> {
+    let recipe = phantom_profile::browser::firefox::v162_android_tcp_tls();
+    assert_recipe_matches_fixture(ANDROID_FIREFOX_162_FIXTURE, &recipe, 282).await
 }
 
 /// Firefox 157 still picks the ECH GREASE AEAD per connection: 36 of 69
@@ -429,7 +439,7 @@ async fn assert_recipe_matches_fixture(
     Ok(())
 }
 
-fn assert_stable_vectors(actual: &ClientHelloSummary, expected: &ClientHelloSummary) {
+pub(super) fn assert_stable_vectors(actual: &ClientHelloSummary, expected: &ClientHelloSummary) {
     assert_eq!(actual.legacy_version(), expected.legacy_version());
     assert_eq!(actual.cipher_suites(), expected.cipher_suites());
     assert_eq!(actual.supported_groups(), expected.supported_groups());
