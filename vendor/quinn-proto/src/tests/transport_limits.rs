@@ -382,3 +382,36 @@ fn draft02_invalid_flag_is_an_encoding_error_in_initial_and_handshake() {
         assert_eq!(error.code, TransportErrorCode::PROTOCOL_VIOLATION);
     }
 }
+
+#[test]
+fn a_scrambled_client_hello_across_two_datagrams_completes_the_handshake() {
+    let _guard = subscribe();
+    // Enough ALPN names that the ClientHello needs a second Initial packet.
+    let protocols = (0..12)
+        .map(|index| vec![b'a' + index; 120])
+        .collect::<Vec<_>>();
+    let server = ServerConfig::with_crypto(Arc::new(server_crypto_with_alpn(protocols.clone())));
+    let mut transport = TransportConfig::default();
+    transport.scramble_client_initials(true);
+    let mut config = ClientConfig::new(Arc::new(client_crypto_with_alpn(protocols)));
+    config.transport_config(Arc::new(transport));
+    let mut pair = Pair::new(Default::default(), server);
+    let client = pair.begin_connect(config);
+    let now = pair.time;
+    pair.client.drive_outgoing(now);
+    let datagrams = pair
+        .client
+        .outbound
+        .iter()
+        .map(|(transmit, _)| transmit.size)
+        .collect::<Vec<_>>();
+    assert_eq!(datagrams, [usize::from(INITIAL_MTU); 2]);
+
+    pair.drive();
+    pair.server.assert_accept();
+    assert_matches!(
+        pair.client_conn_mut(client).poll(),
+        Some(Event::HandshakeDataReady)
+    );
+    assert_matches!(pair.client_conn_mut(client).poll(), Some(Event::Connected));
+}

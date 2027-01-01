@@ -20,6 +20,7 @@
         "min_ack_delay_us": null,
         "initial_path_mtu": null,
         "initial_udp_payload_size": 1250,
+        "scramble_initials": true,
         "reset_stream_at": false,
         "initial_destination_connection_id": {
           "kind": "Fixed",
@@ -165,6 +166,7 @@
         "min_ack_delay_us": 1000,
         "initial_path_mtu": 1280,
         "initial_udp_payload_size": null,
+        "scramble_initials": false,
         "reset_stream_at": true,
         "initial_destination_connection_id": {
           "kind": "MaskedRandom",

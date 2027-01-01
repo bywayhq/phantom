@@ -2,7 +2,7 @@ use bytes::Bytes;
 use rand::RngExt;
 use tracing::{debug, trace, trace_span};
 
-use super::{Connection, SentFrames, spaces::SentPacket};
+use super::{Connection, SentFrames, initial_scramble::scramble, spaces::SentPacket};
 use crate::{
     ConnectionId, Instant, TransportError, TransportErrorCode,
     connection::ConnectionSide,
@@ -281,6 +281,15 @@ impl PacketBuilder {
             self.tag_len,
             "Mismatching crypto tag len"
         );
+
+        if self.space == SpaceId::Initial
+            && conn.side.is_client()
+            && conn.config.scramble_client_initials
+        {
+            let payload = self.partial_encode.start + self.partial_encode.header_len;
+            let rng = &mut conn.rng;
+            scramble(&mut buffer[payload..], &mut || rng.random::<u64>());
+        }
 
         buffer.resize(buffer.len() + packet_crypto.tag_len(), 0);
         let encode_start = self.partial_encode.start;
