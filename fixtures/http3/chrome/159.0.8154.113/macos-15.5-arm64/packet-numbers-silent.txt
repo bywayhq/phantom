@@ -1,9 +1,9 @@
 format=phantom-quic-packet-numbers-v1
-captured_at_unix=1798845487
+captured_at_unix=1798846570
 client=Google Chrome
 client_version=159.0.8154.113
 operating_system=macOS 15.5 arm64
-launch_mode=headless
+launch_mode=headful
 server=silent
 quic_connection_count=2
 quic_connection_0_packet_0=space:Initial,number:1,length:1
@@ -17,3 +17,4 @@ quic_connection_1_packet_1=space:Initial,number:2,length:2
 quic_connection_1_packet_2=space:Initial,number:4,length:1
 quic_connection_1_packet_3=space:Initial,number:6,length:1
 quic_connection_1_packet_4=space:Initial,number:8,length:1
+quic_connection_1_packet_5=space:Initial,number:9,length:2

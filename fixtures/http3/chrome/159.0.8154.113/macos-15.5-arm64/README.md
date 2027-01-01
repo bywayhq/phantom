@@ -30,7 +30,7 @@ not list, such as an ACK.
 ## Packet numbers
 
 `packet-numbers-answered.txt` and `packet-numbers-silent.txt` list the first
-packets of the same Chrome build, headless, as a loopback server decrypted
+packets of the same Chrome build, headed, as a loopback server decrypted
 them. The second file is from a server that sent nothing back. The command was:
 
 ```sh

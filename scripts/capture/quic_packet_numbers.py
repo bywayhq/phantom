@@ -81,7 +81,6 @@ async def record(args: argparse.Namespace) -> str:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
             browser = await asyncio.create_subprocess_exec(
                 args.browser_path,
-                "--headless=new",
                 f"--user-data-dir={profile}",
                 "--no-first-run",
                 "--no-default-browser-check",
@@ -115,7 +114,7 @@ async def record(args: argparse.Namespace) -> str:
         f"client={args.client}",
         f"client_version={args.client_version}",
         f"operating_system={args.operating_system}",
-        "launch_mode=headless",
+        "launch_mode=headful",
         f"server={'silent' if args.silent else 'answers'}",
         f"quic_connection_count={len(connections)}",
     ]
