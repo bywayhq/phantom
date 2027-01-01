@@ -81,10 +81,12 @@ def wire_checks(candidate, samples, browser):
     not, and the checks no retained sample records.
     """
     differences, gaps, unchecked = {}, {}, []
+    # Chrome's captures support the CRYPTO layout of the Chromium recipes,
+    # which scramble their Initials. Firefox's has no recipe.
+    layout_report = gaps if browser == "firefox" else differences
     for name, observe, report in (
         ("quic_first_datagram", lambda v: first_datagrams(v, browser), differences),
-        # No catalog recipe sets `scramble_initials` yet.
-        ("quic_initial_layout", initial_layouts, gaps),
+        ("quic_initial_layout", initial_layouts, layout_report),
         ("h3_control_frames", control_openings, differences),
     ):
         expected = set().union(*(observe(sample.values) for sample in samples))

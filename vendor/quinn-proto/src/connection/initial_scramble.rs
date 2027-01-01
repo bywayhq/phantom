@@ -343,6 +343,12 @@ mod tests {
         assert_eq!(first.head, 55);
         assert_eq!(first.head + first.tail, 898);
         assert_eq!(first_packet(1_000, 1_200, &mut draw), None);
+        // Chrome 159.0.8154.113 on macOS: the ClientHello's length and the
+        // bytes of it the first of two 1215-byte payloads carried.
+        for (length, carried) in [(1_928, 962), (1_991, 993), (1_987, 991)] {
+            let first = first_packet(length, 1_215, &mut draw).unwrap();
+            assert_eq!(first.head + first.tail, carried);
+        }
         let mut last = || FIRST_FRAME_RANDOM - 1;
         assert_eq!(first_packet(1_800, 1_200, &mut last).unwrap().head, 86);
     }

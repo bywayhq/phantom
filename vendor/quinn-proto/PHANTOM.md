@@ -279,7 +279,8 @@ revision `ac027f3065b8dcdf268386040785a5dc759f79a9`, which Chrome
 
 The frame logic is in `src/connection/initial_scramble.rs`. Loss recovery keeps
 recording the CRYPTO ranges each packet carried, not the frames on the wire.
-No retained browser capture records these layouts.
+Chrome 159's layouts are retained in the Phantom repository under
+`fixtures/http3/chrome/159.0.8154.113/macos-15.5-arm64`.
 
 ## Refreshing the vendor copy
 

@@ -64,10 +64,10 @@ index a72fb33..8956e9f 100644
              .field("active_connection_id_limit", active_connection_id_limit)
 diff --git a/src/connection/initial_scramble.rs b/src/connection/initial_scramble.rs
 new file mode 100644
-index 0000000..e7b6ab5
+index 0000000..bfc71c0
 --- /dev/null
 +++ b/src/connection/initial_scramble.rs
-@@ -0,0 +1,349 @@
+@@ -0,0 +1,355 @@
 +//! QUICHE's rearrangement of a client's Initial packets.
 +//!
 +//! Follows `QuicChaosProtector` and `QuicPacketCreator::MultiPacketChaosProtect`
@@ -413,6 +413,12 @@ index 0000000..e7b6ab5
 +        assert_eq!(first.head, 55);
 +        assert_eq!(first.head + first.tail, 898);
 +        assert_eq!(first_packet(1_000, 1_200, &mut draw), None);
++        // Chrome 159.0.8154.113 on macOS: the ClientHello's length and the
++        // bytes of it the first of two 1215-byte payloads carried.
++        for (length, carried) in [(1_928, 962), (1_991, 993), (1_987, 991)] {
++            let first = first_packet(length, 1_215, &mut draw).unwrap();
++            assert_eq!(first.head + first.tail, carried);
++        }
 +        let mut last = || FIRST_FRAME_RANDOM - 1;
 +        assert_eq!(first_packet(1_800, 1_200, &mut last).unwrap().head, 86);
 +    }

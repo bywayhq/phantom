@@ -411,8 +411,8 @@ pub struct QuicTransportSettings {
     /// frames split, PING frames added, and its frames and padding reordered,
     /// without changing its length. Every draw is made per connection.
     ///
-    /// No catalog recipe sets it: no retained capture records Chromium's
-    /// Initial frames.
+    /// The Chromium-family recipes set it, from Chrome 159 macOS captures
+    /// (`fixtures/http3/chrome/159.0.8154.113`) and QUICHE's source.
     pub scramble_initials: bool,
     /// Length of the random Destination Connection ID of the first Initial.
     ///

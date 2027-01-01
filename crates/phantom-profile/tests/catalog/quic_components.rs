@@ -90,7 +90,7 @@ fn chrome_original() -> QuicTransportSettings {
         reset_stream_at: false,
         initial_path_mtu: None,
         initial_udp_payload_size: Some(1_250),
-        scramble_initials: false,
+        scramble_initials: true,
         initial_destination_connection_id: Some(QuicConnectionIdLength::Fixed(8)),
         wire_parameters: vec![
             parameter(Kind::InitialMaxStreamsBidi { value_width: Two }, One, One),

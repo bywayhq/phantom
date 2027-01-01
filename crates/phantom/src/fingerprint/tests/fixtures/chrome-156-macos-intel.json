@@ -726,6 +726,7 @@
         "min_ack_delay_us": null,
         "initial_path_mtu": null,
         "initial_udp_payload_size": 1250,
+        "scramble_initials": true,
         "reset_stream_at": false,
         "initial_destination_connection_id": {
           "kind": "Fixed",

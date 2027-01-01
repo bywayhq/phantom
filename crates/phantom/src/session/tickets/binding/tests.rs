@@ -902,7 +902,7 @@ fn all_twenty_quic_fields_change_policy_identity() -> TestResult {
     field!(reset_stream_at, !base.reset_stream_at);
     field!(initial_path_mtu, Some(1400));
     field!(initial_udp_payload_size, None);
-    field!(scramble_initials, true);
+    field!(scramble_initials, false);
     field!(
         initial_destination_connection_id,
         Some(phantom_profile::QuicConnectionIdLength::Fixed(12))

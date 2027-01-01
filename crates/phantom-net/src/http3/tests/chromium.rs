@@ -60,8 +60,8 @@ async fn chromium_initial_datagrams_keep_their_size_over_ipv6() -> TestResult<()
 #[tokio::test(flavor = "current_thread")]
 async fn scrambled_chromium_initials_complete_a_handshake() -> TestResult<()> {
     let identity = TestIdentity::generate()?;
-    let mut quic = chrome::v154_quic();
-    quic.scramble_initials = true;
+    let quic = chrome::v154_quic();
+    assert!(quic.scramble_initials);
     let build = || {
         Http3Connector::new_with_additional_roots(
             &chrome::v154_quic_tls(),
