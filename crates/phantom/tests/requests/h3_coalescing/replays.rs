@@ -404,7 +404,7 @@ async fn misdirected_exchange(reply: MisdirectedReply) -> TestResult<()> {
         }
         let target = format!("https://{OTHER}:{logical_port}/misdirected");
         let request = if exact {
-            client.get_with_protocol(HttpProtocol::Http3, &target)?
+            client.get(&target)?.protocol(HttpProtocol::Http3)
         } else {
             client.get(&target)?
         };
@@ -430,7 +430,7 @@ async fn misdirected_exchange(reply: MisdirectedReply) -> TestResult<()> {
                 first_seen.await?;
                 for path in ["/teach", "/hint-enabled"] {
                     let target = format!("https://{OTHER}:{logical_port}{path}");
-                    let request = client.get_with_protocol(HttpProtocol::Http3, &target)?;
+                    let request = client.get(&target)?.protocol(HttpProtocol::Http3);
                     let request = if matches!(reply, MisdirectedReply::Pinned) {
                         request.alt_svc_alternative("127.0.0.1", peer.address.port())
                     } else {

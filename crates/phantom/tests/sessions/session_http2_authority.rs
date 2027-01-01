@@ -62,7 +62,8 @@ async fn secondary_authority_uses_a_dedicated_connection() -> TestResult<()> {
         let caller = async {
             let session = test_client(&identity, true)?;
             let primary = session
-                .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/"))?
+                .get(&format!("https://{address}/"))?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             assert_eq!(primary.status(), StatusCode::NO_CONTENT);
@@ -70,10 +71,10 @@ async fn secondary_authority_uses_a_dedicated_connection() -> TestResult<()> {
 
             let secondary_authority = format!("localhost:{}", address.port());
             let secondary = session
-                .get_with_protocol(
-                    HttpProtocol::Http2,
-                    &format!("https://{secondary_authority}/.well-known/phantom/421?key=fixed"),
-                )?
+                .get(&format!(
+                    "https://{secondary_authority}/.well-known/phantom/421?key=fixed"
+                ))?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             assert_eq!(secondary.status(), StatusCode::OK);
@@ -112,10 +113,10 @@ async fn dedicated_421_is_returned_without_hidden_replay() -> TestResult<()> {
         let session = test_client(&identity, true)?;
         let caller = async {
             let response = session
-                .get_with_protocol(
-                    HttpProtocol::Http2,
-                    &format!("https://{address}/.well-known/phantom/421?key=fixed"),
-                )?
+                .get(&format!(
+                    "https://{address}/.well-known/phantom/421?key=fixed"
+                ))?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             assert_eq!(response.status(), StatusCode::MISDIRECTED_REQUEST);

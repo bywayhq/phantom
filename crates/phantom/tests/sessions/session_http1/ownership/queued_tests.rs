@@ -274,14 +274,12 @@ impl QueuedFixture {
             .as_ref()
             .ok_or("original active HTTP/1 client missing")?;
         Ok([
-            session.get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("https://{}/waiting-one", self.address),
-            )?,
-            session.get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("https://{}/waiting-two", self.address),
-            )?,
+            session
+                .get(&format!("https://{}/waiting-one", self.address))?
+                .protocol(HttpProtocol::Http1),
+            session
+                .get(&format!("https://{}/waiting-two", self.address))?
+                .protocol(HttpProtocol::Http1),
         ])
     }
 

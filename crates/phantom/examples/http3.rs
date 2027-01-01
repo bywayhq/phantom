@@ -30,7 +30,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::builder(profile).build()?;
 
     let response = client
-        .get_with_protocol(HttpProtocol::Http3, &url)?
+        .get(&url)?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await?;
     println!("status: {}", response.status());

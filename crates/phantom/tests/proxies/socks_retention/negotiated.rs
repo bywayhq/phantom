@@ -43,7 +43,9 @@ fn request(
 ) -> Result<RequestBuilder, phantom::RequestError> {
     let uri = format!("https://{HOST}/{path}");
     let request = if exact {
-        client.request_with_protocol(HttpProtocol::Http2, Method::POST, &uri)?
+        client
+            .request(Method::POST, &uri)?
+            .protocol(HttpProtocol::Http2)
     } else {
         client.request(Method::POST, &uri)?
     };

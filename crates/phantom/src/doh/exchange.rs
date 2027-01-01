@@ -53,8 +53,9 @@ async fn send_https(endpoint: &HttpsEndpoint, query: &DnsWireQuery) -> io::Resul
     };
     let mut request = endpoint
         .client
-        .request_with_protocol(HttpProtocol::Http2, method, endpoint.url.as_str())
+        .request(method, endpoint.url.as_str())
         .map_err(io::Error::other)?
+        .protocol(HttpProtocol::Http2)
         .without_header_hooks()
         .content_decoding(ContentDecoding::none());
     let mut headers = vec![RequestHeader::new("accept", "application/dns-message")];

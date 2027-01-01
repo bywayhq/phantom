@@ -239,7 +239,8 @@ async fn download_to_partial(
     use http_body_util::BodyExt as _;
 
     let response = client
-        .get_with_protocol(HttpProtocol::Http3, target.url().as_str())?
+        .get(target.url().as_str())?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await?;
     if !response.status().is_success() {

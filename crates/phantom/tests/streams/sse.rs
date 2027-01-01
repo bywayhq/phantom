@@ -75,7 +75,8 @@ async fn stream_is_pull_driven_and_pending_reads_are_cancellation_safe() -> Test
 
     let (_events, ()) = peer_completion::run(&mut server, deadline, TEST_TIMEOUT, async {
         let response = test_client(&identity, false)?
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/events"))?
+            .get(&format!("https://{address}/events"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         let status = response.status();
@@ -226,7 +227,8 @@ async fn decoder_consumes_http2_response_body() -> TestResult<()> {
 
     let (_events, ()) = peer_completion::run(&mut server, deadline, TEST_TIMEOUT, async {
         let response = test_client(&identity, true)?
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/events"))?
+            .get(&format!("https://{address}/events"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         let mut events = SseStream::from_response(response)?.into_body();
@@ -270,7 +272,8 @@ async fn decoder_consumes_http3_response_body() -> TestResult<()> {
 
     let (_events, ()) = peer_completion::run(&mut server, deadline, TEST_TIMEOUT, async {
         let response = h3_client(&identity)?
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/events"))?
+            .get(&format!("https://{address}/events"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await?;
         let mut events = SseStream::from_response(response)?.into_body();
@@ -378,7 +381,8 @@ impl FixedResponsePeer {
             None => &target,
         };
         let response = test_client(identity, false)?
-            .get_with_protocol(HttpProtocol::Http1, target)?
+            .get(target)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         Ok(response)

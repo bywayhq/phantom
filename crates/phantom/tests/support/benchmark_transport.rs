@@ -63,7 +63,7 @@ async fn peer(
 
 async fn read(client: &Client, protocol: HttpProtocol, url: &str) -> TestResult<u128> {
     let start = Instant::now();
-    let response = client.get_with_protocol(protocol, url)?.send().await?;
+    let response = client.get(url)?.protocol(protocol).send().await?;
     let response = response.bytes().await?;
     let expected = match protocol {
         HttpProtocol::Http2 => http::Version::HTTP_2,

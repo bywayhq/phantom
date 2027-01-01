@@ -86,7 +86,8 @@ async fn an_untrusted_origin_certificate_is_not_a_recording_peer_close() -> Test
         let failure = timeout(
             DEADLINE,
             client
-                .get_with_protocol(HttpProtocol::Http1, "https://origin.phantom.test/page")?
+                .get("https://origin.phantom.test/page")?
+                .protocol(HttpProtocol::Http1)
                 .send(),
         )
         .await?

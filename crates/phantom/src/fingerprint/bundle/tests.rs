@@ -286,7 +286,8 @@ async fn a_client_keeps_owned_settings_when_a_new_revision_is_loaded() -> TestRe
     for client in [&old, &new] {
         drop(
             client
-                .get_with_protocol(HttpProtocol::Http1, &url)?
+                .get(&url)?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?,
         );

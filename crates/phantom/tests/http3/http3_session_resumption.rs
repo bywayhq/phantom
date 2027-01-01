@@ -146,7 +146,7 @@ async fn independent_forks_share_later_quic_tickets_and_clearing() -> TestResult
                     assert!(shared.clear_session_tickets()? > 0);
                     assert_eq!(source.clear_session_tickets()?, 0);
                 }
-                send(client.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+                send(client.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
                 read_tx.send(())?;
                 assert_eq!(
                     served.recv().await.ok_or("peer stopped")?,
@@ -161,7 +161,7 @@ async fn independent_forks_share_later_quic_tickets_and_clearing() -> TestResult
             let survivor = source.fork(phantom::SessionSharing::none().tickets(true));
             drop(source);
             drop(shared);
-            send(survivor.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+            send(survivor.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
             read_tx.send(())?;
             assert_eq!(
                 served.recv().await.ok_or("peer stopped")?,
@@ -211,7 +211,7 @@ async fn an_unused_quic_ticket_sharing_fork_resumes_after_its_source_is_dropped(
         let result = async {
             let source = resuming_client(&identity)?;
             let uri = format!("https://{origin}/");
-            send(source.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+            send(source.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
             read_tx.send(())?;
             assert_eq!(
                 served.recv().await.ok_or("peer stopped")?,
@@ -222,7 +222,7 @@ async fn an_unused_quic_ticket_sharing_fork_resumes_after_its_source_is_dropped(
             );
             let survivor = source.fork(phantom::SessionSharing::none().tickets(true));
             drop(source);
-            send(survivor.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+            send(survivor.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
             read_tx.send(())?;
             assert_eq!(
                 served.recv().await.ok_or("peer stopped")?,
@@ -288,7 +288,7 @@ async fn resumption_stays_on_the_origin_and_route_that_learned_the_ticket() -> T
         let session = resuming_client(&identity)?;
         let uri = format!("https://{origin}/");
 
-        send(session.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+        send(session.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
         read_tx.send(())?;
         let first = served.recv().await.ok_or("server stopped")?;
         assert_eq!(
@@ -303,7 +303,8 @@ async fn resumption_stays_on_the_origin_and_route_that_learned_the_ticket() -> T
         // learned directly is not presented through the proxy.
         send(
             session
-                .get_with_protocol(HttpProtocol::Http3, &uri)?
+                .get(&uri)?
+                .protocol(HttpProtocol::Http3)
                 .route(route),
         )
         .await?;
@@ -312,7 +313,7 @@ async fn resumption_stays_on_the_origin_and_route_that_learned_the_ticket() -> T
         assert_eq!(proxied, first);
 
         // Back on the direct route the retained ticket resumes the session.
-        send(session.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+        send(session.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
         read_tx.send(())?;
         let resumed = served.recv().await.ok_or("server stopped")?;
         assert_eq!(
@@ -546,11 +547,11 @@ async fn a_failed_resumed_handshake_is_repeated_once_without_a_ticket() -> TestR
             retained_client = Some(session.clone());
             let uri = format!("https://{}/", sniffer.address);
 
-            send(session.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+            send(session.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
             server.close_served().await?;
             // The second request presents the ticket, fails its handshake, and
             // completes on one repeated attempt over the same route.
-            send(session.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+            send(session.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
             server.close_served().await?;
 
             assert_eq!(server.attempts(), 3);
@@ -610,10 +611,11 @@ async fn a_repeated_handshake_that_fails_is_not_repeated_again() -> TestResult<(
             retained_client = Some(session.clone());
             let uri = format!("https://{}/", sniffer.address);
 
-            send(session.get_with_protocol(HttpProtocol::Http3, &uri)?).await?;
+            send(session.get(&uri)?.protocol(HttpProtocol::Http3)).await?;
             server.close_served().await?;
             let result = session
-                .get_with_protocol(HttpProtocol::Http3, &uri)?
+                .get(&uri)?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await;
             assert!(
@@ -664,7 +666,8 @@ async fn a_failed_handshake_without_a_ticket_is_not_repeated() -> TestResult<()>
             let uri = format!("https://{}/", sniffer.address);
 
             let result = session
-                .get_with_protocol(HttpProtocol::Http3, &uri)?
+                .get(&uri)?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await;
             assert!(result.is_err(), "a failed handshake produced a response");
@@ -731,7 +734,8 @@ async fn connect_udp_proxy_and_origin_tickets_stay_in_their_own_caches() -> Test
         let mut through_proxy = async |session: &phantom::Client| -> TestResult<()> {
             send(
                 session
-                    .get_with_protocol(HttpProtocol::Http3, &uri)?
+                    .get(&uri)?
+                    .protocol(HttpProtocol::Http3)
                     .route(route.clone()),
             )
             .await?;
@@ -766,7 +770,8 @@ async fn connect_udp_proxy_and_origin_tickets_stay_in_their_own_caches() -> Test
         // proxy is presented to the origin directly.
         send(
             session
-                .get_with_protocol(HttpProtocol::Http3, &uri)?
+                .get(&uri)?
+                .protocol(HttpProtocol::Http3)
                 .route(Route::Direct),
         )
         .await?;
@@ -819,7 +824,8 @@ async fn clear_removes_origin_and_outer_connect_udp_tickets() -> TestResult<()> 
         let mut request = async || -> TestResult<()> {
             send(
                 client
-                    .get_with_protocol(HttpProtocol::Http3, &uri)?
+                    .get(&uri)?
+                    .protocol(HttpProtocol::Http3)
                     .route(route.clone()),
             )
             .await?;

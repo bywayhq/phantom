@@ -149,7 +149,7 @@ impl SseRequestBuilder {
         protocol: HttpProtocol,
         uri: &str,
     ) -> Result<Self, RequestError> {
-        let _ = client.get_with_protocol(protocol, uri)?;
+        let _ = client.get(uri)?.protocol(protocol);
         Ok(Self {
             request: SseRequest {
                 client,
@@ -415,8 +415,9 @@ impl SseRequestBuilder {
         let mut request = self
             .request
             .client
-            .get_with_protocol(self.request.protocol, &self.request.uri)
-            .map_err(SseError::request)?;
+            .get(&self.request.uri)
+            .map_err(SseError::request)?
+            .protocol(self.request.protocol);
         if let Some(route) = &self.request.route {
             request = request.route(route.clone());
         }
@@ -564,8 +565,9 @@ impl SseRequest {
                 if let Some(fields) = template.fields_for(protocol) {
                     let request = self.apply_route(
                         self.client
-                            .get_with_protocol(protocol, &self.uri)
-                            .map_err(SseError::request)?,
+                            .get(&self.uri)
+                            .map_err(SseError::request)?
+                            .protocol(protocol),
                     );
                     if let Some(conditions) = request.supported_template_conditions() {
                         validate_client_fields(fields, conditions)?;
@@ -587,8 +589,9 @@ impl SseRequest {
             if emits_managed_hint {
                 let request = self.apply_route(
                     self.client
-                        .get_with_protocol(self.protocol, &self.uri)
-                        .map_err(SseError::request)?,
+                        .get(&self.uri)
+                        .map_err(SseError::request)?
+                        .protocol(self.protocol),
                 );
                 if request
                     .supported_template_conditions()
@@ -608,7 +611,8 @@ impl SseRequest {
 
         let mut request = self
             .client
-            .get_with_protocol(self.protocol, &self.uri)?
+            .get(&self.uri)?
+            .protocol(self.protocol)
             .headers(headers)
             .shared_request_hooks(self.request_hooks.as_ref())
             .protect_event_source_headers()

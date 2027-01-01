@@ -24,10 +24,8 @@ async fn cancelling_a_driven_alternative_closes_its_connection_with_client_retai
         let (host, port) = alternative(address);
         let client = direct_client(&identity).build()?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{ORIGIN}/owner-cancellation"),
-            )?
+            .get(&format!("https://{ORIGIN}/owner-cancellation"))?
+            .protocol(HttpProtocol::Http3)
             .alt_svc_alternative(&host, port)
             .send()
             .await?;
@@ -124,10 +122,8 @@ async fn a_completed_driven_alternative_failure_retains_its_original_type() -> T
         let (host, port) = alternative(address);
         let client = direct_client(&identity).build()?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{ORIGIN}/typed-peer-failure"),
-            )?
+            .get(&format!("https://{ORIGIN}/typed-peer-failure"))?
+            .protocol(HttpProtocol::Http3)
             .alt_svc_alternative(&host, port)
             .send()
             .await?;

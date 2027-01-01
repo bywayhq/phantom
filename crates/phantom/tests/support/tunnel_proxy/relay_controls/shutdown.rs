@@ -66,7 +66,8 @@ fn caller_failure() -> TestResult<Box<dyn Error + Send + Sync>> {
 
     let client = Client::builder(ClientProfile::new(chrome::v154_tcp_tls())).build()?;
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, "https://[invalid/")
+        .get("https://[invalid/")
+        .map(|request| request.protocol(HttpProtocol::Http1))
         .err()
         .ok_or("malformed authority was accepted")?;
     assert_eq!(error.kind(), RequestErrorKind::InvalidAuthority);

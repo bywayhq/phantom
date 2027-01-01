@@ -104,11 +104,8 @@ async fn a_refused_quic_handshake_through_socks5_sends_the_request_through_a_soc
 
         let client = client(&identity, true)?;
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::POST,
-                &format!("https://{origin}/upload"),
-            )?
+            .request(Method::POST, &format!("https://{origin}/upload"))?
+            .protocol(HttpProtocol::Http3)
             .body("payload")
             .route(socks5_route(proxy_address)?)
             .retry_policy(fallback())
@@ -191,7 +188,8 @@ async fn a_refused_socks5_udp_association_returns_the_http3_error_without_a_tunn
         }));
 
         let error = client(&identity, true)?
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{origin}/refused"))?
+            .get(&format!("https://{origin}/refused"))?
+            .protocol(HttpProtocol::Http3)
             .route(socks5_route(proxy_address)?)
             .retry_policy(fallback())
             .send()

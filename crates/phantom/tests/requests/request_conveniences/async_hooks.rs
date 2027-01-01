@@ -97,7 +97,7 @@ async fn mixed_client_and_request_hooks_preserve_registration_and_field_order() 
         let fourth = Arc::clone(&order);
         let fifth = Arc::clone(&order);
         let caller = async {
-            let response = client.get_with_protocol(HttpProtocol::Http1, URL)?
+            let response = client.get(URL)?.protocol(HttpProtocol::Http1)
                 .async_header_hook(move |headers| {
                     let order = Arc::clone(&fourth);
                     Box::pin(async move {
@@ -145,7 +145,8 @@ async fn cancelling_a_pending_hook_drops_its_future_without_admitting_an_attempt
     let budget = HttpAttemptBudget::new(1);
     let mut send = Box::pin(
         client
-            .get_with_protocol(HttpProtocol::Http1, URL)?
+            .get(URL)?
+            .protocol(HttpProtocol::Http1)
             .attempt_budget(budget.clone())
             .async_header_hook(move |headers| {
                 let observed = Arc::clone(&observed);
@@ -197,7 +198,8 @@ async fn the_total_deadline_cancels_the_hook_without_restarting_between_hooks() 
         .build()?;
     let start = Instant::now();
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, URL)?
+        .get(URL)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -238,7 +240,8 @@ async fn the_hook_deadline_continues_through_response_body_reads() -> TestResult
     let caller = async {
         let start = Instant::now();
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, URL)?
+            .get(URL)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         advance(Duration::from_millis(50)).await;
@@ -286,7 +289,8 @@ async fn asynchronous_hook_failures_preserve_the_original_error_before_io() -> T
         })
         .build()?;
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, URL)?
+        .get(URL)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -342,7 +346,7 @@ async fn retries_and_redirects_reuse_async_header_edits_without_reinvoking_the_h
             Ok::<_, Box<dyn Error + Send + Sync>>(())
         };
         let caller = async {
-            assert_eq!(client.get_with_protocol(HttpProtocol::Http1, URL)?.send().await?.status(), StatusCode::NO_CONTENT);
+            assert_eq!(client.get(URL)?.protocol(HttpProtocol::Http1).send().await?.status(), StatusCode::NO_CONTENT);
             Ok::<_, Box<dyn Error + Send + Sync>>(())
         };
         tokio::try_join!(caller, peer)?;
@@ -372,12 +376,14 @@ async fn cancelling_a_header_hook_preserves_an_existing_http2_stream() -> TestRe
         };
         let caller = async {
             let response = client
-                .get_with_protocol(HttpProtocol::Http2, URL)?
+                .get(URL)?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             let mut cancelled = Box::pin(
                 client
-                    .get_with_protocol(HttpProtocol::Http2, URL)?
+                    .get(URL)?
+                    .protocol(HttpProtocol::Http2)
                     .async_header_hook(|_| Box::pin(pending()))
                     .send(),
             );
@@ -390,7 +396,8 @@ async fn cancelling_a_header_hook_preserves_an_existing_http2_stream() -> TestRe
             );
             assert_eq!(
                 client
-                    .get_with_protocol(HttpProtocol::Http2, URL)?
+                    .get(URL)?
+                    .protocol(HttpProtocol::Http2)
                     .send()
                     .await?
                     .status(),
@@ -410,7 +417,8 @@ async fn async_hooks_cannot_invalidate_prepared_body_metadata() -> TestResult<()
     let (builder, _, calls) = builder();
     let client = builder.build()?;
     let error = client
-        .request_with_protocol(HttpProtocol::Http1, phantom::Method::POST, URL)?
+        .request(phantom::Method::POST, URL)?
+        .protocol(HttpProtocol::Http1)
         .prepared_body(phantom::PreparedRequestBody::form([("key", "value")], 100)?)
         .header(RequestHeader::new(
             "Content-Type",

@@ -250,7 +250,7 @@ async fn mapping_applies_over_http2_and_negotiated_requests() -> TestResult<()> 
             let builder = if negotiated {
                 client.get(&uri)?
             } else {
-                client.get_with_protocol(HttpProtocol::Http2, &uri)?
+                client.get(&uri)?.protocol(HttpProtocol::Http2)
             };
             Ok::<_, RequestError>(builder.send().await?.status())
         };
@@ -287,7 +287,8 @@ async fn mapping_applies_over_http3() -> TestResult<()> {
     let (presented, status) = timeout(TEST_TIMEOUT, async {
         tokio::join!(serve_one_http3(&endpoint, done_received), async {
             let status = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))?
+                .get(&format!("https://{address}/"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?
                 .status();
@@ -338,7 +339,8 @@ async fn a_pinned_alternative_receives_the_origin_s_certificate() -> TestResult<
     let (presented, status) = timeout(TEST_TIMEOUT, async {
         tokio::join!(serve_one_http3(&endpoint, done_received), async {
             let status = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{ORIGIN}/"))?
+                .get(&format!("https://{ORIGIN}/"))?
+                .protocol(HttpProtocol::Http3)
                 .alt_svc_alternative(ORIGIN, address.port())
                 .send()
                 .await?
@@ -873,7 +875,8 @@ async fn a_connect_udp_tunnel_carries_the_mapped_certificate_to_the_origin_only(
     let (presented, status) = timeout(TEST_TIMEOUT, async {
         tokio::join!(serve_one_http3(&endpoint, done_received), async {
             let status = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))?
+                .get(&format!("https://{address}/"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?
                 .status();

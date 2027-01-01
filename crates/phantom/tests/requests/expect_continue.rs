@@ -154,13 +154,13 @@ async fn http1_continue(control: Option<Control>) -> TestResult {
         };
 
         let response = plain_client()?
-            .request_with_protocol(
-                HttpProtocol::Http1,
+            .request(
                 Method::PUT,
                 target
                     .as_deref()
                     .unwrap_or(&format!("http://{address}/upload")),
             )?
+            .protocol(HttpProtocol::Http1)
             .body("payload")
             .expect_continue(Duration::from_secs(10))
             .send()
@@ -229,13 +229,13 @@ async fn http1_wait_end(control: Option<Control>) -> TestResult {
         };
 
         let response = plain_client()?
-            .request_with_protocol(
-                HttpProtocol::Http1,
+            .request(
                 Method::PUT,
                 target
                     .as_deref()
                     .unwrap_or(&format!("http://{address}/upload")),
             )?
+            .protocol(HttpProtocol::Http1)
             .body("payload")
             .expect_continue(Duration::from_millis(500))
             .send()
@@ -311,7 +311,8 @@ async fn http1_final(control: Option<Control>) -> TestResult {
         let client = plain_client()?;
         let url = target.unwrap_or_else(|| format!("http://{address}/upload"));
         let rejected = client
-            .request_with_protocol(HttpProtocol::Http1, Method::PUT, &url)?
+            .request(Method::PUT, &url)?
+            .protocol(HttpProtocol::Http1)
             .body("payload")
             .expect_continue(Duration::from_secs(10))
             .send()
@@ -320,7 +321,8 @@ async fn http1_final(control: Option<Control>) -> TestResult {
         rejected.into_body().collect().await?;
 
         let accepted = client
-            .request_with_protocol(HttpProtocol::Http1, Method::PUT, &url)?
+            .request(Method::PUT, &url)?
+            .protocol(HttpProtocol::Http1)
             .body("payload")
             .send()
             .await?;
@@ -397,11 +399,7 @@ async fn http1_redirect(control: Option<Control>) -> TestResult {
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::PUT,
-                target.as_deref().unwrap_or(&format!("http://{address}/upload")),
-            )?
+            .request(Method::PUT, target.as_deref().unwrap_or(&format!("http://{address}/upload")))?.protocol(HttpProtocol::Http1)
             .body("payload")
             .expect_continue(Duration::from_secs(10))
             .send()
@@ -465,10 +463,8 @@ async fn http1_no_body(control: Option<Control>) -> TestResult {
         };
 
         let response = plain_client()?
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                target.as_deref().unwrap_or(&format!("http://{address}/")),
-            )?
+            .get(target.as_deref().unwrap_or(&format!("http://{address}/")))?
+            .protocol(HttpProtocol::Http1)
             .expect_continue(Duration::from_secs(10))
             .send()
             .await?;
@@ -494,11 +490,8 @@ async fn http1_caller_field(control: Option<Control>) -> TestResult {
     let result = bounded(async {
         let client = plain_client()?;
         let error = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::PUT,
-                "http://127.0.0.1:9/upload",
-            )?
+            .request(Method::PUT, "http://127.0.0.1:9/upload")?
+            .protocol(HttpProtocol::Http1)
             .header(phantom::RequestHeader::new("Expect", "something-else"))
             .body("payload")
             .expect_continue(Duration::from_secs(1))
@@ -550,13 +543,13 @@ async fn http1_caller_field(control: Option<Control>) -> TestResult {
         };
 
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
+            .request(
                 Method::PUT,
                 target
                     .as_deref()
                     .unwrap_or(&format!("http://{address}/upload")),
             )?
+            .protocol(HttpProtocol::Http1)
             .header(phantom::RequestHeader::new("EXPECT", "100-Continue"))
             .header(phantom::RequestHeader::new("X-After", "1"))
             .body("payload")
@@ -581,11 +574,8 @@ async fn http1_caller_field(control: Option<Control>) -> TestResult {
 #[tokio::test]
 async fn an_unrepresentable_wait_fails_before_any_connection() -> TestResult {
     let error = plain_client()?
-        .request_with_protocol(
-            HttpProtocol::Http1,
-            Method::PUT,
-            "http://127.0.0.1:9/upload",
-        )?
+        .request(Method::PUT, "http://127.0.0.1:9/upload")?
+        .protocol(HttpProtocol::Http1)
         .body("payload")
         .expect_continue(Duration::MAX)
         .send()
@@ -796,13 +786,13 @@ async fn http2_continue(control: Option<Control>) -> TestResult {
 
         let response = client_builder(&identity, true)
             .build()?
-            .request_with_protocol(
-                HttpProtocol::Http2,
+            .request(
                 Method::PUT,
                 target
                     .as_deref()
                     .unwrap_or(&format!("https://{address}/upload")),
             )?
+            .protocol(HttpProtocol::Http2)
             .body("payload")
             .expect_continue(Duration::from_secs(10))
             .send()
@@ -925,13 +915,13 @@ async fn http2_final(control: Option<Control>) -> TestResult {
 
         let response = client_builder(&identity, true)
             .build()?
-            .request_with_protocol(
-                HttpProtocol::Http2,
+            .request(
                 Method::PUT,
                 target
                     .as_deref()
                     .unwrap_or(&format!("https://{address}/upload")),
             )?
+            .protocol(HttpProtocol::Http2)
             .body("payload")
             .expect_continue(Duration::from_secs(10))
             .send()
@@ -998,13 +988,13 @@ async fn http2_final_body(control: Option<Control>) -> TestResult {
 
         let response = client_builder(&identity, true)
             .build()?
-            .request_with_protocol(
-                HttpProtocol::Http2,
+            .request(
                 Method::PUT,
                 target
                     .as_deref()
                     .unwrap_or(&format!("https://{address}/upload")),
             )?
+            .protocol(HttpProtocol::Http2)
             .body("payload")
             .expect_continue(Duration::from_secs(10))
             .send()

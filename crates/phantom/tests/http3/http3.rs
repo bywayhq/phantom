@@ -91,13 +91,11 @@ async fn public_client_canonicalizes_host_and_streams_http3_data_and_trailers() 
 
         let client = test_client(&identity)?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!(
-                    "https://１２７．０．０．１:{}/resource?item=1",
-                    address.port()
-                ),
-            )?
+            .get(&format!(
+                "https://１２７．０．０．１:{}/resource?item=1",
+                address.port()
+            ))?
+            .protocol(HttpProtocol::Http3)
             .headers(vec![
                 RequestHeader::new("x-first", "one"),
                 RequestHeader::new("x-repeat", "alpha"),
@@ -178,11 +176,8 @@ async fn public_client_sends_owned_http3_request_body() -> TestResult<()> {
 
         let client = test_client(&identity)?;
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::POST,
-                &format!("https://{address}/upload"),
-            )?
+            .request(Method::POST, &format!("https://{address}/upload"))?
+            .protocol(HttpProtocol::Http3)
             .body(Bytes::from_static(b"payload"))
             .send()
             .await?;
@@ -235,11 +230,8 @@ async fn public_builder_sends_dynamic_http3_request_trailers_after_data() -> Tes
         });
 
         let response = test_client(&identity)?
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::POST,
-                &format!("https://{address}/request-trailers"),
-            )?
+            .request(Method::POST, &format!("https://{address}/request-trailers"))?
+            .protocol(HttpProtocol::Http3)
             .streaming_body_with_trailers(dynamic_trailer_body(), dynamic_trailer_names())
             .send()
             .await?;
@@ -344,11 +336,8 @@ async fn public_client_streams_unknown_length_http3_request_body() -> TestResult
 
         let client = test_client(&identity)?;
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::POST,
-                &format!("https://{address}/stream-upload"),
-            )?
+            .request(Method::POST, &format!("https://{address}/stream-upload"))?
+            .protocol(HttpProtocol::Http3)
             .streaming_body(UnknownBody::new([b"alpha".as_slice(), b"beta".as_slice()]))
             .send()
             .await?;
@@ -366,15 +355,19 @@ async fn public_client_streams_unknown_length_http3_request_body() -> TestResult
     .await
 }
 
-#[test]
-fn unavailable_http3_fails_before_network_io() -> TestResult<()> {
+#[tokio::test]
+async fn unavailable_http3_fails_before_network_io() -> TestResult<()> {
     let identity = TestIdentity::generate()?;
     let client = tls_support::test_client(&identity, false)?;
     let origin = phantom_testkit::udp::bind((Ipv4Addr::LOCALHOST, 0).into())?;
     origin.set_nonblocking(true)?;
     let address = origin.local_addr()?;
 
-    let error = match client.get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))
+    let error = match client
+        .get(&format!("https://{address}/"))?
+        .protocol(HttpProtocol::Http3)
+        .send()
+        .await
     {
         Ok(_) => return Err("HTTP/3 unexpectedly available".into()),
         Err(error) => error,
@@ -394,7 +387,8 @@ async fn invalid_http3_field_fails_before_udp_io() -> TestResult<()> {
     let address = origin.local_addr()?;
 
     let result = client
-        .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))?
+        .get(&format!("https://{address}/"))?
+        .protocol(HttpProtocol::Http3)
         .header(RequestHeader::new("X-Uppercase", "rejected"))
         .send()
         .await;
@@ -424,7 +418,8 @@ async fn certificate_failure_has_public_tls_category() -> TestResult<()> {
         let client = Client::builder(profile).build()?;
 
         let error = client
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))?
+            .get(&format!("https://{address}/"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await
             .err()
@@ -483,10 +478,8 @@ async fn local_dns_socks5_reuses_one_http3_association_and_connection() -> TestR
         let client = client_builder(&identity).route(route).build()?;
         for path in ["/first", "/second"] {
             client
-                .get_with_protocol(
-                    HttpProtocol::Http3,
-                    &format!("https://{origin_address}{path}"),
-                )?
+                .get(&format!("https://{origin_address}{path}"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?
                 .into_body()
@@ -551,10 +544,8 @@ async fn local_dns_socks5_http3_uses_rfc1929_credentials() -> TestResult<()> {
         );
         let client = client_builder(&identity).route(route).build()?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{origin_address}/authenticated"),
-            )?
+            .get(&format!("https://{origin_address}/authenticated"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await?;
         assert_eq!(response.into_body().collect().await?.to_bytes(), "proxied");
@@ -632,10 +623,11 @@ async fn remote_dns_socks5_reuses_one_http3_association_and_connection() -> Test
         let client = client_builder(&identity).route(route).build()?;
         for path in ["/first", "/second"] {
             client
-                .get_with_protocol(
-                    HttpProtocol::Http3,
-                    &format!("https://{REMOTE_ORIGIN}:{}{path}", origin_address.port()),
-                )?
+                .get(&format!(
+                    "https://{REMOTE_ORIGIN}:{}{path}",
+                    origin_address.port()
+                ))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?
                 .into_body()
@@ -705,13 +697,11 @@ async fn remote_dns_socks5_http3_uses_rfc1929_credentials() -> TestResult<()> {
         );
         let client = client_builder(&identity).route(route).build()?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!(
-                    "https://{REMOTE_ORIGIN}:{}/authenticated",
-                    origin_address.port()
-                ),
-            )?
+            .get(&format!(
+                "https://{REMOTE_ORIGIN}:{}/authenticated",
+                origin_address.port()
+            ))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await?;
         assert_eq!(response.into_body().collect().await?.to_bytes(), "proxied");
@@ -773,10 +763,8 @@ async fn failed_socks5_udp_association_has_proxy_category_without_direct_fallbac
             let error = client_builder(&identity)
                 .route(route)
                 .build()?
-                .get_with_protocol(
-                    HttpProtocol::Http3,
-                    &format!("https://{origin_address}/failed-association"),
-                )?
+                .get(&format!("https://{origin_address}/failed-association"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await
                 .err()
@@ -821,13 +809,11 @@ async fn failed_remote_dns_socks5_udp_association_has_no_origin_or_direct_io() -
             let error = client_builder(&identity)
                 .route(route)
                 .build()?
-                .get_with_protocol(
-                    HttpProtocol::Http3,
-                    &format!(
-                        "https://{REMOTE_ORIGIN}:{}/failed-association",
-                        origin_address.port()
-                    ),
-                )?
+                .get(&format!(
+                    "https://{REMOTE_ORIGIN}:{}/failed-association",
+                    origin_address.port()
+                ))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await
                 .err()
@@ -858,10 +844,8 @@ async fn invalid_http3_field_fails_before_socks5_proxy_io() -> TestResult<()> {
         let error = client_builder(&identity)
             .route(route)
             .build()?
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{origin_address}/invalid"),
-            )?
+            .get(&format!("https://{origin_address}/invalid"))?
+            .protocol(HttpProtocol::Http3)
             .header(RequestHeader::new("X-Uppercase", "rejected"))
             .send()
             .await
@@ -898,10 +882,8 @@ async fn tcp_proxy_routes_fail_before_proxy_or_origin_io() -> TestResult<()> {
     for route in routes {
         let default_route_client = client_builder(&identity).route(route.clone()).build()?;
         let error = match default_route_client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{origin_address}/default"),
-            )?
+            .get(&format!("https://{origin_address}/default"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await
         {
@@ -913,10 +895,8 @@ async fn tcp_proxy_routes_fail_before_proxy_or_origin_io() -> TestResult<()> {
 
         let override_client = test_client(&identity)?;
         let error = match override_client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{origin_address}/override"),
-            )?
+            .get(&format!("https://{origin_address}/override"))?
+            .protocol(HttpProtocol::Http3)
             .route(route)
             .send()
             .await
@@ -940,7 +920,9 @@ async fn tcp_proxy_routes_fail_before_proxy_or_origin_io() -> TestResult<()> {
 fn polling_http3_request_without_tokio_returns_runtime_error() -> TestResult<()> {
     let identity = TestIdentity::generate()?;
     let client = test_client(&identity)?;
-    let request = client.get_with_protocol(HttpProtocol::Http3, "https://127.0.0.1:9/")?;
+    let request = client
+        .get("https://127.0.0.1:9/")?
+        .protocol(HttpProtocol::Http3);
     let mut future = std::pin::pin!(request.send());
     let mut context = Context::from_waker(Waker::noop());
 

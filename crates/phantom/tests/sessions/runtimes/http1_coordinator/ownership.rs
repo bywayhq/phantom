@@ -426,7 +426,8 @@ async fn ordinary_coordinator_caller_failure_keeps_both_original_typed_causes() 
     let primary = async {
         backup.completed_fault(FaultBoundary::Read).await?;
         let caller = client
-            .get_with_protocol(HttpProtocol::Http1, "http://runtime.test/\n")
+            .get("http://runtime.test/\n")
+            .map(|request| request.protocol(HttpProtocol::Http1))
             .err()
             .ok_or("actual invalid caller URI was accepted")?;
         assert_eq!(caller.kind(), RequestErrorKind::InvalidUri);

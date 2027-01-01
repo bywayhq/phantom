@@ -52,7 +52,7 @@ async fn get(
     let request = if negotiated {
         client.get(url)?
     } else {
-        client.get_with_protocol(protocol, url)?
+        client.get(url)?.protocol(protocol)
     };
     Ok(request
         .send()
@@ -72,7 +72,7 @@ async fn hold_saturated(
         if negotiated {
             client.get(url)
         } else {
-            client.get_with_protocol(protocol, url)
+            client.get(url).map(|request| request.protocol(protocol))
         }
     };
     let held = request()?.send().await?;

@@ -78,7 +78,7 @@ fn proxy_route(listener: &StdListener) -> TestResult<Route> {
 }
 
 async fn get(client: &Client, url: &str, route: Option<Route>) -> TestResult<()> {
-    let mut request = client.get_with_protocol(HttpProtocol::Http1, url)?;
+    let mut request = client.get(url)?.protocol(HttpProtocol::Http1);
     if let Some(route) = route {
         request = request.route(route);
     }
@@ -313,10 +313,8 @@ async fn rejected_environment_proxy_tunnel_never_connects_to_the_origin_directly
 
         let primary = async {
             let error = client
-                .get_with_protocol(
-                    HttpProtocol::Http1,
-                    &format!("https://{}/failure", origin.local_addr()?),
-                )?
+                .get(&format!("https://{}/failure", origin.local_addr()?))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await
                 .err()
@@ -516,7 +514,8 @@ async fn trusted_https_environment_proxy_carries_verified_h2_origin_tls() -> Tes
 
         let primary = async {
             let response = client
-                .get_with_protocol(HttpProtocol::Http2, &format!("https://{origin_address}/h2"))?
+                .get(&format!("https://{origin_address}/h2"))?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             assert_eq!(response.version(), http::Version::HTTP_2);
@@ -562,7 +561,8 @@ async fn an_untrusted_https_environment_proxy_is_rejected_without_disabling_veri
 
         let primary = async {
             let error = client
-                .get_with_protocol(HttpProtocol::Http2, "https://unresolvable.invalid/")?
+                .get("https://unresolvable.invalid/")?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await
                 .err()

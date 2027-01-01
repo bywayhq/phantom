@@ -39,7 +39,8 @@ pub(super) async fn caller(
     subscriber: &OutcomeSubscriber,
 ) -> TestResult<ResponseBody> {
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, target)?
+        .get(target)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .with_subscriber(subscriber.dispatch())
         .await?;

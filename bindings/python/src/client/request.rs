@@ -112,8 +112,9 @@ fn request_builder(
     };
     let request = native
         .client
-        .request_with_protocol(protocol, method, url)
-        .map_err(error::request)?;
+        .request(method, url)
+        .map_err(error::request)?
+        .protocol(protocol);
     Ok((request, super::protocol_name(protocol)))
 }
 

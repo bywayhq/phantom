@@ -229,73 +229,6 @@ impl Client {
         self.inner.transport.key_log.as_deref()
     }
 
-    /// Starts one empty-body GET using exactly `protocol`.
-    ///
-    /// The request never falls back to another protocol, except an exact
-    /// HTTP/3 request under
-    /// [`RetryPolicy::with_http2_fallback`](crate::RetryPolicy::with_http2_fallback).
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`crate::RequestError`] before any I/O, with kind:
-    ///
-    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
-    ///   when the profile does not configure `protocol`;
-    /// - [`InvalidUri`](crate::RequestErrorKind::InvalidUri) when `uri` does
-    ///   not parse;
-    /// - [`UnsupportedScheme`](crate::RequestErrorKind::UnsupportedScheme)
-    ///   when the scheme is neither `http` nor `https`;
-    /// - [`InvalidAuthority`](crate::RequestErrorKind::InvalidAuthority) when
-    ///   the authority is missing or invalid; or
-    /// - [`InvalidTarget`](crate::RequestErrorKind::InvalidTarget) when `uri`
-    ///   has a fragment or its path and query are not a valid request target.
-    ///
-    /// [`RequestBuilder::send`] checks the scheme against the protocol and
-    /// route, also before I/O. Direct, SOCKS5 and HTTP/1 proxy routes send
-    /// `http://` requests with [`HttpProtocol::Http1`]. An HTTP/2 proxy can
-    /// forward them with [`HttpProtocol::Http2`].
-    pub fn get_with_protocol(
-        &self,
-        protocol: HttpProtocol,
-        uri: &str,
-    ) -> Result<RequestBuilder, crate::RequestError> {
-        self.request_with_protocol(protocol, Method::GET, uri)
-    }
-
-    /// Starts one request using exactly `protocol`.
-    ///
-    /// The request never falls back to another protocol, except an exact
-    /// HTTP/3 request under
-    /// [`RetryPolicy::with_http2_fallback`](crate::RetryPolicy::with_http2_fallback).
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`crate::RequestError`] before any I/O, with kind:
-    ///
-    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
-    ///   when the profile does not configure `protocol`;
-    /// - [`InvalidUri`](crate::RequestErrorKind::InvalidUri) when `uri` does
-    ///   not parse;
-    /// - [`UnsupportedScheme`](crate::RequestErrorKind::UnsupportedScheme)
-    ///   when the scheme is neither `http` nor `https`;
-    /// - [`InvalidAuthority`](crate::RequestErrorKind::InvalidAuthority) when
-    ///   the authority is missing or invalid; or
-    /// - [`InvalidTarget`](crate::RequestErrorKind::InvalidTarget) when `uri`
-    ///   has a fragment or its path and query are not a valid request target.
-    ///
-    /// [`RequestBuilder::send`] checks the scheme against the protocol and
-    /// route, also before I/O. Direct, SOCKS5 and HTTP/1 proxy routes send
-    /// `http://` requests with [`HttpProtocol::Http1`]. An HTTP/2 proxy can
-    /// forward them with [`HttpProtocol::Http2`].
-    pub fn request_with_protocol(
-        &self,
-        protocol: HttpProtocol,
-        method: Method,
-        uri: &str,
-    ) -> Result<RequestBuilder, crate::RequestError> {
-        RequestBuilder::new_client(self.clone(), protocol, method, uri)
-    }
-
     /// Imports one complete HTTP/1.1 request into the ordinary request builder.
     ///
     /// Supply an absolute HTTP(S) destination. Its path and query must match
@@ -371,13 +304,12 @@ impl Client {
     /// [`crate::ResponseInfo::protocol`] reports the protocol used. Plaintext
     /// requests learn no Alt-Svc alternative.
     ///
+    /// [`RequestBuilder::protocol`] selects exactly one protocol instead.
+    ///
     /// # Errors
     ///
     /// Returns a [`crate::RequestError`] before any I/O, with kind:
     ///
-    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
-    ///   when the profile lacks HTTP/2 settings or does not offer `http/1.1`
-    ///   in its TLS ALPN list;
     /// - [`InvalidUri`](crate::RequestErrorKind::InvalidUri) when `uri` does
     ///   not parse;
     /// - [`UnsupportedScheme`](crate::RequestErrorKind::UnsupportedScheme)
@@ -387,7 +319,10 @@ impl Client {
     /// - [`InvalidTarget`](crate::RequestErrorKind::InvalidTarget) when `uri`
     ///   has a fragment or its path and query are not a valid request target.
     ///
-    /// [`RequestBuilder::send`] rejects an unsupported route, also before I/O.
+    /// [`RequestBuilder::send`] rejects, also before I/O, an unsupported route,
+    /// and a profile that cannot serve the protocol selection: without
+    /// [`RequestBuilder::protocol`], one that lacks HTTP/2 settings or does not
+    /// offer `http/1.1` in its TLS ALPN list.
     pub fn get(&self, uri: &str) -> Result<RequestBuilder, crate::RequestError> {
         self.request(Method::GET, uri)
     }
@@ -398,7 +333,8 @@ impl Client {
     /// Does nothing if the pool already holds a usable connection. The
     /// connection uses the client's configured route and negotiates HTTP/2 or
     /// HTTP/1.1. It serves requests that select their protocol by
-    /// negotiation; [`Self::get_with_protocol`] and HTTP/3 use other pools.
+    /// negotiation; requests with an exact
+    /// [`RequestBuilder::protocol`] use other pools.
     /// The first request has to come before the server or the pool closes the
     /// connection for being idle.
     ///
@@ -442,13 +378,12 @@ impl Client {
     /// request must be valid for both HTTP versions so validation can finish
     /// before network I/O.
     ///
+    /// [`RequestBuilder::protocol`] selects exactly one protocol instead.
+    ///
     /// # Errors
     ///
     /// Returns a [`crate::RequestError`] before any I/O, with kind:
     ///
-    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
-    ///   when the profile lacks HTTP/2 settings or does not offer `http/1.1`
-    ///   in its TLS ALPN list;
     /// - [`InvalidUri`](crate::RequestErrorKind::InvalidUri) when `uri` does
     ///   not parse;
     /// - [`UnsupportedScheme`](crate::RequestErrorKind::UnsupportedScheme)
@@ -458,13 +393,16 @@ impl Client {
     /// - [`InvalidTarget`](crate::RequestErrorKind::InvalidTarget) when `uri`
     ///   has a fragment or its path and query are not a valid request target.
     ///
-    /// [`RequestBuilder::send`] rejects an unsupported route, also before I/O.
+    /// [`RequestBuilder::send`] rejects, also before I/O, an unsupported route,
+    /// and a profile that cannot serve the protocol selection: without
+    /// [`RequestBuilder::protocol`], one that lacks HTTP/2 settings or does not
+    /// offer `http/1.1` in its TLS ALPN list.
     pub fn request(
         &self,
         method: Method,
         uri: &str,
     ) -> Result<RequestBuilder, crate::RequestError> {
-        RequestBuilder::new_client_negotiated(self.clone(), method, uri)
+        RequestBuilder::new(self.clone(), method, uri)
     }
 
     /// Starts one ordered WebSocket opening handshake over HTTP/1.1.

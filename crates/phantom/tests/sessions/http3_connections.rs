@@ -544,7 +544,7 @@ fn client_builder(identity: &TestIdentity) -> ClientBuilder {
 }
 
 async fn send(client: &Client, uri: &str) -> TestResult<Response<phantom::ResponseBody>> {
-    let request = client.get_with_protocol(HttpProtocol::Http3, uri)?;
+    let request = client.get(uri)?.protocol(HttpProtocol::Http3);
     Ok(timeout(TEST_TIMEOUT, request.send())
         .await
         .map_err(|elapsed| {

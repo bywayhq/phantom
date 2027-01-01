@@ -96,22 +96,26 @@ async fn mixed_contexts_share_one_connection(profile: ClientProfile) -> TestResu
             .build()?;
         // Warm the pool before the concurrent stream openings.
         client
-            .get_with_protocol(HttpProtocol::Http2, &format!("{url}/warm"))?
+            .get(&format!("{url}/warm"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?
             .into_body()
             .collect()
             .await?;
         let fetch = client
-            .get_with_protocol(HttpProtocol::Http2, &format!("{url}/fetch"))?
+            .get(&format!("{url}/fetch"))?
+            .protocol(HttpProtocol::Http2)
             .context(RequestTemplateKind::Fetch)?
             .header(RequestHeader::new("referer", format!("{url}/warm")))
             .send();
         let navigation = client
-            .get_with_protocol(HttpProtocol::Http2, &format!("{url}/navigation"))?
+            .get(&format!("{url}/navigation"))?
+            .protocol(HttpProtocol::Http2)
             .send();
         let raw = client
-            .get_with_protocol(HttpProtocol::Http2, &format!("{url}/raw"))?
+            .get(&format!("{url}/raw"))?
+            .protocol(HttpProtocol::Http2)
             .without_template()
             .send();
         let (fetch, navigation, raw) = tokio::join!(fetch, navigation, raw);

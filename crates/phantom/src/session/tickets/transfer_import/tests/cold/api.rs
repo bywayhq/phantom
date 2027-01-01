@@ -29,7 +29,8 @@ async fn public_exchange(
         tokio::try_join!(
             async {
                 let response = client
-                    .get_with_protocol(HttpProtocol::Http1, &url)?
+                    .get(&url)?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?;
                 let response = response.bytes().await?;

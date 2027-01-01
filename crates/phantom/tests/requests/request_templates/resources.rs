@@ -101,7 +101,8 @@ async fn observe(
             .add_root_certificate_der(identity.root_der.clone())
             .build()?;
         let mut request = client
-            .get_with_protocol(protocol, &url)?
+            .get(&url)?
+            .protocol(protocol)
             .context(kind)?
             .header(RequestHeader::new("referer", referer.as_str()));
         if kind == RequestTemplateKind::Font {
@@ -209,7 +210,7 @@ async fn missing_resource_slots_fail_before_tcp_or_quic_io() -> TestResult<()> {
         };
         let url = format!("https://{address}/resource");
         for (kind, _) in CONTEXTS {
-            let mut request = client.get_with_protocol(protocol, &url)?.context(kind)?;
+            let mut request = client.get(&url)?.protocol(protocol).context(kind)?;
             if kind == RequestTemplateKind::Font {
                 request = request.header(RequestHeader::new("origin", "https://caller.example"));
             }
@@ -220,7 +221,8 @@ async fn missing_resource_slots_fail_before_tcp_or_quic_io() -> TestResult<()> {
             assert_eq!(error.kind(), RequestErrorKind::RequestTemplate);
         }
         let request = client
-            .get_with_protocol(protocol, &url)?
+            .get(&url)?
+            .protocol(protocol)
             .context(RequestTemplateKind::Font)?
             .header(RequestHeader::new("referer", "https://caller.example/page"));
         let error = timeout(TEST_TIMEOUT, request.send())
@@ -268,7 +270,8 @@ async fn untrustworthy_http_resource_requests_omit_hints_and_fetch_metadata() ->
                 )
                 .build()?;
             let mut request = client
-                .get_with_protocol(HttpProtocol::Http1, &url)?
+                .get(&url)?
+                .protocol(HttpProtocol::Http1)
                 .context(kind)?
                 .header(RequestHeader::new("referer", referer.as_str()));
             if kind == RequestTemplateKind::Font {
@@ -351,7 +354,7 @@ async fn pooled_resources(negotiated: bool) -> TestResult<()> {
             let request = if negotiated {
                 client.get(&url)?
             } else {
-                client.get_with_protocol(HttpProtocol::Http2, &url)?
+                client.get(&url)?.protocol(HttpProtocol::Http2)
             };
             let mut request = request
                 .context(kind)?
@@ -381,7 +384,7 @@ async fn pooled_resources(negotiated: bool) -> TestResult<()> {
         let request = if negotiated {
             client.get(&url)?
         } else {
-            client.get_with_protocol(HttpProtocol::Http2, &url)?
+            client.get(&url)?.protocol(HttpProtocol::Http2)
         };
         responses.push(Some(
             request
@@ -402,7 +405,7 @@ async fn pooled_resources(negotiated: bool) -> TestResult<()> {
         let request = if negotiated {
             client.get(&url)?
         } else {
-            client.get_with_protocol(HttpProtocol::Http2, &url)?
+            client.get(&url)?.protocol(HttpProtocol::Http2)
         };
         let last = request
             .context(RequestTemplateKind::Font)?

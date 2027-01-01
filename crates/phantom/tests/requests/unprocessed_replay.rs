@@ -86,7 +86,7 @@ async fn shared_attempt_budget_stops_hidden_graceful_goaway_replays() -> TestRes
             let request = if negotiated {
                 client.get(&url)?
             } else {
-                client.get_with_protocol(HttpProtocol::Http2, &url)?
+                client.get(&url)?.protocol(HttpProtocol::Http2)
             };
             let error = request
                 .attempt_budget(budget.clone())
@@ -450,7 +450,8 @@ async fn refused_stream_replays_owned_body_post_when_policy_allows() -> TestResu
 
         let client = http2_client(&identity)?;
         let response = client
-            .request_with_protocol(HttpProtocol::Http2, Method::POST, &server.url("/orders"))?
+            .request(Method::POST, &server.url("/orders"))?
+            .protocol(HttpProtocol::Http2)
             .body(Bytes::from_static(b"payload"))
             .retry_policy(replay_policy(1)?)
             .send()
@@ -499,7 +500,8 @@ async fn goaway_above_last_stream_id_with_error_code_replays_when_policy_allows(
 
         let client = http2_client(&identity)?;
         let response = client
-            .request_with_protocol(HttpProtocol::Http2, Method::DELETE, &server.url("/item"))?
+            .request(Method::DELETE, &server.url("/item"))?
+            .protocol(HttpProtocol::Http2)
             .body(Bytes::from_static(b"reason"))
             .retry_policy(replay_policy(1)?)
             .send()
@@ -537,7 +539,8 @@ async fn processed_stream_closed_after_goaway_is_not_replayed() -> TestResult {
 
         let client = http2_client(&identity)?;
         let result = client
-            .request_with_protocol(HttpProtocol::Http2, Method::POST, &server.url("/orders"))?
+            .request(Method::POST, &server.url("/orders"))?
+            .protocol(HttpProtocol::Http2)
             .body(Bytes::from_static(b"payload"))
             .retry_policy(replay_policy(3)?)
             .send()
@@ -574,7 +577,8 @@ async fn ping_timeout_fails_the_request_without_replay_and_retires_the_connectio
         .await?;
         let client = short_ping_timeout_client(&identity)?;
         let first = client
-            .request_with_protocol(HttpProtocol::Http2, Method::GET, &server.url("/first"))?
+            .request(Method::GET, &server.url("/first"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(first.status(), StatusCode::OK);
@@ -583,11 +587,8 @@ async fn ping_timeout_fails_the_request_without_replay_and_retires_the_connectio
         tokio::time::sleep(Duration::from_millis(1_500)).await;
         let error = expect_error(
             client
-                .request_with_protocol(
-                    HttpProtocol::Http2,
-                    Method::GET,
-                    &server.url("/unanswered"),
-                )?
+                .request(Method::GET, &server.url("/unanswered"))?
+                .protocol(HttpProtocol::Http2)
                 .retry_policy(replay_policy(1)?)
                 .send()
                 .await,
@@ -600,7 +601,8 @@ async fn ping_timeout_fails_the_request_without_replay_and_retires_the_connectio
         );
 
         let next = client
-            .request_with_protocol(HttpProtocol::Http2, Method::GET, &server.url("/next"))?
+            .request(Method::GET, &server.url("/next"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(next.status(), StatusCode::NO_CONTENT);
@@ -645,7 +647,8 @@ async fn unprocessed_replay_refuses_one_shot_streaming_body() -> TestResult {
 
         let client = http2_client(&identity)?;
         let result = client
-            .request_with_protocol(HttpProtocol::Http2, Method::POST, &server.url("/stream"))?
+            .request(Method::POST, &server.url("/stream"))?
+            .protocol(HttpProtocol::Http2)
             .streaming_body(Full::new(Bytes::from_static(b"one-shot")))
             .retry_policy(replay_policy(2)?)
             .send()
@@ -684,7 +687,8 @@ async fn refused_stream_replays_a_buffered_streaming_body() -> TestResult {
 
         let client = http2_client(&identity)?;
         let response = client
-            .request_with_protocol(HttpProtocol::Http2, Method::POST, &server.url("/orders"))?
+            .request(Method::POST, &server.url("/orders"))?
+            .protocol(HttpProtocol::Http2)
             .buffered_streaming_body(Full::new(Bytes::from_static(b"payload")), 64)
             .retry_policy(replay_policy(1)?)
             .send()
@@ -726,7 +730,8 @@ async fn unprocessed_replay_budget_is_bounded_across_redirects() -> TestResult {
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let result = client
-            .get_with_protocol(HttpProtocol::Http2, &server.url("/first"))?
+            .get(&server.url("/first"))?
+            .protocol(HttpProtocol::Http2)
             .retry_policy(replay_policy(2)?)
             .send()
             .await;
@@ -764,7 +769,8 @@ async fn unprocessed_replay_is_disabled_by_default() -> TestResult {
 
         let client = http2_client(&identity)?;
         let result = client
-            .get_with_protocol(HttpProtocol::Http2, &server.url("/refused"))?
+            .get(&server.url("/refused"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await;
         let error = expect_error(result, "a refused stream was replayed without policy")?;
@@ -803,7 +809,8 @@ async fn default_graceful_goaway_retry_is_unchanged_without_policy() -> TestResu
 
             let client = http2_client(&identity)?;
             let response = client
-                .get_with_protocol(HttpProtocol::Http2, &server.url("/graceful"))?
+                .get(&server.url("/graceful"))?
+                .protocol(HttpProtocol::Http2)
                 .retry_policy(phantom::RetryPolicy::none().with_max_retries(Some(0)))
                 .send()
                 .await?;
@@ -849,7 +856,8 @@ async fn replay_is_recorded_in_span() -> TestResult {
 
             let client = http2_client(&identity)?;
             let response = client
-                .request_with_protocol(HttpProtocol::Http2, Method::PATCH, &server.url("/span"))?
+                .request(Method::PATCH, &server.url("/span"))?
+                .protocol(HttpProtocol::Http2)
                 .body(Bytes::from_static(b"patch"))
                 .retry_policy(replay_policy(2)?)
                 .send()
@@ -943,11 +951,8 @@ async fn h3_request_rejected_replays_on_same_route_and_location() -> TestResult 
 
         let client = http3_client(&identity)?;
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::POST,
-                &format!("https://{address}/orders"),
-            )?
+            .request(Method::POST, &format!("https://{address}/orders"))?
+            .protocol(HttpProtocol::Http3)
             .body(Bytes::from_static(b"payload"))
             .retry_policy(replay_policy(1)?)
             .send()
@@ -1037,7 +1042,8 @@ async fn h3_request_after_goaway_is_served_once_on_a_new_connection() -> TestRes
         let client = http3_client(&identity)?;
         let exchange = async {
             let first = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/first"))?
+                .get(&format!("https://{address}/first"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?;
             assert_eq!(first.status(), StatusCode::OK);
@@ -1045,11 +1051,8 @@ async fn h3_request_after_goaway_is_served_once_on_a_new_connection() -> TestRes
             goaway_received.await?;
 
             let response = client
-                .request_with_protocol(
-                    HttpProtocol::Http3,
-                    Method::PUT,
-                    &format!("https://{address}/resource"),
-                )?
+                .request(Method::PUT, &format!("https://{address}/resource"))?
+                .protocol(HttpProtocol::Http3)
                 .body(Bytes::from_static(b"state"))
                 .retry_policy(replay_policy(1)?)
                 .send()
@@ -1092,7 +1095,8 @@ async fn zero_shared_cap_returns_refused_stream_without_a_replay() -> TestResult
         .await?;
         let client = http2_client(&identity)?;
         let error = client
-            .request_with_protocol(HttpProtocol::Http2, Method::POST, &server.url("/capped"))?
+            .request(Method::POST, &server.url("/capped"))?
+            .protocol(HttpProtocol::Http2)
             .body(Bytes::from_static(b"payload"))
             .retry_policy(replay_policy(1)?.with_max_retries(Some(0)))
             .send()
@@ -1159,11 +1163,8 @@ mod tests {
             .await?;
             let client = http2_client(&identity)?;
             let request = client
-                .request_with_protocol(
-                    HttpProtocol::Http2,
-                    Method::POST,
-                    &server.url("/oversized"),
-                )?
+                .request(Method::POST, &server.url("/oversized"))?
+                .protocol(HttpProtocol::Http2)
                 .body("payload!")
                 .send()
                 .await;
@@ -1197,11 +1198,8 @@ mod tests {
             })?;
             let client = http3_client(&identity)?;
             let request = client
-                .request_with_protocol(
-                    HttpProtocol::Http3,
-                    Method::POST,
-                    &format!("https://{address}/oversized"),
-                )?
+                .request(Method::POST, &format!("https://{address}/oversized"))?
+                .protocol(HttpProtocol::Http3)
                 .body("payload!")
                 .send()
                 .await;

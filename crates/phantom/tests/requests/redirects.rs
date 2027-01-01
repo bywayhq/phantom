@@ -148,11 +148,7 @@ async fn http1_redirect_does_not_drain_an_adversarial_body() -> TestResult<()> {
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = session
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::POST,
-                &format!("https://{address}/start"),
-            )?
+            .request(Method::POST, &format!("https://{address}/start"))?.protocol(HttpProtocol::Http1)
             .body(Bytes::from_static(b"payload"))
             .send()
             .await?;
@@ -199,11 +195,7 @@ async fn body_preserving_redirect_rejects_one_shot_stream_before_second_request(
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let error = match client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::POST,
-                &format!("https://{address}/start"),
-            )?
+            .request(Method::POST, &format!("https://{address}/start"))?.protocol(HttpProtocol::Http1)
             .streaming_body(Full::new(Bytes::from_static(b"payload")))
             .send()
             .await
@@ -256,11 +248,7 @@ async fn body_preserving_redirect_resends_a_buffered_stream() -> TestResult<()> 
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::POST,
-                &format!("https://{address}/start"),
-            )?
+            .request(Method::POST, &format!("https://{address}/start"))?.protocol(HttpProtocol::Http1)
             .buffered_streaming_body(Full::new(Bytes::from_static(b"payload")), 7)
             .send()
             .await?;
@@ -313,11 +301,7 @@ async fn body_preserving_redirect_rejects_a_buffered_stream_past_its_limit() -> 
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let error = match client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::POST,
-                &format!("https://{address}/start"),
-            )?
+            .request(Method::POST, &format!("https://{address}/start"))?.protocol(HttpProtocol::Http1)
             .buffered_streaming_body(Full::new(Bytes::from_static(b"payload")), 6)
             .send()
             .await
@@ -391,11 +375,8 @@ async fn http3_temporary_redirect_replays_the_owned_body() -> TestResult<()> {
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = session
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::POST,
-                &format!("https://{address}/start"),
-            )?
+            .request(Method::POST, &format!("https://{address}/start"))?
+            .protocol(HttpProtocol::Http3)
             .redirect_history(NonZeroUsize::MIN)
             .body(Bytes::from_static(b"payload"))
             .send()
@@ -492,10 +473,10 @@ async fn h3_redirect_follows_before_response_fin_on_same_connection() -> TestRes
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = session
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{address}/.well-known/phantom/h3-redirect"),
-            )?
+            .get(&format!(
+                "https://{address}/.well-known/phantom/h3-redirect"
+            ))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await?;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -540,7 +521,8 @@ async fn plaintext_request_that_is_not_redirected_is_sent_with_a_policy() -> Tes
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/plain"))?
+            .get(&format!("http://{address}/plain"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(response.status(), StatusCode::OK);
@@ -605,7 +587,7 @@ async fn plaintext_moved_permanently_to_https_is_followed() -> TestResult<()> {
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{plain_address}/start"))?
+            .get(&format!("http://{plain_address}/start"))?.protocol(HttpProtocol::Http1)
             .header(phantom::RequestHeader::new("Authorization", "Bearer origin"))
             .header(phantom::RequestHeader::new("X-Kept", "yes"))
             .send()
@@ -702,10 +684,8 @@ async fn cross_origin_redirect_drops_template_and_caller_credentials() -> TestRe
         let hook_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let observed = std::sync::Arc::clone(&hook_calls);
         let response = session
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("http://{first_address}/first"),
-            )?
+            .get(&format!("http://{first_address}/first"))?
+            .protocol(HttpProtocol::Http1)
             .template(&template)
             .header(RequestHeader::new("cOoKiE", "manual=kept").sensitive())
             .header(RequestHeader::new("X-Caller-Key", "caller-key").sensitive())
@@ -811,10 +791,8 @@ async fn required_credential_slot_leaves_at_a_cross_origin_hop() -> TestResult<(
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = session
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("http://{first_address}/first"),
-            )?
+            .get(&format!("http://{first_address}/first"))?
+            .protocol(HttpProtocol::Http1)
             .header(phantom::RequestHeader::new(
                 "Authorization",
                 "Bearer caller",
@@ -904,10 +882,8 @@ async fn redirect_to_plaintext_preserves_exact_http2_and_the_attempt_budget() ->
             .build()?;
         let budget = phantom::HttpAttemptBudget::new(2);
         let response = session
-            .get_with_protocol(
-                HttpProtocol::Http2,
-                &format!("https://{secure_address}/start"),
-            )?
+            .get(&format!("https://{secure_address}/start"))?
+            .protocol(HttpProtocol::Http2)
             .attempt_budget(budget.clone())
             .send()
             .await?;
@@ -1032,11 +1008,11 @@ async fn send_redirect_probe(
     body: &'static [u8],
 ) -> Result<Response<phantom::ResponseBody>, phantom::RequestError> {
     session
-        .request_with_protocol(
-            HttpProtocol::Http2,
+        .request(
             Method::POST,
             &format!("https://{address}/.well-known/phantom/redirect/{status}/start"),
         )?
+        .protocol(HttpProtocol::Http2)
         .body(Bytes::from_static(body))
         .send()
         .await

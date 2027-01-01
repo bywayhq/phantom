@@ -130,7 +130,7 @@ async fn control(negotiated: bool) -> TestResult<()> {
             let page = if negotiated {
                 client.get(&page_uri)?
             } else {
-                client.get_with_protocol(HttpProtocol::Http1, &page_uri)?
+                client.get(&page_uri)?.protocol(HttpProtocol::Http1)
             };
             let response = page.send().await?;
             assert_eq!(response.status(), 200);

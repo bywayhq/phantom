@@ -117,7 +117,8 @@ async fn response(stream: &mut SslStream<Replayed>, id: u32) -> TestResult {
 
 async fn request(client: &Client, uri: &str) -> TestResult {
     let response = client
-        .get_with_protocol(HttpProtocol::Http2, uri)?
+        .get(uri)?
+        .protocol(HttpProtocol::Http2)
         .send()
         .await?;
     assert_eq!(response.status(), 200);

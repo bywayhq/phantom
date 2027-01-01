@@ -148,7 +148,8 @@ async fn empty_forward(client: &Client) -> TestResult<()> {
     use http_body_util::BodyExt;
 
     let response = client
-        .get_with_protocol(HttpProtocol::Http2, "http://idle.test/probe")?
+        .get("http://idle.test/probe")?
+        .protocol(HttpProtocol::Http2)
         .send()
         .await?;
     assert_eq!(response.status(), 200);
@@ -290,7 +291,8 @@ async fn expiry_preserves_a_live_connect_body_but_new_streams_use_another_outer(
             proxy.address,
         )?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{origin}/"))?
+            .get(&format!("https://{origin}/"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         let mut body = response.into_body();

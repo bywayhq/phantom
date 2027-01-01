@@ -40,7 +40,8 @@ async fn portable_tickets_require_the_same_canonical_origin_and_proxy_pins() -> 
         let caller = async {
             let url = format!("https://{address}/");
             source
-                .get_with_protocol(HttpProtocol::Http1, &url)?
+                .get(&url)?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -66,7 +67,8 @@ async fn portable_tickets_require_the_same_canonical_origin_and_proxy_pins() -> 
             }
             canonical.import_session_tickets(&snapshot, &key, &[])?;
             canonical
-                .get_with_protocol(HttpProtocol::Http1, &url)?
+                .get(&url)?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()

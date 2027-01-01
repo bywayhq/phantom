@@ -226,7 +226,8 @@ async fn observe_root_difference(
 
 async fn request_failure(client: &Client, origin: SocketAddr) -> TestResult<RequestError> {
     match client
-        .get_with_protocol(HttpProtocol::Http1, &format!("https://{origin}/"))?
+        .get(&format!("https://{origin}/"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
     {

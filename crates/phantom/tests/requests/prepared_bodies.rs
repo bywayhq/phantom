@@ -76,11 +76,11 @@ async fn prepared_body_requires_placement_before_any_connection() -> TestResult 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let client = Client::builder(profile()).build()?;
         let error = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
+            .request(
                 Method::POST,
                 &format!("http://{}/upload", listener.local_addr()?),
             )?
+            .protocol(HttpProtocol::Http1)
             .prepared_body(PreparedRequestBody::form([("a", "b")], 128)?)
             .send()
             .await
@@ -103,11 +103,11 @@ async fn prepared_body_checks_enabled_http2_fallback_before_connecting() -> Test
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let client = Client::builder(profile()).build()?;
         let error = client
-            .request_with_protocol(
-                HttpProtocol::Http3,
+            .request(
                 Method::PUT,
                 &format!("https://{}/upload", listener.local_addr()?),
             )?
+            .protocol(HttpProtocol::Http3)
             .template(&template(false, true)?)
             .retry_policy(RetryPolicy::none().with_http2_fallback(true))
             .prepared_body(PreparedRequestBody::form([("a", "b")], 128)?)
@@ -217,11 +217,8 @@ async fn pinned_http3_alternative_keeps_h3_only_placement() -> TestResult {
         let body = PreparedRequestBody::form([("a", "b")], 128)?;
         let content_type = body.content_type().to_owned();
         let request = client
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::PUT,
-                "https://example.invalid/upload",
-            )?
+            .request(Method::PUT, "https://example.invalid/upload")?
+            .protocol(HttpProtocol::Http3)
             .template(&template(false, true)?)
             .alt_svc_alternative("127.0.0.1", 443)
             .retry_policy(RetryPolicy::none().with_http2_fallback(true));

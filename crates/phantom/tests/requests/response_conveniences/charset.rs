@@ -234,12 +234,14 @@ async fn isolated_h2_stream(stop: Stop) -> TestResult<()> {
     let client = Client::builder(chrome::v154_windows()).build()?;
     let url = format!("http://{address}/charset");
     let first = client
-        .get_with_protocol(HttpProtocol::Http2, &url)?
+        .get(&url)?
+        .protocol(HttpProtocol::Http2)
         .response_body_limit(2)
         .send()
         .await?;
     let second = client
-        .get_with_protocol(HttpProtocol::Http2, &url)?
+        .get(&url)?
+        .protocol(HttpProtocol::Http2)
         .send()
         .await?;
     let mut read = Box::pin(first.text_with_charset());
@@ -264,7 +266,8 @@ async fn isolated_h2_stream(stop: Stop) -> TestResult<()> {
     }
     assert_eq!(second.text_with_charset().await?.body(), "ok");
     let third = client
-        .get_with_protocol(HttpProtocol::Http2, &url)?
+        .get(&url)?
+        .protocol(HttpProtocol::Http2)
         .send()
         .await?;
     assert_eq!(third.text_with_charset().await?.body(), "");

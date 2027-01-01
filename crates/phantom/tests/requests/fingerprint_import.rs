@@ -160,7 +160,8 @@ async fn check_wire(increment: u32) -> TestResult<()> {
             .add_root_certificate_der(identity.root_der.clone())
             .build()?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/"))?
+            .get(&format!("https://{address}/"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(response.status(), http::StatusCode::NO_CONTENT);

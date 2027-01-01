@@ -41,7 +41,8 @@ async fn sequential_session_requests_reuse_one_http3_connection() -> TestResult<
         let session = test_client(&identity)?;
         for path in ["/first", "/second"] {
             let response = session
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}{path}"))?
+                .get(&format!("https://{address}{path}"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?;
             assert_eq!(response.status(), StatusCode::OK);
@@ -87,7 +88,8 @@ async fn warmed_connection_is_not_reused_from_another_runtime() -> TestResult<()
             let runtime = tokio::runtime::Builder::new_current_thread().build()?;
             let result = runtime.block_on(async {
                 second_session
-                    .get_with_protocol(HttpProtocol::Http3, &second_uri)?
+                    .get(&second_uri)?
+                    .protocol(HttpProtocol::Http3)
                     .send()
                     .await
             });
@@ -222,7 +224,8 @@ async fn client_http3_requests_reuse_one_connection() -> TestResult<()> {
         let client = test_client(&identity)?;
         for path in ["/first", "/second"] {
             let response = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}{path}"))?
+                .get(&format!("https://{address}{path}"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?;
             assert_eq!(response.into_body().collect().await?.to_bytes(), path);
@@ -273,12 +276,14 @@ async fn http3_admission_is_bounded_until_a_body_is_dropped_or_completed() -> Te
             .max_pending_http3_requests_per_origin(one)
             .build()?;
         let held = session
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/held"))?
+            .get(&format!("https://{address}/held"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await?;
 
         let waiting_request = session
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/waiting"))?;
+            .get(&format!("https://{address}/waiting"))?
+            .protocol(HttpProtocol::Http3);
         let mut waiting = std::pin::pin!(waiting_request.send());
         poll_fn(|context| {
             assert!(waiting.as_mut().poll(context).is_pending());
@@ -287,7 +292,8 @@ async fn http3_admission_is_bounded_until_a_body_is_dropped_or_completed() -> Te
         .await;
 
         let rejected = session
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/rejected"))?
+            .get(&format!("https://{address}/rejected"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await
             .err()
@@ -301,10 +307,8 @@ async fn http3_admission_is_bounded_until_a_body_is_dropped_or_completed() -> Te
         assert_eq!(waiting.into_body().collect().await?.to_bytes(), "waiting");
 
         let later = session
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{address}/after-complete"),
-            )?
+            .get(&format!("https://{address}/after-complete"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await?;
         assert_eq!(
@@ -363,7 +367,8 @@ async fn send_response(mut stream: ServerStream, payload: &str) -> TestResult<()
 
 async fn send_and_drain(client: Client, uri: String) -> TestResult<Bytes> {
     let response = client
-        .get_with_protocol(HttpProtocol::Http3, &uri)?
+        .get(&uri)?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await?;
     Ok(response.into_body().collect().await?.to_bytes())

@@ -99,7 +99,8 @@ async fn upload_controlled(control: Option<Control>) -> TestResult<()> {
         let session = test_client(&identity, true)?;
         let upload_target = target.unwrap_or_else(|| format!("https://{address}/upload"));
         let response = session
-            .request_with_protocol(HttpProtocol::Http2, Method::POST, &upload_target)?
+            .request(Method::POST, &upload_target)?
+            .protocol(HttpProtocol::Http2)
             .body(Bytes::from_static(b"pooled-payload"))
             .send()
             .await?;
@@ -107,10 +108,8 @@ async fn upload_controlled(control: Option<Control>) -> TestResult<()> {
         response.into_body().collect().await?;
 
         let response = session
-            .get_with_protocol(
-                HttpProtocol::Http2,
-                &format!("https://{address}/after-upload"),
-            )?
+            .get(&format!("https://{address}/after-upload"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -214,7 +213,7 @@ async fn cancelled_controlled(control: Option<Control>) -> TestResult<()> {
         let session = test_client(&identity, true)?;
         let abandoned_target = target.unwrap_or_else(|| format!("https://{address}/abandoned"));
         let response = session
-            .get_with_protocol(HttpProtocol::Http2, &abandoned_target)?
+            .get(&abandoned_target)?.protocol(HttpProtocol::Http2)
             .send()
             .await?;
         let mut abandoned = response.into_body();
@@ -226,7 +225,7 @@ async fn cancelled_controlled(control: Option<Control>) -> TestResult<()> {
         drop(abandoned);
 
         let response = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/later"))?
+            .get(&format!("https://{address}/later"))?.protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(response.status(), 204);

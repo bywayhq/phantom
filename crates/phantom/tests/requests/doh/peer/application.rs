@@ -162,7 +162,8 @@ impl Application {
 
 pub(crate) async fn get(client: &Client, url: &str) -> TestResult<Bytes> {
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, url)?
+        .get(url)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     if response.status() != 200 {

@@ -100,10 +100,8 @@ async fn exchange_limited(
         let (head, response) = exchange_peer(peer, async {
             let client = Client::builder(ClientProfile::new(tls_settings())).build()?;
             let response = client
-                .get_with_protocol(
-                    HttpProtocol::Http1,
-                    &format!("http://{address}/private?token=sensitive"),
-                )?
+                .get(&format!("http://{address}/private?token=sensitive"))?
+                .protocol(HttpProtocol::Http1)
                 .header(RequestHeader::new("Accept-Encoding", "gzip"))
                 .content_decoding(decoding)
                 .response_body_limit(limit)
@@ -336,7 +334,8 @@ async fn dropping_a_pending_read_closes_the_unfinished_body() -> TestResult<()> 
         let client = Client::builder(ClientProfile::new(tls_settings())).build()?;
         let (closed, ()) = exchange_peer(peer, async {
             let response = client
-                .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/"))?
+                .get(&format!("http://{address}/"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?;
             let mut read = Box::pin(response.bytes());
@@ -446,7 +445,11 @@ async fn a_request_limit_replaces_the_client_limit() -> TestResult<()> {
             .build()?;
         let url = format!("http://{address}/");
         exchange_peer(peer, async {
-            let get = || client.get_with_protocol(HttpProtocol::Http1, &url);
+            let get = || {
+                client
+                    .get(&url)
+                    .map(|request| request.protocol(HttpProtocol::Http1))
+            };
             let error = get()?.send().await?.bytes().await.err();
             assert_eq!(error.and_then(|error| error.body_limit()), Some(4));
             let raised = get()?.response_body_limit(5).send().await?;

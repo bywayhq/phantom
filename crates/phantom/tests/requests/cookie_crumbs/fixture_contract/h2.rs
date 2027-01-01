@@ -78,7 +78,8 @@ async fn exchange(recorder: &Recorder) -> TestResult<()> {
     let response = timeout(
         DEADLINE,
         client
-            .get_with_protocol(HttpProtocol::Http2, &recorder.url)?
+            .get(&recorder.url)?
+            .protocol(HttpProtocol::Http2)
             .header(RequestHeader::new("accept", "*/*"))
             .send(),
     )
@@ -176,7 +177,8 @@ async fn a_real_request_failure_keeps_the_completed_recorder_failure() -> TestRe
     let request = timeout(
         DEADLINE,
         client
-            .get_with_protocol(HttpProtocol::Http2, &recorder.url)?
+            .get(&recorder.url)?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await?;

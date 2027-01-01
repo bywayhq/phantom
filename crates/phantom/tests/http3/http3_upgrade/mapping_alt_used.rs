@@ -122,7 +122,8 @@ async fn pinned_mapping_policy_sends_the_first_generated_field() -> TestResult<(
         let template = slotted_template()?;
         drain(
             client
-                .get_with_protocol(HttpProtocol::Http3, &fixture.origin_url("/pinned"))?
+                .get(&fixture.origin_url("/pinned"))?
+                .protocol(HttpProtocol::Http3)
                 .alt_svc_alternative(ORIGIN_NAME, fixture.alternative_address().port())
                 .template(&template)
                 .send()

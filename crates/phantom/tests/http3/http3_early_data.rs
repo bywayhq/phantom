@@ -139,7 +139,8 @@ fn early_data_requires_http3_session_tickets() -> TestResult<()> {
 
 async fn send(session: &Client, relay: SocketAddr, path: &str) -> TestResult<()> {
     let response = session
-        .get_with_protocol(HttpProtocol::Http3, &format!("https://{relay}{path}"))?
+        .get(&format!("https://{relay}{path}"))?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -854,11 +855,9 @@ async fn send_with(
     relay: SocketAddr,
     path: &'static str,
 ) -> TestResult<()> {
-    let request = client.request_with_protocol(
-        HttpProtocol::Http3,
-        method.clone(),
-        &format!("https://{relay}{path}"),
-    )?;
+    let request = client
+        .request(method.clone(), &format!("https://{relay}{path}"))?
+        .protocol(HttpProtocol::Http3);
     let request = if method == Method::POST {
         request.body(Bytes::from_static(b"not replay-safe"))
     } else {
@@ -966,11 +965,8 @@ async fn rejected_early_data_resends_a_post_with_its_body() -> TestResult<()> {
 
         let body = b"a body that must arrive whole".to_vec();
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::POST,
-                &format!("https://{address}/post"),
-            )?
+            .request(Method::POST, &format!("https://{address}/post"))?
+            .protocol(HttpProtocol::Http3)
             .body(Bytes::from(body.clone()))
             .send()
             .await?;
@@ -1028,11 +1024,8 @@ async fn failed_early_data_handshake_is_an_error_without_a_second_connection() -
         learned.await?;
 
         let error = match client
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                Method::POST,
-                &format!("https://{address}/post"),
-            )?
+            .request(Method::POST, &format!("https://{address}/post"))?
+            .protocol(HttpProtocol::Http3)
             .body(Bytes::from_static(b"body"))
             .send()
             .await
@@ -1089,11 +1082,8 @@ async fn connect_timeout_bounds_the_wait_for_early_data() -> TestResult<()> {
             // The gate holds the server's replies, so the handshake cannot end.
             gate.send_replace(false);
             let error = match client
-                .request_with_protocol(
-                    HttpProtocol::Http3,
-                    Method::POST,
-                    &format!("https://{relay}/post"),
-                )?
+                .request(Method::POST, &format!("https://{relay}/post"))?
+                .protocol(HttpProtocol::Http3)
                 .body(Bytes::from_static(b"body"))
                 .timeouts(
                     RequestTimeoutOverrides::disabled()

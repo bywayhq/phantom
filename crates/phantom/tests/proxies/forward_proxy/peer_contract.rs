@@ -64,11 +64,8 @@ async fn one_shot(response: &'static [u8], result: TestResult<()>) -> TestResult
 
     let operation = async {
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                http::Method::POST,
-                "http://origin.test/observed",
-            )?
+            .request(http::Method::POST, "http://origin.test/observed")?
+            .protocol(HttpProtocol::Http1)
             .body(bytes::Bytes::from_static(b"payload"))
             .send()
             .await?;

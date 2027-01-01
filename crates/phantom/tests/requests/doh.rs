@@ -97,7 +97,8 @@ async fn exchange(
             .build()?;
         let application_url = format!("https://answer.test:{origin_port}/application");
         let response = application
-            .get_with_protocol(HttpProtocol::Http1, &application_url)?
+            .get(&application_url)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(response.status(), 200);

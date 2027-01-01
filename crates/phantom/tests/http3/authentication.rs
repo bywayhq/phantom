@@ -165,10 +165,8 @@ async fn authenticate_profile(
         }
         let client = builder.build()?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{address}/authentication"),
-            )?
+            .get(&format!("https://{address}/authentication"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await;
         if succeeds {

@@ -22,7 +22,8 @@ async fn redirect_history_is_opt_in_bounded_and_preserved_by_body_helpers() -> T
             .build()?;
         let start = format!("http://{address}/start?token=private");
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &start)?
+            .get(&start)?
+            .protocol(HttpProtocol::Http1)
             .redirect_history(NonZeroUsize::MIN)
             .send()
             .await?;
@@ -52,13 +53,15 @@ async fn redirect_history_is_opt_in_bounded_and_preserved_by_body_helpers() -> T
         );
         let final_uri = format!("http://{address}/final");
         let disabled = client
-            .get_with_protocol(HttpProtocol::Http1, &final_uri)?
+            .get(&final_uri)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert!(disabled.extensions().get::<RedirectHistory>().is_none());
         disabled.into_body().collect().await?;
         let empty = client
-            .get_with_protocol(HttpProtocol::Http1, &final_uri)?
+            .get(&final_uri)?
+            .protocol(HttpProtocol::Http1)
             .redirect_history(NonZeroUsize::MIN)
             .send()
             .await?;
@@ -70,7 +73,8 @@ async fn redirect_history_is_opt_in_bounded_and_preserved_by_body_helpers() -> T
         assert_eq!(history.omitted_hops(), 0);
         empty.into_body().collect().await?;
         let stopped = client
-            .get_with_protocol(HttpProtocol::Http1, &start)?
+            .get(&start)?
+            .protocol(HttpProtocol::Http1)
             .redirect_policy(RedirectPolicy::none())
             .redirect_history(NonZeroUsize::MIN)
             .send()
@@ -129,7 +133,9 @@ async fn redirect_history_records_method_changes_for_exact_and_negotiated_http2(
                 let request = if negotiated {
                     client.request(Method::POST, &uri)?
                 } else {
-                    client.request_with_protocol(HttpProtocol::Http2, Method::POST, &uri)?
+                    client
+                        .request(Method::POST, &uri)?
+                        .protocol(HttpProtocol::Http2)
                 };
                 let response = request
                     .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))

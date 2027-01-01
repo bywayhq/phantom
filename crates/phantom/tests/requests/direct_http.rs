@@ -51,11 +51,7 @@ async fn direct_http1_preserves_origin_form_order_and_streaming_body() -> TestRe
         let caller = async {
             let client = http1_client()?;
             let response = client
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    &format!("http://{address}/a/%2e%2e/final?value=%2f"),
-                )?
+                .request(Method::POST, &format!("http://{address}/a/%2e%2e/final?value=%2f"))?.protocol(HttpProtocol::Http1)
                 .headers(vec![
                     RequestHeader::new("X-First", "one"),
                     RequestHeader::new("x-repeat", "alpha"),
@@ -108,7 +104,8 @@ async fn bounded_collection_accepts_exact_limit_and_rejects_excess() -> TestResu
         let caller = async {
             let client = http1_client()?;
             let exact = client
-                .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/exact"))?
+                .get(&format!("http://{address}/exact"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -117,7 +114,8 @@ async fn bounded_collection_accepts_exact_limit_and_rejects_excess() -> TestResu
             assert_eq!(exact, "direct");
 
             let Err(error) = client
-                .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/excess"))?
+                .get(&format!("http://{address}/excess"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -159,11 +157,7 @@ async fn public_builder_sends_exact_ordered_dynamic_http1_request_trailers() -> 
         let caller = async {
             let client = http1_client()?;
             let Err(conflict) = client
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    &format!("http://{address}/conflicting-trailers"),
-                )?
+                .request(Method::POST, &format!("http://{address}/conflicting-trailers"))?.protocol(HttpProtocol::Http1)
                 .streaming_body_with_trailers(trailer_body(), trailer_names())
                 .trailers(vec![RequestHeader::new("X-Static", "value")])
                 .send()
@@ -174,11 +168,7 @@ async fn public_builder_sends_exact_ordered_dynamic_http1_request_trailers() -> 
             assert_eq!(conflict.kind(), RequestErrorKind::RequestBody);
 
             let response = client
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    &format!("http://{address}/trailers"),
-                )?
+                .request(Method::POST, &format!("http://{address}/trailers"))?.protocol(HttpProtocol::Http1)
                 .header(RequestHeader::new("X-Before", "head"))
                 .streaming_body_with_trailers(trailer_body(), trailer_names())
                 .send()
@@ -244,11 +234,7 @@ async fn buffered_credential_trailers_never_reach_a_cross_origin_redirect_target
                 .into(),
             };
             let Err(error) = client
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    &format!("http://{source_address}/start"),
-                )?
+                .request(Method::POST, &format!("http://{source_address}/start"))?.protocol(HttpProtocol::Http1)
                 .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN).credential_headers([
                     http::header::HeaderName::from_static("x-api-key"),
                 ]))
@@ -337,7 +323,8 @@ async fn direct_http1_reuses_same_origin_connection() -> TestResult<()> {
             let client = http1_client()?;
             for (path, expected) in [("first", "first"), ("second", "second")] {
                 let response = client
-                    .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/{path}"))?
+                    .get(&format!("http://{address}/{path}"))?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?;
                 assert_eq!(response_protocol(&response)?, HttpProtocol::Http1);
@@ -394,7 +381,7 @@ async fn direct_plaintext_loopback_sends_and_learns_client_hints() -> TestResult
 
             for path in ["first", "second"] {
                 session
-                    .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/{path}"))?
+                    .get(&format!("http://{address}/{path}"))?.protocol(HttpProtocol::Http1)
                     .send()
                     .await?
                     .into_body()
@@ -428,7 +415,8 @@ async fn http3_plaintext_fails_before_tcp_io() -> TestResult<()> {
         let target = format!("http://{origin_address}/unsupported");
 
         let error = client
-            .get_with_protocol(HttpProtocol::Http3, &target)?
+            .get(&target)?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await
             .err()

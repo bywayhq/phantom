@@ -902,7 +902,7 @@ async fn quic_caller_retains_its_request_and_completed_serving_failures() -> Tes
         let operation = async {
             let error = timeout(
                 DEADLINE,
-                client.get_with_protocol(HttpProtocol::Http3, &uri)?.send(),
+                client.get(&uri)?.protocol(HttpProtocol::Http3).send(),
             )
             .await?
             .err()

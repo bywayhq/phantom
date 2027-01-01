@@ -22,7 +22,8 @@ async fn quic_pin_mismatch_is_typed_before_origin_http() -> TestResult<()> {
         };
         let caller = async {
             let error = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))?
+                .get(&format!("https://{address}/"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await
                 .err()
@@ -64,7 +65,8 @@ async fn quic_matching_pin_keeps_connections_usable_and_shared() -> TestResult<(
             for _ in 0..2 {
                 let response = client
                     .clone()
-                    .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))?
+                    .get(&format!("https://{address}/"))?
+                    .protocol(HttpProtocol::Http3)
                     .send()
                     .await?;
                 assert_eq!(response.status(), 200);

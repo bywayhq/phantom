@@ -71,7 +71,8 @@ async fn request_override_validation_precedes_network_io() -> TestResult {
     let client = client_builder(&identity, false).build()?;
 
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/"))?
+        .get(&format!("https://{address}/"))?
+        .protocol(HttpProtocol::Http1)
         .timeouts(RequestTimeoutOverrides::disabled().total(TimeoutOverride::Limit(Duration::MAX)))
         .send()
         .await
@@ -104,7 +105,8 @@ async fn connection_setup_timeout_is_typed_and_installs_no_connection() -> TestR
         .build()?;
 
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/"))?
+        .get(&format!("https://{address}/"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -138,12 +140,14 @@ async fn admission_timeout_does_not_cancel_the_active_http1_exchange() -> TestRe
         .request_timeouts(RequestTimeouts::new().pool_admission(Duration::from_secs(1)))
         .build()?;
     let first = client
-        .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/first"))?
+        .get(&format!("https://{address}/first"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
 
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/second"))?
+        .get(&format!("https://{address}/second"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -184,7 +188,8 @@ async fn response_head_timeout_retires_http1_connection() -> TestResult {
         .build()?;
 
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/stalled"))?
+        .get(&format!("https://{address}/stalled"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -192,10 +197,8 @@ async fn response_head_timeout_retires_http1_connection() -> TestResult {
     assert_eq!(error.timeout_phase(), Some(TimeoutPhase::ResponseHead));
 
     client
-        .get_with_protocol(
-            HttpProtocol::Http1,
-            &format!("https://{address}/replacement"),
-        )?
+        .get(&format!("https://{address}/replacement"))?
+        .protocol(HttpProtocol::Http1)
         .timeouts(RequestTimeoutOverrides::disabled())
         .send()
         .await?
@@ -244,7 +247,8 @@ async fn response_head_timeout_cancels_only_the_http2_stream() -> TestResult {
         .build()?;
 
     let mut request = client
-        .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/stalled"))?
+        .get(&format!("https://{address}/stalled"))?
+        .protocol(HttpProtocol::Http2)
         .timeouts(RequestTimeoutOverrides::new().connect(TimeoutOverride::Disabled));
     let diagnostics = request.diagnostics(std::num::NonZeroUsize::MIN.saturating_add(127));
     let error = request
@@ -263,7 +267,8 @@ async fn response_head_timeout_cancels_only_the_http2_stream() -> TestResult {
 
     timeout(TEST_TIMEOUT, async {
         client
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/later"))?
+            .get(&format!("https://{address}/later"))?
+            .protocol(HttpProtocol::Http2)
             .timeouts(RequestTimeoutOverrides::new().response_head(TimeoutOverride::Disabled))
             .send()
             .await?
@@ -339,7 +344,8 @@ async fn response_head_timeout_cancels_only_the_http3_stream() -> TestResult {
     let client = http3_client(&identity)?;
 
     let mut request = client
-        .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/stalled"))?
+        .get(&format!("https://{address}/stalled"))?
+        .protocol(HttpProtocol::Http3)
         .timeouts(
             RequestTimeoutOverrides::disabled()
                 .response_head(TimeoutOverride::Limit(Duration::from_millis(100))),
@@ -375,7 +381,8 @@ async fn response_head_timeout_cancels_only_the_http3_stream() -> TestResult {
 
     timeout(TEST_TIMEOUT, async {
         client
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/later"))?
+            .get(&format!("https://{address}/later"))?
+            .protocol(HttpProtocol::Http3)
             .timeouts(RequestTimeoutOverrides::disabled())
             .send()
             .await?
@@ -427,8 +434,9 @@ async fn read_idle_timeout_retires_http1_connection() -> TestResult {
     let client = client_builder(&identity, false)
         .request_timeouts(RequestTimeouts::new().read_idle(Duration::from_secs(1)))
         .build()?;
-    let mut request =
-        client.get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/stalled"))?;
+    let mut request = client
+        .get(&format!("https://{address}/stalled"))?
+        .protocol(HttpProtocol::Http1);
     let diagnostics = request.diagnostics(std::num::NonZeroUsize::MIN.saturating_add(127));
     let response = request.send().await?;
     wait_for_head
@@ -457,10 +465,8 @@ async fn read_idle_timeout_retires_http1_connection() -> TestResult {
         .map_err(|_| "server stopped before first-connection release")?;
 
     client
-        .get_with_protocol(
-            HttpProtocol::Http1,
-            &format!("https://{address}/replacement"),
-        )?
+        .get(&format!("https://{address}/replacement"))?
+        .protocol(HttpProtocol::Http1)
         .timeouts(RequestTimeoutOverrides::disabled())
         .send()
         .await?
@@ -488,7 +494,8 @@ async fn total_deadline_continues_through_response_body_eof() -> TestResult {
 
     total_body_fixture::complete(&mut server, async {
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/stalled"))?
+            .get(&format!("https://{address}/stalled"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         let error = total_body_fixture::collect_body(response.into_body(), None)
@@ -540,7 +547,8 @@ async fn total_deadline_is_shared_by_redirect_hops() -> TestResult {
 
     let mut request = tokio::spawn(async move {
         client
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/start"))?
+            .get(&format!("https://{address}/start"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await
             .err()
@@ -578,7 +586,9 @@ fn runtime_without_time_returns_a_typed_error() -> TestResult {
     let client = client_builder(&identity, false)
         .request_timeouts(RequestTimeouts::new().connect(Duration::from_secs(1)))
         .build()?;
-    let request = client.get_with_protocol(HttpProtocol::Http1, "https://127.0.0.1:9/")?;
+    let request = client
+        .get("https://127.0.0.1:9/")?
+        .protocol(HttpProtocol::Http1);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_io()
         .build()?;

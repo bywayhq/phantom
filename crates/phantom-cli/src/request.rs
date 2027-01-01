@@ -76,14 +76,17 @@ async fn prepare(arguments: &ArgMatches) -> Result<(Client, RequestBuilder)> {
         .map_err(CliError::operation)?;
     let url = profiles::required(arguments, "url")?;
     let protocol = profiles::required(arguments, "protocol")?;
-    let mut request = match protocol {
-        "h1" => client.request_with_protocol(HttpProtocol::Http1, method, url),
-        "h2" => client.request_with_protocol(HttpProtocol::Http2, method, url),
-        "h3" => client.request_with_protocol(HttpProtocol::Http3, method, url),
-        "negotiated" => client.request(method, url),
+    let exact = match protocol {
+        "h1" => Some(HttpProtocol::Http1),
+        "h2" => Some(HttpProtocol::Http2),
+        "h3" => Some(HttpProtocol::Http3),
+        "negotiated" => None,
         _ => return Err(CliError::invalid("unsupported protocol")),
+    };
+    let mut request = client.request(method, url).map_err(CliError::operation)?;
+    if let Some(protocol) = exact {
+        request = request.protocol(protocol);
     }
-    .map_err(CliError::operation)?;
     if let Some(context) = arguments.get_one::<String>("context") {
         if context == "raw" {
             request = request.without_template();

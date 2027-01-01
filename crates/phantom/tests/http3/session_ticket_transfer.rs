@@ -278,7 +278,8 @@ async fn exchange(
     observed: &mut mpsc::Receiver<Observed>,
 ) -> TestResult<()> {
     let response = client
-        .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}{path}"))?
+        .get(&format!("https://{address}{path}"))?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);

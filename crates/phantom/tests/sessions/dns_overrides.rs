@@ -288,7 +288,8 @@ async fn stop_keep_alive_origin(
 
 async fn get_ok(client: &phantom::Client, url: &str) -> TestResult<()> {
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, url)?
+        .get(url)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     assert_eq!(response.status(), 200);
@@ -890,7 +891,7 @@ async fn request_error(
     protocol: HttpProtocol,
     url: &str,
 ) -> TestResult<phantom::RequestError> {
-    match client.get_with_protocol(protocol, url)?.send().await {
+    match client.get(url)?.protocol(protocol).send().await {
         Ok(_) => Err(format!("{url} answered through a failing resolver").into()),
         Err(error) => Ok(error),
     }

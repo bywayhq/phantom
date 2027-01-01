@@ -954,7 +954,8 @@ async fn exact_http3_is_not_delayed_by_a_background_alternative_setup() -> TestR
         // the origin's own location in the same pool entry does not wait.
         let started = Instant::now();
         let exact = client
-            .get_with_protocol(HttpProtocol::Http3, &fixture.origin_url("/exact"))?
+            .get(&fixture.origin_url("/exact"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await?;
         let elapsed = started.elapsed();
@@ -1426,7 +1427,8 @@ async fn send_exact(
     path: &str,
 ) -> Result<Bytes, RequestError> {
     let response = client
-        .get_with_protocol(HttpProtocol::Http3, &fixture.origin_url(path))?
+        .get(&fixture.origin_url(path))?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await?;
     response

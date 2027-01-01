@@ -162,10 +162,11 @@ async fn driven_route_with_setup_observer(
 
     let exchange = async {
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("http://{ORIGIN_NAME}:{}/ownership", origin_address.port()),
-            )?
+            .get(&format!(
+                "http://{ORIGIN_NAME}:{}/ownership",
+                origin_address.port()
+            ))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         if response.status() != 204 {

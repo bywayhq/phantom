@@ -399,7 +399,8 @@ async fn partial_response(
         let response = timeout(
             TEST_TIMEOUT,
             client
-                .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/stalled"))?
+                .get(&format!("https://{address}/stalled"))?
+                .protocol(HttpProtocol::Http1)
                 .send(),
         )
         .await

@@ -132,10 +132,8 @@ async fn redirect_case(case: Case) -> TestResult<()> {
 
     let operation = async {
         let response = session
-            .get_with_protocol(
-                HttpProtocol::Http2,
-                &format!("https://{first_address}/start"),
-            )?
+            .get(&format!("https://{first_address}/start"))?
+            .protocol(HttpProtocol::Http2)
             .headers(vec![
                 RequestHeader::new("cookie", "manual=first").sensitive(),
                 RequestHeader::new("authorization", "secret").sensitive(),

@@ -132,7 +132,8 @@ async fn importing_a_firefox_snapshot_waits_for_a_real_advertisement_to_start_va
         assert_eq!(events.state.borrow().validated, 0);
         drain(
             client
-                .get_with_protocol(HttpProtocol::Http2, &fixture.origin_url("/advertise"))?
+                .get(&fixture.origin_url("/advertise"))?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?,
         )

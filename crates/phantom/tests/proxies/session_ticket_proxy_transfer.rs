@@ -141,7 +141,7 @@ impl Fixture {
                     let request = if self.proxy_tls.is_some() {
                         client.get(&url)?
                     } else {
-                        client.get_with_protocol(HttpProtocol::Http1, &url)?
+                        client.get(&url)?.protocol(HttpProtocol::Http1)
                     };
                     let response = request.route(route).send().await?;
                     Ok::<_, Box<dyn std::error::Error + Send + Sync>>(response.bytes().await?)

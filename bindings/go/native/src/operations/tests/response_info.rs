@@ -70,12 +70,12 @@ fn actual_redirect_chain_serializes_response_info_and_requires_it() -> Result<()
             .map_err(Failure::from)?;
             let response = global.runtime.block_on(async {
                 client
-                    .request_with_protocol(
-                        phantom::HttpProtocol::Http1,
+                    .request(
                         http::Method::GET,
                         &format!("http://{address}/original?x=a%20b"),
                     )
                     .map_err(Failure::from)?
+                    .protocol(phantom::HttpProtocol::Http1)
                     .redirect_history(NonZeroUsize::new(1).ok_or_else(|| Failure::new("internal"))?)
                     .send()
                     .await
@@ -135,12 +135,9 @@ fn actual_redirect_chain_serializes_response_info_and_requires_it() -> Result<()
             }
             let mut response = global.runtime.block_on(async {
                 client
-                    .request_with_protocol(
-                        phantom::HttpProtocol::Http1,
-                        http::Method::GET,
-                        &format!("http://{address}/missing"),
-                    )
+                    .request(http::Method::GET, &format!("http://{address}/missing"))
                     .map_err(Failure::from)?
+                    .protocol(phantom::HttpProtocol::Http1)
                     .send()
                     .await
                     .map_err(|error| {

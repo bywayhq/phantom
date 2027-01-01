@@ -20,7 +20,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "usage: json <url>"))?;
     let client = Client::builder(chrome::v159_windows()).build()?;
     let response = client
-        .get_with_protocol(HttpProtocol::Http2, &url)?
+        .get(&url)?
+        .protocol(HttpProtocol::Http2)
         .header(RequestHeader::new("accept", "application/json"))
         .response_body_limit(BODY_LIMIT)
         .send()

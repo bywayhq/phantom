@@ -271,10 +271,8 @@ async fn failed_handshake(client: &Client) -> TestResult<()> {
     });
     let result: TestResult<()> = async {
         let error = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{ORIGIN_NAME}:{}", address.port()),
-            )?
+            .get(&format!("https://{ORIGIN_NAME}:{}", address.port()))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await
             .err()

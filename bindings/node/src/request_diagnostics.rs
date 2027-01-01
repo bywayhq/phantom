@@ -314,8 +314,9 @@ mod tests {
             .build()
             .map_err(|_| failure("Test", "could not build test client"))?;
         let mut first = client
-            .get_with_protocol(phantom::HttpProtocol::Http1, "http://127.0.0.1/")
-            .map_err(|_| failure("Test", "could not build test request"))?;
+            .get("http://127.0.0.1/")
+            .map_err(|_| failure("Test", "could not build test request"))?
+            .protocol(phantom::HttpProtocol::Http1);
         owner.attach(&mut first)?;
         assert_eq!(
             owner.snapshot()?.map(|value| value.outcome).as_deref(),

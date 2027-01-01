@@ -90,7 +90,7 @@ async fn check_navigation(
         })));
         let client = Client::builder(profile).build()?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{authority}{TARGET}"))?
+            .get(&format!("http://{authority}{TARGET}"))?.protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);

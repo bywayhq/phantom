@@ -101,7 +101,7 @@ async fn replacement_forks_keep_openers_pools_and_shutdown_independent() -> Test
 }
 
 async fn get_reused(client: &Client, protocol: HttpProtocol) -> TestResult<()> {
-    let response = client.get_with_protocol(protocol, URL)?.send().await?;
+    let response = client.get(URL)?.protocol(protocol).send().await?;
     assert_eq!(
         response.into_body().collect_with_limit(2).await?.as_ref(),
         b"ok"
@@ -178,7 +178,7 @@ async fn replacement_preserves_default_and_every_mapped_client_certificate() -> 
                         let url = format!("https://127.0.0.1:{port}/path");
                         let response = match opening {
                             Opening::Exact(protocol) => {
-                                client.get_with_protocol(protocol, &url)?.send().await?
+                                client.get(&url)?.protocol(protocol).send().await?
                             }
                             Opening::Negotiated => client.get(&url)?.send().await?,
                             #[cfg(feature = "websocket")]

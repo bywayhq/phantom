@@ -74,7 +74,8 @@ async fn pending_stream_poll_can_be_dropped_and_resumed_with_next_event() -> Tes
     });
     let (_stream, ()) = peer_completion::run(&mut server, deadline, TEST_TIMEOUT, async {
         let response = test_client(&identity, false)?
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/events"))?
+            .get(&format!("https://{address}/events"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         let mut stream = SseStream::from_response(response)?.into_body();

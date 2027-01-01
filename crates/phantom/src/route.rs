@@ -55,7 +55,7 @@ mod socks5;
 ///
 /// // This request skips the proxy.
 /// let response = client
-///     .get_with_protocol(HttpProtocol::Http2, "https://example.com/")?
+///     .get("https://example.com/")?.protocol(HttpProtocol::Http2)
 ///     .route(Route::direct())
 ///     .send()
 ///     .await?;

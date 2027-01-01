@@ -83,7 +83,7 @@ The program prints the HTTP status and the number of response bytes. The body
 limit is 16 MiB by default; a larger response returns an error instead of being
 fully buffered.
 TLS negotiates HTTP/1.1 or HTTP/2. Use
-[`Client::get_with_protocol`](crate::Client::get_with_protocol) when you need
+[`RequestBuilder::protocol`](crate::RequestBuilder::protocol) when you need
 one exact protocol.
 
 [`profile_for`](crate::profile::catalog::profile_for) selects Chrome 159's

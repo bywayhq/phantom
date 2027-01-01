@@ -54,10 +54,8 @@ async fn a_completed_trusted_handshake_is_not_a_trust_rejection() -> TestResult<
 
     let operation = bounded(async {
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("https://{address}/trust-observer"),
-            )?
+            .get(&format!("https://{address}/trust-observer"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(response.status(), 204);

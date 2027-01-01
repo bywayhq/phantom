@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Breaking: the protocol of an HTTP request is now a builder option.
+  `Client::get_with_protocol` and `Client::request_with_protocol` are removed.
+  A profile that cannot serve the selection now fails
+  `RequestBuilder::send` with `ProtocolUnavailable`, still before any I/O,
+  instead of failing `get`, `request` or `request_from_http1`.
+  Migrate: replace `client.get_with_protocol(protocol, url)?` with
+  `client.get(url)?.protocol(protocol)`, and
+  `client.request_with_protocol(protocol, method, url)?` with
+  `client.request(method, url)?.protocol(protocol)`. Call `protocol` before
+  `fill_slots`. `websocket_with_protocol` and the `event_source` protocol
+  argument are unchanged.
+
 - Add `profile::catalog::latest(browser, platform)`, which returns the newest
   recipe in the catalog. Its answer, and so the fingerprint a client sends,
   changes when a release adds a newer recipe. Exact selectors keep their

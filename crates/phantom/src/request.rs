@@ -38,10 +38,10 @@ pub(crate) mod template;
 /// See [Requests and responses](crate::guide::requests_and_responses) for
 /// uploads, bounded body reads, and error handling.
 ///
-/// [`Client::get_with_protocol`] and [`Client::request_with_protocol`] build exact-protocol requests;
-/// [`Client::get`] and [`Client::request`] build requests
-/// whose H1 or H2 selection is made by ALPN. Fields, route, and policies are
-/// checked when [`Self::send`] runs, before any I/O.
+/// [`Client::get`] and [`Client::request`] build requests whose H1 or H2
+/// selection is made by ALPN; [`Self::protocol`] selects exactly one protocol.
+/// The protocol, fields, route, and policies are checked when [`Self::send`]
+/// runs, before any I/O.
 /// New requests inherit the profile's default template. Use [`Self::context`]
 /// to select another context, [`Self::template`] for a custom template, or
 /// [`Self::without_template`] to opt out for one request.
@@ -58,7 +58,7 @@ pub(crate) mod template;
 ///
 /// async fn post(client: &Client) -> Result<(), RequestError> {
 ///     let response = client
-///         .request_with_protocol(HttpProtocol::Http2, Method::POST, "https://example.com/api")?
+///         .request(Method::POST, "https://example.com/api")?.protocol(HttpProtocol::Http2)
 ///         .header(RequestHeader::new("content-type", "application/json"))
 ///         .body(r#"{"name":"phantom"}"#)
 ///         .timeouts(RequestTimeoutOverrides::new()
@@ -140,7 +140,7 @@ impl RequestBuilder {
     /// use phantom::{HttpProtocol, TransferControl, TransferLimits};
     ///
     /// let control = TransferControl::new(TransferLimits::new().download_bytes(1 << 20));
-    /// let response = client.get_with_protocol(HttpProtocol::Http2, "https://example.com/")?
+    /// let response = client.get("https://example.com/")?.protocol(HttpProtocol::Http2)
     ///     .transfer_control(control.clone()).send().await?;
     /// response.into_body().collect_with_limit(1 << 20).await?;
     /// println!("{:?}", control.snapshot());
@@ -152,53 +152,7 @@ impl RequestBuilder {
         self
     }
 
-    pub(crate) fn new_client(
-        client: Client,
-        protocol: HttpProtocol,
-        method: Method,
-        uri: &str,
-    ) -> Result<Self, RequestError> {
-        Self::new(client, ProtocolSelection::Exact(protocol), method, uri)
-    }
-
-    pub(crate) fn new_client_negotiated(
-        client: Client,
-        method: Method,
-        uri: &str,
-    ) -> Result<Self, RequestError> {
-        Self::new(client, ProtocolSelection::Http1Or2, method, uri)
-    }
-
-    fn new(
-        client: Client,
-        selection: ProtocolSelection,
-        method: Method,
-        uri: &str,
-    ) -> Result<Self, RequestError> {
-        match selection {
-            ProtocolSelection::Exact(HttpProtocol::Http1)
-                if client.inner.transport.http1.is_none() =>
-            {
-                return Err(RequestError::unsupported_protocol(HttpProtocol::Http1));
-            }
-            ProtocolSelection::Exact(HttpProtocol::Http2)
-                if client.inner.transport.http2.is_none() =>
-            {
-                return Err(RequestError::unsupported_protocol(HttpProtocol::Http2));
-            }
-            ProtocolSelection::Exact(HttpProtocol::Http3)
-                if client.inner.transport.http3.is_none() =>
-            {
-                return Err(RequestError::unsupported_protocol(HttpProtocol::Http3));
-            }
-            ProtocolSelection::Http1Or2 if client.inner.transport.http1_or_2.is_none() => {
-                return Err(RequestError::unsupported_negotiation());
-            }
-            ProtocolSelection::Exact(
-                HttpProtocol::Http1 | HttpProtocol::Http2 | HttpProtocol::Http3,
-            )
-            | ProtocolSelection::Http1Or2 => {}
-        }
+    pub(crate) fn new(client: Client, method: Method, uri: &str) -> Result<Self, RequestError> {
         let uri = match &client.inner.defaults.base_url {
             Some(base) => base.resolve(uri)?,
             None => parse_absolute_uri(uri).map_err(request_uri_error)?,
@@ -208,7 +162,7 @@ impl RequestBuilder {
         Ok(Self {
             client,
             request,
-            selection,
+            selection: ProtocolSelection::Http1Or2,
             method,
             headers: Vec::new(),
             trailers: Vec::new(),
@@ -244,6 +198,64 @@ impl RequestBuilder {
         self
     }
 
+    /// Sends this request with exactly `protocol`.
+    ///
+    /// Without this call, TLS negotiates HTTP/2 or HTTP/1.1, and a learned
+    /// Alt-Svc alternative can select HTTP/3. With it, the request never falls
+    /// back to another protocol, except an exact HTTP/3 request under
+    /// [`RetryPolicy::with_http2_fallback`](crate::RetryPolicy::with_http2_fallback).
+    /// Exact requests use their own connection pools. A later call replaces an
+    /// earlier one. Call it before [`Self::fill_slots`], which offers the
+    /// slots of the protocols the request may use at that point.
+    ///
+    /// [`Self::send`] checks the choice before any I/O. It returns
+    /// [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
+    /// when the profile does not configure `protocol`, and checks the scheme
+    /// and route against it. Direct, SOCKS5 and HTTP/1 proxy routes send
+    /// `http://` requests with [`HttpProtocol::Http1`]. An HTTP/2 proxy can
+    /// forward them with [`HttpProtocol::Http2`].
+    ///
+    /// ```no_run
+    /// # async fn example(client: &phantom::Client) -> Result<(), phantom::RequestError> {
+    /// use phantom::HttpProtocol;
+    ///
+    /// let response = client
+    ///     .get("https://example.com/")?
+    ///     .protocol(HttpProtocol::Http3)
+    ///     .send()
+    ///     .await?;
+    /// # drop(response);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn protocol(mut self, protocol: HttpProtocol) -> Self {
+        self.selection = ProtocolSelection::Exact(protocol);
+        self
+    }
+
+    /// Fails when the profile cannot serve the protocol selection.
+    fn ensure_protocol_available(&self) -> Result<(), RequestError> {
+        let transport = &self.client.inner.transport;
+        match self.selection {
+            ProtocolSelection::Exact(protocol) => {
+                let available = match protocol {
+                    HttpProtocol::Http1 => transport.http1.is_some(),
+                    HttpProtocol::Http2 => transport.http2.is_some(),
+                    HttpProtocol::Http3 => transport.http3.is_some(),
+                };
+                if available {
+                    Ok(())
+                } else {
+                    Err(RequestError::unsupported_protocol(protocol))
+                }
+            }
+            ProtocolSelection::Http1Or2 if transport.http1_or_2.is_none() => {
+                Err(RequestError::unsupported_negotiation())
+            }
+            ProtocolSelection::Http1Or2 => Ok(()),
+        }
+    }
+
     /// Appends query pairs in their supplied order, including duplicate names.
     ///
     /// Existing path and query bytes stay unchanged. Only the new pairs are
@@ -254,7 +266,7 @@ impl RequestBuilder {
     ///
     /// ```no_run
     /// # fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
-    /// let request = client.get_with_protocol(phantom::HttpProtocol::Http1, "https://example.com/?tag=old")?
+    /// let request = client.get("https://example.com/?tag=old")?.protocol(phantom::HttpProtocol::Http1)
     ///     .query_pairs([("tag", "new"), ("tag", "last")])?;
     /// # drop(request);
     /// # Ok(())
@@ -584,7 +596,7 @@ impl RequestBuilder {
     /// use std::num::NonZeroUsize;
     /// use phantom::HttpProtocol;
     ///
-    /// let mut request = client.get_with_protocol(HttpProtocol::Http2, "https://example.com/")?;
+    /// let mut request = client.get("https://example.com/")?.protocol(HttpProtocol::Http2);
     /// let diagnostics = request.diagnostics(NonZeroUsize::new(128).unwrap());
     /// let response = request.send().await?;
     /// println!("{:?}", diagnostics.snapshot());
@@ -719,7 +731,7 @@ impl RequestBuilder {
     /// let file = tokio::fs::File::open("upload.bin").await?;
     /// let field = StreamingMultipartPart::reader("file", file)?.with_filename("upload.bin")?;
     /// let body = StreamingMultipartBody::new("caller-boundary", [field], 16 * 1024 * 1024)?;
-    /// let response = client.request_with_protocol(HttpProtocol::Http2, Method::POST, "https://example.com/upload")?
+    /// let response = client.request(Method::POST, "https://example.com/upload")?.protocol(HttpProtocol::Http2)
     ///     .header(RequestHeader::new("content-type", body.content_type()))
     ///     .multipart_body(body).send().await?;
     /// # drop(response);
@@ -1052,7 +1064,7 @@ impl RequestBuilder {
     /// # async fn example(client: &phantom::Client) -> Result<(), phantom::RequestError> {
     /// let budget = phantom::HttpAttemptBudget::new(20);
     /// for url in ["https://example.com/", "https://example.com/about"] {
-    ///     let response = client.get_with_protocol(phantom::HttpProtocol::Http2, url)?
+    ///     let response = client.get(url)?.protocol(phantom::HttpProtocol::Http2)
     ///         .attempt_budget(budget.clone()).send().await?;
     ///     drop(response);
     /// }
@@ -1092,6 +1104,10 @@ impl RequestBuilder {
     /// Initial validation returns these kinds before any I/O. A redirect
     /// that activates an invalid template value fails before that hop's I/O:
     ///
+    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
+    ///   when the profile does not configure the protocol set with
+    ///   [`Self::protocol`], or, without it, cannot negotiate HTTP/2 and
+    ///   HTTP/1.1;
     /// - [`InvalidTimeout`](crate::RequestErrorKind::InvalidTimeout) when a
     ///   timeout or retry delay exceeds the runtime clock range, or a retry
     ///   backoff cap is below its initial delay;
@@ -1137,7 +1153,7 @@ impl RequestBuilder {
     /// # use phantom::{Client, HttpProtocol, RequestError};
     /// # async fn example(client: &Client) -> Result<(), RequestError> {
     /// let response = client
-    ///     .get_with_protocol(HttpProtocol::Http2, "https://example.com/")?
+    ///     .get("https://example.com/")?.protocol(HttpProtocol::Http2)
     ///     .send()
     ///     .await?;
     /// assert!(response.status().is_success());
@@ -1145,6 +1161,8 @@ impl RequestBuilder {
     /// # }
     /// ```
     pub async fn send(self) -> Result<Response<ResponseBody>, RequestError> {
+        self.ensure_protocol_available()
+            .map_err(|error| error.with_origin(self.request.origin()))?;
         let hooks = crate::request_hook::ActiveRequestHooks::new(
             &self.method,
             &self.request.uri,

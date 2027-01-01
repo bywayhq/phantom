@@ -244,10 +244,8 @@ async fn authenticated_connect_tunnel_is_reused_by_http1_session() -> TestResult
 
             for path in ["first", "second"] {
                 let response = session
-                    .get_with_protocol(
-                        HttpProtocol::Http1,
-                        &format!("https://{origin_address}/{path}"),
-                    )?
+                    .get(&format!("https://{origin_address}/{path}"))?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?;
                 assert_eq!(response.status(), 204);

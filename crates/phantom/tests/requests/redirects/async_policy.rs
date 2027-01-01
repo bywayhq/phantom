@@ -36,7 +36,7 @@ async fn pending_decision_delays_the_next_attempt_and_follow_keeps_the_shared_al
             .build()?;
         let budget = HttpAttemptBudget::new(2);
         let mut send = Box::pin(client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/start"))?
+            .get(&format!("http://{address}/start"))?.protocol(HttpProtocol::Http1)
             .attempt_budget(budget.clone())
             .send());
         tokio::select! {
@@ -91,7 +91,7 @@ async fn stopping_an_awaited_decision_returns_the_original_body_without_draining
             }))
             .build()?;
         let budget = HttpAttemptBudget::new(1);
-        let response = client.get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/start"))?
+        let response = client.get(&format!("http://{address}/start"))?.protocol(HttpProtocol::Http1)
             .attempt_budget(budget.clone()).send().await?;
         assert_eq!(response.status(), StatusCode::FOUND);
         assert_eq!(budget.remaining(), 0);
@@ -147,11 +147,11 @@ async fn cancelling_a_redirect_decision_keeps_an_active_http2_sibling_and_connec
             Ok(())
         }));
         let client = client_builder(&identity, true).build()?;
-        let healthy = client.get_with_protocol(HttpProtocol::Http2, &format!("http://{address}/healthy"))?.send().await?;
+        let healthy = client.get(&format!("http://{address}/healthy"))?.protocol(HttpProtocol::Http2).send().await?;
         let entered = Arc::new(Notify::new());
         let observed = Arc::clone(&entered);
         let budget = HttpAttemptBudget::new(2);
-        let mut cancelled = Box::pin(client.get_with_protocol(HttpProtocol::Http2, &format!("http://{address}/start"))?
+        let mut cancelled = Box::pin(client.get(&format!("http://{address}/start"))?.protocol(HttpProtocol::Http2)
             .attempt_budget(budget.clone())
             .redirect_policy(RedirectPolicy::custom_async(NonZeroUsize::MIN, move |_| {
                 let entered = Arc::clone(&observed);
@@ -167,7 +167,7 @@ async fn cancelling_a_redirect_decision_keeps_an_active_http2_sibling_and_connec
         assert_eq!(budget.remaining(), 1);
         drop(cancelled);
         assert_eq!(healthy.into_body().collect_with_limit(2).await?.as_ref(), b"ok");
-        let response = client.get_with_protocol(HttpProtocol::Http2, &format!("http://{address}/reused"))?.send().await?;
+        let response = client.get(&format!("http://{address}/reused"))?.protocol(HttpProtocol::Http2).send().await?;
         assert_eq!(response.status(), StatusCode::OK);
         response.into_body().collect_with_limit(0).await?;
         done.send(()).map_err(|_| "HTTP/2 peer stopped before completion")?;
@@ -202,7 +202,7 @@ async fn request_total_deadline_bounds_an_awaited_redirect_decision() -> TestRes
                 })
             })).build()?;
         let budget = HttpAttemptBudget::new(2);
-        let mut send = Box::pin(client.get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/start"))?
+        let mut send = Box::pin(client.get(&format!("http://{address}/start"))?.protocol(HttpProtocol::Http1)
             .attempt_budget(budget.clone()).send());
         tokio::select! {
             () = entered.notified() => {},

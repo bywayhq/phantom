@@ -233,11 +233,8 @@ impl Backup {
         let error = timeout(
             LIMIT,
             client
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    http::Method::POST,
-                    &format!("http://{address}/ownership"),
-                )?
+                .request(http::Method::POST, &format!("http://{address}/ownership"))?
+                .protocol(HttpProtocol::Http1)
                 .streaming_body(super::UnknownBody::new([
                     b"alpha".as_slice(),
                     b"beta".as_slice(),

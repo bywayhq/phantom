@@ -227,10 +227,8 @@ async fn driven_origin(
 
     for path in ["/serving-first", "/serving-second"] {
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("https://{ORIGIN_NAME}:{}{path}", origin.port),
-            )?
+            .get(&format!("https://{ORIGIN_NAME}:{}{path}", origin.port))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(response.status(), StatusCode::OK);

@@ -36,7 +36,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::builder(profile).build()?;
 
     let page = client
-        .get_with_protocol(HttpProtocol::Http2, page_url.as_str())?
+        .get(page_url.as_str())?
+        .protocol(HttpProtocol::Http2)
         .send()
         .await?;
     println!(
@@ -48,7 +49,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // `Referer` is a caller slot in the fetch template: its value is the page URL.
     let data = client
-        .get_with_protocol(HttpProtocol::Http2, fetch_url.as_str())?
+        .get(fetch_url.as_str())?
+        .protocol(HttpProtocol::Http2)
         .context(RequestTemplateKind::FetchNoStore)?
         .header(RequestHeader::new("referer", page_url.as_str()))
         .send()

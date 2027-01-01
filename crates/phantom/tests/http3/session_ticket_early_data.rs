@@ -295,8 +295,9 @@ async fn send_budgeted(
     path: &str,
     budget: Option<phantom::HttpAttemptBudget>,
 ) -> TestResult<()> {
-    let mut request =
-        client.get_with_protocol(HttpProtocol::Http3, &format!("https://{address}{path}"))?;
+    let mut request = client
+        .get(&format!("https://{address}{path}"))?
+        .protocol(HttpProtocol::Http3);
     if let Some(budget) = budget {
         request = request.attempt_budget(budget);
     }

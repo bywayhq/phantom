@@ -863,12 +863,12 @@ async fn unsupported_offered_alpn_sends_no_http_bytes() -> TestResult<()> {
     finish_negative(result, client_error)
 }
 
-#[test]
-fn negotiated_request_requires_both_profile_capabilities() -> TestResult<()> {
+#[tokio::test]
+async fn negotiated_request_requires_both_profile_capabilities() -> TestResult<()> {
     let identity = TestIdentity::generate()?;
     let client = test_client(&identity, false)?;
 
-    let error = match client.get("https://example.test/") {
+    let error = match client.get("https://example.test/")?.send().await {
         Ok(_) => return Err("HTTP/1-only profile exposed negotiation".into()),
         Err(error) => error,
     };

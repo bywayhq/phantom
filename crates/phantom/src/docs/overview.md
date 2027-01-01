@@ -34,7 +34,7 @@ native build prerequisites, follow [Getting started](crate::guide::getting_start
 
 Reuse the client to share connection pools and session state. TLS negotiates
 HTTP/1.1 or HTTP/2. Select an exact protocol with
-[`Client::get_with_protocol`](crate::Client::get_with_protocol).
+[`RequestBuilder::protocol`](crate::RequestBuilder::protocol).
 
 The profile supplies connection settings and page-load headers together.
 See [Browser profiles](crate::guide::browser_profiles) for other request contexts.

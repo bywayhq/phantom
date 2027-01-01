@@ -640,19 +640,17 @@ impl NativeClient {
             Some(protocol) => protocol,
             None => self.protocol.as_str(),
         };
-        let request = match protocol {
-            "h1" => self
-                .client
-                .request_with_protocol(HttpProtocol::Http1, method, url),
-            "h2" => self
-                .client
-                .request_with_protocol(HttpProtocol::Http2, method, url),
-            "h3" => self
-                .client
-                .request_with_protocol(HttpProtocol::Http3, method, url),
-            "negotiated" => self.client.request(method, url),
+        let exact = match protocol {
+            "h1" => Some(HttpProtocol::Http1),
+            "h2" => Some(HttpProtocol::Http2),
+            "h3" => Some(HttpProtocol::Http3),
+            "negotiated" => None,
             _ => return Err(Failure::new("invalid_protocol")),
         };
+        let request = self.client.request(method, url).map(|request| match exact {
+            Some(protocol) => request.protocol(protocol),
+            None => request,
+        });
         let mut request = request
             .map_err(Failure::from)?
             .headers(headers.into_iter().map(Header::into_request).collect());

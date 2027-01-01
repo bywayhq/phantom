@@ -37,7 +37,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // Stores every `Set-Cookie` from the response in the shared jar.
         let response = client
-            .get_with_protocol(HttpProtocol::Http2, &url)?
+            .get(&url)?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         println!("request {attempt}: {}", response.status());

@@ -188,7 +188,7 @@ use http_body_util::BodyExt;
 use phantom::ResponseExt;
 
 let response = client
-    .get_with_protocol(phantom::HttpProtocol::Http2, "https://example.com/download")?
+    .get("https://example.com/download")?.protocol(phantom::HttpProtocol::Http2)
     .send().await?;
 let mut body = response.error_for_status()?.into_body();
 let mut remaining = 8 * 1024 * 1024;
@@ -351,7 +351,7 @@ failures, cancellation, and body completion:
 # async fn example(client: &phantom::Client) -> Result<(), phantom::RequestError> {
 use std::num::NonZeroUsize;
 
-let mut request = client.get_with_protocol(phantom::HttpProtocol::Http2, "https://example.com/")?;
+let mut request = client.get("https://example.com/")?.protocol(phantom::HttpProtocol::Http2);
 let diagnostics = request.diagnostics(NonZeroUsize::new(128).unwrap());
 let response = request.send().await?;
 println!("{:?}", diagnostics.snapshot());
