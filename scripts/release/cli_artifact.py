@@ -21,6 +21,10 @@ TARGETS = {
     "x86_64-pc-windows-msvc": ("Windows", {"amd64", "x86_64"}),
     "x86_64-unknown-linux-gnu": ("Linux", {"x86_64"}),
     "aarch64-apple-darwin": ("Darwin", {"arm64", "aarch64"}),
+    "aarch64-unknown-linux-gnu": ("Linux", {"arm64", "aarch64"}),
+    "x86_64-unknown-linux-musl": ("Linux", {"x86_64"}),
+    "aarch64-unknown-linux-musl": ("Linux", {"arm64", "aarch64"}),
+    "x86_64-apple-darwin": ("Darwin", {"x86_64"}),
 }
 ALLOC_STDLIB_LICENSE_SOURCE = (
     "https://raw.githubusercontent.com/dropbox/rust-alloc-no-stdlib/"
@@ -325,7 +329,14 @@ def copy_rust_notices(sysroot, destination):
 
 
 def dependency_inspection(binary, target, commands):
-    if target.endswith("linux-gnu"):
+    if target.endswith("linux-musl"):
+        # musl's ldd fails on libraries whose host symbols (Node, Python) are
+        # unresolved, so record the dynamic section instead.
+        tools = [
+            ["readelf", "-h", "-d", "-V", str(binary)],
+            ["apk", "info", "-v", "musl"],
+        ]
+    elif target.endswith("linux-gnu"):
         tools = [
             ["readelf", "-h", "-d", "-V", str(binary)],
             ["ldd", str(binary)],
@@ -729,6 +740,8 @@ def verify(args):
             "(https://aka.ms/vc14/vc_redist.x64.exe), at least as recent as the\n"
             "archive's MSVC build tools. Runtime DLLs are not bundled.\n\n"
             if executable.endswith(".exe")
+            else "Alpine Linux requires the libstdc++ and libgcc packages.\n\n"
+            if args.target.endswith("linux-musl")
             else ""
         )
         + f"[CLI guide](https://github.com/bywayhq/phantom/blob/{revision}/crates/phantom-cli/README.md)\n",
@@ -754,6 +767,7 @@ def verify(args):
                 "RUSTFLAGS",
                 "CARGO_ENCODED_RUSTFLAGS",
                 "MACOSX_DEPLOYMENT_TARGET",
+                "RUSTC_WRAPPER",
                 "CC",
                 "CXX",
                 "CFLAGS",

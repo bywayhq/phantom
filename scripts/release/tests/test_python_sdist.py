@@ -414,11 +414,13 @@ class RepairFlowTests(unittest.TestCase):
             write_archive(archive, files)
             original_digest = hashlib.sha256(archive.read_bytes()).hexdigest()
             calls = []
-            targets = dict(
-                zip(sdist.SUPPORTED_TARGETS, ("windows", "linux", "macos"), strict=True)
-            )
+            names = {"windows": "windows", "linux": "linux", "darwin": "macos"}
+            targets = {
+                target: next(name for key, name in names.items() if key in target)
+                for target in sdist.SUPPORTED_TARGETS
+            }
             dependency_packages = []
-            for name in [*targets.values(), "build-tool", "dev-only", "uefi-only"]:
+            for name in [*names.values(), "build-tool", "dev-only", "uefi-only"]:
                 directory = root / "registry" / name
                 directory.mkdir(parents=True)
                 if name not in {"dev-only", "uefi-only"} and not (
@@ -468,7 +470,7 @@ class RepairFlowTests(unittest.TestCase):
                         normal = (
                             [targets[args[-1]]]
                             if "--filter-platform" in args
-                            else [*targets.values(), "uefi-only"]
+                            else [*names.values(), "uefi-only"]
                         )
                         edges = [
                             {"pkg": name, "dep_kinds": [{"kind": None}]}
@@ -626,7 +628,8 @@ class RepairFlowTests(unittest.TestCase):
                             hashlib.sha256(payload).hexdigest(), notice["sha256"]
                         )
             self.assertEqual(
-                sum(args[:2] == ["cargo", "metadata"] for args in calls), 5
+                sum(args[:2] == ["cargo", "metadata"] for args in calls),
+                2 + len(sdist.SUPPORTED_TARGETS),
             )
             self.assertEqual(
                 [args[-1] for args in calls if "--filter-platform" in args],

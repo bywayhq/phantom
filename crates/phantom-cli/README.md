@@ -14,7 +14,8 @@ The executable is `target/release/phantom` (`phantom.exe` on Windows). Building
 requires Phantom's [native build tools](../phantom/src/docs/getting-started.md#install-the-build-tools).
 
 The [CLI artifact workflow](../../scripts/release/README.md#cli-archives) also
-prepares checked ZIP/tar archives for Windows x64, Linux x64 and macOS arm64.
+prepares checked ZIP/tar archives for Windows x64, Linux x64 and arm64 (GNU
+libc or musl), and macOS x64 and arm64.
 Download a successful workflow artifact, check `SHA256SUMS`, then extract its
 platform archive and put `phantom` on your path. Keep the included notices.
 Check the archive's receipt for its runtime and native dependencies.

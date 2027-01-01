@@ -43,13 +43,17 @@ jobs:
   archive:
     name: Go (${{ matrix.target }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
           - runner: ubuntu-24.04
             target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
           - runner: windows-2022
             target: x86_64-pc-windows-msvc
           - runner: macos-15
@@ -83,7 +87,8 @@ jobs:
           else
             peer="$RUNNER_TEMP/phantom-h3-peer/bin/python"
           fi
-          "$peer" -m pip install --disable-pip-version-check aioquic==1.10.0 h2==4.4.1 hpack==4.2.0
+          # Newer cryptography releases ship no Intel macOS wheel.
+          "$peer" -m pip install --disable-pip-version-check --only-binary=cryptography aioquic==1.10.0 h2==4.4.1 hpack==4.2.0
           printf 'PHANTOM_H3_PEER_PYTHON=%s\n' "$peer" >> "$GITHUB_ENV"
 
       - name: Install Go
@@ -93,7 +98,17 @@ jobs:
           cache: false
 
       - name: Install project toolchain
-        run: rustc --version
+        shell: bash
+        # A runner image can carry a partly installed toolchain that rustup
+        # cannot repair, so install into a fresh directory outside Windows.
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" != Windows ]]; then
+            RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/phantom-rustup.XXXXXX")
+            export RUSTUP_HOME
+            printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+          fi
+          rustc --version
 
       - name: Install NASM on Windows
         if: runner.os == 'Windows'

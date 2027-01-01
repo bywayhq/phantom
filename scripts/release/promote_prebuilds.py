@@ -23,7 +23,22 @@ TARGETS = {
     "x86_64-pc-windows-msvc": ("Windows", {"amd64", "x86_64"}),
     "x86_64-unknown-linux-gnu": ("Linux", {"x86_64"}),
     "aarch64-apple-darwin": ("Darwin", {"arm64", "aarch64"}),
+    "aarch64-unknown-linux-gnu": ("Linux", {"arm64", "aarch64"}),
+    "x86_64-unknown-linux-musl": ("Linux", {"x86_64"}),
+    "aarch64-unknown-linux-musl": ("Linux", {"arm64", "aarch64"}),
+    "x86_64-apple-darwin": ("Darwin", {"x86_64"}),
 }
+
+
+def family_targets(family):
+    """Go loads its library through purego without cgo, which requires glibc."""
+    return [
+        target
+        for target in TARGETS
+        if family != "go" or not target.endswith("linux-musl")
+    ]
+
+
 SHA256 = re.compile(r"[0-9a-f]{64}")
 SHA1 = re.compile(r"[0-9a-f]{40}")
 MAX_ARCHIVE = 2 * 1024**3
@@ -219,8 +234,9 @@ def checked_run(api, family, run_id, revision):
     names = [item["name"] for item in artifacts]
     require(len(names) == len(set(names)), "duplicate candidate artifact name")
     selected = {}
-    expected = {f"phantom-{family}-{target}" for target in TARGETS}
-    allowed = expected | {f"phantom-{family}-logs-{target}" for target in TARGETS}
+    targets = family_targets(family)
+    expected = {f"phantom-{family}-{target}" for target in targets}
+    allowed = expected | {f"phantom-{family}-logs-{target}" for target in targets}
     if family == "python":
         allowed |= {
             "phantom-python-source",
@@ -231,7 +247,7 @@ def checked_run(api, family, run_id, revision):
         allowed |= {
             "phantom-npm-registry-assembly",
             "phantom-npm-registry-assembly-logs",
-            *(f"phantom-npm-registry-installation-{target}" for target in TARGETS),
+            *(f"phantom-npm-registry-installation-{target}" for target in targets),
         }
     require(
         set(names) <= allowed and expected <= set(names),
@@ -378,11 +394,16 @@ def validate_receipt(
             and identity["installation"]["version"] == version,
             "Python candidate version differs",
         )
-        platform = {
-            "Windows": "win_amd64",
-            "Linux": "manylinux_2_28_x86_64",
-            "Darwin": r"macosx_[0-9]+_[0-9]+_arm64",
-        }[system]
+        arch = target.split("-", 1)[0]
+        if system == "Windows":
+            platform = "win_amd64"
+        elif system == "Darwin":
+            mac_arch = "arm64" if arch == "aarch64" else arch
+            platform = rf"macosx_[0-9]+_[0-9]+_{mac_arch}"
+        elif target.endswith("musl"):
+            platform = f"musllinux_1_2_{arch}"
+        else:
+            platform = f"manylinux_2_28_{arch}"
         require(
             re.fullmatch(
                 rf"phantom_http-{re.escape(version)}-cp310-abi3-{platform}\.whl",
@@ -673,7 +694,7 @@ def promote(api, tag, runs, output, *, publish=False, draft_id=None):
         "cargo_lock_sha256": hashlib.sha256(lock).hexdigest(),
         "npm_lock_sha256": hashlib.sha256(npm_lock).hexdigest(),
         "candidates": candidates,
-        "compatibility": "Python Linux wheels use manylinux_2_28_x86_64. Candidate receipts list tested hosts and runtimes.",
+        "compatibility": "Python Linux wheels use manylinux_2_28 or musllinux_1_2. Candidate receipts list tested hosts and runtimes.",
     }
     manifest_path = ready / manifest_name
     manifest_path.write_text(

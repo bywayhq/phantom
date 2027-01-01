@@ -13,6 +13,17 @@ The **CLI artifacts** workflow prepares candidates for these native targets:
 | `x86_64-pc-windows-msvc` | Windows Server 2022, x64 |
 | `x86_64-unknown-linux-gnu` | Ubuntu 24.04, x64 |
 | `aarch64-apple-darwin` | macOS 15, arm64 |
+| `x86_64-apple-darwin` | macOS 15, Intel |
+| `aarch64-unknown-linux-gnu` | Ubuntu 24.04, arm64 |
+| `x86_64-unknown-linux-musl` | Alpine container, x64 |
+| `aarch64-unknown-linux-musl` | Alpine container, arm64 |
+
+Python wheels and Node packages cover the same targets. Their GNU libc builds,
+and the musl builds of the CLI and Node package, run in the images that
+`in_container.sh` or the wheel workflow pins. Go archives omit both musl
+targets: the module loads its library through `purego` without cgo, which
+links the loader against `libc.so.6`. Alpine CLI binaries are dynamically
+linked and need the `libstdc++` and `libgcc` packages.
 
 Windows binaries link to `MSVCP140.dll` and `VCRUNTIME140.dll`. Install Microsoft's
 [x64 Visual C++ v14 runtime](https://aka.ms/vc14/vc_redist.x64.exe), at least as
@@ -134,15 +145,7 @@ commit stops the run; do not overwrite it or silently skip it.
 After a successful publish and install check, tag the release commit with `v`
 followed by its workspace version and retain the workflow evidence.
 
-## Publish Python distributions
+## Publish Python and npm packages
 
-After publishing the signed GitHub Release, dispatch **Publish Python
-distributions** on `main`. Enter the release tag and a successful **Python wheel
-candidates** run dispatched on `main` at the tagged commit. The default dry run
-stages the verified source distribution and three wheels as an Actions artifact.
-
-For the first PyPI release, add a [pending Trusted Publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
-for `phantom-http`. Use owner `bywayhq`, repository `phantom`, workflow
-`publish-pypi.yml` and environment `pypi`. Enable `publish` on the workflow to
-upload the staged files. Verify the files on PyPI and install that version from
-the public index.
+[Publish packages](PUBLISHING.md) covers the one-time registry setup and the
+**Publish packages** workflow.

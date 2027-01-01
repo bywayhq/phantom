@@ -27,6 +27,10 @@ SUPPORTED_TARGETS = (
     "x86_64-pc-windows-msvc",
     "x86_64-unknown-linux-gnu",
     "aarch64-apple-darwin",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-musl",
+    "aarch64-unknown-linux-musl",
+    "x86_64-apple-darwin",
 )
 MAX_FILES = 30_000
 MAX_BYTES = 512 * 1024 * 1024
@@ -334,6 +338,13 @@ def repair(args):
             commands.run(["rustc", "--print", "sysroot"], cwd=source).decode().strip()
         )
         tools.copy_rust_notices(sysroot, notices / "rust-runtime")
+        # musllinux wheels bundle libgcc_s and libstdc++ from the build image.
+        (notices / "gcc-runtime").mkdir()
+        for name in ("gcc-COPYING3", "gcc-COPYING.RUNTIME"):
+            shutil.copyfile(
+                ROOT / "scripts/release/notices" / name,
+                notices / "gcc-runtime" / name.removeprefix("gcc-"),
+            )
         tools.write_json(notices / "inventory.json", inventory)
         notice_paths = sorted(
             p.relative_to(source).as_posix() for p in notices.rglob("*") if p.is_file()

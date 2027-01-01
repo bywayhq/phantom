@@ -1,29 +1,32 @@
 #!/usr/bin/env python3
-"""Stage the verified Python registry distributions for a signed public release."""
+"""Stage the Python distributions verified by this workflow run; never upload.
+
+With --tag, first require a public release whose signed tag names --revision.
+"""
 
 import argparse
 import re
 import shutil
 from pathlib import Path
-from zipfile import ZipFile
 
 from promote_prebuilds import (
     MAX_ARCHIVE,
     MAX_RECEIPT,
     SHA1,
     GitHub,
-    checked_run,
     decode_json,
     digest,
-    positive_id,
     require,
 )
 
-CANDIDATE = "phantom-python-registry-candidates"
 PLATFORM_TAGS = {
-    "aarch64-apple-darwin": "macosx_11_0_arm64",
     "x86_64-pc-windows-msvc": "win_amd64",
     "x86_64-unknown-linux-gnu": "manylinux_2_28_x86_64",
+    "aarch64-unknown-linux-gnu": "manylinux_2_28_aarch64",
+    "x86_64-unknown-linux-musl": "musllinux_1_2_x86_64",
+    "aarch64-unknown-linux-musl": "musllinux_1_2_aarch64",
+    "aarch64-apple-darwin": r"macosx_[0-9]+_[0-9]+_arm64",
+    "x86_64-apple-darwin": r"macosx_[0-9]+_[0-9]+_x86_64",
 }
 
 
@@ -53,87 +56,77 @@ def release_commit(api, tag):
     return revision
 
 
-def stage_distributions(archive, output, version, revision):
+def stage_distributions(candidates, output, revision, version=None):
+    """Copy exactly the source archive and one wheel per target into output."""
+    receipt_path = candidates / "verification.json"
+    require(receipt_path.stat().st_size <= MAX_RECEIPT, "oversized receipt")
+    receipt = decode_json(receipt_path.read_bytes())
+    source = receipt["source"]
+    consumers = {row["target"]: row for row in receipt["consumers"]}
+    require(
+        source["source_revision"] == revision
+        and len(receipt["consumers"]) == len(PLATFORM_TAGS)
+        and set(consumers) == set(PLATFORM_TAGS),
+        "candidate receipt differs from the selected source",
+    )
+    if version is None:
+        version = consumers["x86_64-unknown-linux-gnu"]["installation"]["version"]
+    names = [path.name for path in candidates.iterdir()]
     sdist = f"phantom_http-{version}.tar.gz"
-    wheels = {
-        target: f"phantom_http-{version}-cp310-abi3-{platform}.whl"
-        for target, platform in PLATFORM_TAGS.items()
-    }
-    expected = {sdist, *wheels.values(), "verification.json", "SHA256SUMS"}
-    with ZipFile(archive) as bundle:
+    hashes = {sdist: source["archive_sha256"]}
+    for target, platform in PLATFORM_TAGS.items():
+        consumer = consumers[target]
         require(
-            len(bundle.namelist()) == len(expected)
-            and set(bundle.namelist()) == expected,
-            "expected one source archive and the three supported wheels",
+            consumer["source_revision"] == revision
+            and consumer["source_distribution"] == source
+            and consumer["installation"]["version"] == version,
+            f"wheel receipt differs from the selected source for {target}",
         )
+        pattern = rf"phantom_http-{re.escape(version)}-cp310-abi3-{platform}\.whl"
+        matches = [name for name in names if re.fullmatch(pattern, name)]
+        require(len(matches) == 1, f"expected one wheel for {target}")
+        hashes[matches[0]] = consumer["wheel_sha256"]
+    require(
+        sorted(names) == sorted([*hashes, "verification.json", "SHA256SUMS"]),
+        "expected one source archive and one wheel per supported target",
+    )
+    output.mkdir(parents=True)
+    for filename, sha256 in hashes.items():
+        path = candidates / filename
         require(
-            bundle.getinfo("verification.json").file_size <= MAX_RECEIPT,
-            "oversized receipt",
+            path.is_file()
+            and not path.is_symlink()
+            and 0 < path.stat().st_size <= MAX_ARCHIVE,
+            "invalid distribution file",
         )
-        receipt = decode_json(bundle.read("verification.json"))
-        source = receipt["source"]
-        consumers = {row["target"]: row for row in receipt["consumers"]}
+        shutil.copyfile(path, output / filename)
         require(
-            source["source_revision"] == revision
-            and len(receipt["consumers"]) == len(wheels)
-            and set(consumers) == set(wheels),
-            "candidate receipt differs from the signed release",
+            digest(output / filename) == sha256,
+            f"candidate bytes differ for {filename}",
         )
-        hashes = {sdist: source["archive_sha256"]}
-        for target, filename in wheels.items():
-            consumer = consumers[target]
-            require(
-                consumer["source_revision"] == revision
-                and consumer["source_distribution"] == source
-                and consumer["installation"]["version"] == version,
-                f"wheel receipt differs from the signed release for {target}",
-            )
-            hashes[filename] = consumer["wheel_sha256"]
-        output.mkdir()
-        for filename, sha256 in hashes.items():
-            require(
-                0 < bundle.getinfo(filename).file_size <= MAX_ARCHIVE,
-                "invalid distribution size",
-            )
-            path = output / filename
-            with bundle.open(filename) as src, path.open("xb") as dst:
-                shutil.copyfileobj(src, dst)
-            require(digest(path) == sha256, f"candidate bytes differ for {filename}")
-            print(f"{sha256}  {filename}")
+        print(f"{sha256}  {filename}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tag", required=True)
-    parser.add_argument("--candidate-run", required=True, type=int)
-    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--tag")
+    parser.add_argument("--distributions", type=Path)
+    parser.add_argument("--output", type=Path, required=True, help="new directory")
     args = parser.parse_args()
     args.output.mkdir(parents=True)
-    api = GitHub(args.output / "logs")
-    revision = release_commit(api, args.tag)
-    run, _ = checked_run(api, "python", positive_id(args.candidate_run), revision)
-    require(run["head_branch"] == "main", "candidate must be dispatched on main")
-    matches = api.api(f"actions/runs/{run['id']}/artifacts?name={CANDIDATE}")[
-        "artifacts"
-    ]
-    require(
-        len(matches) == 1 and matches[0]["name"] == CANDIDATE,
-        "missing registry candidate",
-    )
-    artifact = matches[0]
-    owner = artifact["workflow_run"]
-    require(
-        artifact["expired"] is False
-        and 0 < artifact["size_in_bytes"] <= MAX_ARCHIVE
-        and owner["id"] == run["id"]
-        and owner["head_sha"] == revision
-        and owner["repository_id"] == run["repository"]["id"]
-        and owner["head_repository_id"] == run["repository"]["id"],
-        "registry candidate artifact identity differs",
-    )
-    archive = args.output / "candidate.zip"
-    api.download(artifact, archive)
-    stage_distributions(archive, args.output / "dist", args.tag[1:], revision)
+    version = None
+    if args.tag:
+        api = GitHub(args.output / "logs")
+        require(
+            release_commit(api, args.tag) == args.revision,
+            "this run does not build the signed release commit",
+        )
+        version = args.tag[1:]
+    if args.distributions:
+        stage_distributions(
+            args.distributions, args.output / "dist", args.revision, version
+        )
 
 
 if __name__ == "__main__":

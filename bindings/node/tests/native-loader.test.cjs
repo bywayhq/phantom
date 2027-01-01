@@ -50,6 +50,10 @@ test('supported hosts select one exact-version native package', () => {
     {platform: 'linux', arch: 'x64', name: '@byway/phantom-linux-x64-gnu'},
     {platform: 'win32', arch: 'x64', name: '@byway/phantom-win32-x64-msvc'},
     {platform: 'darwin', arch: 'arm64', name: '@byway/phantom-darwin-arm64'},
+    {platform: 'darwin', arch: 'x64', name: '@byway/phantom-darwin-x64'},
+    {platform: 'linux', arch: 'arm64', name: '@byway/phantom-linux-arm64-gnu'},
+    {platform: 'linux', arch: 'x64', musl: true, name: '@byway/phantom-linux-x64-musl'},
+    {platform: 'linux', arch: 'arm64', musl: true, name: '@byway/phantom-linux-arm64-musl'},
   ]) {
     const f = fixture(options);
     f.run();
@@ -57,8 +61,8 @@ test('supported hosts select one exact-version native package', () => {
   }
 });
 
-test('musl and unsupported architectures fail without another native package', () => {
-  for (const options of [{musl: true}, {arch: 'arm64'}, {platform: 'darwin', arch: 'x64'}]) {
+test('unsupported platforms and architectures fail without a native package', () => {
+  for (const options of [{arch: 'ia32'}, {platform: 'win32', arch: 'arm64'}, {platform: 'freebsd'}]) {
     const f = fixture(options);
     assert.throws(f.run, {code: 'NativePlatformUnsupported'});
     assert.ok(!f.calls.some(id => id.startsWith('@byway/')));

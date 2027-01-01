@@ -94,6 +94,22 @@ def record_row(name, data):
     return [name, "sha256=" + checksum.decode("ascii"), str(len(data))]
 
 
+def wheel_platform_matches(platform_tag, target, manylinux):
+    """Whether a wheel's platform tag is the one released for this target."""
+    arch = target.split("-", 1)[0]
+    if target == "x86_64-pc-windows-msvc":
+        return platform_tag == "win_amd64"
+    if target.endswith("linux-gnu"):
+        prefix = "manylinux_2_28" if manylinux else "linux"
+        return platform_tag == f"{prefix}_{arch}"
+    if target.endswith("linux-musl"):
+        return platform_tag == f"musllinux_1_2_{arch}"
+    if target.endswith("apple-darwin"):
+        mac_arch = "arm64" if arch == "aarch64" else arch
+        return re.fullmatch(rf"macosx_\d+_\d+_{mac_arch}", platform_tag) is not None
+    return False
+
+
 def inspect_wheel(wheel, target, version, *, manylinux=False, project_licenses=None):
     """Check the native ABI3 wheel's metadata and every RECORD payload hash."""
     with zipfile.ZipFile(wheel) as archive:
@@ -156,15 +172,7 @@ def inspect_wheel(wheel, target, version, *, manylinux=False, project_licenses=N
             or info["Root-Is-Purelib"] != "false"
         ):
             raise ValueError("unexpected wheel ABI or filename tags")
-        platform_tag = fields[-1]
-        accepted = {
-            "x86_64-unknown-linux-gnu": platform_tag
-            == ("manylinux_2_28_x86_64" if manylinux else "linux_x86_64"),
-            "x86_64-pc-windows-msvc": platform_tag == "win_amd64",
-            "aarch64-apple-darwin": re.fullmatch(r"macosx_\d+_\d+_arm64", platform_tag)
-            is not None,
-        }
-        if not accepted.get(target, False):
+        if not wheel_platform_matches(fields[-1], target, manylinux):
             raise ValueError("wheel platform tag does not match native target")
         primary = [
             name
@@ -601,6 +609,11 @@ def verify_candidate(
         build_args.extend(
             ["--compatibility", "manylinux_2_28", "--auditwheel", "check"]
         )
+    elif target.endswith("linux-musl"):
+        # musllinux allows only libc, so libgcc and libstdc++ are bundled.
+        build_args.extend(
+            ["--compatibility", "musllinux_1_2", "--auditwheel", "repair"]
+        )
     build_env = dict(os.environ, MATURIN_NO_INSTALL_RUST="1")
     with source_build_directory() as temporary:
         directory = Path(temporary).resolve()
@@ -700,6 +713,8 @@ def verify_candidate(
                 "CFLAGS",
                 "CXXFLAGS",
                 "PHANTOM_MANYLINUX_IMAGE",
+                "PHANTOM_BUILD_IMAGE",
+                "RUSTC_WRAPPER",
             )
             if key in os.environ
         },
@@ -715,6 +730,8 @@ def verify_candidate(
         "runtime_boundary": (
             "Built and audited for manylinux_2_28; installed on the recorded host and interpreters only. SDK/OS runtime licenses are separate."
             if manylinux
+            else "Built and repaired for musllinux_1_2, bundling libgcc and libstdc++; installed on the recorded host and interpreters only."
+            if target.endswith("linux-musl")
             else "Tested on the recorded host and interpreters only; older OS compatibility is not established. SDK/OS runtime licenses are separate."
         ),
     }
@@ -730,7 +747,7 @@ def verify_candidate(
 
 
 def assemble_candidates(source_directory, wheel_directories, output):
-    """Compose one exact source and three installed consumer receipts; never publish."""
+    """Compose one exact source and every installed consumer receipt; never publish."""
     tools = artifact_tools()
     promotion = promotion_tools()
     source_receipt = source_directory / "receipt.json"
@@ -744,11 +761,7 @@ def assemble_candidates(source_directory, wheel_directories, output):
         receipt["source_revision"],
         receipt["original_cargo_lock_sha256"],
     )
-    targets = {
-        "x86_64-unknown-linux-gnu",
-        "x86_64-pc-windows-msvc",
-        "aarch64-apple-darwin",
-    }
+    targets = set(tools.TARGETS)
     receipts = []
     payloads = [archives[0]]
     for directory in wheel_directories:
@@ -785,7 +798,7 @@ def assemble_candidates(source_directory, wheel_directories, output):
         receipts.append(consumer)
         payloads.append(wheels[0])
     if targets:
-        raise ValueError("all three native source consumers must pass before promotion")
+        raise ValueError("every native source consumer must pass before promotion")
     output.mkdir(parents=True, exist_ok=False)
     for path in payloads:
         shutil.copyfile(path, output / path.name)
@@ -794,7 +807,7 @@ def assemble_candidates(source_directory, wheel_directories, output):
         {
             "source": receipt,
             "consumers": receipts,
-            "validation": "same source built and installed on all three recorded native hosts; publication is separate",
+            "validation": "same source built and installed on every recorded native host; publication is separate",
         },
     )
     (output / "SHA256SUMS").write_text(
@@ -807,11 +820,7 @@ def main() -> None:
     parser.add_argument("--release-candidate", action="store_true")
     parser.add_argument(
         "--target",
-        choices=(
-            "x86_64-unknown-linux-gnu",
-            "x86_64-pc-windows-msvc",
-            "aarch64-apple-darwin",
-        ),
+        choices=tuple(artifact_tools().TARGETS),
     )
     parser.add_argument("--output", type=Path)
     parser.add_argument("--source-archive", type=Path)
@@ -823,7 +832,7 @@ def main() -> None:
     if args.assemble_source is not None:
         if (
             args.output is None
-            or len(args.consumer) != 3
+            or len(args.consumer) != len(artifact_tools().TARGETS)
             or args.release_candidate
             or args.target is not None
             or any(
@@ -836,7 +845,7 @@ def main() -> None:
             )
         ):
             parser.error(
-                "--assemble-source requires --output and exactly three --consumer directories"
+                "--assemble-source requires --output and one --consumer per target"
             )
         assemble_candidates(args.assemble_source, args.consumer, args.output)
     elif args.consumer:

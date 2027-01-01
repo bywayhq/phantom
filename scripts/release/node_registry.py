@@ -1,4 +1,7 @@
-"""Assemble four npm candidates with Python 3.11+; never build or publish."""
+"""Assemble the npm facade and platform packages with Python 3.11+.
+
+Only `publish --publish` uploads anything; nothing here builds.
+"""
 
 import argparse
 import base64
@@ -9,6 +12,7 @@ import importlib.util
 import json
 import re
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import threading
@@ -20,6 +24,10 @@ PACKAGES = {
     "x86_64-pc-windows-msvc": "@byway/phantom-win32-x64-msvc",
     "x86_64-unknown-linux-gnu": "@byway/phantom-linux-x64-gnu",
     "aarch64-apple-darwin": "@byway/phantom-darwin-arm64",
+    "aarch64-unknown-linux-gnu": "@byway/phantom-linux-arm64-gnu",
+    "x86_64-unknown-linux-musl": "@byway/phantom-linux-x64-musl",
+    "aarch64-unknown-linux-musl": "@byway/phantom-linux-arm64-musl",
+    "x86_64-apple-darwin": "@byway/phantom-darwin-x64",
 }
 RESERVED = {"CON", "PRN", "AUX", "NUL"} | {
     f"{prefix}{number}" for prefix in ("COM", "LPT") for number in range(1, 10)
@@ -227,8 +235,8 @@ def manifests(source, version, node):
                 "provenance.json",
             ],
         }
-        if target == "x86_64-unknown-linux-gnu":
-            result[name]["libc"] = ["glibc"]
+        if "-linux-" in target:
+            result[name]["libc"] = ["musl" if target.endswith("musl") else "glibc"]
     return result
 
 
@@ -277,7 +285,7 @@ def assemble(args):
     require(
         re.fullmatch(r"[0-9a-f]{40}", args.source_revision), "expected exact source SHA"
     )
-    require(len(args.candidate) == 3, "expected exactly three native candidates")
+    require(len(args.candidate) == len(PACKAGES), "expected one candidate per platform")
     node = load_module(
         "registry_node_artifact", ROOT / "scripts/release/node_artifact.py"
     )
@@ -393,8 +401,11 @@ def assemble(args):
 
 @contextlib.contextmanager
 def registry_fixture(packages, directory):
-    """Serve only these four package identities while an installation runs."""
-    require(len(packages) == 4, "temporary registry requires exactly four packages")
+    """Serve only these package identities while an installation runs."""
+    require(
+        len(packages) == len(PACKAGES) + 1,
+        "temporary registry requires the facade and every platform package",
+    )
     routes, requests = {}, []
 
     class Server(http.server.HTTPServer):
@@ -500,9 +511,9 @@ def read_assembly(directory, revision, node, promotion):
     )
     packages = manifest["packages"]
     require(
-        len(packages) == 4
+        len(packages) == len(PACKAGES) + 1
         and {p["name"] for p in packages} == {node.PACKAGE, *PACKAGES.values()},
-        "npm assembly must contain exactly four package identities",
+        "npm assembly must contain the facade and every platform package",
     )
     require(len({p["version"] for p in packages}) == 1, "npm package versions differ")
     for package in packages:
@@ -544,9 +555,15 @@ def read_assembly(directory, revision, node, promotion):
 
 def installed_payloads(consumer, packages, selected, tools):
     scope = consumer / "node_modules/@byway"
+    native = selected.removeprefix("@byway/")
+    required = {"phantom", native}
+    # npm 10, which Node.js 22 bundles, omits libc from lockfiles, so `npm ci`
+    # also unpacks the other Linux libc's package. The loader ignores it.
+    stem, _, libc = native.rpartition("-")
+    sibling = {"gnu": f"{stem}-musl", "musl": f"{stem}-gnu"}.get(libc)
+    installed = {p.name for p in scope.iterdir()}
     require(
-        {p.name for p in scope.iterdir()}
-        == {"phantom", selected.removeprefix("@byway/")},
+        required <= installed <= required | ({sibling} if sibling else set()),
         "npm installed missing or incompatible native packages",
     )
     for package in packages:
@@ -699,6 +716,63 @@ def check_install(args):
     return output / "verification.json"
 
 
+def publication_order(packages, facade):
+    """Platform packages first, so the facade never names a missing dependency."""
+    return sorted(packages, key=lambda package: package["name"] == facade)
+
+
+def integrity(path):
+    return (
+        "sha512-"
+        + base64.b64encode(hashlib.sha512(path.read_bytes()).digest()).decode()
+    )
+
+
+def published_integrity(npm, name, version):
+    """The registry's integrity for name@version, or None when it is absent."""
+    result = subprocess.run(
+        [*npm, "view", f"{name}@{version}", "dist.integrity", "--json"],
+        capture_output=True,
+        timeout=120,
+        check=False,
+    )
+    if result.returncode != 0:
+        require(b"E404" in result.stdout + result.stderr, "npm registry query failed")
+        return None
+    return json.loads(result.stdout) if result.stdout.strip() else None
+
+
+def publish(args):
+    node = load_module(
+        "registry_publish_node", ROOT / "scripts/release/node_artifact.py"
+    )
+    promotion = load_module(
+        "registry_publish_promotion", ROOT / "scripts/release/promote_prebuilds.py"
+    )
+    directory = args.assembly.resolve()
+    manifest = read_assembly(directory, args.source_revision, node, promotion)
+    npm = [shutil.which("npm") or "npm"]
+    pending = []
+    for package in publication_order(manifest["packages"], node.PACKAGE):
+        archive = directory / package["archive"]
+        existing = published_integrity(npm, package["name"], package["version"])
+        if existing is None:
+            pending.append(archive)
+            continue
+        require(
+            existing == integrity(archive),
+            f"{package['name']}@{package['version']} is published with other bytes",
+        )
+        print(f"already published: {package['name']}@{package['version']}")
+    mode = ["--provenance"] if args.publish else ["--dry-run"]
+    for archive in pending:
+        subprocess.run(
+            [*npm, "publish", str(archive), "--access", "public", *mode],
+            timeout=600,
+            check=True,
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -714,8 +788,15 @@ def main():
     check.add_argument("--node22", type=Path, required=True)
     check.add_argument("--node24", type=Path, required=True)
     check.add_argument("--output", type=Path, required=True)
+    upload = commands.add_parser("publish")
+    upload.add_argument("--assembly", type=Path, required=True)
+    upload.add_argument("--source-revision", required=True)
+    upload.add_argument("--publish", action="store_true", help="default is a dry run")
     args = parser.parse_args()
-    print(assemble(args) if args.command == "assemble" else check_install(args))
+    if args.command == "publish":
+        publish(args)
+    else:
+        print(assemble(args) if args.command == "assemble" else check_install(args))
 
 
 if __name__ == "__main__":
