@@ -1,6 +1,7 @@
 //! One TLS connection per case. The peer never accepts a replacement.
 use bytes::Bytes;
 use http::Response;
+use phantom::ResponseExt as _;
 use phantom::{Client, HttpProtocol};
 use std::{
     net::SocketAddr,
@@ -63,7 +64,7 @@ async fn peer(
 async fn read(client: &Client, protocol: HttpProtocol, url: &str) -> TestResult<u128> {
     let start = Instant::now();
     let response = client.get_with_protocol(protocol, url)?.send().await?;
-    let response = phantom::response_bytes(response, DATA.len()).await?;
+    let response = response.bytes().await?;
     let expected = match protocol {
         HttpProtocol::Http2 => http::Version::HTTP_2,
         HttpProtocol::Http3 => http::Version::HTTP_3,

@@ -208,6 +208,12 @@ impl WebSocketError {
         }
     }
 
+    pub(super) fn set_response_body_limit(&mut self, maximum_bytes: usize) {
+        if let Some(response) = self.response.as_mut() {
+            response.body_mut().set_read_limit(maximum_bytes);
+        }
+    }
+
     pub(super) fn invalid_handshake(message: &'static str) -> Self {
         Self::new(WebSocketErrorKind::InvalidHandshake, message)
     }

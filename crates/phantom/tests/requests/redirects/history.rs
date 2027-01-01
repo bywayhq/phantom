@@ -1,5 +1,6 @@
 use super::*;
 use phantom::RedirectHistory;
+use phantom::ResponseExt as _;
 
 #[tokio::test]
 async fn redirect_history_is_opt_in_bounded_and_preserved_by_body_helpers() -> TestResult<()> {
@@ -25,7 +26,7 @@ async fn redirect_history_is_opt_in_bounded_and_preserved_by_body_helpers() -> T
             .redirect_history(NonZeroUsize::MIN)
             .send()
             .await?;
-        let response = phantom::response_bytes(response, 1024).await?;
+        let response = response.bytes().await?;
         let history = response
             .extensions()
             .get::<RedirectHistory>()

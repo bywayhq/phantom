@@ -1,5 +1,6 @@
 //! Sends one request with Chrome 156's Windows connection settings,
-//! then reads at most 1 MiB and prints the status and body length.
+//! then reads the body, up to the default 16 MiB limit, and prints the status
+//! and body length.
 //! No optional features are needed:
 //!
 //! ```console
@@ -10,18 +11,16 @@
 
 use std::env;
 
-use phantom::{Client, response_bytes};
+use phantom::{Client, ResponseExt};
 
 const DEFAULT_URL: &str = "https://example.com/";
-
-const BODY_LIMIT: usize = 1 << 20;
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let url = env::args().nth(1).unwrap_or_else(|| DEFAULT_URL.to_owned());
 
     let client = Client::browser("chrome-156-windows")?.build()?;
-    let response = response_bytes(client.get(&url)?.send().await?, BODY_LIMIT).await?;
+    let response = client.get(&url)?.send().await?.bytes().await?;
     println!("status: {}", response.status());
     println!("body: {} bytes", response.body().len());
     Ok(())

@@ -21,13 +21,13 @@ tokio = { version = "1", features = ["macros", "rt", "net", "time"] }
 ```
 
 ```rust,no_run
-use phantom::Client;
+use phantom::{Client, ResponseExt};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let client = Client::browser("chrome-156-windows")?.build()?;
     let response = client.get("https://example.com/")?.send().await?;
-    let response = phantom::response_bytes(response, 1 << 20).await?;
+    let response = response.bytes().await?;
     println!("{} ({} bytes)", response.status(), response.body().len());
     Ok(())
 }

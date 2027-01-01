@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Breaking: response reading moves to the new `ResponseExt` trait on
+  `Response<ResponseBody>`: `bytes()`, `text()`, `json()`, `xml()`,
+  `text_with_charset()` and `error_for_status()`. The reading methods take no
+  limit. Each collects at most the response body limit, 16 MiB by default
+  (`DEFAULT_RESPONSE_BODY_LIMIT`), set with
+  `ClientBuilder::response_body_limit` or `RequestBuilder::response_body_limit`.
+  A larger body fails with the new `ResponseReadErrorKind::BodyLimit`, and
+  `ResponseReadError::body_limit` returns the limit.
+  Migrate: `use phantom::ResponseExt;`, then replace
+  `response_bytes(response, n)`, `response_text(response, n)`,
+  `response_json(response, n)` and `response_xml(response, n)` with
+  `response.bytes()`, `.text()`, `.json()` and `.xml()`, and
+  `error_for_status(response)` with `response.error_for_status()`. Set `n`
+  with `response_body_limit(n)` on the request when 16 MiB is not what you
+  want. `response_text_with_charset(response, input, output)` is
+  `response.text_with_charset()`, which applies one limit to both; to bound
+  them separately, use `ResponseTextDecoder`. A limit failure now has kind
+  `BodyLimit`, not `Body`.
+
 - Breaking: the Chromium-family HTTP/3 recipes now write one reserved frame
   after SETTINGS, and send one `PRIORITY_UPDATE` frame before the HEADERS of
   a request whose `priority` field names a priority other than the default,

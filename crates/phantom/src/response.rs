@@ -1,13 +1,16 @@
-use std::{error::Error as StdError, fmt, str::Utf8Error};
+use std::{error::Error as StdError, fmt, future::Future, str::Utf8Error};
 
 use bytes::Bytes;
 use http::{Response, StatusCode, Uri};
 
-use crate::{ContentCoding, HttpProtocol, OrderedResponseHeaders, RequestError, ResponseBody};
+use crate::{
+    ContentCoding, HttpProtocol, OrderedResponseHeaders, RequestError, RequestErrorKind,
+    ResponseBody,
+};
 
 /// Retained trailers after the response body has been fully validated.
 ///
-/// [`ResponseBody::trailers`] does not read the body. Collection helpers store
+/// [`ResponseBody::trailers`] does not read the body. [`ResponseExt`] reading methods store
 /// this value in the response's extensions, including on parse failures.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 #[non_exhaustive]
@@ -25,40 +28,247 @@ pub enum ResponseTrailers {
 #[cfg(feature = "charset")]
 mod charset;
 #[cfg(feature = "charset")]
-pub use charset::{ResponseTextDecoder, response_text_with_charset};
+pub use charset::ResponseTextDecoder;
 #[cfg(feature = "xml")]
 mod xml;
-#[cfg(feature = "xml")]
-pub use xml::response_xml;
 
-/// Returns an error for a 4xx or 5xx response without reading its body.
+/// The response body limit a client applies when neither
+/// [`ClientBuilder::response_body_limit`](crate::ClientBuilder::response_body_limit)
+/// nor [`RequestBuilder::response_body_limit`](crate::RequestBuilder::response_body_limit)
+/// sets one: 16 MiB.
+pub const DEFAULT_RESPONSE_BODY_LIMIT: usize = 16 * 1024 * 1024;
+
+/// Reads and checks a response returned by [`RequestBuilder::send`](crate::RequestBuilder::send).
 ///
-/// You can recover the complete response through [`StatusError::into_response`].
-/// Other status codes pass through unchanged. This check is opt-in.
+/// Each reading method consumes the response and returns it with the body
+/// replaced, so status, headers, version and extensions stay available.
+///
+/// # Body limit
+///
+/// No reading method is unbounded. Each collects at most the response body
+/// limit of the request that produced the response: by default
+/// [`DEFAULT_RESPONSE_BODY_LIMIT`], or the value set with
+/// [`ClientBuilder::response_body_limit`](crate::ClientBuilder::response_body_limit)
+/// or, for one request,
+/// [`RequestBuilder::response_body_limit`](crate::RequestBuilder::response_body_limit).
+/// The limit counts decoded bytes when content decoding is enabled. A larger
+/// body fails with [`ResponseReadErrorKind::BodyLimit`].
+///
+/// [`ResponseTrailers`] is stored in the extensions after the read. Dropping a
+/// reading future cancels the read and drops the body. Reading methods do not
+/// check the status; call [`Self::error_for_status`] first.
 ///
 /// ```no_run
+/// use phantom::{HttpProtocol, ResponseExt};
+///
 /// # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
-/// let response = client.get_with_protocol(phantom::HttpProtocol::Http2, "https://example.com/")?
-///     .send().await?;
-/// let response = phantom::error_for_status(response)?;
-/// let response = phantom::response_bytes(response, 1 << 20).await?;
+/// let response = client
+///     .get("https://example.com/")?
+///     .protocol(HttpProtocol::Http2)
+///     .send()
+///     .await?
+///     .error_for_status()?
+///     .bytes()
+///     .await?;
 /// println!("{}: {} bytes", response.status(), response.body().len());
 /// # Ok(())
 /// # }
 /// ```
 ///
-/// # Errors
-///
-/// Returns [`StatusError`] for client and server error status codes.
-pub fn error_for_status(
-    response: Response<ResponseBody>,
-) -> Result<Response<ResponseBody>, StatusError> {
-    if response.status().is_client_error() || response.status().is_server_error() {
-        Err(StatusError {
-            response: Box::new(response),
-        })
-    } else {
-        Ok(response)
+/// This trait is sealed; only [`Response<ResponseBody>`] implements it.
+pub trait ResponseExt: sealed::Sealed + Sized {
+    /// Returns an error for a 4xx or 5xx response without reading its body.
+    ///
+    /// Other status codes pass through unchanged. This check is opt-in.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`StatusError`] for client and server error status codes. It
+    /// holds the complete, unread response.
+    fn error_for_status(self) -> Result<Self, StatusError>;
+
+    /// Collects the body.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResponseReadErrorKind::BodyLimit`] when the body exceeds the
+    /// limit and [`ResponseReadErrorKind::Body`] for any other body failure.
+    /// The error retains the response metadata and the original
+    /// [`RequestError`]. Partial body data is discarded.
+    fn bytes(self) -> impl Future<Output = Result<Response<Bytes>, ResponseReadError>> + Send;
+
+    /// Collects the body as UTF-8 text.
+    ///
+    /// It requires valid UTF-8 and does not choose a charset from response
+    /// headers.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::bytes`], or
+    /// [`ResponseReadErrorKind::Utf8`] for invalid UTF-8.
+    fn text(self) -> impl Future<Output = Result<Response<String>, ResponseReadError>> + Send;
+
+    /// Collects the body and deserializes it as JSON.
+    ///
+    /// You choose the output type. A JSON `Content-Type` header is not
+    /// required. The limit bounds input data, not memory allocated by
+    /// deserialization.
+    ///
+    /// ```no_run
+    /// use phantom::ResponseExt;
+    ///
+    /// # async fn example(response: phantom::Response<phantom::ResponseBody>) -> Result<(), Box<dyn std::error::Error>> {
+    /// let response = response.json::<Vec<String>>().await?;
+    /// println!("{} entries", response.body().len());
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Self::bytes`], or
+    /// [`ResponseReadErrorKind::Json`] for invalid JSON or data that cannot be
+    /// deserialized into `T`.
+    #[cfg(feature = "json")]
+    fn json<T: serde::de::DeserializeOwned>(
+        self,
+    ) -> impl Future<Output = Result<Response<T>, ResponseReadError>> + Send;
+
+    /// Reads bounded UTF-8 XML into your chosen type, keeping response metadata.
+    ///
+    /// Uses [`Self::bytes`] for collection, the body limit and cleanup. The limit counts decoded bytes when content decoding is enabled.
+    /// This helper does not check the status, require a Content-Type, choose an HTTP
+    /// charset, or enable content decoding. Completed trailers remain in response
+    /// extensions; partial data is discarded.
+    ///
+    /// Accepts one XML document with at most 128 element levels, an optional UTF-8
+    /// byte-order mark, and an absent or UTF-8 XML encoding declaration. DOCTYPE
+    /// declarations are rejected, including in ignored content. Custom entities and
+    /// external resources are not resolved. Attribute fields use `@name`; text
+    /// fields use `$text`, following quick-xml's Serde mapping. These checks are not
+    /// complete XML well-formedness or schema validation.
+    ///
+    /// The body limit bounds collected input, not allocations made by deserialization.
+    /// Dropping the future cancels a pending body read. Parsing runs synchronously
+    /// after collection; cancellation and I/O deadlines cannot preempt that work.
+    ///
+    /// ```no_run
+    /// use phantom::ResponseExt;
+    ///
+    /// # async fn example(response: phantom::Response<phantom::ResponseBody>) -> Result<(), Box<dyn std::error::Error>> {
+    /// #[derive(serde::Deserialize)]
+    /// struct Message {
+    ///     text: String,
+    /// }
+    /// let response = response.xml::<Message>().await?;
+    /// println!("{}", response.body().text);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns a body error, [`ResponseReadErrorKind::Utf8`] for invalid UTF-8,
+    /// or [`ResponseReadErrorKind::Xml`] for unsupported XML, malformed input,
+    /// or a value that cannot be deserialized into `T`. Errors retain the original
+    /// status, headers, version and extensions with a unit body.
+    #[cfg(feature = "xml")]
+    fn xml<T: serde::de::DeserializeOwned>(
+        self,
+    ) -> impl Future<Output = Result<Response<T>, ResponseReadError>> + Send;
+
+    /// Collects the body as text in the response's charset, or UTF-8 by default.
+    ///
+    /// The body limit bounds both the collected bytes and the returned string's
+    /// UTF-8 bytes. Conversion uses a fixed scratch buffer and checks the limit
+    /// before growing the output. Headers remain the received metadata, including
+    /// Content-Type and length.
+    ///
+    /// Content-Type is validated before reading the body. A missing field or
+    /// charset selects UTF-8. One declared charset is matched using Encoding
+    /// Standard labels, including aliases such as ISO-8859-1 for Windows-1252.
+    /// A UTF-8, UTF-16LE or UTF-16BE byte-order mark then overrides that valid
+    /// selection and is removed. Invalid headers and unsupported labels fail even
+    /// when a BOM is present. No HTML declarations or other content are inspected.
+    /// Malformed byte sequences fail without replacement characters.
+    ///
+    /// Uses [`Self::bytes`] for input collection and body cleanup. To bound input
+    /// and output separately, collect bytes and use [`ResponseTextDecoder`].
+    ///
+    /// ```no_run
+    /// use phantom::ResponseExt;
+    ///
+    /// # async fn example(response: phantom::Response<phantom::ResponseBody>) -> Result<(), Box<dyn std::error::Error>> {
+    /// let response = response.text_with_charset().await?;
+    /// println!("{}", response.body());
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ResponseReadErrorKind::InvalidContentType`] for a malformed field,
+    /// multiple Content-Type fields, or repeated charset parameters, even when
+    /// their values agree. Unknown and replacement-encoding labels return
+    /// [`ResponseReadErrorKind::UnsupportedCharset`]. Invalid byte sequences return
+    /// [`ResponseReadErrorKind::MalformedText`]. Output exceeding the body limit or
+    /// failing a bounded allocation returns [`ResponseReadErrorKind::TextLimit`].
+    /// Input failures return the errors of [`Self::bytes`].
+    #[cfg(feature = "charset")]
+    fn text_with_charset(
+        self,
+    ) -> impl Future<Output = Result<Response<String>, ResponseReadError>> + Send;
+}
+
+mod sealed {
+    pub trait Sealed {}
+
+    impl Sealed for http::Response<crate::ResponseBody> {}
+}
+
+impl ResponseExt for Response<ResponseBody> {
+    fn error_for_status(self) -> Result<Self, StatusError> {
+        if self.status().is_client_error() || self.status().is_server_error() {
+            Err(StatusError {
+                response: Box::new(self),
+            })
+        } else {
+            Ok(self)
+        }
+    }
+
+    fn bytes(self) -> impl Future<Output = Result<Response<Bytes>, ResponseReadError>> + Send {
+        let limit = self.body().read_limit();
+        collect(self, limit)
+    }
+
+    fn text(self) -> impl Future<Output = Result<Response<String>, ResponseReadError>> + Send {
+        let limit = self.body().read_limit();
+        read_text(self, limit)
+    }
+
+    #[cfg(feature = "json")]
+    fn json<T: serde::de::DeserializeOwned>(
+        self,
+    ) -> impl Future<Output = Result<Response<T>, ResponseReadError>> + Send {
+        let limit = self.body().read_limit();
+        read_json(self, limit)
+    }
+
+    #[cfg(feature = "xml")]
+    fn xml<T: serde::de::DeserializeOwned>(
+        self,
+    ) -> impl Future<Output = Result<Response<T>, ResponseReadError>> + Send {
+        let limit = self.body().read_limit();
+        xml::read_xml(self, limit)
+    }
+
+    #[cfg(feature = "charset")]
+    fn text_with_charset(
+        self,
+    ) -> impl Future<Output = Result<Response<String>, ResponseReadError>> + Send {
+        let limit = self.body().read_limit();
+        charset::read_text_with_charset(self, limit, limit)
     }
 }
 
@@ -112,20 +322,7 @@ impl fmt::Display for StatusError {
 
 impl StdError for StatusError {}
 
-/// Collects at most `maximum_bytes` of response data while keeping its metadata.
-///
-/// The limit counts decoded bytes when you enabled content decoding. Status,
-/// headers, version and extensions are retained, including on errors.
-/// [`ResponseTrailers`] is stored in the extensions after the read. This helper
-/// does not check the status.
-/// Dropping its future cancels the read and drops the body.
-///
-/// # Errors
-///
-/// Returns [`ResponseReadErrorKind::Body`] for a body failure or an exceeded
-/// limit. The error retains the response metadata and the original
-/// [`RequestError`]. Partial body data is discarded.
-pub async fn response_bytes(
+async fn collect(
     response: Response<ResponseBody>,
     maximum_bytes: usize,
 ) -> Result<Response<Bytes>, ResponseReadError> {
@@ -134,27 +331,28 @@ pub async fn response_bytes(
     parts.extensions.insert(body.into_trailers());
     match result {
         Ok(bytes) => Ok(Response::from_parts(parts, bytes)),
-        Err(error) => Err(ResponseReadError {
-            response: Box::new(Response::from_parts(parts, ())),
-            cause: ResponseReadCause::Body(error),
-        }),
+        Err(error) => {
+            // The decoded-byte cap of content decoding names its protocol.
+            let cause = if error.kind() == RequestErrorKind::ResponseBodyLimit
+                && error.protocol().is_none()
+            {
+                ResponseReadCause::BodyLimit(maximum_bytes, error)
+            } else {
+                ResponseReadCause::Body(error)
+            };
+            Err(ResponseReadError {
+                response: Box::new(Response::from_parts(parts, ())),
+                cause,
+            })
+        }
     }
 }
 
-/// Reads bounded response data as UTF-8 text while keeping its metadata.
-///
-/// Uses [`response_bytes`] with the same limit and cleanup behavior. It requires
-/// valid UTF-8 and does not choose a charset from response headers.
-///
-/// # Errors
-///
-/// Returns a body error or [`ResponseReadErrorKind::Utf8`] for invalid UTF-8.
-/// The error keeps the response metadata and discards the collected data.
-pub async fn response_text(
+async fn read_text(
     response: Response<ResponseBody>,
     maximum_bytes: usize,
 ) -> Result<Response<String>, ResponseReadError> {
-    let response = response_bytes(response, maximum_bytes).await?;
+    let response = collect(response, maximum_bytes).await?;
     let (parts, bytes) = response.into_parts();
     match std::str::from_utf8(&bytes) {
         Ok(text) => Ok(Response::from_parts(parts, text.to_owned())),
@@ -165,31 +363,12 @@ pub async fn response_text(
     }
 }
 
-/// Reads bounded response data as JSON while keeping its metadata.
-///
-/// Uses [`response_bytes`] with the same limit and cleanup behavior. You choose
-/// the output type. This helper does not require a JSON `Content-Type` header.
-/// The byte limit bounds input data, not memory allocated by deserialization.
-///
-/// ```no_run
-/// # async fn example(response: phantom::Response<phantom::ResponseBody>) -> Result<(), Box<dyn std::error::Error>> {
-/// let response = phantom::response_json::<Vec<String>>(response, 1 << 20).await?;
-/// println!("{} entries", response.body().len());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// # Errors
-///
-/// Returns a body error or [`ResponseReadErrorKind::Json`] for invalid JSON or
-/// data that cannot be deserialized into `T`. The error keeps response metadata
-/// and discards the collected data.
 #[cfg(feature = "json")]
-pub async fn response_json<T: serde::de::DeserializeOwned>(
+async fn read_json<T: serde::de::DeserializeOwned>(
     response: Response<ResponseBody>,
     maximum_bytes: usize,
 ) -> Result<Response<T>, ResponseReadError> {
-    let response = response_bytes(response, maximum_bytes).await?;
+    let response = collect(response, maximum_bytes).await?;
     let (parts, bytes) = response.into_parts();
     match serde_json::from_slice(&bytes) {
         Ok(value) => Ok(Response::from_parts(parts, value)),
@@ -204,8 +383,11 @@ pub async fn response_json<T: serde::de::DeserializeOwned>(
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
 pub enum ResponseReadErrorKind {
-    /// The body failed or exceeded the byte limit.
+    /// The body failed.
     Body,
+    /// The body exceeded the response body limit. [`ResponseReadError::body_limit`]
+    /// returns it.
+    BodyLimit,
     /// The collected bytes are not valid UTF-8.
     Utf8,
     /// The Content-Type field is malformed, repeated, or repeats charset.
@@ -242,6 +424,7 @@ pub struct ResponseReadError {
 
 enum ResponseReadCause {
     Body(RequestError),
+    BodyLimit(usize, RequestError),
     Utf8(Utf8Error),
     #[cfg(feature = "charset")]
     Charset(charset::TextError),
@@ -257,6 +440,7 @@ impl ResponseReadError {
     pub const fn kind(&self) -> ResponseReadErrorKind {
         match &self.cause {
             ResponseReadCause::Body(_) => ResponseReadErrorKind::Body,
+            ResponseReadCause::BodyLimit(..) => ResponseReadErrorKind::BodyLimit,
             ResponseReadCause::Utf8(_) => ResponseReadErrorKind::Utf8,
             #[cfg(feature = "charset")]
             ResponseReadCause::Charset(error) => error.kind(),
@@ -271,7 +455,17 @@ impl ResponseReadError {
     #[must_use]
     pub const fn request_error(&self) -> Option<&RequestError> {
         match &self.cause {
-            ResponseReadCause::Body(error) => Some(error),
+            ResponseReadCause::Body(error) | ResponseReadCause::BodyLimit(_, error) => Some(error),
+            _ => None,
+        }
+    }
+
+    /// Returns the exceeded limit of a [`ResponseReadErrorKind::BodyLimit`]
+    /// failure, in bytes.
+    #[must_use]
+    pub const fn body_limit(&self) -> Option<usize> {
+        match &self.cause {
+            ResponseReadCause::BodyLimit(limit, _) => Some(*limit),
             _ => None,
         }
     }
@@ -308,6 +502,16 @@ impl fmt::Display for ResponseReadError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match self.kind() {
             ResponseReadErrorKind::Body => "response body read failed",
+            ResponseReadErrorKind::BodyLimit => {
+                return write!(
+                    formatter,
+                    "response body exceeds the {}-byte limit; raise it with \
+                     RequestBuilder::response_body_limit or \
+                     ClientBuilder::response_body_limit (HTTP {})",
+                    self.body_limit().unwrap_or_default(),
+                    self.response.status()
+                );
+            }
             ResponseReadErrorKind::Utf8 => "response body is not valid UTF-8",
             #[cfg(feature = "charset")]
             ResponseReadErrorKind::InvalidContentType => "response Content-Type is invalid",
@@ -329,7 +533,7 @@ impl fmt::Display for ResponseReadError {
 impl StdError for ResponseReadError {
     fn source(&self) -> Option<&(dyn StdError + 'static)> {
         match &self.cause {
-            ResponseReadCause::Body(error) => Some(error),
+            ResponseReadCause::Body(error) | ResponseReadCause::BodyLimit(_, error) => Some(error),
             ResponseReadCause::Utf8(error) => Some(error),
             #[cfg(feature = "charset")]
             ResponseReadCause::Charset(_) => None,

@@ -1,7 +1,6 @@
 //! Typed XML, metadata and body ownership through independent HTTP peers.
 
 use super::*;
-use phantom::response_xml;
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize, Eq, PartialEq)]
@@ -15,17 +14,18 @@ struct Message {
 async fn typed_xml_keeps_error_status_headers_and_extensions_without_content_type() -> TestResult<()>
 {
     let body = b"<message id='7'><text>hello &amp; goodbye</text></message>";
-    let mut response = exchange(
+    let mut response = exchange_limited(
         wire(
             "418 I'm a teapot",
             &format!("Content-Length: {}\r\n", body.len()),
             body,
         ),
         ContentDecoding::none(),
+        body.len(),
     )
     .await?;
     let metadata = Metadata::record(&mut response)?;
-    let response = response_xml::<Message>(response, body.len()).await?;
+    let response = response.xml::<Message>().await?;
     metadata.check(&response);
     assert_eq!(response.body().id, 7);
     assert_eq!(response.body().text, "hello & goodbye");
@@ -67,10 +67,10 @@ async fn xml_utf8_and_body_errors_keep_metadata_and_redact_supplied_content() ->
             ResponseReadErrorKind::Utf8,
         ),
         (b"", None, 0, ResponseReadErrorKind::Xml),
-        (b"<a/>", None, 0, ResponseReadErrorKind::Body),
+        (b"<a/>", None, 0, ResponseReadErrorKind::BodyLimit),
         (b"<a/>", Some(20), 20, ResponseReadErrorKind::Body),
     ] {
-        let mut response = exchange(
+        let mut response = exchange_limited(
             wire(
                 "200 OK",
                 &format!(
@@ -80,10 +80,12 @@ async fn xml_utf8_and_body_errors_keep_metadata_and_redact_supplied_content() ->
                 body,
             ),
             ContentDecoding::none(),
+            limit,
         )
         .await?;
         let metadata = Metadata::record(&mut response)?;
-        let error = response_xml::<Message>(response, limit)
+        let error = response
+            .xml::<Message>()
             .await
             .err()
             .ok_or("invalid XML response accepted")?;
@@ -91,7 +93,10 @@ async fn xml_utf8_and_body_errors_keep_metadata_and_redact_supplied_content() ->
         metadata.check(error.response());
         assert_eq!(
             error.request_error().is_some(),
-            expected == ResponseReadErrorKind::Body
+            matches!(
+                expected,
+                ResponseReadErrorKind::Body | ResponseReadErrorKind::BodyLimit
+            )
         );
         assert!(error.source().is_some());
         let formatted = format!("{error:?} {error}");
@@ -114,16 +119,17 @@ async fn xml_input_limit_counts_decoded_bytes_and_preserves_the_body_cause() -> 
     );
     assert!(encoded.len() < body.len());
     for limit in [body.len() - 1, body.len()] {
-        let mut response = exchange(
+        let mut response = exchange_limited(
             wire("200 OK", &headers, &encoded),
             ContentDecoding::advertised(1024),
+            limit,
         )
         .await?;
         let metadata = Metadata::record(&mut response)?;
-        let result = response_xml::<Message>(response, limit).await;
+        let result = response.xml::<Message>().await;
         if limit < body.len() {
             let error = result.err().ok_or("XML input cap ignored")?;
-            assert_eq!(error.kind(), ResponseReadErrorKind::Body);
+            assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
             assert_eq!(
                 error.request_error().ok_or("body cause missing")?.kind(),
                 RequestErrorKind::ResponseBodyLimit
@@ -211,13 +217,14 @@ async fn isolated_h2_stream(stop: Stop) -> TestResult<()> {
     let url = format!("http://{address}/xml");
     let first = client
         .get_with_protocol(HttpProtocol::Http2, &url)?
+        .response_body_limit(2)
         .send()
         .await?;
     let second = client
         .get_with_protocol(HttpProtocol::Http2, &url)?
         .send()
         .await?;
-    let mut read = Box::pin(response_xml::<String>(first, 2));
+    let mut read = Box::pin(first.xml::<String>());
     match stop {
         Stop::Cancellation => {
             poll_fn(|context| {
@@ -229,19 +236,19 @@ async fn isolated_h2_stream(stop: Stop) -> TestResult<()> {
         }
         Stop::InputLimit => {
             let error = read.await.err().ok_or("unfinished XML accepted")?;
-            assert_eq!(error.kind(), ResponseReadErrorKind::Body);
+            assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
             assert_eq!(
                 error.request_error().ok_or("body cause missing")?.kind(),
                 RequestErrorKind::ResponseBodyLimit
             );
         }
     }
-    assert_eq!(response_xml::<String>(second, 16).await?.body(), "ok");
+    assert_eq!(second.xml::<String>().await?.body(), "ok");
     let third = client
         .get_with_protocol(HttpProtocol::Http2, &url)?
         .send()
         .await?;
-    assert_eq!(response_xml::<String>(third, 16).await?.body(), "");
+    assert_eq!(third.xml::<String>().await?.body(), "");
     peers
         .join_next()
         .await

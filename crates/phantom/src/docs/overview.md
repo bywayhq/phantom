@@ -70,7 +70,7 @@ configuration and returns a separate client.
   shared connections and client policies.
 - [`RequestBuilder`](crate::RequestBuilder) selects the request protocol,
   headers, body, and per-request settings.
-- [`ResponseBody`](crate::ResponseBody), [`response_text`](crate::response_text),
+- [`ResponseBody`](crate::ResponseBody), [`ResponseExt`](crate::ResponseExt),
   and [`ResponseInfo`](crate::ResponseInfo) provide body reads and response metadata.
 - [`profile`](crate::profile) contains browser profiles and their settings.
 - [`Route`](crate::Route) chooses a direct connection or proxy.

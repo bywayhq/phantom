@@ -1448,6 +1448,20 @@ impl ClientBuilder {
         }
     }
 
+    /// Bounds how many body bytes a [`ResponseExt`](crate::ResponseExt)
+    /// reading method collects.
+    ///
+    /// The default is
+    /// [`DEFAULT_RESPONSE_BODY_LIMIT`](crate::DEFAULT_RESPONSE_BODY_LIMIT),
+    /// 16 MiB. The limit counts decoded bytes when content decoding is
+    /// enabled, and is inclusive. One request can replace it with
+    /// [`RequestBuilder::response_body_limit`]. It does not affect streaming
+    /// reads or [`ResponseBody::collect_with_limit`](crate::ResponseBody::collect_with_limit).
+    pub fn response_body_limit(mut self, maximum_bytes: usize) -> Self {
+        self.options.response_body_limit = maximum_bytes;
+        self
+    }
+
     /// Sets the finite policy for following redirect responses.
     ///
     /// The default is [`RedirectPolicy::none`](crate::RedirectPolicy::none),

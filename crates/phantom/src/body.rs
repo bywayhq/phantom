@@ -27,6 +27,10 @@ const MAXIMUM_DECODING_PUMPS: usize = 8;
 
 /// Read a response body frame by frame or collect it with a byte limit.
 ///
+/// [`ResponseExt`](crate::ResponseExt) collects a whole response under the
+/// client's body limit. Frame polling and [`Self::collect_with_limit`] do not
+/// use that limit.
+///
 /// See [Requests and responses](crate::guide::requests_and_responses) for
 /// examples of reading bytes, text, JSON, and streaming data.
 ///
@@ -88,6 +92,8 @@ pub struct ResponseBody {
     trailers: ResponseTrailers,
     origin: Option<RequestOrigin>,
     proxy_authentication: Option<(DigestResponseAuthentication, HttpProtocol)>,
+    /// The most bytes a `ResponseExt` reading method collects.
+    read_limit: usize,
     transfer: Option<Box<phantom_net::TransferStream>>,
     // Release shutdown admission after synchronous transport teardown on Drop.
     activity: Option<crate::session::lifecycle::Activity>,
@@ -127,6 +133,14 @@ impl ResponseBody {
             ResponseTrailers::Pending => ResponseTrailers::Unavailable,
             trailers => trailers,
         }
+    }
+
+    pub(crate) const fn read_limit(&self) -> usize {
+        self.read_limit
+    }
+
+    pub(crate) fn set_read_limit(&mut self, limit: usize) {
+        self.read_limit = limit;
     }
 
     pub(crate) fn apply_transfer(&mut self, control: crate::TransferControl) {
@@ -250,6 +264,7 @@ impl ResponseBody {
             trailers: ResponseTrailers::Pending,
             origin: None,
             proxy_authentication: None,
+            read_limit: crate::DEFAULT_RESPONSE_BODY_LIMIT,
         }
     }
 
@@ -277,6 +292,7 @@ impl ResponseBody {
             trailers: ResponseTrailers::Pending,
             origin: None,
             proxy_authentication: None,
+            read_limit: crate::DEFAULT_RESPONSE_BODY_LIMIT,
         }
     }
 
@@ -304,6 +320,7 @@ impl ResponseBody {
             trailers: ResponseTrailers::Pending,
             origin: None,
             proxy_authentication: None,
+            read_limit: crate::DEFAULT_RESPONSE_BODY_LIMIT,
         }
     }
 

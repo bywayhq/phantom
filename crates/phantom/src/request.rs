@@ -87,6 +87,7 @@ pub struct RequestBuilder {
     protected_hook_headers: &'static [&'static str],
     // A per-request override is optional, so default requests can keep it out of the send future.
     route: Option<Box<Route>>,
+    response_body_limit: Option<usize>,
     timeouts: Option<RequestTimeoutOverrides>,
     retry_policy: Option<RetryPolicy>,
     redirect_policy: Option<RedirectPolicy>,
@@ -219,6 +220,7 @@ impl RequestBuilder {
             client_header_hooks: true,
             protected_hook_headers: &[],
             route: None,
+            response_body_limit: None,
             timeouts: None,
             retry_policy: None,
             redirect_policy: None,
@@ -230,6 +232,16 @@ impl RequestBuilder {
             body_declares_alt_used_trailer: false,
             alternative: None,
         })
+    }
+
+    /// Replaces the client's response body limit for this request.
+    ///
+    /// The limit bounds the [`ResponseExt`](crate::ResponseExt) reading
+    /// methods of this request's response. See
+    /// [`ClientBuilder::response_body_limit`](crate::ClientBuilder::response_body_limit).
+    pub fn response_body_limit(mut self, maximum_bytes: usize) -> Self {
+        self.response_body_limit = Some(maximum_bytes);
+        self
     }
 
     /// Appends query pairs in their supplied order, including duplicate names.
@@ -1169,6 +1181,9 @@ impl RequestBuilder {
         if let ProtocolSelection::Exact(protocol) = self.selection {
             span.record("selected_protocol", protocol.trace_name());
         }
+        let body_limit = self
+            .response_body_limit
+            .unwrap_or(self.client.state.response_body_limit);
         // Keep the public future small when callers join many requests.
         let diagnostics = self.diagnostics.clone();
         let operation = match hooks.as_ref() {
@@ -1178,11 +1193,14 @@ impl RequestBuilder {
             _ => crate::session::box_send_unscoped(self.send_inner(&span, None, None)),
         }
         .instrument(span.clone());
-        let result = match diagnostics {
+        let mut result = match diagnostics {
             Some(diagnostics) => diagnostics.observe(operation).await,
             None => phantom_net::request_diagnostics::Observation::scope(None, operation).await,
         }
         .map_err(|error| error.with_origin(origin));
+        if let Ok(response) = &mut result {
+            response.body_mut().set_read_limit(body_limit);
+        }
         if let Some(hooks) = hooks.as_ref().filter(|hooks| !hooks.has_async()) {
             hooks.finish_sync(&result);
         }
@@ -1501,6 +1519,7 @@ impl RequestBuilder {
             response_body_timeouts,
             body_declares_alt_used_trailer: _,
             alternative: _,
+            response_body_limit: _,
         } = self;
         let mut request = request;
         request.alternative = alternative;

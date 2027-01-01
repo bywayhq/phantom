@@ -13,7 +13,7 @@ origin root. Absolute URLs override the base, so it is not an origin restriction
 
 ```no_run
 # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
-use phantom::RequestHeader;
+use phantom::{RequestHeader, ResponseExt};
 
 let response = client
     .get("https://example.com/search")?
@@ -21,7 +21,7 @@ let response = client
     .header(RequestHeader::new("accept", "application/json"))
     .send()
     .await?;
-let response = phantom::response_bytes(response, 1 << 20).await?;
+let response = response.bytes().await?;
 println!("{}: {} bytes", response.status(), response.body().len());
 # Ok(())
 # }
@@ -46,14 +46,14 @@ The form helper encodes ordered pairs within your byte limit:
 
 ```no_run
 # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
-use phantom::Method;
+use phantom::{Method, ResponseExt};
 
 let response = client
     .request(Method::POST, "https://example.com/messages")?
     .form([("name", "Ada"), ("topic", "Rust")], 4096)?
     .send()
     .await?;
-let response = phantom::response_bytes(response, 1 << 20).await?;
+let response = response.bytes().await?;
 println!("{}", response.status());
 # Ok(())
 # }
@@ -80,31 +80,59 @@ A completed request can return `404` or `500`. These are HTTP responses, so
 failure, timeout, or unsupported route returns a [`RequestError`](crate::RequestError).
 
 Inspect `response.status()` and `response.headers()` before consuming the body.
-To treat 4xx and 5xx responses as errors, pass the response through
-[`error_for_status`](crate::error_for_status). Its [`StatusError`](crate::StatusError)
-retains the unread response, so you can recover it with `into_response()` and
-read a bounded error body.
+To treat 4xx and 5xx responses as errors, call
+[`error_for_status`](crate::ResponseExt::error_for_status). Its
+[`StatusError`](crate::StatusError) retains the unread response, so you can
+recover it with `into_response()` and read the error body.
 
 ## Read bytes, text, or JSON
 
-[`response_bytes`](crate::response_bytes) collects a bounded body while retaining
-its status, headers, and other metadata. [`response_text`](crate::response_text)
-does the same and requires valid UTF-8; it does not select a charset from headers.
-Enable `charset` and use
-[`response_text_with_charset`](crate::response_text_with_charset) for declared
-charsets and Unicode byte-order marks. Set separate input and UTF-8 output limits.
+Import [`ResponseExt`](crate::ResponseExt) to read a response.
+[`bytes`](crate::ResponseExt::bytes) collects the body and keeps the status,
+headers, and other metadata. [`text`](crate::ResponseExt::text) does the same
+and requires valid UTF-8; it does not select a charset from headers. Enable
+`charset` and use `text_with_charset` for declared charsets and Unicode
+byte-order marks.
 
 ```no_run
 # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
+use phantom::ResponseExt;
+
 let response = client
-    .get_with_protocol(phantom::HttpProtocol::Http2, "https://example.com/")?
-    .send().await?;
-let response = phantom::error_for_status(response)?;
-let response = phantom::response_text(response, 1 << 20).await?;
+    .get("https://example.com/")?
+    .send().await?
+    .error_for_status()?
+    .text().await?;
 println!("{}", response.body());
 # Ok(())
 # }
 ```
+
+### Body limit
+
+No reading method is unbounded. Each collects at most 16 MiB
+([`DEFAULT_RESPONSE_BODY_LIMIT`](crate::DEFAULT_RESPONSE_BODY_LIMIT)) of decoded
+body. Change it for the client with
+[`ClientBuilder::response_body_limit`](crate::ClientBuilder::response_body_limit),
+or for one request:
+
+```no_run
+# async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
+use phantom::ResponseExt;
+
+let response = client
+    .get("https://example.com/download")?
+    .response_body_limit(64 << 20)
+    .send().await?
+    .bytes().await?;
+println!("{} bytes", response.body().len());
+# Ok(())
+# }
+```
+
+A larger body fails with
+[`ResponseReadErrorKind::BodyLimit`](crate::ResponseReadErrorKind::BodyLimit);
+the message names the limit.
 
 Enable `json` in your dependency to read a typed response:
 
@@ -117,14 +145,13 @@ For an endpoint that accepts and returns a JSON array of strings:
 ```no_run
 # #[cfg(feature = "json")]
 # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
-use phantom::Method;
+use phantom::{Method, ResponseExt};
 
 let response = client
     .request(Method::POST, "https://example.com/names")?
     .json(&["Ada", "Grace"], 4096)?
     .send().await?;
-let response = phantom::error_for_status(response)?;
-let response = phantom::response_json::<Vec<String>>(response, 1 << 20).await?;
+let response = response.error_for_status()?.json::<Vec<String>>().await?;
 println!("{} names", response.body().len());
 # Ok(())
 # }
@@ -132,11 +159,11 @@ println!("{} names", response.body().len());
 
 Choose an output type that implements `serde::de::DeserializeOwned`; add `serde` with its
 `derive` feature to your own dependencies when defining a response struct.
-The byte limit bounds the JSON input, not allocations made by deserialization.
+The body limit bounds the JSON input, not allocations made by deserialization.
 Body, UTF-8, and JSON failures return a [`ResponseReadError`](crate::ResponseReadError)
 with the original response metadata. Read errors can occur after headers arrive.
 
-Enable `xml` and use [`response_xml`](crate::response_xml) for typed UTF-8 XML.
+Enable `xml` and use `xml` on [`ResponseExt`](crate::ResponseExt) for typed UTF-8 XML.
 It accepts one document, rejects DOCTYPE declarations, and limits nesting to
 128 levels. The XML declaration must name UTF-8 if it names an encoding.
 The input cap does not bound deserializer allocations. Parsing is synchronous
@@ -158,10 +185,12 @@ the data exceeds 8 MiB:
 # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
 use http_body_util::BodyExt;
 
+use phantom::ResponseExt;
+
 let response = client
     .get_with_protocol(phantom::HttpProtocol::Http2, "https://example.com/download")?
     .send().await?;
-let mut body = phantom::error_for_status(response)?.into_body();
+let mut body = response.error_for_status()?.into_body();
 let mut remaining = 8 * 1024 * 1024;
 while let Some(frame) = body.frame().await {
     if let Ok(data) = frame?.into_data() {

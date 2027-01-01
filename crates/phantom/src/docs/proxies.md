@@ -7,7 +7,7 @@ For installation and runtime setup, see [Getting started](crate::guide::getting_
 
 ```no_run
 use phantom::profile::browser::chrome;
-use phantom::{Client, ContentDecoding, HttpProxy, Route, response_text};
+use phantom::{Client, ContentDecoding, HttpProxy, ResponseExt, Route};
 
 # #[tokio::main(flavor = "current_thread")]
 # async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -23,7 +23,7 @@ let response = client
     .content_decoding(ContentDecoding::advertised(1 << 20))
     .send()
     .await?;
-let response = response_text(response, 1 << 20).await?;
+let response = response.text().await?;
 println!("{}\n{}", response.status(), response.body());
 # Ok(())
 # }

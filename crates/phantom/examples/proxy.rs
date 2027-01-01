@@ -16,7 +16,7 @@
 use std::{env, process};
 
 use phantom::{
-    Client, ContentDecoding, HttpProxy, Route, Socks5Proxy, profile::browser::chrome, response_text,
+    Client, ContentDecoding, HttpProxy, ResponseExt, Route, Socks5Proxy, profile::browser::chrome,
 };
 
 const PROXY_VARIABLE: &str = "PHANTOM_EXAMPLE_PROXY";
@@ -48,7 +48,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .content_decoding(ContentDecoding::advertised(1 << 20))
         .send()
         .await?;
-    let response = response_text(response, 1 << 20).await?;
+    let response = response.text().await?;
     println!("{}\n{}", response.status(), response.body());
     Ok(())
 }

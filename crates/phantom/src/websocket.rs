@@ -403,6 +403,7 @@ impl WebSocketRequestBuilder {
             error_kind = field::Empty,
         );
         let outcome = OperationOutcome::new(&span);
+        let body_limit = self.client.state.response_body_limit;
         let result = match self.client.state.lifecycle.enter() {
             Err(error) => Err(WebSocketError::request(error)),
             Ok(activity) => match self.connect_with_retries(&span).await {
@@ -412,6 +413,7 @@ impl WebSocketRequestBuilder {
                 }
                 Err(mut error) => {
                     error.retain_activity(activity);
+                    error.set_response_body_limit(body_limit);
                     Err(error)
                 }
             },

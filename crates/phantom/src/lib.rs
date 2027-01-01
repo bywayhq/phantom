@@ -86,16 +86,12 @@ pub use request_hook::{
     RequestHookError, RequestHooks, ResponseHookContext,
 };
 pub use request_slots::{RequestSlotError, RequestSlotErrorKind, RequestSlots};
-#[cfg(feature = "json")]
-pub use response::response_json;
-#[cfg(feature = "xml")]
-pub use response::response_xml;
-pub use response::{
-    ResponseInfo, ResponseReadError, ResponseReadErrorKind, ResponseTrailers, StatusError,
-    error_for_status, response_bytes, response_text,
-};
 #[cfg(feature = "charset")]
-pub use response::{ResponseTextDecoder, response_text_with_charset};
+pub use response::ResponseTextDecoder;
+pub use response::{
+    DEFAULT_RESPONSE_BODY_LIMIT, ResponseExt, ResponseInfo, ResponseReadError,
+    ResponseReadErrorKind, ResponseTrailers, StatusError,
+};
 pub use retry::{RetryPolicy, StatusRetry, StatusRetryError};
 pub use route::{
     ConnectUdpProxy, ConnectUdpProxyConfigError, ConnectUdpProxyConfigErrorKind, HttpProxy,

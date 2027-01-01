@@ -1,5 +1,6 @@
 //! Origin TLS ticket transfer through an authenticated HTTP CONNECT proxy.
 
+use phantom::ResponseExt as _;
 use std::{net::Ipv4Addr, pin::Pin, sync::Arc, time::Duration};
 
 use btls::ssl::{Ssl, SslAcceptor, SslVersion};
@@ -143,9 +144,7 @@ impl Fixture {
                         client.get_with_protocol(HttpProtocol::Http1, &url)?
                     };
                     let response = request.route(route).send().await?;
-                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(
-                        phantom::response_bytes(response, 1).await?,
-                    )
+                    Ok::<_, Box<dyn std::error::Error + Send + Sync>>(response.bytes().await?)
                 },
                 async {
                     let (tcp, _) = listener.accept().await?;
