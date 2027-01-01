@@ -372,7 +372,7 @@ impl fmt::Display for Http2Error {
                 .write_str("body-produced HTTP/2 request trailers require source-aware validation"),
             Self::InvalidHeaderName { index } => write!(
                 formatter,
-                "request header at index {index} has an invalid or non-lowercase field name"
+                "request header at index {index} has an invalid field name"
             ),
             Self::InvalidHeaderValue { index, name } => write!(
                 formatter,
@@ -380,7 +380,7 @@ impl fmt::Display for Http2Error {
             ),
             Self::InvalidTrailerName { index } => write!(
                 formatter,
-                "request trailer at index {index} has an invalid or non-lowercase field name"
+                "request trailer at index {index} has an invalid field name"
             ),
             Self::InvalidTrailerValue { index, name } => write!(
                 formatter,

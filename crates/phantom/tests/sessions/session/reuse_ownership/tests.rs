@@ -462,7 +462,7 @@ impl Backup {
             client
                 .get(&format!("https://{}/invalid", self.address))?
                 .protocol(HttpProtocol::Http2)
-                .header(RequestHeader::new("X-Uppercase", "rejected"))
+                .header(RequestHeader::new("x invalid", "rejected"))
                 .send(),
         )
         .await?

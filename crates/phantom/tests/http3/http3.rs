@@ -389,7 +389,7 @@ async fn invalid_http3_field_fails_before_udp_io() -> TestResult<()> {
     let result = client
         .get(&format!("https://{address}/"))?
         .protocol(HttpProtocol::Http3)
-        .header(RequestHeader::new("X-Uppercase", "rejected"))
+        .header(RequestHeader::new("x invalid", "rejected"))
         .send()
         .await;
     let error = match result {
@@ -846,7 +846,7 @@ async fn invalid_http3_field_fails_before_socks5_proxy_io() -> TestResult<()> {
             .build()?
             .get(&format!("https://{origin_address}/invalid"))?
             .protocol(HttpProtocol::Http3)
-            .header(RequestHeader::new("X-Uppercase", "rejected"))
+            .header(RequestHeader::new("x invalid", "rejected"))
             .send()
             .await
             .err()

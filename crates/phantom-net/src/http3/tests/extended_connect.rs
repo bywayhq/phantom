@@ -187,7 +187,6 @@ fn forbidden_extended_connect_fields_fail_before_io() -> TestResult<()> {
         RequestHeader::new("upgrade", "websocket"),
         RequestHeader::new("content-length", "0"),
         RequestHeader::new("transfer-encoding", "chunked"),
-        RequestHeader::new("Sec-WebSocket-Version", "13"),
     ] {
         let error = connector
             .validate_extended_connect(

@@ -299,12 +299,52 @@ impl RequestBuilder {
     /// them. Caller cookies follow the profile's [`phantom_profile::CookiePlacement`]:
     /// their names become `Cookie` on HTTP/1.1 and `cookie` on HTTP/2 and HTTP/3.
     ///
+    /// Pass a [`RequestHeader`], or a `(name, value)` pair:
+    ///
+    /// ```no_run
+    /// # fn example(client: &phantom::Client) -> Result<(), phantom::RequestError> {
+    /// let request = client.get("https://example.com/")?.header(("Accept", "text/html"));
+    /// # drop(request);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// HTTP/2 and HTTP/3 send the name in lowercase, at the same position.
+    ///
     /// A new builder has no caller headers. The URI supplies `Host`.
     /// If you add a `Host` header, [`Self::send`] returns
     /// [`RequestErrorKind::InvalidHeader`](crate::RequestErrorKind::InvalidHeader).
-    pub fn header(mut self, header: RequestHeader) -> Self {
-        self.headers.push(header);
+    pub fn header(mut self, header: impl Into<RequestHeader>) -> Self {
+        self.headers.push(header.into());
         self
+    }
+
+    /// Appends a sensitive `authorization: Bearer` field, as
+    /// [`RequestHeader::bearer_authorization`] builds it.
+    ///
+    /// Redirects to another origin remove it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::InvalidAuthorization`] for an invalid token.
+    pub fn bearer_auth(self, token: impl AsRef<str>) -> Result<Self, crate::InvalidAuthorization> {
+        Ok(self.header(RequestHeader::bearer_authorization(token)?))
+    }
+
+    /// Appends a sensitive `authorization: Basic` field, as
+    /// [`RequestHeader::basic_authorization`] builds it.
+    ///
+    /// Redirects to another origin remove it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::InvalidAuthorization`] for invalid credentials.
+    pub fn basic_auth(
+        self,
+        username: impl AsRef<str>,
+        password: impl AsRef<str>,
+    ) -> Result<Self, crate::InvalidAuthorization> {
+        Ok(self.header(RequestHeader::basic_authorization(username, password)?))
     }
 
     /// Replaces the ordered list of caller request headers.
@@ -574,7 +614,7 @@ impl RequestBuilder {
     ///
     /// A new builder has no static trailers. Static trailers are emitted only
     /// after the request body completes successfully. HTTP/1.1 preserves
-    /// header-name spelling. HTTP/2 and HTTP/3 require lowercase names. Every
+    /// header-name spelling. HTTP/2 and HTTP/3 send names in lowercase. Every
     /// protocol preserves field order, duplicate positions, values, and
     /// sensitivity. A nonempty static list cannot be combined with
     /// body-produced trailers. [`Self::send`] returns
@@ -831,7 +871,7 @@ impl RequestBuilder {
     /// `trailer_names` declares the exact wire order, including duplicate
     /// positions. The body's terminal `Frame::trailers` must contain exactly
     /// those normalized names and multiplicities. HTTP/1 preserves declared
-    /// spelling; HTTP/2 and HTTP/3 require lowercase names. This body is
+    /// spelling; HTTP/2 and HTTP/3 send lowercase names. This body is
     /// one-shot and cannot be combined with nonempty [`Self::trailers`].
     pub fn streaming_body_with_trailers<B>(
         mut self,

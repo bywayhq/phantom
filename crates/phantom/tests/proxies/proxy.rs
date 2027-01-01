@@ -652,7 +652,7 @@ async fn invalid_origin_and_connect_fields_fail_before_proxy_io() -> TestResult<
     let error = match client
         .get(origin)?
         .protocol(HttpProtocol::Http2)
-        .header(RequestHeader::new("X-Uppercase", "invalid"))
+        .header(RequestHeader::new("x invalid", "invalid"))
         .send()
         .await
     {

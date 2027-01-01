@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- HTTP/2 and HTTP/3 requests and extended CONNECT WebSocket openings now
+  accept capitalised field names, such as `Accept`, and send them in
+  lowercase at the same position. Requests that were accepted before are
+  sent unchanged. `RequestBuilder::header` also takes a `(name, value)` pair,
+  and `RequestBuilder::bearer_auth` and `basic_auth` add `authorization`
+  fields.
+
 - Breaking: `RequestBuilder::json` and `form` no longer take a byte limit.
   They encode up to `DEFAULT_REQUEST_BODY_LIMIT`, 16 MiB. `prepared_body` and
   `multipart_body` now send the body's `Content-Type` after your headers when

@@ -284,7 +284,7 @@ async fn invalid_dynamic_trailer_plans_fail_before_opening_a_stream() -> TestRes
 
         let invalid_name = RequestBody::streaming_with_trailers(
             BodyTrailer::new(body_trailers()),
-            vec![RequestTrailerName::new("X-Upper")],
+            vec![RequestTrailerName::new("x(upper)")],
         );
         assert!(matches!(
             connection

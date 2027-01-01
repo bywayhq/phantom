@@ -920,7 +920,7 @@ async fn invalid_http2_field_fails_before_network_io() -> TestResult<()> {
     let result = client
         .get(&format!("https://{address}/"))?
         .protocol(HttpProtocol::Http2)
-        .header(RequestHeader::new("X-Uppercase", "rejected"))
+        .header(RequestHeader::new("x invalid", "rejected"))
         .send()
         .await;
     let error = match result {
@@ -1466,4 +1466,48 @@ fn upload_data_or_end(frame: TestResult<Option<Bytes>>) -> TestResult<Option<Byt
         }
         Err(error) => Err(error),
     }
+}
+
+#[tokio::test]
+async fn capitalised_names_are_sent_in_lowercase_in_place_over_http2() -> TestResult<()> {
+    timeout(TEST_TIMEOUT, async {
+        let identity = TestIdentity::generate()?;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = listener.local_addr()?;
+        let acceptor = identity.acceptor(H2_ALPN)?;
+        let server = async move {
+            let stream = accept_tls(listener, acceptor).await?;
+            let mut connection = ::http2::server::handshake(stream).await?;
+            let (request, mut respond) = connection.accept().await.ok_or("no request")??;
+            let ordered = request
+                .extensions()
+                .get::<::http2::ext::OrderedHeaders>()
+                .ok_or("missing ordered fields")?
+                .as_slice()
+                .iter()
+                .map(|(name, _)| name.as_str().to_owned())
+                .collect::<Vec<_>>();
+            respond.send_response(http::Response::new(()), true)?;
+            poll_fn(|context| connection.poll_closed(context)).await?;
+            Ok::<_, Box<dyn Error + Send + Sync>>(ordered)
+        };
+        let caller = async {
+            let client = test_client(&identity, true)?;
+            let response = client
+                .get(&format!("https://{address}/"))?
+                .protocol(HttpProtocol::Http2)
+                .header(("X-First", "1"))
+                .header(("x-second", "2"))
+                .header(("X-THIRD", "3"))
+                .send()
+                .await?;
+            assert_eq!(response.status(), http::StatusCode::OK);
+            drop((response, client));
+            Ok::<_, Box<dyn Error + Send + Sync>>(())
+        };
+        let (ordered, ()) = tokio::try_join!(server, caller)?;
+        assert_eq!(ordered, ["x-first", "x-second", "x-third"]);
+        Ok(())
+    })
+    .await?
 }

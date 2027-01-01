@@ -606,7 +606,7 @@ async fn request_invalid_for_http2_fails_before_network_io() -> TestResult<()> {
 
     let result = client
         .get(&format!("https://{address}/"))?
-        .header(RequestHeader::new("X-Uppercase", "not-valid-in-h2"))
+        .header(RequestHeader::new("connection", "close"))
         .send()
         .await;
     let error = match result {

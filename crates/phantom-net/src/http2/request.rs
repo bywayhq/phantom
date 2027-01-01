@@ -50,13 +50,6 @@ impl PreparedRequestTrailers {
                     maximum: MAX_REQUEST_HEADER_BYTES,
                 });
             }
-            if !trailer
-                .name()
-                .bytes()
-                .all(|byte| !byte.is_ascii_uppercase())
-            {
-                return Err(Http2Error::InvalidTrailerName { index });
-            }
             let name = HeaderName::from_bytes(trailer.name().as_bytes())
                 .map_err(|_| Http2Error::InvalidTrailerName { index })?;
             if is_forbidden_trailer(&name) {
@@ -294,7 +287,9 @@ impl ValidatedHeaders {
                 });
             }
 
-            let name = HeaderName::from_lowercase(header.name().as_bytes())
+            // HTTP/2 field names are lowercase (RFC 9113 section 8.2.1);
+            // `from_bytes` lowercases the caller's spelling.
+            let name = HeaderName::from_bytes(header.name().as_bytes())
                 .map_err(|_| Http2Error::InvalidHeaderName { index })?;
             let mut value = HeaderValue::from_maybe_shared(header.take_value()).map_err(|_| {
                 Http2Error::InvalidHeaderValue {

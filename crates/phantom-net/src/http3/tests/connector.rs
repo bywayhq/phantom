@@ -361,7 +361,7 @@ fn request_preparation_precedes_runtime_check() -> Result<(), Box<dyn std::error
         http::Method::GET,
         "example.test",
         OriginForm::parse("/")?,
-        vec![RequestHeader::new("Uppercase", "rejected")],
+        vec![RequestHeader::new("bad(name", "rejected")],
         None,
     );
     let mut request = std::pin::pin!(request);

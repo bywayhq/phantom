@@ -729,6 +729,13 @@ pub struct RequestHeader {
     sensitive: bool,
 }
 
+impl<N: Into<Box<str>>, V: AsRef<[u8]>> From<(N, V)> for RequestHeader {
+    /// Creates a field from a `(name, value)` pair, as [`RequestHeader::new`].
+    fn from((name, value): (N, V)) -> Self {
+        Self::new(name, value)
+    }
+}
+
 impl RequestHeader {
     /// Creates a lowercase, sensitive `authorization` field with Basic credentials.
     ///

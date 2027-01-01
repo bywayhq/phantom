@@ -118,7 +118,7 @@ async fn invalid_http2_header_in_session_fails_before_network_io() -> TestResult
     let result = session
         .get(&format!("https://{address}/"))?
         .protocol(HttpProtocol::Http2)
-        .header(RequestHeader::new("X-Uppercase", "rejected"))
+        .header(RequestHeader::new("x invalid", "rejected"))
         .send()
         .await;
     let error = match result {

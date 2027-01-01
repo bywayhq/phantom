@@ -74,49 +74,24 @@ fn template_without_placeholder_appends_a_nonempty_id_last() {
 #[test]
 fn template_validation_rejects_literal_repeated_and_misspelled_last_event_id() {
     let rejected = [
-        (HttpProtocol::Http1, vec![field("last-event-id", "caller")]),
-        (
-            HttpProtocol::Http1,
-            vec![
-                SseHeader::last_event_id("Last-Event-ID"),
-                SseHeader::last_event_id("Last-Event-ID"),
-            ],
-        ),
-        (
-            HttpProtocol::Http1,
-            vec![SseHeader::last_event_id("Last-Event")],
-        ),
-        (
-            HttpProtocol::Http1,
-            vec![SseHeader::last_event_id("Last-Event-ID ")],
-        ),
-        (
-            HttpProtocol::Http2,
-            vec![SseHeader::last_event_id("Last-Event-ID")],
-        ),
-        (
-            HttpProtocol::Http3,
-            vec![SseHeader::last_event_id("Last-Event-ID")],
-        ),
+        vec![field("last-event-id", "caller")],
+        vec![
+            SseHeader::last_event_id("Last-Event-ID"),
+            SseHeader::last_event_id("Last-Event-ID"),
+        ],
+        vec![SseHeader::last_event_id("Last-Event")],
+        vec![SseHeader::last_event_id("Last-Event-ID ")],
     ];
-    for (protocol, template) in rejected {
-        let error = validate_template(&template, protocol)
+    for template in rejected {
+        let error = validate_template(&template)
             .err()
-            .unwrap_or_else(|| panic!("{protocol:?} accepted {template:?}"));
+            .unwrap_or_else(|| panic!("accepted {template:?}"));
         assert_eq!(error.kind(), SseErrorKind::InvalidRequestHeader);
     }
 
-    for (protocol, name) in [
-        (HttpProtocol::Http1, "Last-Event-ID"),
-        (HttpProtocol::Http1, "LAST-EVENT-ID"),
-        (HttpProtocol::Http2, "last-event-id"),
-        (HttpProtocol::Http3, "last-event-id"),
-    ] {
+    for name in ["Last-Event-ID", "LAST-EVENT-ID", "last-event-id"] {
         let template = vec![SseHeader::last_event_id(name)];
-        assert!(
-            validate_template(&template, protocol).is_ok(),
-            "{name} rejected"
-        );
+        assert!(validate_template(&template).is_ok(), "{name} rejected");
     }
 }
 

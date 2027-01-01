@@ -292,29 +292,19 @@ fn validate_extended_connect_templates(
                 ));
             }
             WebSocketHeader::ClientCookies { name } => {
-                validate_extended_connect_placeholder_name(name, "cookie")?;
+                validate_placeholder_name(name, "cookie")?;
                 cookie_placeholder_count += 1;
             }
             WebSocketHeader::CallerField { name } => {
                 validate_caller_field_name(name)?;
-                if name.as_bytes().iter().any(u8::is_ascii_uppercase) {
-                    return Err(WebSocketError::invalid_request(
-                        "extended CONNECT WebSocket field names must be lowercase",
-                    ));
-                }
             }
             #[cfg(feature = "websocket-deflate")]
             WebSocketHeader::PerMessageDeflate { name } => {
-                validate_extended_connect_placeholder_name(name, EXTENSIONS_NAME)?;
+                validate_placeholder_name(name, EXTENSIONS_NAME)?;
                 extension_placeholder_count += 1;
             }
             WebSocketHeader::Field(header) | WebSocketHeader::DefaultField(header) => {
                 let name = header.name();
-                if name.as_bytes().iter().any(u8::is_ascii_uppercase) {
-                    return Err(WebSocketError::invalid_request(
-                        "extended CONNECT WebSocket field names must be lowercase",
-                    ));
-                }
                 if name.eq_ignore_ascii_case(HOST.as_str())
                     || name.eq_ignore_ascii_case(KEY_NAME)
                     || name.eq_ignore_ascii_case(UPGRADE.as_str())
@@ -370,19 +360,6 @@ fn validate_extended_connect_templates(
         has_literal_cookie,
         offered_protocols,
     })
-}
-
-fn validate_extended_connect_placeholder_name(
-    name: &str,
-    expected: &str,
-) -> Result<(), WebSocketError> {
-    validate_placeholder_name(name, expected)?;
-    if name.as_bytes().iter().any(u8::is_ascii_uppercase) {
-        return Err(WebSocketError::invalid_request(
-            "extended CONNECT WebSocket placeholder names must be lowercase",
-        ));
-    }
-    Ok(())
 }
 
 fn validate_templates(
@@ -721,18 +698,19 @@ mod tests {
     }
 
     #[test]
-    fn extended_connect_template_omits_http1_only_fields_and_requires_lowercase()
+    fn extended_connect_template_omits_http1_only_fields_and_accepts_any_case()
     -> Result<(), super::WebSocketError> {
         let prepared =
             prepare_extended_connect(default_extended_connect_headers(), no_cookie, None)?;
         assert_eq!(prepared.headers.len(), 1);
         assert_eq!(prepared.headers[0].name(), "sec-websocket-version");
 
+        // The transport lowercases names as it encodes them.
         let uppercase = vec![WebSocketHeader::field(RequestHeader::new(
             "Sec-WebSocket-Version",
             "13",
         ))];
-        assert!(prepare_extended_connect(uppercase, no_cookie, None).is_err());
+        assert!(prepare_extended_connect(uppercase, no_cookie, None).is_ok());
         let key = vec![
             WebSocketHeader::field(RequestHeader::new("sec-websocket-version", "13")),
             WebSocketHeader::key("sec-websocket-key"),
@@ -774,15 +752,6 @@ mod tests {
             ]
         );
         Ok(())
-    }
-
-    #[test]
-    fn extended_connect_caller_slots_must_be_lowercase() {
-        let headers = vec![
-            WebSocketHeader::field(RequestHeader::new("sec-websocket-version", "13")),
-            WebSocketHeader::caller_field("User-Agent"),
-        ];
-        assert!(prepare_extended_connect(headers, no_cookie, None).is_err());
     }
 
     #[test]
