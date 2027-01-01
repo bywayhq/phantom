@@ -1,4 +1,4 @@
-//! Public opt-in response content decoding behavior.
+//! Public response content decoding behavior.
 
 use crate::support::h3 as h3_support;
 use crate::support::tls as tls_support;
@@ -12,8 +12,8 @@ use http::{HeaderMap, HeaderValue, Method, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use phantom::{
     Client, ContentCoding, ContentDecoding, HttpProtocol, HttpProxy, RedirectPolicy,
-    RequestErrorKind, RequestHeader, RequestTimeoutOverrides, ResponseBody, ResponseInfo, Route,
-    TimeoutOverride,
+    RequestErrorKind, RequestHeader, RequestTimeoutOverrides, ResponseBody, ResponseExt,
+    ResponseInfo, ResponseReadErrorKind, Route, TimeoutOverride,
     profile::{ClientProfile, RequestField, browser::firefox},
 };
 use tokio::{
@@ -334,7 +334,7 @@ async fn plaintext_exchange(
 }
 
 #[tokio::test]
-async fn decoding_is_disabled_by_default_and_returns_wire_bytes() -> TestResult<()> {
+async fn disabled_decoding_returns_wire_bytes() -> TestResult<()> {
     bounded(async {
         let encoded = gzip(&payload())?;
         let (_, response) = plaintext_exchange(
@@ -350,6 +350,124 @@ async fn decoding_is_disabled_by_default_and_returns_wire_bytes() -> TestResult<
         );
         let body = response.into_body().collect_with_limit(usize::MAX).await?;
         assert_eq!(body, encoded);
+        Ok(())
+    })
+    .await
+}
+
+async fn default_exchange(
+    client: Client,
+    response: Vec<u8>,
+) -> TestResult<(Vec<u8>, Response<ResponseBody>)> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+    let address = listener.local_addr()?;
+    let server = tokio::spawn(async move {
+        let stream = accept_plaintext(&listener).await?;
+        let mut heads = serve_http1(stream, vec![response]).await?;
+        heads
+            .pop()
+            .ok_or_else(|| Box::<dyn Error + Send + Sync>::from("server observed no request"))
+    });
+    let response = client
+        .get(&format!("http://{address}/coded"))?
+        .protocol(HttpProtocol::Http1)
+        .header(RequestHeader::new("Accept-Encoding", "gzip"))
+        .send()
+        .await?;
+    Ok((server.await??, response))
+}
+
+#[tokio::test]
+async fn advertised_codings_are_decoded_by_default_without_changing_the_request() -> TestResult<()>
+{
+    bounded(async {
+        let data = payload();
+        let encoded = gzip(&data)?;
+        let (head, response) =
+            default_exchange(plaintext_client()?, http1_response("gzip", &encoded)).await?;
+        assert_eq!(
+            response_info(&response)?.decoded_content_codings(),
+            [ContentCoding::Gzip]
+        );
+        assert_eq!(response.bytes().await?.body(), &data);
+
+        let raw = Client::builder(ClientProfile::new(tls_settings()))
+            .content_decoding(ContentDecoding::none())
+            .build()?;
+        let (raw_head, response) = default_exchange(raw, http1_response("gzip", &encoded)).await?;
+        assert_eq!(response.bytes().await?.body(), &encoded);
+        let lines = |head: &[u8]| -> Vec<String> {
+            String::from_utf8_lossy(head)
+                .lines()
+                .filter(|line| !line.starts_with("Host:"))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(lines(&head), lines(&raw_head));
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn default_decoding_returns_codings_it_did_not_advertise_as_received() -> TestResult<()> {
+    bounded(async {
+        for coding in ["br", "compress", "gzip, gzip, gzip, gzip"] {
+            let (_, response) =
+                default_exchange(plaintext_client()?, http1_response(coding, b"opaque")).await?;
+            assert!(
+                response_info(&response)?
+                    .decoded_content_codings()
+                    .is_empty(),
+                "{coding}"
+            );
+            assert_eq!(response.bytes().await?.body(), &b"opaque"[..], "{coding}");
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn default_decoded_bytes_are_capped_at_the_response_body_limit() -> TestResult<()> {
+    bounded(async {
+        let data = payload();
+        let client = Client::builder(ClientProfile::new(tls_settings()))
+            .response_body_limit(data.len() - 1)
+            .build()?;
+        let (_, response) = default_exchange(client, http1_response("gzip", &gzip(&data)?)).await?;
+        let error = response.bytes().await.err().ok_or("cap ignored")?;
+        assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
+        assert_eq!(error.body_limit(), Some(data.len() - 1));
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn template_protocol_lists_that_differ_each_decode_their_own_coding() -> TestResult<()> {
+    bounded(async {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = listener.local_addr()?;
+        let data = payload();
+        let encoded = gzip(&data)?;
+        let server = tokio::spawn(async move {
+            let stream = accept_plaintext(&listener).await?;
+            serve_http1(stream, vec![http1_response("gzip", &encoded)]).await
+        });
+        let mut template = firefox::v157_windows_navigation_template();
+        template.http1_fields = vec![RequestField::literal("accept-encoding", "gzip")];
+        template.http2_fields = vec![RequestField::literal("accept-encoding", "br")];
+        template.http3_fields = None;
+        let profile = ClientProfile::new(tls_settings()).with_request_template(template);
+        let response = Client::builder(profile)
+            .build()?
+            .get(&format!("http://{address}/coded"))?
+            .protocol(HttpProtocol::Http1)
+            .send()
+            .await?;
+        server.await??;
+        assert_eq!(response.bytes().await?.body(), &data);
         Ok(())
     })
     .await

@@ -827,13 +827,6 @@ impl RequestError {
         )
     }
 
-    pub(crate) fn request_template_accept_encoding() -> Self {
-        Self::without_source(
-            RequestErrorKind::RequestTemplate,
-            "content decoding needs one Accept-Encoding value across the template's protocols",
-        )
-    }
-
     pub(crate) fn request_template_required_field() -> Self {
         Self::without_source(
             RequestErrorKind::RequestTemplate,

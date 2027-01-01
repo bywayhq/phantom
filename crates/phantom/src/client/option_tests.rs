@@ -31,6 +31,7 @@ fn nonzero(value: usize) -> NonZeroUsize {
 #[test]
 fn client_builder_sets_every_client_option() {
     let builder = Client::builder(profile())
+        .content_decoding(crate::ContentDecoding::none())
         .response_body_limit(1)
         .redirect_policy(RedirectPolicy::limited(nonzero(3)))
         .retry_policy(RetryPolicy::connection_failures(
@@ -82,6 +83,7 @@ fn client_builder_sets_every_client_option() {
 
     let defaults = ClientOptions::default();
     let ClientOptions {
+        content_decoding,
         response_body_limit,
         redirect_policy,
         retry_policy,
@@ -111,6 +113,7 @@ fn client_builder_sets_every_client_option() {
         #[cfg(feature = "cookies")]
         cookie_jar,
     } = builder.options;
+    assert_ne!(content_decoding, defaults.content_decoding);
     assert_ne!(response_body_limit, defaults.response_body_limit);
     assert_ne!(
         redirect_policy.max_hops(),

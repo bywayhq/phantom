@@ -13,8 +13,8 @@ use http_body::{Body, Frame, SizeHint};
 use http_body_util::BodyExt;
 use phantom::fingerprint::parse_profile_context;
 use phantom::{
-    Bytes, Client, HttpAttemptBudget, HttpProtocol, HttpProxy, Method, RequestBuilder,
-    RequestHeader, RequestTimeouts, Route, Socks4Proxy, Socks5Proxy,
+    Bytes, Client, ContentDecoding, HttpAttemptBudget, HttpProtocol, HttpProxy, Method,
+    RequestBuilder, RequestHeader, RequestTimeouts, Route, Socks4Proxy, Socks5Proxy,
 };
 use phantom_profile::catalog;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
@@ -83,7 +83,14 @@ async fn prepare(arguments: &ArgMatches) -> Result<(Client, RequestBuilder)> {
         "negotiated" => None,
         _ => return Err(CliError::invalid("unsupported protocol")),
     };
-    let mut request = client.request(method, url).map_err(CliError::operation)?;
+    // The body streams to the output, so no size cap applies to it.
+    let mut request = client
+        .request(method, url)
+        .map_err(CliError::operation)?
+        .response_body_limit(usize::MAX);
+    if arguments.get_flag("no-decode") {
+        request = request.content_decoding(ContentDecoding::none());
+    }
     if let Some(protocol) = exact {
         request = request.protocol(protocol);
     }

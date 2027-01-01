@@ -119,6 +119,12 @@ pub(super) fn command() -> Command {
                         .help("Write measured request diagnostics as JSON"),
                 )
                 .arg(
+                    Arg::new("no-decode")
+                        .long("no-decode")
+                        .action(ArgAction::SetTrue)
+                        .help("Write the response body as received, without content decoding"),
+                )
+                .arg(
                     Arg::new("fail")
                         .long("fail")
                         .action(ArgAction::SetTrue)

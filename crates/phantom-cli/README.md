@@ -56,6 +56,10 @@ existing paths. A failed or interrupted download can leave a partial file.
 The CLI writes received content bytes without automatic content decoding.
 Response trailers are consumed but not printed. Use a pipe for binary stdout.
 
+The body is decoded when the request's `Accept-Encoding`, from a browser
+context or your own `--header`, advertises the response's coding. Pass
+`--no-decode` to write the bytes as received.
+
 `--timeout-ms N` bounds send and download, including waits writing output.
 `--attempts N` caps origin HTTP attempt admissions, including the initial request
 and internal resends. Zero rejects the initial attempt. An admitted attempt can

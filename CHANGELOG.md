@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Breaking: response bodies are now decoded by default. When a request's
+  `Accept-Encoding` advertises the response's `gzip`, `deflate`, `br` or
+  `zstd` coding, the body is decoded, up to the response body limit; other
+  codings are returned as received. Request bytes are unchanged. The new
+  `ContentDecoding::automatic` is the default, and
+  `ClientBuilder::content_decoding` sets the client's policy. A request
+  template whose protocol lists carry different `Accept-Encoding` values no
+  longer fails when decoding is on. The CLI decodes too; `--no-decode` turns
+  it off. The Python, Node and Go bindings behave as before.
+  Migrate: to keep wire bytes, set
+  `ClientBuilder::content_decoding(ContentDecoding::none())`.
+
 - `phantom-net` now documents only the items `phantom-http` re-exports. Its
   connection, proxy, route and session-ticket types are `#[doc(hidden)]`.
   They still compile, but are internal and can change in any release.

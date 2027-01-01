@@ -204,7 +204,10 @@ impl ClientState {
             options.proxy_user_id.as_deref(),
         )?;
         let profile_dns_cache = settings.dns_cache().copied();
-        let mut builder = Client::builder(settings).route(route);
+        // The Node API decodes only what a request asks for.
+        let mut builder = Client::builder(settings)
+            .route(route)
+            .content_decoding(phantom::ContentDecoding::none());
 
         if let Some(resolver) = resolver {
             builder = builder.dns_resolver(resolver);

@@ -196,7 +196,7 @@ fn enable_gzip(response: &mut Response<ResponseBody>) -> TestResult {
         "gzip",
     )])?;
     let decoder = match plan(
-        ContentDecoding::advertised(10),
+        (ContentDecoding::advertised(10), 1 << 24),
         advertised,
         &Method::GET,
         response.status(),

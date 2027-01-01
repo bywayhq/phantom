@@ -92,7 +92,7 @@ pub fn fuzz_content_decode(
         response_headers.append(header::CONTENT_ENCODING, value);
     }
     let mut decoder = match plan(
-        policy,
+        (policy, MAXIMUM_BYTES),
         advertised,
         &Method::GET,
         StatusCode::OK,

@@ -551,6 +551,8 @@ impl NativeClient {
             Some(network) => (*network).apply(profile)?,
             None => Client::builder(profile),
         };
+        // The Go API decodes only what a request asks for.
+        builder = builder.content_decoding(phantom::ContentDecoding::none());
         let explicit_route = config.proxy.is_some() || config.connect_udp.is_some();
         let route = configured_route(
             config.proxy.as_deref(),

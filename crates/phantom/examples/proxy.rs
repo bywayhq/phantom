@@ -16,7 +16,7 @@
 use std::{env, process};
 
 use phantom::{
-    Client, ContentDecoding, HttpProxy, ResponseExt, Route, Socks5Proxy,
+    Client, HttpProxy, ResponseExt, Route, Socks5Proxy,
     profile::catalog::{RequestTemplateKind, profile_for},
 };
 
@@ -43,11 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
     let client = Client::builder(profile).route(route).build()?;
 
-    let response = client
-        .get(&url)?
-        .content_decoding(ContentDecoding::advertised(1 << 20))
-        .send()
-        .await?;
+    let response = client.get(&url)?.send().await?;
     let response = response.text().await?;
     println!("{}\n{}", response.status(), response.body());
     Ok(())

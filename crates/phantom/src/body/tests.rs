@@ -63,7 +63,7 @@ async fn stacked_header_work_yields_then_observes_the_total_deadline()
     );
 
     let mut decoder = match plan(
-        ContentDecoding::advertised(0),
+        (ContentDecoding::advertised(0), 1 << 24),
         advertised,
         &Method::GET,
         StatusCode::OK,
@@ -242,7 +242,7 @@ fn gzip_body_at_work_quota(
     let mut headers = HeaderMap::new();
     headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
     let mut decoder = match plan(
-        ContentDecoding::advertised(0),
+        (ContentDecoding::advertised(0), 1 << 24),
         advertised,
         &Method::GET,
         StatusCode::OK,

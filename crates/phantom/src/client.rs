@@ -1386,6 +1386,19 @@ impl ClientBuilder {
         }
     }
 
+    /// Sets how response content codings are decoded.
+    ///
+    /// The default is [`ContentDecoding::automatic`](crate::ContentDecoding::automatic):
+    /// bodies coded as the request's `Accept-Encoding` advertises are
+    /// decoded, up to the response body limit.
+    /// [`ContentDecoding::none`](crate::ContentDecoding::none) returns wire
+    /// bodies. The request bytes are the same either way. One request can
+    /// replace the policy with [`RequestBuilder::content_decoding`].
+    pub fn content_decoding(mut self, policy: crate::ContentDecoding) -> Self {
+        self.options.content_decoding = policy;
+        self
+    }
+
     /// Bounds how many body bytes a [`ResponseExt`](crate::ResponseExt)
     /// reading method collects.
     ///

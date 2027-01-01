@@ -575,7 +575,7 @@ fn plan_passes_through_bodyless_and_disabled_responses() -> TestResult {
         (enabled, Method::GET, StatusCode::OK, true),
     ] {
         let decision = plan(
-            policy,
+            (policy, 1 << 24),
             advertised,
             &method,
             status,
@@ -596,7 +596,7 @@ fn plan_rejects_unadvertised_coding() -> TestResult {
         "gzip",
     )])?;
     let decision = plan(
-        ContentDecoding::advertised(1),
+        (ContentDecoding::advertised(1), 1 << 24),
         advertised,
         &Method::GET,
         StatusCode::OK,

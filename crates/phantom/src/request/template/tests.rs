@@ -91,7 +91,7 @@ fn request_builder_debug_hides_nested_prepared_template_values()
         assert!(!debug.contains(&canary));
         assert!(debug.contains("RequestBuilder"));
         assert!(debug.contains("template: true"));
-        assert!(debug.contains("content_decoding: ContentDecoding"));
+        assert!(debug.contains("content_decoding: None"));
     }
     Ok(())
 }
@@ -105,7 +105,6 @@ fn exact(protocol: HttpProtocol) -> ProtocolScope {
     ProtocolScope {
         exact: Some(protocol),
         alt_svc: false,
-        content_decoding: false,
     }
 }
 
@@ -269,7 +268,6 @@ fn required_fields_follow_exact_negotiated_and_fallback_protocols() {
     let negotiated = ProtocolScope {
         exact: None,
         alt_svc: false,
-        content_decoding: false,
     };
     for (scope, fallback, caller, missing) in [
         (exact(HttpProtocol::Http1), false, vec![], false),
@@ -470,7 +468,6 @@ fn a_request_that_may_use_http3_needs_an_http3_list() {
     let negotiated = |alt_svc| ProtocolScope {
         exact: None,
         alt_svc,
-        content_decoding: false,
     };
 
     assert_eq!(
@@ -490,7 +487,7 @@ fn a_request_that_may_use_http3_needs_an_http3_list() {
 }
 
 #[test]
-fn invalid_templates_fail_to_prepare_and_disagreeing_accept_encoding_is_rejected() {
+fn invalid_templates_fail_to_prepare() {
     let mut template = firefox::v157_windows_navigation_template();
     template.http2_fields.push(RequestField::caller("cookie"));
     assert_eq!(
@@ -499,18 +496,6 @@ fn invalid_templates_fail_to_prepare_and_disagreeing_accept_encoding_is_rejected
             .map(|error| error.field()),
         Some("http2_fields")
     );
-
-    let mut template = firefox::v157_windows_navigation_template();
-    template.http2_fields[3] = RequestField::literal("accept-encoding", "gzip");
-    let decoding = ProtocolScope {
-        content_decoding: true,
-        ..exact(HttpProtocol::Http2)
-    };
-    assert_eq!(
-        kind(&template, decoding, &[], None),
-        Some(RequestErrorKind::RequestTemplate)
-    );
-    assert_eq!(kind(&template, exact(HttpProtocol::Http2), &[], None), None);
 }
 
 #[test]
@@ -527,38 +512,38 @@ fn prepared_accept_encoding_matches_forwarding_for_both_url_trusts()
     template.http3_fields = None;
     let prepared = PreparedRequestTemplate::new(template)?;
     for trustworthy in [false, true] {
-        assert_eq!(prepared.accept_encoding(trustworthy, false), Some("gzip"));
-        assert_eq!(prepared.accept_encoding(trustworthy, true), Some("deflate"));
+        for protocol in [HttpProtocol::Http1, HttpProtocol::Http2] {
+            assert_eq!(
+                prepared.accept_encoding(protocol, trustworthy, false),
+                Some("gzip")
+            );
+            assert_eq!(
+                prepared.accept_encoding(protocol, trustworthy, true),
+                Some("deflate")
+            );
+        }
     }
     Ok(())
 }
 
 #[test]
-fn forwarded_protocol_disagreement_is_rejected_only_on_a_forwarding_route()
--> Result<(), Box<dyn std::error::Error>> {
+fn each_protocol_list_keeps_its_own_accept_encoding() -> Result<(), Box<dyn std::error::Error>> {
     let mut template = firefox::v157_windows_navigation_template();
-    template.http1_fields = vec![RequestField::ByForwarding {
-        name: "accept-encoding".into(),
-        unforwarded: Some("gzip".into()),
-        forwarded: Some("deflate".into()),
-    }];
-    template.http2_fields = vec![RequestField::ByForwarding {
-        name: "accept-encoding".into(),
-        unforwarded: Some("gzip".into()),
-        forwarded: Some("br".into()),
-    }];
+    template.http1_fields = vec![RequestField::literal("accept-encoding", "gzip")];
+    template.http2_fields = vec![RequestField::literal("accept-encoding", "br")];
     template.http3_fields = None;
     let prepared = PreparedRequestTemplate::new(template)?;
-    let scope = ProtocolScope {
-        content_decoding: true,
-        ..exact(HttpProtocol::Http1)
-    };
-    assert!(check(&prepared, scope, false, &[], None, false).is_ok());
     assert_eq!(
-        check(&prepared, scope, false, &[], None, true)
-            .err()
-            .map(|error| error.kind()),
-        Some(RequestErrorKind::RequestTemplate)
+        prepared.accept_encoding(HttpProtocol::Http1, true, false),
+        Some("gzip")
+    );
+    assert_eq!(
+        prepared.accept_encoding(HttpProtocol::Http2, true, false),
+        Some("br")
+    );
+    assert_eq!(
+        prepared.accept_encoding(HttpProtocol::Http3, true, false),
+        None
     );
     Ok(())
 }
@@ -630,22 +615,18 @@ fn prepared_templates_report_the_accept_encoding_for_each_trust() {
         let prepared = PreparedRequestTemplate::new(template)
             .unwrap_or_else(|error| panic!("template is invalid: {error}"));
         assert_eq!(
-            prepared.accept_encoding(false, false),
+            prepared.accept_encoding(HttpProtocol::Http2, false, false),
             Some("gzip, deflate")
         );
         assert_eq!(
-            prepared.accept_encoding(true, false),
+            prepared.accept_encoding(HttpProtocol::Http2, true, false),
             Some("gzip, deflate, br, zstd")
         );
-        let decoding = ProtocolScope {
-            content_decoding: true,
-            ..exact(HttpProtocol::Http2)
-        };
         assert_eq!(
             // Edge templates leave `User-Agent` to the caller.
             check(
                 &prepared,
-                decoding,
+                exact(HttpProtocol::Http2),
                 false,
                 &[RequestHeader::new("user-agent", EDGE_154)],
                 None,
@@ -656,19 +637,6 @@ fn prepared_templates_report_the_accept_encoding_for_each_trust() {
             None
         );
     }
-
-    // The lists must agree for each kind of URL, not only for one.
-    let mut template = firefox::v157_windows_navigation_template();
-    template.http2_fields[3] =
-        RequestField::by_trust("accept-encoding", "gzip, deflate, br, zstd", "gzip");
-    let decoding = ProtocolScope {
-        content_decoding: true,
-        ..exact(HttpProtocol::Http2)
-    };
-    assert_eq!(
-        kind(&template, decoding, &[], None),
-        Some(RequestErrorKind::RequestTemplate)
-    );
 }
 
 #[test]

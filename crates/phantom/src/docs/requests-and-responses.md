@@ -169,10 +169,16 @@ It accepts one document, rejects DOCTYPE declarations, and limits nesting to
 The input cap does not bound deserializer allocations. Parsing is synchronous
 after the bounded body read; cancellation cannot interrupt that parsing.
 
-Content decoding is off by default. To read a compressed response, advertise its
-codings with `Accept-Encoding` and enable
-[`ContentDecoding::advertised`](crate::ContentDecoding::advertised). Collection
-limits then count decoded bytes. The decoder also has its own decoded-byte cap.
+Response bodies are decoded by default. When the request advertises `gzip`,
+`deflate`, `br` or `zstd` with `Accept-Encoding`, as browser templates do, and
+the response uses one, the reading methods return the decoded bytes. Phantom
+never adds or changes `Accept-Encoding`. A coding the request did not advertise
+is returned as received. Decoded bytes count against the response body limit.
+
+Use [`ContentDecoding::none`](crate::ContentDecoding::none) for the wire bytes,
+on [`ClientBuilder::content_decoding`](crate::ClientBuilder::content_decoding)
+or one request. [`ContentDecoding::advertised`](crate::ContentDecoding::advertised)
+sets its own cap and fails on a coding it cannot decode.
 
 ## Stream a response
 

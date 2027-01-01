@@ -94,7 +94,7 @@ pub struct RequestBuilder {
     redirect_history: Option<std::num::NonZeroUsize>,
     attempt_budget: Option<crate::HttpAttemptBudget>,
     diagnostics: Option<crate::RequestDiagnostics>,
-    content_decoding: ContentDecoding,
+    content_decoding: Option<ContentDecoding>,
     response_body_timeouts: bool,
     body_declares_alt_used_trailer: bool,
     /// The host and port of a caller-pinned alternative, checked by `send`.
@@ -181,7 +181,7 @@ impl RequestBuilder {
             redirect_history: None,
             attempt_budget: None,
             diagnostics: None,
-            content_decoding: ContentDecoding::none(),
+            content_decoding: None,
             response_body_timeouts: true,
             body_declares_alt_used_trailer: false,
             alternative: None,
@@ -469,7 +469,6 @@ impl RequestBuilder {
                 &self.request,
                 &self.selected_route(),
             ),
-            content_decoding: false,
         }
     }
 
@@ -1012,31 +1011,29 @@ impl RequestBuilder {
 
     /// Sets the response content-decoding policy for this request.
     ///
-    /// The default is [`ContentDecoding::none`], which returns the wire body.
-    /// [`ContentDecoding::advertised`] decodes only codings named by this
-    /// request's own ordered `Accept-Encoding` fields; Phantom never adds or
-    /// moves that field. The request head is byte-identical with and without
-    /// decoding. Only the response returned by [`Self::send`] is decoded;
-    /// intermediate redirect bodies are dropped undecoded. HEAD, 204, 304, and
-    /// already-empty bodies are never validated or decoded.
+    /// Replaces the client's
+    /// [`content_decoding`](crate::ClientBuilder::content_decoding) policy,
+    /// which is [`ContentDecoding::automatic`] by default.
     ///
-    /// A response coding that is unknown, unadvertised, stacked more than
-    /// three deep, mixed with `identity`, or malformed fails the first body
-    /// poll with
+    /// Decoding covers codings named by this request's own ordered
+    /// `Accept-Encoding` fields, or by the template's field for the protocol
+    /// used when you supply none; Phantom never adds or moves that field. The
+    /// request head is byte-identical with and without decoding. Only the
+    /// response returned by [`Self::send`] is decoded; intermediate redirect
+    /// bodies are dropped undecoded. HEAD, 204, 304, and already-empty bodies
+    /// are never validated or decoded.
+    ///
+    /// Under [`ContentDecoding::advertised`], a response coding that is
+    /// unknown, unadvertised, stacked more than three deep, mixed with
+    /// `identity`, or malformed fails the first body poll with
     /// [`RequestErrorKind::ContentDecoding`](crate::RequestErrorKind::ContentDecoding);
-    /// the status and fields remain visible. With decoding enabled,
-    /// [`Self::send`] fails before the affected hop's I/O with
+    /// the status and fields remain visible. [`Self::send`] also fails before
+    /// the affected hop's I/O with
     /// [`RequestErrorKind::InvalidHeader`](crate::RequestErrorKind::InvalidHeader)
-    /// for a malformed `Accept-Encoding` field, and with
-    /// [`RequestErrorKind::RequestTemplate`](crate::RequestErrorKind::RequestTemplate)
-    /// when the template's per-protocol lists carry different
-    /// `Accept-Encoding` values for that forwarding state. With a template
-    /// and no `Accept-Encoding` of your own, the final hop's URL and route
-    /// select the template value used for decoding. Inactive forwarding
-    /// values are ignored. A redirect that activates an invalid value fails
-    /// before sending that hop.
+    /// for a malformed `Accept-Encoding` field. The default policy returns
+    /// such responses as received instead, and accepts any `Accept-Encoding`.
     pub fn content_decoding(mut self, policy: ContentDecoding) -> Self {
-        self.content_decoding = policy;
+        self.content_decoding = Some(policy);
         self
     }
 
@@ -1115,7 +1112,8 @@ impl RequestBuilder {
     ///   caller `Host` field, a caller `Alt-Used` field while Alt-Svc learning
     ///   is enabled, a `Proxy-Authorization` field on an `http://` request
     ///   unless the route is an HTTP proxy without configured credentials, or
-    ///   a malformed `Accept-Encoding` while content decoding is enabled;
+    ///   a malformed `Accept-Encoding` under
+    ///   [`ContentDecoding::advertised`](crate::ContentDecoding::advertised);
     /// - [`RequestTemplate`](crate::RequestErrorKind::RequestTemplate) as
     ///   described on [`Self::template`];
     /// - [`RequestBody`](crate::RequestErrorKind::RequestBody) when static
@@ -1320,7 +1318,6 @@ impl RequestBuilder {
                             &self.request,
                             &self.selected_route(),
                         ),
-                        content_decoding: false,
                     },
                     initial_fallback,
                     &mut self.headers,
@@ -1485,7 +1482,12 @@ impl RequestBuilder {
             return Err(RequestError::alt_used_header());
         }
 
-        let content_decoding = self.content_decoding;
+        let content_decoding = self
+            .content_decoding
+            .unwrap_or(self.client.state.content_decoding);
+        let body_limit = self
+            .response_body_limit
+            .unwrap_or(self.client.state.response_body_limit);
         if let Some(template) = &self.request.template {
             let route = self.selected_route();
             let scope = template::ProtocolScope {
@@ -1496,7 +1498,6 @@ impl RequestBuilder {
                 // A route that cannot carry QUIC never moves a negotiated
                 // request to HTTP/3, so it needs no HTTP/3 list.
                 alt_svc: negotiated_http3_available(&self.client, &self.request, &route),
-                content_decoding: content_decoding.is_enabled(),
             };
             template::check_with_managed_headers(
                 template,
@@ -1579,14 +1580,19 @@ impl RequestBuilder {
 
         if policy.max_hops().is_none() {
             let mut body = body;
-            let advertised = AdvertisedByTrust::for_route(
+            let advertised = AdvertisedByProtocol::for_route(
                 content_decoding,
+                selection,
                 request.template.as_ref(),
                 &request_headers,
                 route.forwards(&request.uri),
             )?;
-            let decoding =
-                FinalDecoding::new(content_decoding, advertised.for_url(&request.url), &method);
+            let decoding = FinalDecoding::new(
+                content_decoding,
+                body_limit,
+                advertised.for_url(&request.url),
+                &method,
+            );
             let outcome = send_once(
                 &client,
                 &request,
@@ -1655,7 +1661,6 @@ impl RequestBuilder {
                         ProtocolSelection::Http1Or2 => None,
                     },
                     alt_svc: negotiated_http3_available(&client, &resolved, route),
-                    content_decoding: false,
                 },
                 http2_fallback && resolved.alternative.is_none(),
                 redirect.headers(),
@@ -1682,7 +1687,6 @@ impl RequestBuilder {
                             ProtocolSelection::Http1Or2 => None,
                         },
                         alt_svc: negotiated_http3_available(&client, &resolved, route),
-                        content_decoding: content_decoding.is_enabled(),
                     },
                     http2_fallback && resolved.alternative.is_none(),
                     redirect.headers(),
@@ -1695,8 +1699,9 @@ impl RequestBuilder {
                 )
                 .map_err(|error| error.with_origin(resolved.origin()))?;
             }
-            let advertised = AdvertisedByTrust::for_route(
+            let advertised = AdvertisedByProtocol::for_route(
                 content_decoding,
+                selection,
                 resolved.template.as_ref(),
                 redirect.headers(),
                 route.forwards(&resolved.uri),
@@ -1751,6 +1756,7 @@ impl RequestBuilder {
                     }
                     let decoded_content_codings = FinalDecoding::new(
                         content_decoding,
+                        body_limit,
                         advertised.for_url(&resolved.url),
                         redirect.method(),
                     )
@@ -1818,37 +1824,71 @@ impl RequestBuilder {
     }
 }
 
-/// The content codings a request advertises to each kind of URL.
-#[derive(Clone, Copy, Default)]
-struct AdvertisedByTrust {
-    untrustworthy: AdvertisedContentCodings,
-    trustworthy: AdvertisedContentCodings,
-}
+/// The codings one hop advertises, by URL trust and then by the protocol that
+/// may carry it, in the order HTTP/1.1, HTTP/2, HTTP/3.
+#[derive(Default)]
+struct AdvertisedByProtocol([[AdvertisedContentCodings; 3]; 2]);
 
-impl AdvertisedByTrust {
-    /// Parses both URL-trust values for this hop's actual forwarding state.
-    /// A redirect may activate another state, which is checked before its I/O.
+impl AdvertisedByProtocol {
+    /// Parses the values each usable protocol sends on this hop's forwarding
+    /// state. A redirect may activate another state, which is checked before
+    /// its I/O. Under a strict policy a malformed value is an error; otherwise
+    /// it advertises nothing.
     fn for_route(
         policy: ContentDecoding,
+        selection: ProtocolSelection,
         template: Option<&PreparedRequestTemplate>,
         headers: &[RequestHeader],
         forwarded: bool,
     ) -> Result<Self, RequestError> {
+        let mut codings = Self::default();
         if !policy.is_enabled() {
-            return Ok(Self::default());
+            return Ok(codings);
         }
-        Ok(Self {
-            untrustworthy: advertised_codings(template, headers, false, forwarded)?,
-            trustworthy: advertised_codings(template, headers, true, forwarded)?,
-        })
+        for trustworthy in [false, true] {
+            for protocol in [
+                HttpProtocol::Http1,
+                HttpProtocol::Http2,
+                HttpProtocol::Http3,
+            ] {
+                // An exact HTTP/3 request may fall back to HTTP/2.
+                let usable = match selection {
+                    ProtocolSelection::Exact(exact) => {
+                        exact == protocol
+                            || (exact == HttpProtocol::Http3 && protocol == HttpProtocol::Http2)
+                    }
+                    ProtocolSelection::Http1Or2 => true,
+                };
+                if !usable {
+                    continue;
+                }
+                match advertised_codings(template, headers, protocol, trustworthy, forwarded) {
+                    Ok(advertised) => {
+                        codings.0[usize::from(trustworthy)][protocol_index(protocol)] = advertised;
+                    }
+                    Err(error) if policy.is_strict() => return Err(error),
+                    Err(_) => {}
+                }
+            }
+        }
+        Ok(codings)
     }
 
-    fn for_url(self, url: &url::Url) -> AdvertisedContentCodings {
+    fn for_url(self, url: &url::Url) -> [AdvertisedContentCodings; 3] {
+        let [untrustworthy, trustworthy] = self.0;
         if secure_context::is_potentially_trustworthy(url) {
-            self.trustworthy
+            trustworthy
         } else {
-            self.untrustworthy
+            untrustworthy
         }
+    }
+}
+
+const fn protocol_index(protocol: HttpProtocol) -> usize {
+    match protocol {
+        HttpProtocol::Http1 => 0,
+        HttpProtocol::Http2 => 1,
+        HttpProtocol::Http3 => 2,
     }
 }
 
@@ -1876,13 +1916,14 @@ fn negotiated_http3_available(client: &Client, request: &ResolvedRequest, route:
 fn advertised_codings(
     template: Option<&PreparedRequestTemplate>,
     headers: &[RequestHeader],
+    protocol: HttpProtocol,
     trustworthy: bool,
     forwarded: bool,
 ) -> Result<AdvertisedContentCodings, RequestError> {
     let caller_supplied = headers
         .iter()
         .any(|header| header.name().eq_ignore_ascii_case("accept-encoding"));
-    match template.and_then(|template| template.accept_encoding(trustworthy, forwarded)) {
+    match template.and_then(|template| template.accept_encoding(protocol, trustworthy, forwarded)) {
         Some(value) if !caller_supplied => {
             AdvertisedContentCodings::from_request_headers(&[RequestHeader::new(
                 "accept-encoding",
@@ -1896,14 +1937,21 @@ fn advertised_codings(
 /// Content-decoding inputs for the response `send` returns.
 struct FinalDecoding {
     policy: ContentDecoding,
-    advertised: AdvertisedContentCodings,
+    body_limit: usize,
+    advertised: [AdvertisedContentCodings; 3],
     method: Method,
 }
 
 impl FinalDecoding {
-    fn new(policy: ContentDecoding, advertised: AdvertisedContentCodings, method: &Method) -> Self {
+    fn new(
+        policy: ContentDecoding,
+        body_limit: usize,
+        advertised: [AdvertisedContentCodings; 3],
+        method: &Method,
+    ) -> Self {
         Self {
             policy,
+            body_limit,
             advertised,
             method: method.clone(),
         }
@@ -1914,9 +1962,15 @@ impl FinalDecoding {
         response: &mut Response<ResponseBody>,
         protocol: HttpProtocol,
     ) -> Box<[ContentCoding]> {
+        let [http1, http2, http3] = self.advertised;
+        let advertised = match protocol {
+            HttpProtocol::Http1 => http1,
+            HttpProtocol::Http2 => http2,
+            HttpProtocol::Http3 => http3,
+        };
         match content_coding::plan(
-            self.policy,
-            self.advertised,
+            (self.policy, self.body_limit),
+            advertised,
             &self.method,
             response.status(),
             response.headers(),
