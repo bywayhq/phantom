@@ -43,6 +43,7 @@ pub struct TransportConfig {
     pub(crate) mtu_discovery_config: Option<MtuDiscoveryConfig>,
     pub(crate) pad_to_mtu: bool,
     pub(crate) min_initial_datagram_size: u16,
+    pub(crate) scramble_client_initials: bool,
     pub(crate) ack_frequency_config: Option<AckFrequencyConfig>,
     pub(crate) max_ack_delay: Duration,
     pub(crate) active_connection_id_limit: Option<u8>,
@@ -289,6 +290,17 @@ impl TransportConfig {
         Ok(self)
     }
 
+    /// Rearrange a client's Initial packets as QUICHE does
+    ///
+    /// A ClientHello that does not fit one packet is divided so that the first carries its
+    /// start and its end. Each Initial packet that has CRYPTO data and padding then gets its
+    /// CRYPTO frames split, PING frames added, and its frames and padding reordered, without
+    /// changing its length. Off by default.
+    pub fn scramble_client_initials(&mut self, value: bool) -> &mut Self {
+        self.scramble_client_initials = value;
+        self
+    }
+
     /// Largest delay this endpoint uses before acknowledging an ack-eliciting packet
     ///
     /// Advertised as `max_ack_delay` (RFC 9000 section 18.2) and used as the local
@@ -412,8 +424,7 @@ impl TransportConfig {
         match (buffer_size, max_frame_size) {
             (None, Some(_)) => return Err(InvalidDatagramFrameSize::ReceiveDisabled),
             (Some(buffer_size), Some(max_frame_size))
-                if max_frame_size.into_inner()
-                    > u64::try_from(buffer_size).unwrap_or(u64::MAX) =>
+                if max_frame_size.into_inner() > u64::try_from(buffer_size).unwrap_or(u64::MAX) =>
             {
                 return Err(InvalidDatagramFrameSize::ExceedsReceiveBuffer);
             }
@@ -517,6 +528,7 @@ impl Default for TransportConfig {
             mtu_discovery_config: Some(MtuDiscoveryConfig::default()),
             pad_to_mtu: false,
             min_initial_datagram_size: MIN_INITIAL_SIZE,
+            scramble_client_initials: false,
             ack_frequency_config: None,
             max_ack_delay: Duration::from_millis(25),
             active_connection_id_limit: None,
@@ -562,6 +574,7 @@ impl fmt::Debug for TransportConfig {
             mtu_discovery_config,
             pad_to_mtu,
             min_initial_datagram_size,
+            scramble_client_initials,
             ack_frequency_config,
             max_ack_delay,
             active_connection_id_limit,
@@ -602,6 +615,7 @@ impl fmt::Debug for TransportConfig {
             .field("mtu_discovery_config", mtu_discovery_config)
             .field("pad_to_mtu", pad_to_mtu)
             .field("min_initial_datagram_size", min_initial_datagram_size)
+            .field("scramble_client_initials", scramble_client_initials)
             .field("ack_frequency_config", ack_frequency_config)
             .field("max_ack_delay", max_ack_delay)
             .field("active_connection_id_limit", active_connection_id_limit)

@@ -229,6 +229,7 @@ impl TransportParameterProfile {
         transport: &mut TransportConfig,
         remote: IpAddr,
     ) -> Result<(), QuicTransportProfileError> {
+        transport.scramble_client_initials(self.settings.scramble_initials);
         let (field, size) = if let Some(size) = self.settings.initial_udp_payload_size {
             ("initial_udp_payload_size", size)
         } else if let Some(mtu) = self.settings.initial_path_mtu {

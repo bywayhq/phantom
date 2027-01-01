@@ -20,15 +20,20 @@ BROWSER = {
 
 
 class WireCheckTests(unittest.TestCase):
-    def check(self, candidate):
-        return wire_checks(candidate, [SimpleNamespace(values=BROWSER)], "chrome")
+    def check(self, candidate, browser="chrome"):
+        return wire_checks(candidate, [SimpleNamespace(values=BROWSER)], browser)
 
     def test_the_browser_matches_itself(self):
         differences, gaps, unchecked = self.check(BROWSER)
         self.assertEqual(
-            differences, {"quic_first_datagram": [], "h3_control_frames": []}
+            differences,
+            {
+                "quic_first_datagram": [],
+                "quic_initial_layout": [],
+                "h3_control_frames": [],
+            },
         )
-        self.assertEqual(gaps, {"quic_initial_layout": []})
+        self.assertEqual(gaps, {})
         self.assertEqual(unchecked, [])
 
     def test_datagram_shape_and_missing_control_frames_fail(self):
@@ -41,6 +46,14 @@ class WireCheckTests(unittest.TestCase):
         differences, gaps, _ = self.check(candidate)
         self.assertTrue(differences["quic_first_datagram"])
         self.assertTrue(differences["h3_control_frames"])
+        self.assertTrue(differences["quic_initial_layout"])
+        self.assertEqual(gaps, {})
+
+    def test_a_firefox_layout_difference_stays_a_known_gap(self):
+        candidate = dict(BROWSER)
+        candidate["quic_connection_0_initial_frames_0"] = "crypto:0:1000,padding:10"
+        differences, gaps, _ = self.check(candidate, "firefox")
+        self.assertNotIn("quic_initial_layout", differences)
         self.assertTrue(gaps["quic_initial_layout"])
 
     def test_checks_without_retained_evidence_are_named(self):

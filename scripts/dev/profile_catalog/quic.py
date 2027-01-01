@@ -160,6 +160,7 @@ def validate_quic_values(values):
             longest = max(shortest, min(255, cid["base"] + 15))
         if shortest < 8 or longest > 20:
             raise DeclarationError("connection ID length policy must stay in 8..=20")
+    boolean(values["scramble_initials"], "scramble_initials")
     boolean(values["reset_stream_at"], "reset_stream_at")
     boolean(values["early_data"], "early_data")
     choice(values["parameter_order"], ("Fixed", "Permuted"), "parameter order")

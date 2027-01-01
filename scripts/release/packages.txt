@@ -1,3 +1,5 @@
+vendor/quinn-proto/Cargo.toml
+vendor/quinn/Cargo.toml
 vendor/h3/h3/Cargo.toml
 vendor/h3/h3-datagram/Cargo.toml
 vendor/h3/h3-quinn/Cargo.toml

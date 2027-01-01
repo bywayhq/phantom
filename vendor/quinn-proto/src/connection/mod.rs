@@ -50,6 +50,8 @@ mod datagrams;
 use datagrams::DatagramState;
 pub use datagrams::{Datagrams, SendDatagramError};
 
+mod initial_scramble;
+
 mod mtud;
 mod pacing;
 
@@ -134,6 +136,8 @@ pub struct Connection {
     endpoint_config: Arc<EndpointConfig>,
     config: Arc<TransportConfig>,
     rng: StdRng,
+    /// Whether the first transmission of the ClientHello is still to be divided
+    divide_client_hello: bool,
     crypto: Box<dyn crypto::Session>,
     /// The CID we initially chose, for use during the handshake
     handshake_cid: ConnectionId,
@@ -295,6 +299,7 @@ impl Connection {
                     .collect(),
                 false => Vec::new(),
             };
+        let divide_client_hello = side.is_client() && config.scramble_client_initials;
         let mut this = Self {
             endpoint_config,
             crypto,
@@ -382,6 +387,7 @@ impl Connection {
             datagrams: DatagramState::default(),
             config,
             rem_cids: CidQueue::with_limit(rem_cid, active_connection_id_limit),
+            divide_client_hello,
             rng,
             stats: ConnectionStats::default(),
             version,
@@ -936,6 +942,9 @@ impl Connection {
                 self.timers.stop(Timer::MaxAckDelay);
                 self.next_bundled_ack_time = Some(now + self.next_bundled_ack_delay());
             }
+
+            // The first packet of a divided ClientHello ends its datagram.
+            coalesce &= !sent.ends_datagram;
 
             // Keep information about the packet around until it gets finalized
             sent_frames = Some(sent);
@@ -3438,7 +3447,41 @@ impl Connection {
         }
 
         // CRYPTO
-        while buf.len() + frame::Crypto::SIZE_BOUND < max_size && !is_0rtt {
+        if space_id == SpaceId::Initial
+            && self.divide_client_hello
+            && space
+                .pending
+                .crypto
+                .front()
+                .is_some_and(|frame| frame.offset == 0)
+        {
+            self.divide_client_hello = false;
+            let rng = &mut self.rng;
+            let mut draw = || rng.random::<u64>();
+            let hello = space.pending.crypto.front().expect("checked above");
+            let free = max_size.saturating_sub(buf.len());
+            if let Some(first) = initial_scramble::first_packet(hello.data.len(), free, &mut draw) {
+                let mut middle = space.pending.crypto.pop_front().expect("checked above");
+                let end = middle.data.len();
+                let head = frame::Crypto {
+                    offset: 0,
+                    data: middle.data.split_to(first.head),
+                };
+                let tail = frame::Crypto {
+                    offset: (end - first.tail) as u64,
+                    data: middle.data.split_off(middle.data.len() - first.tail),
+                };
+                middle.offset = first.head as u64;
+                for frame in [head, tail] {
+                    frame.encode(buf);
+                    self.stats.frame_tx.crypto += 1;
+                    sent.retransmits.get_or_create().crypto.push_back(frame);
+                }
+                space.pending.crypto.push_front(middle);
+                sent.ends_datagram = true;
+            }
+        }
+        while buf.len() + frame::Crypto::SIZE_BOUND < max_size && !is_0rtt && !sent.ends_datagram {
             let mut frame = match space.pending.crypto.pop_front() {
                 Some(x) => x,
                 None => break,
@@ -4398,6 +4441,8 @@ struct SentFrames {
     /// Whether the packet contains non-retransmittable frames (like datagrams)
     non_retransmits: bool,
     requires_padding: bool,
+    /// Whether no further packet may join this one's datagram
+    ends_datagram: bool,
 }
 
 impl SentFrames {
