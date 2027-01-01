@@ -98,7 +98,17 @@ jobs:
           cache: false
 
       - name: Install project toolchain
-        run: rustc --version
+        shell: bash
+        # A runner image can carry a partly installed toolchain that rustup
+        # cannot repair, so install into a fresh directory outside Windows.
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_OS" != Windows ]]; then
+            RUSTUP_HOME=$(mktemp -d "$RUNNER_TEMP/phantom-rustup.XXXXXX")
+            export RUSTUP_HOME
+            printf 'RUSTUP_HOME=%s\n' "$RUSTUP_HOME" >> "$GITHUB_ENV"
+          fi
+          rustc --version
 
       - name: Install NASM on Windows
         if: runner.os == 'Windows'

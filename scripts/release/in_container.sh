@@ -69,7 +69,7 @@ docker run --rm -i "${mounts[@]}" -w /io \
   --entrypoint sh "$image" -s <<'CONTAINER'
 set -eu
 if [ "${TARGET##*-}" = musl ]; then
-  apk add --no-cache bash binutils build-base clang-dev cmake curl git linux-headers perl py3-pip python3
+  apk add --no-cache bash binutils build-base clang-dev cmake curl git linux-headers openssl perl py3-pip python3
   export NODE22=/opt/node22/bin/node NODE24=/usr/local/bin/node
   python=python3
   # Rust links musl statically by default. Node.js cannot load such an addon,

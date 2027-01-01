@@ -109,6 +109,11 @@ class SettingsPeer(http.server.ThreadingHTTPServer):
                 BrokenPipeError,
                 ssl.SSLEOFError,
             ),
+        ) or (
+            # Some builds, including the musllinux CPython 3.10, report a close
+            # without close_notify as a plain SSLError.
+            isinstance(error, ssl.SSLError)
+            and error.reason == "UNEXPECTED_EOF_WHILE_READING"
         ):
             self.disconnected.set()
             return
