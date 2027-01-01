@@ -13,6 +13,7 @@ from scripts.capture import probe, snapshot, snapshot_compare
 from scripts.capture.cookie_crumbs import CaptureMetadata
 
 from . import catalog_candidate, firefox_candidate
+from .wire_checks import wire_checks
 
 
 async def capture(selector: str, expected_id: str, output: Path):
@@ -462,7 +463,13 @@ def main():
             differences = compare_firefox(probe.read_fields(rendered), samples)
         else:
             differences = compare(probe.read_fields(rendered), samples, browser)
+        checked, gaps, unchecked = wire_checks(
+            probe.read_fields(rendered), samples, browser
+        )
+        differences.update(checked)
         result["differences"] = differences
+        result["known_gaps"] = gaps
+        result["unchecked"] = unchecked
         result["status"] = "different" if any(differences.values()) else "match"
         artifact = probe.Artifact(path)
         artifact.hash_file()
@@ -478,6 +485,10 @@ def main():
         print(result["error"])
     for layer, changes in result.get("differences", {}).items():
         print(f"{layer}: {'different' if changes else 'match'}")
+    for name, changes in result.get("known_gaps", {}).items():
+        print(f"{name}: {'known gap' if changes else 'match'}")
+    for name in result.get("unchecked", ()):
+        print(f"{name}: no retained sample records it")
     return int(result["status"] != "match")
 
 

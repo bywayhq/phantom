@@ -645,6 +645,19 @@ line each, after `quic_connection_<i>_initial_datagram_count`. A datagram
 counts when its first packet is a version 1 or version 2 Initial. `--split`
 and `snapshot_compare.py` also read older snapshots without these lines.
 
+`quic_connection_<i>_initial_frames_<n>` lists the frames of the Initial packet
+that leads datagram `<n>`, in wire order: `crypto:<offset>:<length>`, `ping`
+and `padding:<bytes>`. It is absent for a packet the keys of the connection's
+first Destination Connection ID do not open, or one that holds another frame.
+
+The catalog verifier (`scripts/dev/verify_catalog_candidate.py`) compares the
+first datagram's size and connection ID lengths, whether the CRYPTO frames of
+the first flight are `sequential` or `split`, and the first three control
+stream frames. A difference in the CRYPTO layout is reported under
+`known_gaps` and does not fail, because Phantom does not split them. A check
+that no retained sample records is listed under `unchecked`. Samples captured
+before these lines existed support only the datagram check.
+
 Each QUIC connection also lists the complete frames the client wrote on its
 HTTP/3 control stream during the run, up to 32, as
 `quic_connection_<i>_control_frame_<n>=type:0x<hex>,length:<bytes>,payload_hex:<hex>`

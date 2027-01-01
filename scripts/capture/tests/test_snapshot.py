@@ -36,6 +36,7 @@ from scripts.capture.snapshot import (
     SnapshotRun,
     client_hello_records,
     control_frame_lines,
+    frame_list,
     hello_message,
     initial_datagram,
     launch_plan,
@@ -1852,6 +1853,10 @@ class ScriptedRunTests(unittest.TestCase):
             r"destination_cid_length:[0-9]+,source_cid_length:[0-9]+$",
         )
 
+    def test_initial_frames_are_recorded_in_wire_order(self) -> None:
+        frames = self.values["quic_connection_0_initial_frames_0"]
+        self.assertRegex(frames, r"^crypto:0:[0-9]+")
+
     def test_server_advertises_no_qpack_dynamic_table(self) -> None:
         # aioquic 1.9.1 and later keep no dynamic table, so a snapshot shows
         # no encoder-stream inserts. A change here changes what samples show.
@@ -2163,6 +2168,15 @@ class InitialDatagramTests(unittest.TestCase):
         datagram = initial_datagram(v2)
         self.assertIsNotNone(datagram)
         self.assertEqual(datagram.version, 0x6B3343CF)
+
+    def test_frame_lists_keep_order_and_merge_padding(self) -> None:
+        payload = bytes.fromhex("000001060a02aaaa0600010100")
+        self.assertEqual(
+            frame_list(payload),
+            "padding:2,ping,crypto:10:2,crypto:0:1,padding:1",
+        )
+        # An ACK has no place in a first flight.
+        self.assertIsNone(frame_list(bytes.fromhex("0200000000")))
 
     def test_other_packets_are_not_initials(self) -> None:
         handshake = bytes([0xE3]) + (1).to_bytes(4, "big") + bytes([8]) + bytes(9)
