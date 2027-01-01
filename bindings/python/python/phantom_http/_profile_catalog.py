@@ -6,7 +6,7 @@ from typing import Literal, TypeAlias
 from ._request import _CatalogContext
 
 ProfileBrowser: TypeAlias = Literal[
-    "chrome", "edge", "brave", "firefox", "opera", "safari"
+    "chrome", "edge", "brave", "firefox", "opera", "safari", "okhttp"
 ]
 ProfilePlatform: TypeAlias = Literal["windows", "macos", "linux", "android", "ios"]
 CaptureEnvironment: TypeAlias = Literal["desktop", "emulator", "physical_device"]

@@ -12404,6 +12404,35 @@
       }
     },
     {
+      "id": "okhttp_5_android_tcp_tls",
+      "kind": "TlsSettings",
+      "base": "chromium_154_tcp_tls",
+      "values": {
+        "groups": ["X25519", "Secp256r1", "Secp384r1"],
+        "key_shares": ["X25519"],
+        "signature_schemes": [
+          "EcdsaSecp256r1Sha256",
+          "RsaPssRsaeSha256",
+          "RsaPkcs1Sha256",
+          "EcdsaSecp384r1Sha384",
+          "RsaPssRsaeSha384",
+          "RsaPkcs1Sha384",
+          "RsaPssRsaeSha512",
+          "RsaPkcs1Sha512",
+          "RsaPkcs1Sha1"
+        ],
+        "alps": null,
+        "certificate_compression": [],
+        "requested_trust_anchor_ids": null,
+        "grease": false,
+        "grease_signature_algorithms": false,
+        "extension_order": { "kind": "BackendDefault", "extensions": [] },
+        "ech": { "kind": "Disabled", "settings": null },
+        "request_signed_certificate_timestamps": false,
+        "close_notify": true
+      }
+    },
+    {
       "id": "opera_102_android_tcp_tls",
       "kind": "TlsSettings",
       "base": "chromium_154_tcp_tls",

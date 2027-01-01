@@ -45,7 +45,7 @@ use std::collections::BTreeMap;
 use http::{HeaderName, HeaderValue, Method};
 use phantom_profile::{
     Http2RejectedConnect, Http2Settings,
-    browser::{chrome, firefox},
+    browser::{chrome, firefox, okhttp},
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex},
@@ -100,6 +100,11 @@ const OPERA_COOKIES: (&str, &str) =
     fixture!("cookies/opera/136.0.6008.52/windows-11-26200/crumbs-h2.txt");
 const FIREFOX_COOKIES: (&str, &str) =
     fixture!("cookies/firefox/157.0/windows-11-26200/crumbs-h2.txt");
+
+const OKHTTP_REQUESTS: &[(&str, &str)] = &[
+    fixture!("http2/okhttp-android/5.5.1/android-17-emulator/requests.txt"),
+    fixture!("http2/okhttp-android/5.5.1/android-15-emulator/requests.txt"),
+];
 
 const CHROME_WEBSOCKET: &[(&str, &str)] = &[
     fixture!("websocket/chrome/154.0.8037.58/windows-11-26200/accept.txt"),
@@ -214,6 +219,37 @@ async fn firefox_cookie_sessions_match_the_captured_streams_and_hpack_bytes() ->
         3,
     )
     .await
+}
+
+#[tokio::test]
+async fn okhttp_sessions_match_the_captured_streams_and_hpack_bytes() -> TestResult<()> {
+    replay_all(
+        OKHTTP_REQUESTS,
+        okhttp::v5_android_http2(),
+        Source::OkHttp,
+        2,
+    )
+    .await
+}
+
+/// The preface, SETTINGS and connection WINDOW_UPDATE that open a connection.
+#[tokio::test]
+async fn okhttp_recipe_opens_with_the_captured_bytes() -> TestResult<()> {
+    for (name, text) in OKHTTP_REQUESTS {
+        let captured = text
+            .lines()
+            .find_map(|line| line.strip_prefix("connection_0_client_hex="))
+            .ok_or("capture omitted the client bytes")?;
+        let (client, mut server) = duplex(1 << 16);
+        let builder = translate_settings(&okhttp::v5_android_http2())?;
+        let connection = Http2Connection::connect_with_builder(client, builder).await?;
+        // 24 preface octets, one SETTINGS entry and one WINDOW_UPDATE.
+        let mut opening = [0_u8; 24 + 15 + 13];
+        timeout(SESSION_TIMEOUT, server.read_exact(&mut opening)).await??;
+        assert!(captured.starts_with(&hex(&opening)), "{name}");
+        drop(connection);
+    }
+    Ok(())
 }
 
 #[tokio::test]
@@ -435,6 +471,8 @@ async fn chromium_recipe_does_not_reproduce_a_firefox_session() -> TestResult<()
 enum Source {
     /// `phantom-cookie-crumbs-v1`: one connection per run.
     Cookies,
+    /// `phantom-okhttp-requests-v1`: the client's decrypted bytes.
+    OkHttp,
     /// The WebSocket session format: several connections per run.
     WebSocket,
     /// `phantom-proxy-route-v1`: several proxy connections per run, with
@@ -855,7 +893,68 @@ async fn write_frame(
 }
 
 /// Parses every connection with request HEADERS from one capture file.
+/// Reads the one connection of an OkHttp capture: each HEADERS block from the
+/// client's bytes, with the fields the capture tool decoded from it.
+fn okhttp_sessions(text: &str) -> TestResult<Vec<Session>> {
+    let values = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .collect::<BTreeMap<_, _>>();
+    let client = decode_hex(
+        values
+            .get("connection_0_client_hex")
+            .ok_or("capture omitted the client bytes")?,
+    )?;
+    let mut frames = client
+        .strip_prefix(CLIENT_PREFACE)
+        .ok_or("capture does not start with the preface")?;
+    let mut requests = Vec::new();
+    let mut settings_after = None;
+    while let Some((head, rest)) = frames.split_first_chunk::<9>() {
+        let length = usize::from(head[0]) << 16 | usize::from(head[1]) << 8 | usize::from(head[2]);
+        let (payload, rest) = rest
+            .split_at_checked(length)
+            .ok_or("capture ends inside a frame")?;
+        let stream_id = u32::from_be_bytes([head[5], head[6], head[7], head[8]]);
+        match (head[3], head[4]) {
+            // HEADERS with END_STREAM and END_HEADERS, and no other flag.
+            (0x1, 0x05) => {
+                let mut fields = Vec::new();
+                while let Some(field) = values
+                    .get(format!("connection_0_stream_{stream_id}_field_{}", fields.len()).as_str())
+                {
+                    let (field, _) = field
+                        .rsplit_once(" [")
+                        .ok_or("capture field omitted its representation")?;
+                    let (name, value) = field.split_once(": ").ok_or("malformed field")?;
+                    fields.push((name.to_owned(), value.to_owned()));
+                }
+                requests.push(Request {
+                    stream_id,
+                    fields,
+                    block: Block::Bytes(payload.to_vec()),
+                });
+            }
+            (0x1, flags) => return Err(format!("unexpected HEADERS flags {flags:#04x}").into()),
+            // The browser's acknowledgement of the peer's SETTINGS.
+            (0x4, 0x01) => settings_after = Some(requests.len()),
+            _ => {}
+        }
+        frames = rest;
+    }
+    Ok(vec![Session {
+        label: "connection 0".to_owned(),
+        peer: Http2Peer::Origin,
+        settings: parse_settings(H2_DEFAULT_SERVER_SETTINGS)?,
+        settings_after: settings_after.ok_or("capture holds no SETTINGS acknowledgement")?,
+        requests,
+    }])
+}
+
 fn sessions(text: &str, source: Source) -> TestResult<Vec<Session>> {
+    if matches!(source, Source::OkHttp) {
+        return okhttp_sessions(text);
+    }
     let values = text
         .lines()
         .filter_map(|line| line.split_once('='))
@@ -946,6 +1045,7 @@ fn sessions(text: &str, source: Source) -> TestResult<Vec<Session>> {
     let mut sessions = Vec::new();
     for run in 0..count("repeat_count")? {
         match source {
+            Source::OkHttp => return Err("an OkHttp capture holds no runs".into()),
             Source::Cookies => {
                 // A run can move to a new connection, so group its requests
                 // by the connection each arrived on, in arrival order.

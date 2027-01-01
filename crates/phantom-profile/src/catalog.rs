@@ -68,6 +68,9 @@ pub enum Browser {
     Opera,
     /// Apple Safari.
     Safari,
+    /// OkHttp, an HTTP client library rather than a browser. On Android its
+    /// TLS comes from the platform's Conscrypt.
+    OkHttp,
 }
 
 /// The operating system described by a recipe.
