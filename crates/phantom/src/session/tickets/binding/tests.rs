@@ -865,7 +865,7 @@ fn preparations_and_errors_keep_profile_field_values_out_of_debug() -> TestResul
 }
 
 #[test]
-fn all_twenty_quic_fields_change_policy_identity() -> TestResult {
+fn all_twenty_one_quic_fields_change_policy_identity() -> TestResult {
     let base = chrome::v154_quic();
     let mut changed = Vec::new();
     macro_rules! field {
@@ -903,6 +903,7 @@ fn all_twenty_quic_fields_change_policy_identity() -> TestResult {
     field!(initial_path_mtu, Some(1400));
     field!(initial_udp_payload_size, None);
     field!(scramble_initials, false);
+    field!(quiche_packet_numbers, false);
     field!(
         initial_destination_connection_id,
         Some(phantom_profile::QuicConnectionIdLength::Fixed(12))
@@ -916,7 +917,7 @@ fn all_twenty_quic_fields_change_policy_identity() -> TestResult {
         phantom_profile::QuicTransportParameterOrder::Fixed
     );
     field!(early_data, !base.early_data);
-    assert_eq!(changed.len(), 20);
+    assert_eq!(changed.len(), 21);
     let encode = |settings| {
         profile::encode(
             &ClientProfile::new(chrome::v154_tcp_tls()).with_http3(Http3ClientSettings::new(

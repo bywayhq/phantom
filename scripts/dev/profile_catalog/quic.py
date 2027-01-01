@@ -161,6 +161,7 @@ def validate_quic_values(values):
         if shortest < 8 or longest > 20:
             raise DeclarationError("connection ID length policy must stay in 8..=20")
     boolean(values["scramble_initials"], "scramble_initials")
+    boolean(values["quiche_packet_numbers"], "quiche_packet_numbers")
     boolean(values["reset_stream_at"], "reset_stream_at")
     boolean(values["early_data"], "early_data")
     choice(values["parameter_order"], ("Fixed", "Permuted"), "parameter order")

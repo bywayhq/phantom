@@ -24,6 +24,7 @@ fn downstream_code_can_build_a_custom_quic_profile() {
         initial_path_mtu: None,
         initial_udp_payload_size: None,
         scramble_initials: false,
+        quiche_packet_numbers: false,
         initial_destination_connection_id: None,
         wire_parameters: vec![QuicTransportParameter {
             kind: QuicTransportParameterKind::InitialSourceConnectionId { length: 0 },

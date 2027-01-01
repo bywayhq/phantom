@@ -1,8 +1,13 @@
 use std::sync::{Arc, Mutex};
 
-use bytes::Buf;
+use bytes::{Buf, BytesMut};
 
-use crate::{cid_queue::CidQueue, coding::BufExt};
+use crate::{
+    FixedLengthConnectionIdParser,
+    cid_queue::CidQueue,
+    coding::BufExt,
+    packet::{PartialDecode, SpaceId},
+};
 
 use super::*;
 
@@ -414,4 +419,74 @@ fn a_scrambled_client_hello_across_two_datagrams_completes_the_handshake() {
         Some(Event::HandshakeDataReady)
     );
     assert_matches!(pair.client_conn_mut(client).poll(), Some(Event::Connected));
+}
+
+#[test]
+fn quiche_packet_numbers_start_at_one_and_cover_every_space() {
+    let _guard = subscribe();
+    // Enough ALPN names that the ClientHello needs a second Initial packet.
+    let protocols = (0..12)
+        .map(|index| vec![b'a' + index; 120])
+        .collect::<Vec<_>>();
+    let server_crypto = Arc::new(server_crypto_with_alpn(protocols.clone()));
+    let server = ServerConfig::with_crypto(server_crypto.clone());
+    let mut transport = TransportConfig::default();
+    transport.initial_mtu(1250);
+    transport.min_initial_datagram_size(1250).unwrap();
+    transport
+        .scramble_client_initials(true)
+        .quiche_packet_numbers(true);
+    let mut config = ClientConfig::new(Arc::new(client_crypto_with_alpn(protocols)));
+    config.transport_config(Arc::new(transport));
+    let mut pair = Pair::new(Default::default(), server);
+    let client = pair.begin_connect(config);
+    let now = pair.time;
+    pair.client.drive_outgoing(now);
+
+    let first_flight = pair
+        .client
+        .outbound
+        .iter()
+        .map(|(_, datagram)| {
+            let (packet, _) = PartialDecode::new(
+                BytesMut::from(&datagram[..]),
+                &FixedLengthConnectionIdParser::new(8),
+                &[1],
+                false,
+            )
+            .unwrap();
+            let keys =
+                crypto::ServerConfig::initial_keys(&*server_crypto, 1, packet.dst_cid()).unwrap();
+            let packet = packet.finish(Some(&*keys.header.remote)).unwrap();
+            let number = packet.header.number().unwrap();
+            (number.expand(1), number.len())
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(first_flight, [(1, 1), (2, 2)]);
+
+    pair.drive();
+    let server = pair.server.assert_accept();
+    let stream = pair.client_streams(client).open(Dir::Uni).unwrap();
+    pair.client_send(client, stream).write(b"hello").unwrap();
+    pair.drive();
+    assert!(
+        pair.server_conn_mut(server)
+            .streams()
+            .accept(Dir::Uni)
+            .is_some()
+    );
+    let conn = pair.client_conn_mut(client);
+    // The Initial and Handshake packets took the numbers before it.
+    assert!(conn.next_packet_number_for_test(SpaceId::Data) > 5);
+}
+
+#[test]
+fn packet_numbers_start_at_zero_by_default() {
+    let _guard = subscribe();
+    let mut pair = Pair::default();
+    pair.begin_connect(client_config());
+    let now = pair.time;
+    pair.client.drive_outgoing(now);
+    let client = pair.client.connections.values_mut().next().unwrap();
+    assert_eq!(client.next_packet_number_for_test(SpaceId::Initial), 1);
 }

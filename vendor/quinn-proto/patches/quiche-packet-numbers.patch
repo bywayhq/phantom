@@ -1,0 +1,443 @@
+diff --git a/src/config/transport.rs b/src/config/transport.rs
+index 8956e9f9..8150f94a 100644
+--- a/src/config/transport.rs
++++ b/src/config/transport.rs
+@@ -44,6 +44,7 @@ pub struct TransportConfig {
+     pub(crate) pad_to_mtu: bool,
+     pub(crate) min_initial_datagram_size: u16,
+     pub(crate) scramble_client_initials: bool,
++    pub(crate) quiche_packet_numbers: bool,
+     pub(crate) ack_frequency_config: Option<AckFrequencyConfig>,
+     pub(crate) max_ack_delay: Duration,
+     pub(crate) active_connection_id_limit: Option<u8>,
+@@ -301,6 +302,17 @@ impl TransportConfig {
+         self
+     }
+ 
++    /// Number a client's packets as QUICHE does
++    ///
++    /// The first packet number is 1, one sequence covers every packet number space, a probe
++    /// timeout skips a number, and a number is encoded in 1, 2 or 4 bytes by QUICHE's rule,
++    /// which gives a second Initial packet 2 bytes. The random skips of application data
++    /// packet numbers are not made. A server ignores it. Off by default.
++    pub fn quiche_packet_numbers(&mut self, value: bool) -> &mut Self {
++        self.quiche_packet_numbers = value;
++        self
++    }
++
+     /// Largest delay this endpoint uses before acknowledging an ack-eliciting packet
+     ///
+     /// Advertised as `max_ack_delay` (RFC 9000 section 18.2) and used as the local
+@@ -529,6 +541,7 @@ impl Default for TransportConfig {
+             pad_to_mtu: false,
+             min_initial_datagram_size: MIN_INITIAL_SIZE,
+             scramble_client_initials: false,
++            quiche_packet_numbers: false,
+             ack_frequency_config: None,
+             max_ack_delay: Duration::from_millis(25),
+             active_connection_id_limit: None,
+@@ -575,6 +588,7 @@ impl fmt::Debug for TransportConfig {
+             pad_to_mtu,
+             min_initial_datagram_size,
+             scramble_client_initials,
++            quiche_packet_numbers,
+             ack_frequency_config,
+             max_ack_delay,
+             active_connection_id_limit,
+@@ -616,6 +630,7 @@ impl fmt::Debug for TransportConfig {
+             .field("pad_to_mtu", pad_to_mtu)
+             .field("min_initial_datagram_size", min_initial_datagram_size)
+             .field("scramble_client_initials", scramble_client_initials)
++            .field("quiche_packet_numbers", quiche_packet_numbers)
+             .field("ack_frequency_config", ack_frequency_config)
+             .field("max_ack_delay", max_ack_delay)
+             .field("active_connection_id_limit", active_connection_id_limit)
+diff --git a/src/connection/mod.rs b/src/connection/mod.rs
+index 7c4f2427..8f901465 100644
+--- a/src/connection/mod.rs
++++ b/src/connection/mod.rs
+@@ -52,6 +52,9 @@ pub use datagrams::{Datagrams, SendDatagramError};
+ 
+ mod initial_scramble;
+ 
++mod quiche_numbering;
++use quiche_numbering::QuicheNumbering;
++
+ mod mtud;
+ mod pacing;
+ 
+@@ -182,6 +185,8 @@ pub struct Connection {
+     spaces: [PacketSpace; 3],
+     /// Highest usable packet number space
+     highest_space: SpaceId,
++    /// Set for a client that numbers its packets as QUICHE does
++    quiche_numbering: Option<QuicheNumbering>,
+     /// 1-RTT keys used prior to a key update
+     prev_crypto: Option<PrevCrypto>,
+     /// 1-RTT keys to be used for the next key update
+@@ -338,6 +343,8 @@ impl Connection {
+             spin: false,
+             spaces: [initial_space, PacketSpace::new(now), PacketSpace::new(now)],
+             highest_space: SpaceId::Initial,
++            quiche_numbering: (side.is_client() && config.quiche_packet_numbers)
++                .then(QuicheNumbering::new),
+             prev_crypto: None,
+             next_crypto: None,
+             accepted_0rtt: false,
+@@ -1431,6 +1438,11 @@ impl Connection {
+         self.process_payload(now, self.path.remote, number, packet)
+     }
+ 
++    #[cfg(test)]
++    pub(crate) fn next_packet_number_for_test(&self, space: SpaceId) -> u64 {
++        self.spaces[space].next_packet_number
++    }
++
+     /// Processes `frames` as the payload of a Handshake packet, or an Initial packet when
+     /// `initial` is set
+     #[cfg(test)]
+@@ -1820,6 +1832,9 @@ impl Connection {
+         };
+         self.spaces[space].loss_probes = self.spaces[space].loss_probes.saturating_add(count);
+         self.pto_count = self.pto_count.saturating_add(1);
++        if let Some(numbering) = &mut self.quiche_numbering {
++            numbering.probe_timeout();
++        }
+         self.set_loss_detection_timer(now);
+     }
+ 
+@@ -4102,11 +4117,12 @@ impl Connection {
+     /// latency and packet loss.
+     fn predict_1rtt_overhead(&self, pn: Option<u64>) -> usize {
+         let pn_len = match pn {
+-            Some(pn) => PacketNumber::new(
+-                pn,
+-                self.spaces[SpaceId::Data].largest_acked_packet.unwrap_or(0),
+-            )
+-            .len(),
++            Some(pn) => match &self.quiche_numbering {
++                Some(numbering) => self
++                    .encode_packet_number(SpaceId::Data, pn.max(numbering.next()))
++                    .len(),
++                None => self.encode_packet_number(SpaceId::Data, pn).len(),
++            },
+             // Upper bound
+             None => 4,
+         };
+@@ -4115,6 +4131,27 @@ impl Connection {
+         1 + self.rem_cids.active().len() + pn_len + self.tag_len_1rtt()
+     }
+ 
++    /// The encoding of packet `number` of `space`
++    fn encode_packet_number(&self, space: SpaceId, number: u64) -> PacketNumber {
++        let largest_acked = self.spaces[space].largest_acked_packet;
++        let Some(numbering) = &self.quiche_numbering else {
++            return PacketNumber::new(number, largest_acked.unwrap_or(0));
++        };
++        // `QuicSentPacketManager::GetLeastPacketAwaitedByPeer`
++        let least_awaited = largest_acked.map_or(1, |largest| {
++            self.spaces
++                .iter()
++                .filter_map(|space| space.sent_packets.keys().next().copied())
++                .fold(largest + 1, u64::min)
++        });
++        numbering.encode(
++            number,
++            least_awaited,
++            self.path.congestion.window(),
++            self.path.current_mtu(),
++        )
++    }
++
+     fn tag_len_1rtt(&self) -> usize {
+         let key = match self.spaces[SpaceId::Data].crypto.as_ref() {
+             Some(crypto) => Some(&*crypto.packet.local),
+diff --git a/src/connection/packet_builder.rs b/src/connection/packet_builder.rs
+index 209f1da5..a3fea10c 100644
+--- a/src/connection/packet_builder.rs
++++ b/src/connection/packet_builder.rs
+@@ -7,7 +7,7 @@ use crate::{
+     ConnectionId, Instant, TransportError, TransportErrorCode,
+     connection::ConnectionSide,
+     frame::{self, Close, FrameStruct},
+-    packet::{FIXED_BIT, Header, InitialHeader, LongType, PacketNumber, PartialEncode, SpaceId},
++    packet::{FIXED_BIT, Header, InitialHeader, LongType, PartialEncode, SpaceId},
+ };
+ 
+ pub(super) struct PacketBuilder {
+@@ -82,14 +82,25 @@ impl PacketBuilder {
+         }
+ 
+         let space = &mut conn.spaces[space_id];
+-        let exact_number = match space_id {
+-            SpaceId::Data => conn.packet_number_filter.allocate(&mut conn.rng, space),
+-            _ => space.get_tx_number(),
++        let exact_number = match &mut conn.quiche_numbering {
++            // One sequence for every space, without the random skips that
++            // QUICHE does not make.
++            Some(numbering) => {
++                space.next_packet_number = space.next_packet_number.max(numbering.next());
++                let number = space.get_tx_number();
++                numbering.sent(number);
++                number
++            }
++            None => match space_id {
++                SpaceId::Data => conn.packet_number_filter.allocate(&mut conn.rng, space),
++                _ => space.get_tx_number(),
++            },
+         };
+ 
+         let span = trace_span!("send", space = ?space_id, pn = exact_number).entered();
+ 
+-        let number = PacketNumber::new(exact_number, space.largest_acked_packet.unwrap_or(0));
++        let number = conn.encode_packet_number(space_id, exact_number);
++        let space = &mut conn.spaces[space_id];
+         let header = match space_id {
+             SpaceId::Data if space.crypto.is_some() => Header::Short {
+                 dst_cid,
+@@ -260,6 +271,18 @@ impl PacketBuilder {
+         now: Instant,
+         buffer: &mut Vec<u8>,
+     ) -> (usize, bool) {
++        if let Some(numbering) = &mut conn.quiche_numbering {
++            // QUICHE coalesces until the handshake is confirmed, and limits the
++            // next packet to the room this one left, if a packet fits there.
++            let confirmed = conn.highest_space == SpaceId::Data
++                && conn.spaces[SpaceId::Handshake].crypto.is_none();
++            let used = buffer.len() + self.tag_len - self.datagram_start;
++            let header = self.partial_encode.header_len;
++            let room = usize::from(conn.path.current_mtu()).saturating_sub(used);
++            numbering
++                .set_room((!confirmed && room >= header + self.tag_len + 3).then_some(room as u16));
++        }
++
+         let pad = buffer.len() < self.min_size;
+         if pad {
+             trace!("PADDING * {}", self.min_size - buffer.len());
+diff --git a/src/connection/quiche_numbering.rs b/src/connection/quiche_numbering.rs
+new file mode 100644
+index 00000000..a840d7ce
+--- /dev/null
++++ b/src/connection/quiche_numbering.rs
+@@ -0,0 +1,127 @@
++//! QUICHE's packet numbers for a client.
++//!
++//! Follows QUICHE revision `ac027f3065b8dcdf268386040785a5dc759f79a9`:
++//!
++//! - `FirstSendingPacketNumber` is 1, and `QuicPacketCreator` counts one
++//!   sequence for every encryption level. The number is not randomized.
++//! - `QuicConnection` skips a number when its probe timeout fires.
++//! - `QuicPacketCreator::UpdatePacketNumberLength` encodes the fewest of 1, 2
++//!   or 4 bytes that hold four times the larger of the distance to the least
++//!   packet the peer awaits and the congestion window in packets. A packet of
++//!   the window is `max_packet_length`, which `QuicConnection::WritePacket`
++//!   lowers to the room left in a coalesced datagram
++//!   (`SetSoftMaxPacketLength`). Before the handshake is confirmed, the packet
++//!   after one that left little room therefore has a longer number. Chrome
++//!   159's second Initial packet has 2 bytes for this reason.
++
++use crate::packet::PacketNumber;
++
++/// `kInitialCongestionWindow` packets of `kDefaultTCPMSS` bytes.
++const INITIAL_WINDOW: u64 = 32 * 1460;
++
++pub(super) struct QuicheNumbering {
++    /// Next number of the shared sequence.
++    next: u64,
++    /// Room left after the last packet in its datagram, when QUICHE would
++    /// size the next number by it instead of by a whole datagram.
++    room: Option<u16>,
++}
++
++impl QuicheNumbering {
++    pub(super) fn new() -> Self {
++        Self {
++            next: 1,
++            room: None,
++        }
++    }
++
++    /// Lowest number the next packet of any space may take.
++    pub(super) fn next(&self) -> u64 {
++        self.next
++    }
++
++    pub(super) fn sent(&mut self, number: u64) {
++        self.next = number + 1;
++    }
++
++    /// Records the room a packet left in its datagram, which the next packet's
++    /// number length depends on. `room` is `None` when QUICHE would not limit
++    /// the next packet to it.
++    pub(super) fn set_room(&mut self, room: Option<u16>) {
++        self.room = room;
++    }
++
++    /// A probe timeout fired: one number is left unused, and the length is
++    /// computed again for a whole datagram.
++    pub(super) fn probe_timeout(&mut self) {
++        self.next += 1;
++        self.room = None;
++    }
++
++    pub(super) fn encode(
++        &self,
++        number: u64,
++        least_awaited: u64,
++        window: u64,
++        max_datagram: u16,
++    ) -> PacketNumber {
++        // The first packet takes the creator's initial length of one byte.
++        if number == 1 {
++            return PacketNumber::U8(1);
++        }
++        let packet = u64::from(self.room.unwrap_or(max_datagram)).max(1);
++        let in_flight = window.max(INITIAL_WINDOW) / packet;
++        let span = number
++            .saturating_sub(least_awaited)
++            .max(in_flight)
++            .saturating_mul(4);
++        if span < 1 << 8 {
++            PacketNumber::U8(number as u8)
++        } else if span < 1 << 16 {
++            PacketNumber::U16(number as u16)
++        } else {
++            PacketNumber::U32(number as u32)
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn length(numbering: &QuicheNumbering, number: u64, least_awaited: u64) -> usize {
++        numbering.encode(number, least_awaited, 12_000, 1250).len()
++    }
++
++    #[test]
++    fn a_number_after_a_nearly_full_packet_takes_two_bytes() {
++        let mut numbering = QuicheNumbering::new();
++        assert_eq!(numbering.next(), 1);
++        assert_eq!(length(&numbering, 1, 1), 1);
++        // 46720 / 730 = 64 packets, and 4 * 64 does not fit one byte.
++        numbering.set_room(Some(730));
++        assert_eq!(length(&numbering, 2, 1), 2);
++        numbering.set_room(Some(731));
++        assert_eq!(length(&numbering, 2, 1), 1);
++        numbering.set_room(None);
++        assert_eq!(length(&numbering, 2, 1), 1);
++    }
++
++    #[test]
++    fn the_distance_to_the_awaited_packet_lengthens_a_number() {
++        let numbering = QuicheNumbering::new();
++        assert_eq!(length(&numbering, 64, 1), 1);
++        assert_eq!(length(&numbering, 65, 1), 2);
++        assert_eq!(length(&numbering, 16_385, 1), 4);
++    }
++
++    #[test]
++    fn a_probe_timeout_skips_one_number() {
++        let mut numbering = QuicheNumbering::new();
++        numbering.sent(2);
++        numbering.set_room(Some(100));
++        numbering.probe_timeout();
++        assert_eq!(numbering.next(), 4);
++        assert_eq!(length(&numbering, 4, 1), 1);
++    }
++}
+diff --git a/src/tests/transport_limits.rs b/src/tests/transport_limits.rs
+index 8703be19..23d7cd93 100644
+--- a/src/tests/transport_limits.rs
++++ b/src/tests/transport_limits.rs
+@@ -1,8 +1,13 @@
+ use std::sync::{Arc, Mutex};
+ 
+-use bytes::Buf;
++use bytes::{Buf, BytesMut};
+ 
+-use crate::{cid_queue::CidQueue, coding::BufExt};
++use crate::{
++    FixedLengthConnectionIdParser,
++    cid_queue::CidQueue,
++    coding::BufExt,
++    packet::{PartialDecode, SpaceId},
++};
+ 
+ use super::*;
+ 
+@@ -415,3 +420,73 @@ fn a_scrambled_client_hello_across_two_datagrams_completes_the_handshake() {
+     );
+     assert_matches!(pair.client_conn_mut(client).poll(), Some(Event::Connected));
+ }
++
++#[test]
++fn quiche_packet_numbers_start_at_one_and_cover_every_space() {
++    let _guard = subscribe();
++    // Enough ALPN names that the ClientHello needs a second Initial packet.
++    let protocols = (0..12)
++        .map(|index| vec![b'a' + index; 120])
++        .collect::<Vec<_>>();
++    let server_crypto = Arc::new(server_crypto_with_alpn(protocols.clone()));
++    let server = ServerConfig::with_crypto(server_crypto.clone());
++    let mut transport = TransportConfig::default();
++    transport.initial_mtu(1250);
++    transport.min_initial_datagram_size(1250).unwrap();
++    transport
++        .scramble_client_initials(true)
++        .quiche_packet_numbers(true);
++    let mut config = ClientConfig::new(Arc::new(client_crypto_with_alpn(protocols)));
++    config.transport_config(Arc::new(transport));
++    let mut pair = Pair::new(Default::default(), server);
++    let client = pair.begin_connect(config);
++    let now = pair.time;
++    pair.client.drive_outgoing(now);
++
++    let first_flight = pair
++        .client
++        .outbound
++        .iter()
++        .map(|(_, datagram)| {
++            let (packet, _) = PartialDecode::new(
++                BytesMut::from(&datagram[..]),
++                &FixedLengthConnectionIdParser::new(8),
++                &[1],
++                false,
++            )
++            .unwrap();
++            let keys =
++                crypto::ServerConfig::initial_keys(&*server_crypto, 1, packet.dst_cid()).unwrap();
++            let packet = packet.finish(Some(&*keys.header.remote)).unwrap();
++            let number = packet.header.number().unwrap();
++            (number.expand(1), number.len())
++        })
++        .collect::<Vec<_>>();
++    assert_eq!(first_flight, [(1, 1), (2, 2)]);
++
++    pair.drive();
++    let server = pair.server.assert_accept();
++    let stream = pair.client_streams(client).open(Dir::Uni).unwrap();
++    pair.client_send(client, stream).write(b"hello").unwrap();
++    pair.drive();
++    assert!(
++        pair.server_conn_mut(server)
++            .streams()
++            .accept(Dir::Uni)
++            .is_some()
++    );
++    let conn = pair.client_conn_mut(client);
++    // The Initial and Handshake packets took the numbers before it.
++    assert!(conn.next_packet_number_for_test(SpaceId::Data) > 5);
++}
++
++#[test]
++fn packet_numbers_start_at_zero_by_default() {
++    let _guard = subscribe();
++    let mut pair = Pair::default();
++    pair.begin_connect(client_config());
++    let now = pair.time;
++    pair.client.drive_outgoing(now);
++    let client = pair.client.connections.values_mut().next().unwrap();
++    assert_eq!(client.next_packet_number_for_test(SpaceId::Initial), 1);
++}

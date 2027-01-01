@@ -33,7 +33,11 @@ pub(super) fn parse(v: &Value) -> Result<QuicTransportSettings> {
             "parameter_order",
             "early_data",
         ],
-        &["initial_udp_payload_size", "scramble_initials"],
+        &[
+            "initial_udp_payload_size",
+            "scramble_initials",
+            "quiche_packet_numbers",
+        ],
         "http3.quic_transport",
     )?;
     let settings = QuicTransportSettings {
@@ -120,6 +124,14 @@ pub(super) fn parse(v: &Value) -> Result<QuicTransportSettings> {
                 "http3.quic_transport.scramble_initials",
             )?
             .map(|v| v.boolean("http3.quic_transport.scramble_initials"))
+            .transpose()?
+            .unwrap_or(false),
+        quiche_packet_numbers: v
+            .optional_member(
+                "quiche_packet_numbers",
+                "http3.quic_transport.quiche_packet_numbers",
+            )?
+            .map(|v| v.boolean("http3.quic_transport.quiche_packet_numbers"))
             .transpose()?
             .unwrap_or(false),
         initial_destination_connection_id: v

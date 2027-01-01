@@ -81,6 +81,7 @@ pub(super) fn encode(
         initial_path_mtu,
         initial_udp_payload_size,
         scramble_initials,
+        quiche_packet_numbers,
         initial_destination_connection_id,
         wire_parameters,
         parameter_order,
@@ -121,6 +122,9 @@ pub(super) fn encode(
     }
     if *scramble_initials {
         e.u8(2)?;
+    }
+    if *quiche_packet_numbers {
+        e.u8(3)?;
     }
     Ok(())
 }
