@@ -15,7 +15,12 @@ and `phantom-quic-client-hello-v1` fixtures; `--split` writes them out.
 
 Version 1 gained the `quic_connection_<i>_initial_datagram_*` lines without a
 new format number: no snapshot had been retained without them, and a snapshot
-that lacks them is still read, by `--split` and by `snapshot_compare`.
+that lacks them is still read, by `--split` and by `snapshot_compare`. It
+gained the `quic_connection_<i>_control_frame_*` and
+`quic_connection_<i>_stream_event_*` lines the same way; retained snapshots
+without them are still read. So did `quic_connection_<i>_initial_frames_*`,
+which list the frames of the Initial packet that leads each first-flight
+datagram, in wire order.
 """
 
 from __future__ import annotations
@@ -85,7 +90,14 @@ from .http2_session import (
     server_context,
     validate_duration,
 )
-from .http3_wire import capture_request_snapshot, first_frame, unidirectional_stream
+from .http3_wire import (
+    CONTROL_STREAM,
+    capture_request_snapshot,
+    first_frame,
+    pull_varint,
+    unidirectional_stream,
+)
+from .quic_crypto import validate_protected_packet
 from .quic_resumption import QUIC_TRANSPORT_PARAMETERS, parse_client_hello
 
 # The Initial datagram lines were added within version 1; see the module
@@ -102,6 +114,9 @@ MAX_REQUEST_HEAD = 64 * 1024
 MAX_REQUESTS = 32
 MAX_STREAM_CAPTURE = 1024 * 1024
 MAX_INITIAL_DATAGRAMS = 8
+MAX_CONTROL_FRAMES = 32
+MAX_CONTROL_FRAME_PAYLOAD = 256
+MAX_STREAM_EVENTS = 64
 # Initial packet type bits by QUIC version: v1 (RFC 9000) and v2 (RFC 9369).
 INITIAL_PACKET_TYPES = {0x0000_0001: 0, 0x6B33_43CF: 1}
 MAX_PORT_ATTEMPTS = 64
@@ -148,10 +163,41 @@ def page(script: str) -> bytes:
     ).encode()
 
 
-def fetch_then(token: str, destination: str) -> bytes:
+def fetch_then(token: str, destination: str, *, before: str = "") -> bytes:
     return page(
-        f'const r = await fetch("/fetch?run={token}", {{cache: "no-store"}});'
+        f'{before}const r = await fetch("/fetch?run={token}", {{cache: "no-store"}});'
         f'await r.text(); location.replace("{destination}");'
+    )
+
+
+# The loads `--priority-probe` adds to the HTTP/3 `/next` page, one at a time
+# in this order. Each asks for `/probe?run=<token>&p=<name>`.
+PRIORITY_PROBES = ("high", "low", "image", "script", "style")
+
+
+def priority_probe_script(token: str) -> str:
+    """Request each PRIORITY_PROBES load and wait for it to settle."""
+
+    def target(name: str) -> str:
+        return f"/probe?run={token}&p={name}"
+
+    def element(tag: str, attribute: str, name: str, setup: str = "") -> str:
+        return (
+            "await new Promise((done) => {"
+            f'const e = document.createElement("{tag}");{setup}'
+            "e.onload = e.onerror = done;"
+            f'e.{attribute} = "{target(name)}";document.head.appendChild(e);'
+            "});"
+        )
+
+    return (
+        f'await (await fetch("{target("high")}", '
+        '{cache: "no-store", priority: "high"})).text();'
+        f'await (await fetch("{target("low")}", '
+        '{cache: "no-store", priority: "low"})).text();'
+        + element("img", "src", "image")
+        + element("script", "src", "script")
+        + element("link", "href", "style", 'e.rel = "stylesheet";')
     )
 
 
@@ -190,6 +236,12 @@ class QuicRecord:
     accepted: float
     streams: dict[int, bytearray] = field(default_factory=dict)
     received: int = 0
+    # The client datagrams seen so far, and for the first MAX_STREAM_EVENTS
+    # deliveries of stream data: the datagram that completed the delivery,
+    # the stream, and the byte count. Deliveries keep the order of the STREAM
+    # frames in a datagram, so they show which stream the client wrote first.
+    datagrams: int = 0
+    stream_events: list[tuple[int, int, int]] = field(default_factory=list)
     alpn: str | None = None
     quic_version: int | None = None
     client_hello: bytes | None = None
@@ -213,6 +265,9 @@ class InitialDatagram:
     version: int
     destination_cid_length: int
     source_cid_length: int
+    # The Initial packet's frames in wire order, when the keys of the
+    # connection's first Destination Connection ID open it.
+    frames: str | None = field(default=None, compare=False)
 
 
 def initial_datagram(data: bytes) -> InitialDatagram | None:
@@ -231,6 +286,109 @@ def initial_datagram(data: bytes) -> InitialDatagram | None:
     if len(data) < 7 + destination:
         return None
     return InitialDatagram(len(data), version, destination, data[6 + destination])
+
+
+def control_frame_lines(prefix: str, streams: dict[int, bytearray]) -> list[str]:
+    """List the complete frames the client wrote on its HTTP/3 control stream.
+
+    The run's whole control stream is read, so a frame that follows SETTINGS,
+    such as a reserved frame or an RFC 9218 PRIORITY_UPDATE, is recorded with
+    the request it accompanies. At most MAX_CONTROL_FRAMES frames are listed,
+    each with at most MAX_CONTROL_FRAME_PAYLOAD payload bytes.
+    """
+    data = unidirectional_stream(streams, CONTROL_STREAM)
+    field = pull_varint(data, 0)
+    frames = []
+    offset = field[1] if field else len(data)
+    while len(frames) < MAX_CONTROL_FRAMES:
+        kind = pull_varint(data, offset)
+        if kind is None:
+            break
+        length = pull_varint(data, offset + kind[1])
+        if length is None:
+            break
+        start = offset + kind[1] + length[1]
+        if start + length[0] > len(data):
+            break
+        payload = data[start : start + length[0]]
+        frames.append(
+            f"type:0x{kind[0]:x},length:{length[0]},"
+            f"payload_hex:{payload[:MAX_CONTROL_FRAME_PAYLOAD].hex() or 'none'}"
+        )
+        offset = start + length[0]
+    return [
+        f"{prefix}_control_frame_count={len(frames)}",
+        *(
+            f"{prefix}_control_frame_{number}={frame}"
+            for number, frame in enumerate(frames)
+        ),
+    ]
+
+
+def initial_frames(data: bytes, original_cid: bytes) -> str | None:
+    """List the frames of the Initial packet that leads a client datagram.
+
+    The keys come from the Destination Connection ID of the connection's first
+    Initial (RFC 9001 section 5.2), so a datagram sent after the server chose
+    another one still opens. Returns None for a packet they do not open or a
+    frame this reader does not know.
+    """
+    from aioquic.quic.crypto import CryptoError, CryptoPair
+
+    header = initial_datagram(data)
+    if header is None:
+        return None
+    offset = 7 + header.destination_cid_length + header.source_cid_length
+    token = pull_varint(data, offset)
+    if token is None:
+        return None
+    offset += token[1] + token[0]
+    length = pull_varint(data, offset)
+    if length is None:
+        return None
+    offset += length[1]
+    packet = data[: offset + length[0]]
+    try:
+        validate_protected_packet(packet, offset)
+        keys = CryptoPair()
+        keys.setup_initial(cid=original_cid, is_client=False, version=header.version)
+        payload = keys.decrypt_packet(packet, offset, 0)[1]
+    except (CryptoError, ValueError):
+        return None
+    return frame_list(payload)
+
+
+def frame_list(payload: bytes) -> str | None:
+    """Name each frame of an Initial payload, merging adjacent PADDING bytes."""
+    frames = []
+    offset = padding = 0
+    while offset < len(payload):
+        kind = payload[offset]
+        offset += 1
+        if kind == 0x00:
+            padding += 1
+            continue
+        if padding:
+            frames.append(f"padding:{padding}")
+            padding = 0
+        if kind == 0x01:
+            frames.append("ping")
+        elif kind == 0x06:
+            start = pull_varint(payload, offset)
+            if start is None:
+                return None
+            offset += start[1]
+            size = pull_varint(payload, offset)
+            if size is None:
+                return None
+            offset += size[1] + size[0]
+            frames.append(f"crypto:{start[0]}:{size[0]}")
+        else:
+            # ACK and CONNECTION_CLOSE do not occur before the server answers.
+            return None
+    if padding:
+        frames.append(f"padding:{padding}")
+    return ",".join(frames)
 
 
 def initial_datagram_line(datagram: InitialDatagram) -> str:
@@ -254,6 +412,8 @@ class SnapshotRun:
     plain_port: int
     observation_seconds: float
     clock: Callable[[], float] = time.perf_counter
+    # Whether the HTTP/3 `/next` page also makes the PRIORITY_PROBES loads.
+    priority_probe: bool = False
     started: float = field(init=False)
     connections: list[ConnectionRecord] = field(default_factory=list)
     quic_connections: list[QuicRecord] = field(default_factory=list)
@@ -311,6 +471,7 @@ class SnapshotRun:
             "/next": "next",
             "/plain": "plain",
             "/done": "done",
+            **({"/probe": "probe"} if self.priority_probe else {}),
         }.get(parts.path, "other")
 
     def record(self, protocol: str, request: RequestRecord) -> None:
@@ -343,11 +504,14 @@ class SnapshotRun:
                 destination = f"/next?run={self.token}"
             else:
                 destination = f"http://{HOST}:{self.plain_port}/plain?run={self.token}"
-            return 200, fetch_then(self.token, destination), extra
+            before = ""
+            if self.priority_probe and listener == "quic":
+                before = priority_probe_script(self.token)
+            return 200, fetch_then(self.token, destination, before=before), extra
         if kind == "plain":
             script = f'await fetch("/done?run={self.token}", {{cache: "no-store"}});'
             return 200, page(script), extra
-        if kind in {"fetch", "done"}:
+        if kind in {"fetch", "done", "probe"}:
             return 200, b"ok", extra
         return 404, b"", extra
 
@@ -872,6 +1036,7 @@ def quic_protocol(run: SnapshotRun, owner):
             super().__init__(*args, **kwargs)
             self.owner = owner
             self.observed_closed = False
+            self.original_cid: bytes | None = None
             owner.protocols.append(self)
             self.record = QuicRecord(run.now())
             self.index = len(run.quic_connections)
@@ -886,10 +1051,18 @@ def quic_protocol(run: SnapshotRun, owner):
 
         def datagram_received(self, data, addr) -> None:
             try:
+                self.record.datagrams += 1
                 if len(self.record.initial_datagrams) < MAX_INITIAL_DATAGRAMS:
                     datagram = initial_datagram(bytes(data))
                     if datagram is not None:
-                        self.record.initial_datagrams.append(datagram)
+                        if self.original_cid is None:
+                            self.original_cid = bytes(
+                                data[6 : 6 + datagram.destination_cid_length]
+                            )
+                        frames = initial_frames(bytes(data), self.original_cid)
+                        self.record.initial_datagrams.append(
+                            replace(datagram, frames=frames)
+                        )
                 super().datagram_received(data, addr)
             except BaseException as error:
                 self.failed(error)
@@ -949,6 +1122,10 @@ def quic_protocol(run: SnapshotRun, owner):
                 run.retain(len(event.data))
                 stream = record.streams.setdefault(event.stream_id, bytearray())
                 stream.extend(event.data)
+                if len(record.stream_events) < MAX_STREAM_EVENTS:
+                    record.stream_events.append(
+                        (record.datagrams, event.stream_id, len(event.data))
+                    )
             if self.http is None:
                 return
             for http_event in self.http.handle_event(event):
@@ -1202,6 +1379,7 @@ async def serving(
     observation: float,
     *,
     secure_port: int | None = None,
+    priority_probe: bool = False,
 ):
     """Serve one run: TLS and QUIC on one port number, plaintext on another."""
     from aioquic.h3.connection import H3_ALPN
@@ -1223,7 +1401,11 @@ async def serving(
         plain.listen(64)
         plain.setblocking(False)
         run = SnapshotRun(
-            token, tcp.getsockname()[1], plain.getsockname()[1], observation
+            token,
+            tcp.getsockname()[1],
+            plain.getsockname()[1],
+            observation,
+            priority_probe=priority_probe,
         )
         listeners = TcpListeners(run, certificate)
         # Keep every datagram within 1200 bytes: no path MTU discovery.
@@ -1656,6 +1838,27 @@ def render_snapshot(run: SnapshotRun, capture: CaptureMetadata) -> str:
                 f"quic_connection_{index}_initial_datagram_{number}="
                 + initial_datagram_line(datagram)
             )
+        lines.extend(
+            f"quic_connection_{index}_initial_frames_{number}={datagram.frames}"
+            for number, datagram in enumerate(record.initial_datagrams)
+            if datagram.frames is not None
+        )
+        lines.append(
+            f"quic_connection_{index}_stream_event_count={len(record.stream_events)}"
+        )
+        lines.extend(
+            f"quic_connection_{index}_stream_event_{number}="
+            f"datagram:{datagram},stream:{stream},length:{length}"
+            for number, (datagram, stream, length) in enumerate(record.stream_events)
+        )
+        lines.extend(
+            evidence(
+                f"quic_connection_{index}_control_frames",
+                lambda i=index, r=record: control_frame_lines(
+                    f"quic_connection_{i}", r.streams
+                ),
+            )
+        )
     analyses: dict = {}
     lines.append(f"request_count={len(run.requests)}")
     for index, request in enumerate(run.requests):
@@ -1787,6 +1990,7 @@ async def capture_run(args: argparse.Namespace, certificate: Certificate) -> str
         token,
         args.observation,
         secure_port=getattr(args, "secure_port", None),
+        priority_probe=getattr(args, "priority_probe", False),
     ) as run:
         plan = launch_plan(
             args.browser,
@@ -1891,6 +2095,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--disable-field-trial-config",
         action="store_true",
         help="disable Chrome's compiled-in testing field trials",
+    )
+    parser.add_argument(
+        "--priority-probe",
+        action="store_true",
+        help="also fetch with high and low priority and load an image, a "
+        "script and a stylesheet from the HTTP/3 /next page, as kind `probe`",
     )
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument(

@@ -1,6 +1,6 @@
 [package]
 name = "phantom-h3"
-version = "0.0.9-phantom.1"
+version = "0.0.9-phantom.3"
 rust-version = "1.88"
 authors = [
     "Sean McArthur <sean@seanmonstar.com>",

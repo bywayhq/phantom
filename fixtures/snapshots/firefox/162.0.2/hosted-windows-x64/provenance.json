@@ -1,0 +1,19 @@
+{
+  "source_sha": "50fc69b7433403753590b30c722e6a1a51155f20",
+  "run_id": "53034326092",
+  "run_attempt": "1",
+  "image_os": "win25-vs2026",
+  "image_version": "20261213.340.1",
+  "operating_system": "Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 x64",
+  "browser_build": "162.0.2",
+  "browser_build_id": "20261218144139",
+  "browser_source_stamp": "b9752a64d66f3a56ba7c6ae2811da23650f41a50",
+  "browser_executable": "D:\\a\\_temp\\fb\\core\\firefox.exe",
+  "browser_sha256": "7ed19f3f8f3a35b52e849b16db172f15a2bae0b858cff7511db2143b0bf3122e",
+  "browser_library": "xul.dll",
+  "browser_library_sha256": "94c816c39078945e0f93bb82dfb9c861f929cd6f1a2709fb6bf0533c3a1f73b2",
+  "version_source": "pinned",
+  "package_url": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/win64/en-US/Firefox%20Setup%20162.0.2.exe",
+  "package_sha256": "5c5920bc40f1bc130adfefa1a97ccf39153f9fac7ebcacbb40788f605a7d7b93",
+  "package_sha256_source": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/SHA256SUMS"
+}

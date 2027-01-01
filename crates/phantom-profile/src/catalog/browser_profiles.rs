@@ -407,6 +407,42 @@ pub(crate) mod firefox {
             ))
     }
 
+    /// Returns Firefox 162 settings for Android, without a request template.
+    ///
+    /// Catalog: [`firefox-162-android`](crate::catalog::profile).
+    #[must_use]
+    pub fn v162_android() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::FIREFOXANDROID162
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "firefox/162.0.2/android-17-emulator/r1",
+            ))
+    }
+
+    /// Returns Firefox 162 settings for Linux, without a request template.
+    ///
+    /// Catalog: [`firefox-162-linux`](crate::catalog::profile).
+    #[must_use]
+    pub fn v162_linux() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::FIREFOXLINUX162
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "firefox/162.0.2/ubuntu-24.04.5/r1",
+            ))
+    }
+
+    /// Returns Firefox 162 settings for macOS, without a request template.
+    ///
+    /// Catalog: [`firefox-162-macos`](crate::catalog::profile).
+    #[must_use]
+    pub fn v162_macos() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::FIREFOXMACOS162
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "firefox/162.0.2/macos-15.5-arm64/r1",
+            ))
+    }
+
     /// Returns Firefox 157 settings for Windows, without a request template.
     ///
     /// Catalog: [`firefox-157-windows-r3`](crate::catalog::profile).
@@ -428,6 +464,18 @@ pub(crate) mod firefox {
             .instantiate()
             .with_request_context_profile(crate::catalog::ProfileId(
                 "firefox/157.0/windows-11-26200/r2",
+            ))
+    }
+
+    /// Returns Firefox 162 settings for Windows, without a request template.
+    ///
+    /// Catalog: [`firefox-162-windows`](crate::catalog::profile).
+    #[must_use]
+    pub fn v162_windows() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::FIREFOXWINDOWS162
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "firefox/162.0.2/windows-server-2025-26100/r1",
             ))
     }
 }
@@ -503,6 +551,21 @@ pub(crate) mod opera {
             .instantiate()
             .with_request_context_profile(crate::catalog::ProfileId(
                 "opera/142.0.6098.63/windows-server-2025-26100/r1",
+            ))
+    }
+}
+
+#[rustfmt::skip]
+pub(crate) mod okhttp {
+    /// Returns OkHttp 5 settings for Android, without a request template.
+    ///
+    /// Catalog: [`okhttp-5-android`](crate::catalog::profile).
+    #[must_use]
+    pub fn v5_android() -> crate::ClientProfile {
+        crate::catalog::connection_profile_definitions::OKHTTPANDROID5
+            .instantiate()
+            .with_request_context_profile(crate::catalog::ProfileId(
+                "okhttp/5.5.1/android-17-emulator/r1",
             ))
     }
 }

@@ -1,0 +1,9 @@
+{
+  "format": "phantom-probe-baseline-v1",
+  "browser": "firefox",
+  "browser_build": "162.0.2",
+  "platform": "macos-arm64",
+  "snapshots": [
+    "../../../fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt"
+  ]
+}

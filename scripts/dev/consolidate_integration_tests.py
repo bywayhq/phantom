@@ -185,6 +185,7 @@ GROUPS: dict[str, dict[str, tuple[str, list[str]]]] = {
                 "client_hints_components",
                 "compositions",
                 "constructors",
+                "firefox162",
                 "cookie_components",
                 "dns_components",
                 "historical",

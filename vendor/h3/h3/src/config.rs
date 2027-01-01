@@ -45,6 +45,23 @@ pub enum QpackHuffman {
     Always,
 }
 
+/// How the reserved frame that follows SETTINGS on the control stream is
+/// drawn.
+///
+/// Both types have the reserved form `0x1f * N + 0x21` (RFC 9114, section
+/// 7.2.8) and a random payload.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum ReservedFrameShape {
+    /// `N` is the upper 57 bits of a random 64-bit value and the payload has
+    /// zero to seven bytes, as neqo draws it.
+    #[default]
+    Neqo,
+    /// `N` is a random 32-bit value and the payload has `N % 4` bytes, as
+    /// QUICHE draws it.
+    Quiche,
+}
+
 /// Configures the HTTP/3 connection
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
@@ -71,6 +88,9 @@ pub struct Config {
     /// Follow the local SETTINGS frame with one reserved frame on the
     /// control stream.
     pub(crate) reserved_frame_after_settings: bool,
+
+    /// How the control stream's reserved frame is drawn.
+    pub(crate) reserved_frame_shape: ReservedFrameShape,
 
     /// Which request fields the stateful QPACK encoder inserts.
     pub(crate) qpack_insert_policy: QpackInsertPolicy,
@@ -177,6 +197,7 @@ impl TryFrom<Config> for frame::Settings {
             qpack_decoder_stream_first: _,
             defer_qpack_encoder_stream: _,
             reserved_frame_after_settings: _,
+            reserved_frame_shape: _,
             qpack_insert_policy: _,
             qpack_huffman: _,
             #[cfg(test)]
@@ -301,6 +322,7 @@ impl Default for Config {
             qpack_decoder_stream_first: false,
             defer_qpack_encoder_stream: false,
             reserved_frame_after_settings: false,
+            reserved_frame_shape: ReservedFrameShape::Neqo,
             qpack_insert_policy: QpackInsertPolicy::EveryField,
             qpack_huffman: QpackHuffman::WhenShorter,
             #[cfg(test)]

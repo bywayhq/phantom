@@ -1,9 +1,9 @@
 //! Public HTTP/3 profile construction checks.
 
 use phantom_profile::{
-    Http3AltUsed, Http3AltUsedPort, Http3CookieCrumbs, Http3PseudoHeader, Http3QpackDecoderStream,
-    Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder, Http3RequestSettings,
-    Http3Setting, Http3SettingOrder, Http3Settings,
+    Http3AltUsed, Http3AltUsedPort, Http3CookieCrumbs, Http3PriorityUpdate, Http3PseudoHeader,
+    Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding, Http3QpackStreamOrder,
+    Http3RequestSettings, Http3Setting, Http3SettingOrder, Http3Settings,
 };
 
 #[test]
@@ -23,7 +23,7 @@ fn downstream_code_can_build_and_customize_an_http3_profile() {
         qpack_decoder_stream: Http3QpackDecoderStream::OnFeedback,
         qpack_encoder_stream: Http3QpackEncoderStream::OnFirstInstruction,
         qpack_stream_order: Http3QpackStreamOrder::DecoderFirst,
-        reserved_frame_after_settings: false,
+        reserved_frame_after_settings: phantom_profile::Http3ReservedFrame::Omit,
     };
     let mut request = Http3RequestSettings {
         pseudo_header_order: vec![
@@ -36,6 +36,7 @@ fn downstream_code_can_build_and_customize_an_http3_profile() {
         cookie_crumbs: Http3CookieCrumbs::Whole,
         alt_used: Http3AltUsed::Omit,
         alt_used_port: Http3AltUsedPort::Explicit,
+        priority_update: Http3PriorityUpdate::Omit,
     };
 
     assert!(settings.validate().is_ok());

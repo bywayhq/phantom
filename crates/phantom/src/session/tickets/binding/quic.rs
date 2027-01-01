@@ -79,6 +79,7 @@ pub(super) fn encode(
         min_ack_delay_us,
         reset_stream_at,
         initial_path_mtu,
+        initial_udp_payload_size,
         initial_destination_connection_id,
         wire_parameters,
         parameter_order,
@@ -110,7 +111,14 @@ pub(super) fn encode(
         quic_var_int_width(e, length_width)
     })?;
     quic_transport_parameter_order(e, parameter_order)?;
-    e.bool(*early_data)
+    e.bool(*early_data)?;
+    // Nothing is written without the size, so tickets stored before this
+    // setting existed keep their binding.
+    if let Some(size) = initial_udp_payload_size {
+        e.u8(1)?;
+        e.u16(*size)?;
+    }
+    Ok(())
 }
 
 fn encode_cid(e: &mut Encoder, value: &QuicConnectionIdLength) -> Result<(), PreparationError> {

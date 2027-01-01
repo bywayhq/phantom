@@ -510,8 +510,10 @@ fn masked_random_destination_ids_favor_the_minimum_length() -> Result<(), Box<dy
         .initial_destination_connection_id()
         .ok_or("a fixed length is a policy")?;
     assert_eq!(provider().len(), 12);
+    let mut settings = chrome::v154_quic();
+    settings.initial_destination_connection_id = None;
     assert!(
-        TransportParameterProfile::new(chrome::v154_quic())?
+        TransportParameterProfile::new(settings)?
             .initial_destination_connection_id()
             .is_none()
     );

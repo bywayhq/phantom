@@ -20,6 +20,7 @@ pub(super) enum TlsComponent {
     Firefox156AndroidTcp,
     Firefox157Quic,
     Firefox157TcpTlsHttpsRecords,
+    Okhttp5AndroidTcp,
     Opera102AndroidTcp,
     Opera136Quic,
     Opera136Tcp,
@@ -46,6 +47,7 @@ impl TlsComponent {
             Self::Firefox156AndroidTcp => crate::tls::components::firefox_156_android_tcp_tls(),
             Self::Firefox157Quic => crate::tls::components::firefox_157_quic_tls(),
             Self::Firefox157TcpTlsHttpsRecords => crate::tls::components::firefox_157_tcp_tls_https_records(),
+            Self::Okhttp5AndroidTcp => crate::tls::components::okhttp_5_android_tcp_tls(),
             Self::Opera102AndroidTcp => crate::tls::components::opera_102_android_tcp_tls(),
             Self::Opera136Quic => crate::tls::components::opera_136_quic_tls(),
             Self::Opera136Tcp => crate::tls::components::opera_136_tcp_tls(),
@@ -61,6 +63,8 @@ pub(super) enum TcpComponent {
     Chromium154Macos,
     Chromium154,
     Firefox156Android,
+    Firefox157Linux,
+    Firefox157Macos,
     Firefox157,
     Firefox157WindowsR3,
 }
@@ -73,6 +77,8 @@ impl TcpComponent {
             Self::Chromium154Macos => super::tcp_components::chromium_154_macos_tcp(),
             Self::Chromium154 => super::tcp_components::chromium_154_tcp(),
             Self::Firefox156Android => super::tcp_components::firefox_156_android_tcp(),
+            Self::Firefox157Linux => super::tcp_components::firefox_157_linux_tcp(),
+            Self::Firefox157Macos => super::tcp_components::firefox_157_macos_tcp(),
             Self::Firefox157 => super::tcp_components::firefox_157_tcp(),
             Self::Firefox157WindowsR3 => super::tcp_components::firefox_157_windows_r3_tcp(),
         }
@@ -134,6 +140,7 @@ pub(super) enum Http2Component {
     Chrome155Linux,
     Chromium154,
     Firefox157,
+    Okhttp5Android,
     Safari2601,
     SafariIos26,
 }
@@ -145,6 +152,7 @@ impl Http2Component {
             Self::Chrome155Linux => super::http2_components::chrome_155_linux_http2(),
             Self::Chromium154 => super::http2_components::chromium_154_http2(),
             Self::Firefox157 => super::http2_components::firefox_157_http2(),
+            Self::Okhttp5Android => super::http2_components::okhttp_5_android_http2(),
             Self::Safari2601 => super::http2_components::safari_2601_http2(),
             Self::SafariIos26 => super::http2_components::safari_ios26_http2(),
         }
@@ -190,6 +198,7 @@ impl Http3Component {
 pub(super) enum Http3RequestComponent {
     Chromium154,
     Firefox157,
+    Firefox162,
 }
 
 #[rustfmt::skip]
@@ -198,6 +207,7 @@ impl Http3RequestComponent {
         match self {
             Self::Chromium154 => super::http3_components::chromium_154_http3_request(),
             Self::Firefox157 => super::http3_components::firefox_157_http3_request(),
+            Self::Firefox162 => super::http3_components::firefox_162_http3_request(),
         }
     }
 }
@@ -1052,6 +1062,96 @@ pub(super) static FIREFOXWINDOWS157: ConnectionProfileDefinition = ConnectionPro
     websocket: Some(WebSocketComponent::Firefox157),
     proxy_connect: Some(ProxyConnectComponent::Firefox157),
     cookie_placement: Some(CookieComponent::Firefox157),
+};
+
+#[rustfmt::skip]
+pub(super) static FIREFOXANDROID162: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Firefox156AndroidTcp,
+    tcp: Some(TcpComponent::Firefox156Android),
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: None,
+    http3: None,
+    client_hints: None,
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
+};
+
+#[rustfmt::skip]
+pub(super) static FIREFOXMACOS162: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Firefox157TcpTlsHttpsRecords,
+    tcp: Some(TcpComponent::Firefox157Macos),
+    udp: None,
+    dns_cache: None,
+    http1: Some(Http1Component::Firefox157),
+    http2: Some(Http2Component::Firefox157),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Firefox157Quic,
+        quic_transport: QuicComponent::Firefox157,
+        http3: Http3Component::Firefox157,
+        request: Http3RequestComponent::Firefox162,
+    }),
+    client_hints: None,
+    websocket: Some(WebSocketComponent::Firefox157),
+    proxy_connect: Some(ProxyConnectComponent::Firefox157),
+    cookie_placement: Some(CookieComponent::Firefox157),
+};
+
+#[rustfmt::skip]
+pub(super) static FIREFOXLINUX162: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Firefox157TcpTlsHttpsRecords,
+    tcp: Some(TcpComponent::Firefox157Linux),
+    udp: None,
+    dns_cache: None,
+    http1: Some(Http1Component::Firefox157),
+    http2: Some(Http2Component::Firefox157),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Firefox157Quic,
+        quic_transport: QuicComponent::Firefox157,
+        http3: Http3Component::Firefox157,
+        request: Http3RequestComponent::Firefox162,
+    }),
+    client_hints: None,
+    websocket: Some(WebSocketComponent::Firefox157),
+    proxy_connect: Some(ProxyConnectComponent::Firefox157),
+    cookie_placement: Some(CookieComponent::Firefox157),
+};
+
+#[rustfmt::skip]
+pub(super) static FIREFOXWINDOWS162: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Firefox157TcpTlsHttpsRecords,
+    tcp: Some(TcpComponent::Firefox157WindowsR3),
+    udp: None,
+    dns_cache: Some(DnsComponent::Firefox157),
+    http1: Some(Http1Component::Firefox157),
+    http2: Some(Http2Component::Firefox157),
+    http3: Some(Http3Definition {
+        tls: TlsComponent::Firefox157Quic,
+        quic_transport: QuicComponent::Firefox157,
+        http3: Http3Component::Firefox157,
+        request: Http3RequestComponent::Firefox162,
+    }),
+    client_hints: None,
+    websocket: Some(WebSocketComponent::Firefox157),
+    proxy_connect: Some(ProxyConnectComponent::Firefox157),
+    cookie_placement: Some(CookieComponent::Firefox157),
+};
+
+#[rustfmt::skip]
+pub(super) static OKHTTPANDROID5: ConnectionProfileDefinition = ConnectionProfileDefinition {
+    tls: TlsComponent::Okhttp5AndroidTcp,
+    tcp: None,
+    udp: None,
+    dns_cache: None,
+    http1: None,
+    http2: Some(Http2Component::Okhttp5Android),
+    http3: None,
+    client_hints: None,
+    websocket: None,
+    proxy_connect: None,
+    cookie_placement: None,
 };
 
 #[rustfmt::skip]

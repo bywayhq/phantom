@@ -44,7 +44,16 @@ class Http3ComponentTests(unittest.TestCase):
         self.assertIn("alt_used: crate::Http3AltUsed::ValidatedMapping", expected)
         self.assertIn("alt_used_port: crate::Http3AltUsedPort::Explicit", expected)
         self.assertIn("alt_used_port: crate::Http3AltUsedPort::OmitDefault", expected)
-        self.assertIn("reserved_frame_after_settings: true", expected)
+        self.assertIn("priority_update: crate::Http3PriorityUpdate::Omit", expected)
+        self.assertIn(
+            "priority_update: crate::Http3PriorityUpdate::InitialFromPriorityField",
+            expected,
+        )
+        for shape in ("Neqo", "Quiche"):
+            self.assertIn(
+                f"reserved_frame_after_settings: crate::Http3ReservedFrame::{shape}",
+                expected,
+            )
         self.assertNotIn("draw_", expected)
 
     def test_same_kind_inheritance_replaces_complete_ordered_lists(self):
@@ -199,6 +208,8 @@ class Http3ComponentTests(unittest.TestCase):
             ("alt_used", True),
             ("alt_used_port", True),
             ("alt_used_port", "BrowserDefault"),
+            ("priority_update", True),
+            ("priority_update", "Always"),
         ):
             with self.subTest(field=field, value=value):
                 document = copy.deepcopy(self.document)

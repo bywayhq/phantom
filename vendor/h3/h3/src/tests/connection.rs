@@ -11,6 +11,7 @@ use tokio::sync::oneshot::{self};
 
 use crate::client::SendRequest;
 use crate::error::{Code, ConnectionError, LocalError, StreamError};
+use crate::ext::PriorityUpdate;
 use crate::quic::ConnectionErrorIncoming;
 use crate::tests::get_stream_blocking;
 use crate::{client, server, ConnectionState};
@@ -2729,6 +2730,198 @@ async fn server_ignores_reserved_frame_after_client_settings() {
     })
     .await
     .expect("request over a connection with a reserved control frame did not complete");
+}
+
+#[tokio::test]
+async fn priority_update_follows_only_the_request_that_carries_one() {
+    let mut pair = Pair::default();
+    let server = pair.server();
+
+    let client_fut = async {
+        let mut builder = client::builder();
+        builder
+            .send_grease(false)
+            .reserved_frame_after_settings(true)
+            .ordered_settings(FIREFOX_SETTINGS)
+            .unwrap();
+        let (mut driver, mut client) = builder
+            .build::<_, _, Bytes>(pair.client().await)
+            .await
+            .unwrap();
+        let drive = async { future::poll_fn(|cx| driver.poll_close(cx)).await };
+        let requests = async move {
+            // Firefox 162 names a navigation's priority and says nothing for
+            // a default-priority fetch.
+            let mut navigation = Request::get("https://localhost/next").body(()).unwrap();
+            navigation
+                .extensions_mut()
+                .insert(PriorityUpdate::new(b"u=0,i").unwrap());
+            let mut first = client.send_request(navigation).await.unwrap();
+            first.finish().await.unwrap();
+            let fetch = Request::get("https://localhost/fetch").body(()).unwrap();
+            let mut second = client.send_request(fetch).await.unwrap();
+            second.finish().await.unwrap();
+            let mut low = Request::get("https://localhost/low").body(()).unwrap();
+            low.extensions_mut()
+                .insert(PriorityUpdate::new(b"u=4").unwrap());
+            let mut third = client.send_request(low).await.unwrap();
+            third.finish().await.unwrap();
+            // Dropping the last sender closes the connection, so keep it and
+            // the streams until the peer has read the control stream.
+            (client, first, second, third)
+        };
+        tokio::join!(requests, drive)
+    };
+
+    let server_fut = async {
+        let connection = server.endpoint.accept().await.unwrap().await.unwrap();
+        let mut control = connection.accept_uni().await.unwrap();
+        assert_eq!(u64::from(control.id()), 2);
+        let mut prefix = vec![0; 1 + FIREFOX_SETTINGS_FRAME.len()];
+        control.read_exact(&mut prefix).await.unwrap();
+        let frame_type = read_quinn_varint(&mut control).await;
+        assert!(frame_type >= 0x21 && (frame_type - 0x21) % 0x1f == 0);
+        let length = read_quinn_varint(&mut control).await;
+        let mut payload = vec![0; usize::try_from(length).unwrap()];
+        control.read_exact(&mut payload).await.unwrap();
+
+        // The two frames are adjacent: the request on stream 4 wrote none.
+        let mut updates = [0; 11 + 9];
+        control.read_exact(&mut updates).await.unwrap();
+        assert_eq!(
+            updates,
+            [
+                0x80, 0x0f, 0x07, 0x00, 0x06, 0x00, b'u', b'=', b'0', b',', b'i', // stream 0
+                0x80, 0x0f, 0x07, 0x00, 0x04, 0x08, b'u', b'=', b'4', // stream 8
+            ]
+        );
+        connection.close(0_u32.into(), b"test complete");
+    };
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(client_fut, server_fut);
+    })
+    .await
+    .expect("priority updates did not arrive");
+}
+
+#[tokio::test]
+async fn quiche_shaped_frames_put_the_priority_update_before_headers() {
+    let mut pair = Pair::default();
+    let server = pair.server();
+
+    let client_fut = async {
+        let mut builder = client::builder();
+        builder
+            .send_grease(false)
+            .reserved_frame_after_settings(true)
+            .reserved_frame_shape(client::ReservedFrameShape::Quiche)
+            .ordered_settings(FIREFOX_SETTINGS)
+            .unwrap();
+        let (mut driver, mut client) = builder
+            .build::<_, _, Bytes>(pair.client().await)
+            .await
+            .unwrap();
+        let drive = async { future::poll_fn(|cx| driver.poll_close(cx)).await };
+        let requests = async move {
+            let mut navigation = Request::get("https://localhost/").body(()).unwrap();
+            navigation
+                .extensions_mut()
+                .insert(PriorityUpdate::new(b"u=0, i").unwrap().before_headers());
+            let mut first = client.send_request(navigation).await.unwrap();
+            first.finish().await.unwrap();
+            (client, first)
+        };
+        tokio::join!(requests, drive)
+    };
+
+    let server_fut = async {
+        let connection = server.endpoint.accept().await.unwrap().await.unwrap();
+        let mut control = connection.accept_uni().await.unwrap();
+        let mut prefix = vec![0; 1 + FIREFOX_SETTINGS_FRAME.len()];
+        control.read_exact(&mut prefix).await.unwrap();
+        let frame_type = read_quinn_varint(&mut control).await;
+        assert!(frame_type >= 0x21 && (frame_type - 0x21) % 0x1f == 0);
+        let n = (frame_type - 0x21) / 0x1f;
+        assert!(n <= u64::from(u32::MAX));
+        let length = read_quinn_varint(&mut control).await;
+        assert_eq!(length, n % 4);
+        let mut payload = vec![0; usize::try_from(length).unwrap()];
+        control.read_exact(&mut payload).await.unwrap();
+
+        let mut update = [0; 12];
+        control.read_exact(&mut update).await.unwrap();
+        assert_eq!(&update[..6], [0x80, 0x0f, 0x07, 0x00, 0x07, 0x00]);
+        assert_eq!(&update[6..], b"u=0, i");
+        connection.close(0_u32.into(), b"test complete");
+    };
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(client_fut, server_fut);
+    })
+    .await
+    .expect("priority update did not arrive");
+}
+
+#[tokio::test]
+async fn priority_update_is_ignored_by_the_server() {
+    let mut pair = Pair::default();
+    let mut server = pair.server();
+
+    let client_fut = async {
+        let (mut driver, mut client) = client::builder()
+            .build::<_, _, Bytes>(pair.client().await)
+            .await
+            .unwrap();
+        let drive = async { future::poll_fn(|cx| driver.poll_close(cx)).await };
+        let request = async move {
+            let mut request = Request::get("https://localhost/").body(()).unwrap();
+            request
+                .extensions_mut()
+                .insert(PriorityUpdate::new(b"u=5,i").unwrap());
+            let mut stream = client.send_request(request).await.unwrap();
+            stream.finish().await.unwrap();
+            let response = stream.recv_response().await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+        };
+        tokio::join!(request, drive)
+    };
+
+    let server_fut = async {
+        let conn = server.next().await;
+        let mut incoming = server::Connection::new(conn).await.unwrap();
+        let (_request, mut stream) = get_stream_blocking(&mut incoming).await.expect("accept");
+        stream
+            .send_response(Response::builder().status(200).body(()).unwrap())
+            .await
+            .unwrap();
+        stream.finish().await.unwrap();
+        assert_matches!(
+            incoming.accept().await.err().unwrap(),
+            ConnectionError::Remote(ConnectionErrorIncoming::ApplicationClose { error_code: code, .. })
+            if code == Code::H3_NO_ERROR.value()
+        );
+    };
+
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(server_fut, client_fut);
+    })
+    .await
+    .expect("request with a priority update did not complete");
+}
+
+#[test]
+fn priority_update_value_is_bounded_visible_ascii() {
+    assert_eq!(PriorityUpdate::new(b"u=0,i").unwrap().as_bytes(), b"u=0,i");
+    assert!(PriorityUpdate::new(&[b'i'; PriorityUpdate::MAX_LEN]).is_ok());
+    for invalid in [
+        &b""[..],
+        &[b'i'; PriorityUpdate::MAX_LEN + 1],
+        b"u=1\n",
+        b"u=\xff",
+    ] {
+        assert!(PriorityUpdate::new(invalid).is_err());
+    }
 }
 
 async fn read_quinn_varint(stream: &mut quinn::RecvStream) -> u64 {

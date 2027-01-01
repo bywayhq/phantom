@@ -8740,6 +8740,1144 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         ],
     },
     ProfileDefinition {
+        id: ProfileId("firefox/162.0.2/android-17-emulator/r1"),
+        selector: "firefox-162-android",
+        metadata: ProfileMetadata {
+            browser: Browser::Firefox,
+            platform: ProfilePlatform::Android,
+            identity: ProfileIdentity::Observed {
+                build: "162.0.2",
+                platform_release: "android-17-emulator",
+                architecture: Some("arm64"),
+                environment: CaptureEnvironment::Emulator,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/tls/firefox-android/162.0.2/android-17-emulator/client-hello.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox/android.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/src/browser/firefox/android.rs",
+                        build: "156.0.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox/android.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &["Socket settings are reused from Firefox 156.0.1; its source was not read again for 162."],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::IntentionallyAbsent,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox/android.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::FIREFOXANDROID162,
+        default_context: None,
+        templates: &[
+        ],
+    },
+    ProfileDefinition {
+        id: ProfileId("firefox/162.0.2/macos-15.5-arm64/r1"),
+        selector: "firefox-162-macos",
+        metadata: ProfileMetadata {
+            browser: Browser::Firefox,
+            platform: ProfilePlatform::Macos,
+            identity: ProfileIdentity::Observed {
+                build: "162.0.2",
+                platform_release: "macos-15.5-arm64",
+                architecture: Some("arm64"),
+                environment: CaptureEnvironment::Desktop,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Source,
+                        location: "https://github.com/mozilla-firefox/firefox/blob/FIREFOX_157_0_RELEASE/netwerk/base/nsSocketTransport2.cpp",
+                        build: "157.0",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox.rs",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["From Firefox 157.0 source; not observed for this build or platform"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0 on Windows; not observed for this build or platform"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/macos-arm64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::IntentionallyAbsent,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0 on Windows; not observed for this build or platform"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0 on Windows; not observed for this build or platform"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0 on Windows; not observed for this build or platform"],
+            },
+        ],
+        composition: &connection_profile_definitions::FIREFOXMACOS162,
+        default_context: Some(RequestTemplateKind::Navigation),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::FIREFOX_MACOS_162_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::FIREFOX_MACOS_162_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::FIREFOX_MACOS_162_FETCH },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::FIREFOX_MACOS_162_FETCH_UPLOAD },
+        ],
+    },
+    ProfileDefinition {
+        id: ProfileId("firefox/162.0.2/ubuntu-24.04.5/r1"),
+        selector: "firefox-162-linux",
+        metadata: ProfileMetadata {
+            browser: Browser::Firefox,
+            platform: ProfilePlatform::Linux,
+            identity: ProfileIdentity::Observed {
+                build: "162.0.2",
+                platform_release: "ubuntu-24.04.5",
+                architecture: Some("x86_64"),
+                environment: CaptureEnvironment::Desktop,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Source,
+                        location: "https://github.com/mozilla-firefox/firefox/blob/FIREFOX_157_0_RELEASE/netwerk/base/nsSocketTransport2.cpp",
+                        build: "157.0",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox.rs",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["From Firefox 157.0 source; not observed for this build or platform"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0 on Windows; not observed for this build or platform"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-linux-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::IntentionallyAbsent,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0 on Windows; not observed for this build or platform"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0 on Windows; not observed for this build or platform"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0 on Windows; not observed for this build or platform"],
+            },
+        ],
+        composition: &connection_profile_definitions::FIREFOXLINUX162,
+        default_context: Some(RequestTemplateKind::Navigation),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::FIREFOX_LINUX_162_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::FIREFOX_LINUX_162_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::FIREFOX_LINUX_162_FETCH },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::FIREFOX_LINUX_162_FETCH_UPLOAD },
+        ],
+    },
+    ProfileDefinition {
+        id: ProfileId("firefox/162.0.2/windows-server-2025-26100/r1"),
+        selector: "firefox-162-windows",
+        metadata: ProfileMetadata {
+            browser: Browser::Firefox,
+            platform: ProfilePlatform::Windows,
+            identity: ProfileIdentity::Observed {
+                build: "162.0.2",
+                platform_release: "windows-server-2025-26100",
+                architecture: Some("x86_64"),
+                environment: CaptureEnvironment::Desktop,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0; not observed for this build"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0; not observed for this build"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0; not observed for this build"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-1.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-2.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/snapshots/firefox/162.0.2/hosted-windows-x64/samples/snapshot-3.txt",
+                        build: "162.0.2",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::IntentionallyAbsent,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/firefox.rs",
+                        build: "162.0.2",
+                    },
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0; not observed for this build"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0; not observed for this build"],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Reused,
+                        location: "crates/phantom-profile/catalog/profiles.json",
+                        build: "157.0",
+                    },
+                ],
+                limitations: &["Reused from Firefox 157.0; not observed for this build"],
+            },
+        ],
+        composition: &connection_profile_definitions::FIREFOXWINDOWS162,
+        default_context: Some(RequestTemplateKind::Navigation),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Navigation, definition: &request_template_definitions::FIREFOX_WINDOWS_162_NAVIGATION },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchNoStore, definition: &request_template_definitions::FIREFOX_WINDOWS_162_FETCH_NO_STORE },
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::FIREFOX_WINDOWS_162_FETCH },
+            RequestTemplateBinding { kind: RequestTemplateKind::FetchUpload, definition: &request_template_definitions::FIREFOX_WINDOWS_162_FETCH_UPLOAD },
+        ],
+    },
+    ProfileDefinition {
+        id: ProfileId("okhttp/5.5.1/android-17-emulator/r1"),
+        selector: "okhttp-5-android",
+        metadata: ProfileMetadata {
+            browser: Browser::OkHttp,
+            platform: ProfilePlatform::Android,
+            identity: ProfileIdentity::Observed {
+                build: "5.5.1",
+                platform_release: "android-17-emulator",
+                architecture: Some("arm64"),
+                environment: CaptureEnvironment::Emulator,
+            },
+            revision: 1,
+        },
+        layers: &[
+            LayerEvidence {
+                layer: ProfileLayer::TcpTls,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/tls/okhttp-android/5.5.1/android-17-emulator/client-hello.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/tls/okhttp-android/5.5.1/android-15-emulator/client-hello.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/okhttp/android.rs",
+                        build: "5.5.1",
+                    },
+                ],
+                limitations: &["The TLS stack is the device's Conscrypt, not OkHttp's; only Android 15 and 17 emulator images were observed.", "The session-ticket limit and order are not measured."],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Tcp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Udp,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Dns,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http1,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http2,
+                support: LayerSupport::Configured,
+                references: &[
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/http2/okhttp-android/5.5.1/android-17-emulator/client-startup.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/http2/okhttp-android/5.5.1/android-17-emulator/requests.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/http2/okhttp-android/5.5.1/android-15-emulator/client-startup.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Capture,
+                        location: "fixtures/http2/okhttp-android/5.5.1/android-15-emulator/requests.txt",
+                        build: "5.5.1",
+                    },
+                    EvidenceReference {
+                        kind: EvidenceKind::Recipe,
+                        location: "crates/phantom-profile/src/browser/okhttp/android.rs",
+                        build: "5.5.1",
+                    },
+                ],
+                limitations: &["OkHttp flushes the preface, SETTINGS and WINDOW_UPDATE as three TLS records; the record grouping is not reproduced."],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTls,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::QuicTransport,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::Http3Request,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ClientHints,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::WebSocket,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::ProxyConnect,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+            LayerEvidence {
+                layer: ProfileLayer::CookiePlacement,
+                support: LayerSupport::Unavailable,
+                references: &[
+                ],
+                limitations: &[],
+            },
+        ],
+        composition: &connection_profile_definitions::OKHTTPANDROID5,
+        default_context: Some(RequestTemplateKind::Fetch),
+        templates: &[
+            RequestTemplateBinding { kind: RequestTemplateKind::Fetch, definition: &request_template_definitions::OKHTTP_5_ANDROID_FETCH },
+        ],
+    },
+    ProfileDefinition {
         id: ProfileId("opera/102.1.5206.90382/android-17-pixel7-emulator/r1"),
         selector: "opera-102-android",
         metadata: ProfileMetadata {

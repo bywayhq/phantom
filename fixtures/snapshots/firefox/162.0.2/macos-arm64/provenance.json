@@ -1,0 +1,21 @@
+{
+  "source_sha": "6948ce7d1576666b7d2edb597a218d7af0125453",
+  "run_id": null,
+  "run_attempt": null,
+  "host": "local",
+  "host_os_version": "15.5",
+  "host_os_build": "24F74",
+  "operating_system": "macOS 15.5 arm64",
+  "package_url": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg",
+  "package_sha256": "ee89a010cdb8febbc9883fa48b690f5c301971a0ea40050920242a50bacb62e6",
+  "package_sha256_source": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/SHA256SUMS",
+  "browser_build": "162.0.2",
+  "browser_build_id": "20261218144139",
+  "browser_source_stamp": "b9752a64d66f3a56ba7c6ae2811da23650f41a50",
+  "browser_executable": "Firefox.app/Contents/MacOS/firefox",
+  "browser_sha256": "4bc47f7801ecdc1052691f00c2f7a60d960fb299d727e9570e16a9e5d87cbbce",
+  "browser_signature": "Valid",
+  "browser_signer": "Developer ID Application: Mozilla Corporation (43AQ936H96)",
+  "browser_assessment": "accepted, Notarized Developer ID",
+  "capture_exit": 0
+}

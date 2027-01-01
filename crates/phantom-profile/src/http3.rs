@@ -219,11 +219,8 @@ pub struct Http3Settings {
     pub qpack_encoder_stream: Http3QpackEncoderStream,
     /// Opening order, and so stream identifiers, of the local QPACK streams.
     pub qpack_stream_order: Http3QpackStreamOrder,
-    /// Whether the control stream carries one reserved frame right after SETTINGS.
-    ///
-    /// The frame type is `0x1f * N + 0x21` for a random `N` below 2^57, and
-    /// the payload is 0 to 7 random bytes (RFC 9114 section 7.2.8).
-    pub reserved_frame_after_settings: bool,
+    /// The reserved frame the control stream carries right after SETTINGS.
+    pub reserved_frame_after_settings: Http3ReservedFrame,
 }
 
 impl Http3Settings {
@@ -372,6 +369,49 @@ pub enum Http3AltUsedPort {
     OmitDefault,
 }
 
+/// The reserved frame that follows SETTINGS on the control stream.
+///
+/// A sent frame has a type of the reserved form `0x1f * N + 0x21` and a
+/// random payload (RFC 9114 section 7.2.8).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Http3ReservedFrame {
+    /// Send no reserved frame.
+    Omit,
+    /// `N` is random below 2^57 and the payload has 0 to 7 bytes, as
+    /// Firefox's HTTP/3 stack, neqo, draws it.
+    Neqo,
+    /// `N` is a random 32-bit value and the payload has `N % 4` bytes, as
+    /// Chromium's HTTP/3 stack, QUICHE, draws it.
+    Quiche,
+}
+
+/// Whether a new request states its priority in a `PRIORITY_UPDATE` frame.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[non_exhaustive]
+pub enum Http3PriorityUpdate {
+    /// Send no `PRIORITY_UPDATE` frame.
+    Omit,
+    /// Follow a request's HEADERS frame with one `PRIORITY_UPDATE` frame for
+    /// its stream on the control stream (RFC 9218 section 7.2), when the
+    /// request's `priority` field names a priority other than the default.
+    ///
+    /// The frame's value is the field's urgency and incremental flag written
+    /// as Firefox's HTTP/3 stack writes them: `u=<urgency>` unless the urgency
+    /// is 3, then `i` when incremental, joined by a comma without a space. So
+    /// `priority: u=0, i` gives `u=0,i` and `priority: u=4` gives `u=4`. A
+    /// request with no `priority` field, with urgency 3 and no incremental
+    /// flag, or with a field that holds anything else, gets no frame.
+    InitialFromPriorityField,
+    /// Send one `PRIORITY_UPDATE` frame before a request's HEADERS frame, for
+    /// the same requests as [`Self::InitialFromPriorityField`].
+    ///
+    /// The frame's value is written as Chromium's HTTP/3 stack, QUICHE, writes
+    /// it: the same members joined by a comma and a space, so
+    /// `priority: u=0, i` gives `u=0, i`.
+    BeforeHeadersFromPriorityField,
+}
+
 /// Ordered HTTP/3 request construction independent of the concrete backend.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Http3RequestSettings {
@@ -390,6 +430,8 @@ pub struct Http3RequestSettings {
     pub alt_used: Http3AltUsed,
     /// How the generated `Alt-Used` value writes the alternative's port.
     pub alt_used_port: Http3AltUsedPort,
+    /// Whether a new request states its priority in a `PRIORITY_UPDATE` frame.
+    pub priority_update: Http3PriorityUpdate,
 }
 
 impl Http3RequestSettings {

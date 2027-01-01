@@ -392,9 +392,17 @@ pub struct QuicTransportSettings {
     ///
     /// Every client datagram that carries an Initial packet is padded to it.
     /// The UDP payload is this size less the IP and UDP headers: 28 bytes over
-    /// IPv4 and 48 over IPv6. `None` keeps the runtime's 1200-byte Initial
-    /// datagrams.
+    /// IPv4 and 48 over IPv6. `None`, with no
+    /// [`Self::initial_udp_payload_size`], keeps the runtime's 1200-byte
+    /// Initial datagrams.
     pub initial_path_mtu: Option<u16>,
+    /// UDP payload size the connection starts with, over IPv4 and IPv6 alike.
+    ///
+    /// Every client datagram that carries an Initial packet is padded to it.
+    /// Set this for a client that fixes its datagram size whatever the address
+    /// family, as Chromium does; [`Self::initial_path_mtu`] is for a client
+    /// that derives the size from an IP packet size. Setting both is invalid.
+    pub initial_udp_payload_size: Option<u16>,
     /// Length of the random Destination Connection ID of the first Initial.
     ///
     /// `None` keeps the runtime's 20 random bytes.
@@ -483,6 +491,22 @@ impl QuicTransportSettings {
                 "initial_path_mtu",
                 "the path MTU must leave 1200-byte Initial datagrams over IPv6 and at most max_udp_payload_size over IPv4",
             ));
+        }
+        if let Some(size) = self.initial_udp_payload_size {
+            if self.initial_path_mtu.is_some() {
+                return Err(InvalidQuicTransportSettings::new(
+                    crate::ValidationErrorKind::Inconsistent,
+                    "initial_udp_payload_size",
+                    "set the starting size as a UDP payload or as a path MTU, not both",
+                ));
+            }
+            if !(MIN_UDP_PAYLOAD_SIZE..=self.max_udp_payload_size).contains(&u64::from(size)) {
+                return Err(InvalidQuicTransportSettings::new(
+                    crate::ValidationErrorKind::OutOfRange,
+                    "initial_udp_payload_size",
+                    "the starting UDP payload must be in 1200..=max_udp_payload_size bytes",
+                ));
+            }
         }
         if let Some(length) = self.initial_destination_connection_id {
             length.validate()?;

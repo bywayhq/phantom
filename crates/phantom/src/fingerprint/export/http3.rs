@@ -34,14 +34,55 @@ record!(
     qpack_stream_order,
     reserved_frame_after_settings
 );
-record!(
-    Http3RequestSettings,
-    pseudo_header_order,
-    extended_connect_pseudo_header_order,
-    cookie_crumbs,
-    alt_used,
-    alt_used_port
+tokens!(
+    Http3PriorityUpdate,
+    Omit,
+    InitialFromPriorityField,
+    BeforeHeadersFromPriorityField
 );
+
+impl Encode for Http3ReservedFrame {
+    fn encode(&self, e: &mut Encoder, f: &str) -> Result<Value> {
+        // `Omit` and `Neqo` keep the boolean that documents held before the
+        // second shape existed.
+        match self {
+            Self::Omit => false.encode(e, f),
+            Self::Neqo => true.encode(e, f),
+            Self::Quiche => "Quiche".to_owned().encode(e, f),
+            _ => Err(super::super::json::unsupported(f)),
+        }
+    }
+}
+
+impl Encode for Http3RequestSettings {
+    fn encode(&self, e: &mut Encoder, f: &str) -> Result<Value> {
+        let Self {
+            pseudo_header_order,
+            extended_connect_pseudo_header_order,
+            cookie_crumbs,
+            alt_used,
+            alt_used_port,
+            priority_update,
+        } = self;
+        let mut value: Value = object!(e, f,
+            "pseudo_header_order" => pseudo_header_order,
+            "extended_connect_pseudo_header_order" => extended_connect_pseudo_header_order,
+            "cookie_crumbs" => cookie_crumbs,
+            "alt_used" => alt_used,
+            "alt_used_port" => alt_used_port)?;
+        // An absent member imports as `Omit`, so a profile that sends no
+        // frame exports the document it exported before the member existed.
+        if *priority_update != Http3PriorityUpdate::Omit
+            && let Value::Object(members) = &mut value
+        {
+            members.insert(
+                "priority_update".into(),
+                priority_update.encode(e, &format!("{f}.priority_update"))?,
+            );
+        }
+        Ok(value)
+    }
+}
 
 impl Encode for Http3ClientSettings {
     fn encode(&self, e: &mut Encoder, f: &str) -> Result<Value> {

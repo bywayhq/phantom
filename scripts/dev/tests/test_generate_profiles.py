@@ -34,11 +34,12 @@ class CatalogDeclarationTests(unittest.TestCase):
         del previous["Tcp"]
         del revised["Tcp"]
         self.assertEqual(previous, revised)
+        # Later Firefox rows for Windows reuse the revised component.
         for entry in profiles.values():
-            if entry is not current:
-                self.assertNotEqual(
-                    entry["composition"].get("Tcp"), "firefox_157_windows_r3_tcp"
-                )
+            if entry["composition"].get("Tcp") == "firefox_157_windows_r3_tcp":
+                self.assertEqual(entry["metadata"]["browser"], "Firefox")
+                self.assertEqual(entry["metadata"]["platform"], "Windows")
+                self.assertNotEqual(entry["id"], old["id"])
 
     def test_android_tcp_evidence_is_source_only_and_limited_to_chrome_and_firefox(
         self,
@@ -46,12 +47,21 @@ class CatalogDeclarationTests(unittest.TestCase):
         for profile in self.document["profiles"]:
             if profile["metadata"]["platform"] != "Android":
                 continue
-            tcp = next(layer for layer in profile["layers"] if layer["layer"] == "Tcp")
+            tcp = next(
+                (layer for layer in profile["layers"] if layer["layer"] == "Tcp"),
+                {"support": "Unavailable"},
+            )
             if profile["target"] in ("ChromeAndroid154", "FirefoxAndroid156"):
                 self.assertEqual(tcp["support"], "Configured")
                 self.assertEqual(
                     {reference["kind"] for reference in tcp["references"]},
                     {"Source", "Recipe"},
+                )
+                self.assertIsNotNone(profile["composition"]["Tcp"])
+            elif profile["target"] == "FirefoxAndroid162":
+                self.assertEqual(
+                    {reference["kind"] for reference in tcp["references"]},
+                    {"Reused", "Recipe"},
                 )
                 self.assertIsNotNone(profile["composition"]["Tcp"])
             else:

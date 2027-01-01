@@ -2,7 +2,9 @@
 
 #[cfg(test)]
 use bytes::Bytes;
-use h3::ext::{OrderedHeaders, Protocol, RequestPseudoHeader, RequestPseudoHeaderOrder};
+use h3::ext::{
+    OrderedHeaders, PriorityUpdate, Protocol, RequestPseudoHeader, RequestPseudoHeaderOrder,
+};
 use http::{
     HeaderMap, HeaderValue, Method, Request, Uri, Version,
     header::{
@@ -11,7 +13,9 @@ use http::{
     },
     uri::{Authority, Scheme},
 };
-use phantom_profile::{Http3CookieCrumbs, Http3PseudoHeader, Http3RequestSettings};
+use phantom_profile::{
+    Http3CookieCrumbs, Http3PriorityUpdate, Http3PseudoHeader, Http3RequestSettings,
+};
 
 use super::{Http3Error, Http3ErrorKind, OriginForm, RequestHeader};
 use crate::request::{
@@ -279,6 +283,9 @@ fn prepare_profiled_request_head(
     let headers = ValidatedHeaders::new(&headers, metadata, request_settings.cookie_crumbs)?;
 
     headers.populate(request.headers_mut())?;
+    if let Some(update) = priority_update(request_settings, &headers.ordered) {
+        request.extensions_mut().insert(update);
+    }
     request
         .extensions_mut()
         .insert(OrderedHeaders::new(headers.ordered));
@@ -290,6 +297,52 @@ fn prepare_profiled_request_head(
     // Both header views came from the same validated list without mutation.
     validate_pseudo_header_order(&request)?;
     Ok(request)
+}
+
+/// The `PRIORITY_UPDATE` frame for a request, when the profile sends one.
+///
+/// Reads the urgency and incremental flag of the request's only `priority`
+/// field and writes them without `u` at the default urgency 3. neqo joins the
+/// two with a comma (`Priority`'s `Display` in `neqo-http3/src/priority.rs`
+/// at v0.36.0) and sends the frame after HEADERS. QUICHE serializes a
+/// structured-field dictionary, with a comma and a space
+/// (`SerializePriorityFieldValue`), and sends it when it sets the stream's
+/// priority, before HEADERS. The default priority has no frame.
+fn priority_update(
+    request_settings: &Http3RequestSettings,
+    headers: &[(HeaderName, HeaderValue)],
+) -> Option<PriorityUpdate> {
+    let (separator, before_headers): (&[u8], bool) = match request_settings.priority_update {
+        Http3PriorityUpdate::InitialFromPriorityField => (b",", false),
+        Http3PriorityUpdate::BeforeHeadersFromPriorityField => (b", ", true),
+        // `Omit`, and any policy this backend does not implement.
+        _ => return None,
+    };
+    let mut fields = headers
+        .iter()
+        .filter(|(name, _)| name.as_str() == "priority")
+        .map(|(_, value)| value.as_bytes());
+    let (field, None) = (fields.next()?, fields.next()) else {
+        return None;
+    };
+    let (urgency, incremental) = match field {
+        [b'u', b'=', urgency @ b'0'..=b'7'] => (*urgency, false),
+        [b'u', b'=', urgency @ b'0'..=b'7', b',', b' ', b'i'] => (*urgency, true),
+        b"i" => (b'3', true),
+        _ => return None,
+    };
+    let value = match (urgency, incremental) {
+        (b'3', false) => return None,
+        (b'3', true) => b"i".to_vec(),
+        (urgency, false) => vec![b'u', b'=', urgency],
+        (urgency, true) => [&[b'u', b'=', urgency], separator, b"i"].concat(),
+    };
+    let update = PriorityUpdate::new(&value).ok()?;
+    Some(if before_headers {
+        update.before_headers()
+    } else {
+        update
+    })
 }
 
 #[cfg(test)]

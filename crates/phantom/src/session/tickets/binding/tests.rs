@@ -865,7 +865,7 @@ fn preparations_and_errors_keep_profile_field_values_out_of_debug() -> TestResul
 }
 
 #[test]
-fn all_eighteen_quic_fields_change_policy_identity() -> TestResult {
+fn all_nineteen_quic_fields_change_policy_identity() -> TestResult {
     let base = chrome::v154_quic();
     let mut changed = Vec::new();
     macro_rules! field {
@@ -901,9 +901,10 @@ fn all_eighteen_quic_fields_change_policy_identity() -> TestResult {
     field!(min_ack_delay_us, Some(1));
     field!(reset_stream_at, !base.reset_stream_at);
     field!(initial_path_mtu, Some(1400));
+    field!(initial_udp_payload_size, None);
     field!(
         initial_destination_connection_id,
-        Some(phantom_profile::QuicConnectionIdLength::Fixed(8))
+        Some(phantom_profile::QuicConnectionIdLength::Fixed(12))
     );
     field!(
         wire_parameters,
@@ -914,7 +915,7 @@ fn all_eighteen_quic_fields_change_policy_identity() -> TestResult {
         phantom_profile::QuicTransportParameterOrder::Fixed
     );
     field!(early_data, !base.early_data);
-    assert_eq!(changed.len(), 18);
+    assert_eq!(changed.len(), 19);
     let encode = |settings| {
         profile::encode(
             &ClientProfile::new(chrome::v154_tcp_tls()).with_http3(Http3ClientSettings::new(
@@ -1443,6 +1444,35 @@ fn hpack_insertion_limits_have_distinct_ticket_bindings() -> TestResult {
         );
         identities.push(encoded);
     }
+    Ok(())
+}
+
+#[test]
+fn priority_update_changes_ticket_identity_only_when_a_frame_is_sent() -> TestResult {
+    use phantom_profile::{Http3PriorityUpdate, browser::firefox};
+
+    let with = |update| {
+        let mut request = firefox::v157_http3_request();
+        request.priority_update = update;
+        let configured = firefox::v157_windows().with_http3(Http3ClientSettings::new(
+            firefox::v157_quic_tls(),
+            firefox::v157_quic(),
+            firefox::v157_http3(),
+            request,
+        ));
+        profile::encode(&configured, None, None)
+    };
+    // `Omit` writes nothing, so a ticket stored before the setting existed
+    // still belongs to the same profile.
+    let omitted = with(Http3PriorityUpdate::Omit)?;
+    assert_eq!(
+        omitted,
+        profile::encode(&firefox::v157_windows(), None, None)?
+    );
+    assert_ne!(
+        omitted,
+        with(Http3PriorityUpdate::InitialFromPriorityField)?
+    );
     Ok(())
 }
 

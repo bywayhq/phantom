@@ -109,7 +109,7 @@ pub async fn new<C, O>(
 where
     C: quic::Connection<Bytes, OpenStreams = O>,
     C::SendStream: quic::SendStreamUnframed<Bytes>,
-    O: quic::OpenStreams<Bytes>,
+    O: quic::OpenStreams<Bytes, SendStream = C::SendStream>,
 {
     //= https://www.rfc-editor.org/rfc/rfc9114#section-3.3
     //= type=implication
@@ -131,7 +131,7 @@ where
 /// # where
 /// #   C: quic::Connection<B, OpenStreams = O>,
 /// #   C::SendStream: quic::SendStreamUnframed<B>,
-/// #   O: quic::OpenStreams<B>,
+/// #   O: quic::OpenStreams<B, SendStream = C::SendStream>,
 /// #   B: bytes::Buf,
 /// # {
 /// let h3_conn = h3::client::builder()
@@ -349,6 +349,13 @@ impl Builder {
         self
     }
 
+    /// Sets how the frame of [`Self::reserved_frame_after_settings`] is
+    /// drawn. The default is [`ReservedFrameShape::Neqo`](super::ReservedFrameShape::Neqo).
+    pub fn reserved_frame_shape(&mut self, shape: super::ReservedFrameShape) -> &mut Self {
+        self.config.reserved_frame_shape = shape;
+        self
+    }
+
     /// Create a new HTTP/3 client from a `quic` connection
     pub async fn build<C, O, B>(
         &mut self,
@@ -357,7 +364,9 @@ impl Builder {
     where
         C: quic::Connection<B, OpenStreams = O>,
         C::SendStream: quic::SendStreamUnframed<B>,
-        O: quic::OpenStreams<B>,
+        // `quic::Connection` already requires this of its opener. Naming it
+        // lets the request sender share the connection's control stream.
+        O: quic::OpenStreams<B, SendStream = C::SendStream>,
         B: Buf,
     {
         let open = quic.opener();
@@ -370,6 +379,7 @@ impl Builder {
         let outbound_qpack = inner.take_outbound_qpack_sender();
         let send_request = SendRequest {
             open,
+            control_send: inner.control_send(),
             conn_state,
             qpack_decoder,
             max_field_section_size: self.config.settings.max_field_section_size,

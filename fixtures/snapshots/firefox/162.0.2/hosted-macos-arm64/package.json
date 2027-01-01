@@ -1,0 +1,9 @@
+{
+  "platform": "macos-arm64",
+  "version": "162.0.2",
+  "version_source": "pinned",
+  "package": "Firefox-162.0.2.dmg",
+  "package_url": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg",
+  "package_sha256": "ee89a010cdb8febbc9883fa48b690f5c301971a0ea40050920242a50bacb62e6",
+  "package_sha256_source": "https://ftp.mozilla.org/pub/firefox/releases/162.0.2/SHA256SUMS"
+}

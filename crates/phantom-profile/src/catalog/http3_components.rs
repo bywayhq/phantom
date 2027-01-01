@@ -13,7 +13,7 @@ pub(crate) fn chromium_154_http3() -> crate::Http3Settings {
         qpack_decoder_stream: crate::Http3QpackDecoderStream::OnFeedback,
         qpack_encoder_stream: crate::Http3QpackEncoderStream::OnFirstInstruction,
         qpack_stream_order: crate::Http3QpackStreamOrder::DecoderFirst,
-        reserved_frame_after_settings: false,
+        reserved_frame_after_settings: crate::Http3ReservedFrame::Quiche,
     }
 }
 
@@ -25,6 +25,7 @@ pub(crate) fn chromium_154_http3_request() -> crate::Http3RequestSettings {
         cookie_crumbs: crate::Http3CookieCrumbs::Split,
         alt_used: crate::Http3AltUsed::Omit,
         alt_used_port: crate::Http3AltUsedPort::Explicit,
+        priority_update: crate::Http3PriorityUpdate::BeforeHeadersFromPriorityField,
     }
 }
 
@@ -40,7 +41,7 @@ pub(crate) fn firefox_157_http3() -> crate::Http3Settings {
         qpack_decoder_stream: crate::Http3QpackDecoderStream::Eager,
         qpack_encoder_stream: crate::Http3QpackEncoderStream::Eager,
         qpack_stream_order: crate::Http3QpackStreamOrder::EncoderFirst,
-        reserved_frame_after_settings: true,
+        reserved_frame_after_settings: crate::Http3ReservedFrame::Neqo,
     }
 }
 
@@ -52,5 +53,18 @@ pub(crate) fn firefox_157_http3_request() -> crate::Http3RequestSettings {
         cookie_crumbs: crate::Http3CookieCrumbs::Whole,
         alt_used: crate::Http3AltUsed::ValidatedMapping,
         alt_used_port: crate::Http3AltUsedPort::OmitDefault,
+        priority_update: crate::Http3PriorityUpdate::Omit,
+    }
+}
+
+#[rustfmt::skip]
+pub(crate) fn firefox_162_http3_request() -> crate::Http3RequestSettings {
+    crate::Http3RequestSettings {
+        pseudo_header_order: vec![crate::Http3PseudoHeader::Method, crate::Http3PseudoHeader::Scheme, crate::Http3PseudoHeader::Authority, crate::Http3PseudoHeader::Path],
+        extended_connect_pseudo_header_order: None,
+        cookie_crumbs: crate::Http3CookieCrumbs::Whole,
+        alt_used: crate::Http3AltUsed::ValidatedMapping,
+        alt_used_port: crate::Http3AltUsedPort::OmitDefault,
+        priority_update: crate::Http3PriorityUpdate::InitialFromPriorityField,
     }
 }

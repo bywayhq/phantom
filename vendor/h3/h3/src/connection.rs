@@ -18,6 +18,7 @@ use tracing::{instrument, warn};
 use crate::{
     client::outbound_qpack,
     config::Config,
+    control_send::ControlSend,
     error::{
         connection_error_creators::{
             CloseRawQuicConnection, CloseStream, HandleFrameStreamErrorOnRequestStream,
@@ -283,7 +284,7 @@ where
     pub shared: Arc<SharedState>,
     /// TODO: breaking encapsulation just to see if we can get this to work, will fix before merging
     pub conn: C,
-    control_send: C::SendStream,
+    control_send: ControlSend<C::SendStream>,
     control_recv: Option<FrameStream<C::RecvStream, B>>,
     qpack_streams: QpackStreams<C, B>,
     /// Buffers incoming uni/recv streams which have yet to be claimed.
@@ -409,14 +410,16 @@ where
         let defer_encoder_header = self.config.defer_qpack_encoder_stream;
 
         let (control, decoder, encoder) = future::join3(
-            stream::write(
-                &mut self.control_send,
-                WriteBuf::from(if self.config.reserved_frame_after_settings {
-                    UniStreamHeader::ControlWithReservedFrame(settings, ReservedFrame::random())
+            self.control_send.write(WriteBuf::from(
+                if self.config.reserved_frame_after_settings {
+                    UniStreamHeader::ControlWithReservedFrame(
+                        settings,
+                        ReservedFrame::random(self.config.reserved_frame_shape),
+                    )
                 } else {
                     UniStreamHeader::Control(settings)
-                }),
-            ),
+                },
+            )),
             async {
                 if let Some(stream) = &mut decoder_send {
                     if !defer_decoder_header {
@@ -588,7 +591,7 @@ where
         let mut conn_inner = Self {
             shared,
             conn,
-            control_send,
+            control_send: ControlSend::new(control_send),
             control_recv: None,
             qpack_streams,
             handled_connection_error: None,
@@ -778,7 +781,11 @@ where
         //# (Section 5.2) so that both endpoints can reliably determine whether
         //# previously sent frames have been processed and gracefully complete or
         //# terminate any necessary remaining tasks.
-        match stream::write(&mut self.control_send, Frame::Goaway(max_id.into())).await {
+        match self
+            .control_send
+            .write(Frame::<B>::Goaway(max_id.into()))
+            .await
+        {
             Ok(()) => Ok(()),
             Err(StreamErrorIncoming::ConnectionErrorIncoming { connection_error }) => {
                 Err(self.handle_connection_error(connection_error))
@@ -1173,6 +1180,35 @@ where
                     Code::H3_CLOSED_CRITICAL_STREAM,
                     format!("QPACK {name} stream failed: {error}"),
                 ))
+            }
+        }
+    }
+
+    /// The control stream's sending side, for requests that write to it.
+    pub(crate) fn control_send(&self) -> ControlSend<C::SendStream> {
+        self.control_send.clone()
+    }
+
+    /// Writes the control-stream frames that requests queued and could not
+    /// write themselves.
+    pub(crate) fn poll_control_send(
+        &mut self,
+        cx: &mut Context<'_>,
+    ) -> Result<(), ConnectionError> {
+        match self.control_send.poll_flush::<B>(cx) {
+            Poll::Ready(Ok(())) | Poll::Pending => Ok(()),
+            Poll::Ready(Err(StreamErrorIncoming::ConnectionErrorIncoming { connection_error })) => {
+                Err(self.handle_connection_error(connection_error))
+            }
+            //= https://www.rfc-editor.org/rfc/rfc9114#section-6.2.1
+            //# If either control
+            //# stream is closed at any point, this MUST be treated as a connection
+            //# error of type H3_CLOSED_CRITICAL_STREAM.
+            Poll::Ready(Err(error)) => {
+                Err(self.handle_connection_error(InternalConnectionError::new(
+                    Code::H3_CLOSED_CRITICAL_STREAM,
+                    format!("control stream write failed: {error}"),
+                )))
             }
         }
     }

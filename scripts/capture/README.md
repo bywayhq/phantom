@@ -79,6 +79,44 @@ The workflow reports the CI
 run associated with the draft. The evidence digest identifies a single draft
 across reruns.
 
+### Firefox
+
+The same weekly schedule, and the `firefox` input, capture Firefox on macOS
+arm64, Windows x64 and Linux x64. Each job stages the current stable release
+from Mozilla's release host, runs it without installing it, and compares
+it with the platform's baseline, and plans a catalog candidate from its
+report; see [Firefox probe](#firefox-probe).
+
+| Platform | Selector | Template IDs | Based on |
+| --- | --- | --- | --- |
+| macOS arm64 | `firefox-163-macos` | `firefox_macos_<digest>_navigation`, `_fetch`, `_fetch_no_store`, `_fetch_upload` | `firefox-162-macos` |
+| Windows x64 | `firefox-163-windows` | `firefox_windows_<digest>_...` | `firefox-162-windows` |
+| Linux x64 | `firefox-163-linux` | `firefox_linux_<digest>_...` | `firefox-162-linux` |
+
+A Firefox candidate reuses its base row's components on every layer the
+probe reports as `match`, and gives each of the base row's request templates
+the captured `User-Agent`. Firefox sends no client hints, so there is no
+hints component. Layers a snapshot does not observe (TCP, DNS, HTTP/1.1
+connection settings, WebSocket, proxy CONNECT and cookie placement) keep the
+base row's components and its references. A changed layer stays unresolved
+and needs authoring, as for Chrome.
+
+Two things vary between Firefox runs without saying anything about a request
+kind, and the planner does not hold a candidate back for them:
+
+- `alt-used` on the HTTP/3 navigation, which Firefox adds only once it has
+  validated the alternative.
+- A follow-up navigation that first loads over HTTP/2, when it holds the
+  fields of the HTTP/3 one.
+- A first HTTP/2 connection that Firefox opened and closed with `GOAWAY`
+  without sending a request, because the request went on a second one.
+
+The plan lists the layers this applied to in `alternative_race_layers`. The
+planner also compares the `PRIORITY_UPDATE` frames on the HTTP/3 control
+stream with the baseline's, which no probe layer covers; a difference, or a
+baseline sample without control-frame lines, is unresolved as
+`h3_priority_updates`.
+
 ## Run a report-only probe
 
 Use `probe.py` for new comparisons. It accepts a `phantom-probe-baseline-v1`
@@ -438,6 +476,48 @@ receives the browser's standard output and error, and passes
 `opera-diagnostic-linux-x64-<run>-<attempt>`, also holds the samples. It
 stages nothing.
 
+### Firefox probe
+
+The `firefox` input, and the weekly schedule, run one job for each of macOS
+arm64, Windows x64 and Linux x64. Each job:
+
+1. Stages a release with `firefox_release.py`. Without the `firefox_version`
+   input it reads the current stable version from
+   `https://product-details.mozilla.org/1.0/firefox_versions.json`. It
+   downloads the en-US package from
+   `https://ftp.mozilla.org/pub/firefox/releases/<version>/` and checks it
+   against the SHA-256 that the release's own `SHA256SUMS` lists.
+2. Unpacks it without installing: the disk image is attached read-only and
+   the app copied out on macOS, the installer is extracted with `7z` on
+   Windows, and the tarball is unpacked on Linux. On Linux the files move to
+   `/opt/firefox` when the image has an AppArmor profile for Firefox and that
+   path is free, so the sandbox can create user namespaces.
+3. Captures three headed samples, on an Xvfb display on Linux, and compares
+   them with `scripts/capture/baselines/firefox-<platform>.json`.
+
+The artifact, `firefox-probe-<platform>-<run>-<attempt>`, holds
+`report.json`, `matrix.json`, `samples/`, `m/logs/`, `probe.log`,
+`package.json` and `provenance.json`. The provenance records the runner
+image, the package URL and digest, and the SHA-256 of the `firefox`
+executable and of the XUL library, which holds the networking code.
+
+To stage a release yourself, into a new empty directory:
+
+```sh
+python -m scripts.capture.firefox_release --platform macos-arm64 \
+  --directory <empty-directory> --version 162.0.2
+```
+
+Each baseline pins the first sample of its platform's Firefox 162.0.2 row:
+the local capture in
+[`fixtures/snapshots/firefox/162.0.2/macos-arm64/`](../../fixtures/snapshots/firefox/162.0.2/macos-arm64/)
+for macOS, and the hosted captures in `hosted-windows-x64/` and
+`hosted-linux-x64/` beside it. Move a baseline as under
+[Linux probe](#linux-probe).
+
+The `catalog-candidate-firefox` input plans and verifies from the retained
+macOS report without a new capture.
+
 ### Stable Chrome packages
 
 Google keeps no public archive page for old stable Chrome builds, but two of
@@ -565,7 +645,47 @@ line each, after `quic_connection_<i>_initial_datagram_count`. A datagram
 counts when its first packet is a version 1 or version 2 Initial. `--split`
 and `snapshot_compare.py` also read older snapshots without these lines.
 
-`--split <snapshot> --output-dir <directory>` writes the two drop-in
+`quic_connection_<i>_initial_frames_<n>` lists the frames of the Initial packet
+that leads datagram `<n>`, in wire order: `crypto:<offset>:<length>`, `ping`
+and `padding:<bytes>`. It is absent for a packet the keys of the connection's
+first Destination Connection ID do not open, or one that holds another frame.
+
+The catalog verifier (`scripts/dev/verify_catalog_candidate.py`) compares the
+first datagram's size and connection ID lengths, whether the CRYPTO frames of
+the first flight are `sequential` or `split`, and the first three control
+stream frames. A difference in the CRYPTO layout is reported under
+`known_gaps` and does not fail, because Phantom does not split them. A check
+that no retained sample records is listed under `unchecked`. Samples captured
+before these lines existed support only the datagram check.
+
+Each QUIC connection also lists the complete frames the client wrote on its
+HTTP/3 control stream during the run, up to 32, as
+`quic_connection_<i>_control_frame_<n>=type:0x<hex>,length:<bytes>,payload_hex:<hex>`
+after `quic_connection_<i>_control_frame_count`. The first is SETTINGS. A
+frame that follows it, such as a reserved frame or an RFC 9218
+`PRIORITY_UPDATE` (type `0xf0700`), appears with the request it was sent for.
+The first 64 deliveries of client stream data are listed as
+`quic_connection_<i>_stream_event_<n>=datagram:<number>,stream:<id>,length:<bytes>`:
+the client datagram that completed the delivery, counted from 1, and the
+stream. Deliveries keep the order of the STREAM frames in a datagram, so two
+lines with one datagram number show which stream the client wrote first.
+Older snapshots lack both groups and are still read.
+
+`--priority-probe` adds five loads to the HTTP/3 `/next` page, before its
+fetch: a `fetch` with `priority: "high"`, one with `priority: "low"`, an
+image, a script and a stylesheet. They are recorded as kind `probe`, with
+`p=high`, `p=low`, `p=image`, `p=script` and `p=style` in the path. Use it to
+see which requests carry a `Priority` field and which get a `PRIORITY_UPDATE`
+frame. A probe snapshot has more requests than an ordinary one, so do not use
+it as a probe baseline or as a catalog sample.
+
+The capture server advertises a QPACK table capacity of 0 and no blocked
+streams: aioquic 1.9.1 and later keep no dynamic table. A snapshot made with
+aioquic 1.7.0 or earlier advertised 4,096 bytes and 16 streams, and shows the
+browser's encoder-stream inserts; a later one shows only static-table and
+literal fields. `h3.server_qpack_max_table_capacity` records which applies.
+
+`--split <snapshot> --output-dir <directory>` writes the two drop-in`--split <snapshot> --output-dir <directory>` writes the two drop-in
 fixtures. A timeout, unused HTTP/3, a reloaded first navigation or an
 `*_error` parsing failure gives exit status 1; `--allow-partial` changes that
 status to 0.
@@ -671,6 +791,39 @@ What each browser yields:
 For Opera and Firefox pass `--run-timeout 5 --allow-partial`: nothing arrives
 after the certificate error, and every run is partial. Play serves Edge for
 Android as an arm64 build only; run it on an arm64 emulator.
+
+### OkHttp on Android
+
+OkHttp's TLS is the device's, so its captures come from a small app,
+[`android/okhttp`](android/okhttp/), on an emulator. Build it, install it, and
+record requests with `okhttp_requests.py`:
+
+```sh
+ANDROID_JAR=<sdk>/platforms/android-35/android.jar \
+  BUILD_TOOLS=<sdk>/build-tools/35.0.0 \
+  scripts/capture/android/okhttp/build.sh <new-directory>
+adb -s emulator-5590 install <new-directory>/okhttp-capture.apk
+uv run --no-project --python 3.12 --with-requirements scripts/requirements.txt \
+  python -m scripts.capture.okhttp_requests --adb "$ANDROID_SDK_ROOT/platform-tools/adb" \
+  --serial emulator-5590 --protocol h2 --requests 3 --client-version 5.5.1 \
+  --operating-system "Android 17 (API 37) sdk_gphone64_arm64 emulator CE2A.260420.051.A3" \
+  --output fixtures/http2/okhttp-android/5.5.1/android-17-emulator/requests.txt
+```
+
+`--protocol h1` records HTTP/1.1, and `--reconnect` drops the connection
+after each request, so later ClientHellos show session resumption. The app
+accepts the throwaway certificate with its own trust manager; its ClientHello
+is the same as a default client's. The `capture_client_hello` and
+`capture_http2_tls` examples record the ClientHello and the startup frames:
+start one, then run `adb shell am start -n
+test.phantom.okhttpcapture/.CaptureActivity --es url
+https://server.phantom.test:<port>/`, with `--ez trust_all true` for the
+HTTP/2 example. The app reaches the host's loopback at `10.0.2.2`.
+
+The OkHttp and Firefox 162 captures used cold-booted, throwaway Google APIs
+emulators (`system-images;android-35;google_apis;arm64-v8a` and
+`android-37.0`), without root, Magisk or a Pixel identity: neither layer
+carries the device model.
 
 ## Which tool to run
 

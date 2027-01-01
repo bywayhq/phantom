@@ -4,7 +4,7 @@ use std::{
     marker::PhantomData,
     ops::{Deref, DerefMut},
     sync::{atomic::AtomicUsize, Arc},
-    task::{Context, Poll},
+    task::{Context, Poll, Waker},
 };
 
 use bytes::{Buf, BytesMut};
@@ -19,10 +19,12 @@ use tokio::sync::watch;
 use crate::{
     config::Settings,
     connection::{self, ConnectionInner},
+    control_send::{ControlSend, PriorityUpdateFrame},
     error::{
         connection_error_creators::CloseStream, internal_error::InternalConnectionError, Code,
         ConnectionError, StreamError,
     },
+    ext::PriorityUpdate,
     frame::FrameStream,
     proto::{
         frame::Frame,
@@ -120,6 +122,7 @@ where
     B: Buf,
 {
     pub(super) open: T,
+    pub(super) control_send: ControlSend<T::SendStream>,
     pub(super) conn_state: Arc<SharedState>,
     pub(super) qpack_decoder: Arc<qpack::DecoderState>,
     pub(super) max_field_section_size: u64, // maximum size for a header we receive
@@ -223,9 +226,14 @@ where
             method,
             uri,
             headers,
-            extensions,
+            mut extensions,
             ..
         } = parts;
+        let priority_update = extensions.remove::<PriorityUpdate>();
+        let (first_update, priority_update) = match priority_update {
+            Some(update) if update.is_before_headers() => (Some(update), None),
+            update => (None, update),
+        };
         let headers = Header::request(method, uri, headers, extensions).map_err(|error| {
             if matches!(
                 error,
@@ -294,6 +302,7 @@ where
                 .await
                 .map_err(|error| self.handle_quic_stream_error(error))?;
             let stream_id = quic::SendStream::send_id(&stream).into_inner();
+            self.send_priority_update(stream_id, first_update)?;
             let (command, encoded) = outbound_qpack::EncodeCommand::new(stream_id, fields);
             let _ = permit.send(command);
             let mut unsent = ResetUnsentRequest::new(&mut stream);
@@ -313,6 +322,7 @@ where
             .await;
             unsent.keep();
             written?;
+            self.send_priority_update(stream_id, priority_update)?;
             stream
         } else {
             //= https://www.rfc-editor.org/rfc/rfc9114#section-4.1
@@ -345,10 +355,13 @@ where
                 });
             }
 
+            let stream_id = quic::SendStream::send_id(&stream).into_inner();
+            self.send_priority_update(stream_id, first_update)?;
             let mut unsent = ResetUnsentRequest::new(&mut stream);
             let written = stream::write(&mut *unsent, Frame::Headers(block.freeze())).await;
             unsent.keep();
             written.map_err(|error| self.handle_quic_stream_error(error))?;
+            self.send_priority_update(stream_id, priority_update)?;
             stream
         };
 
@@ -377,6 +390,37 @@ where
         // send the grease frame only once
         self.send_grease_frame = false;
         Ok(request_stream)
+    }
+
+    /// Writes the request's `PRIORITY_UPDATE` frame on the control stream.
+    ///
+    /// The caller chooses whether the frame goes before or after it hands the
+    /// request's HEADERS frame to the transport. What the control stream
+    /// cannot take now is left to the connection driver.
+    fn send_priority_update(
+        &mut self,
+        stream_id: u64,
+        priority_update: Option<PriorityUpdate>,
+    ) -> Result<(), StreamError> {
+        let Some(priority_update) = priority_update else {
+            return Ok(());
+        };
+        let Some(frame) = PriorityUpdateFrame::new(stream_id, priority_update.as_bytes()) else {
+            return Err(StreamError::InvalidRequest(
+                "priority update value is too long".to_string(),
+            ));
+        };
+        // A waker of the driver is registered below when the write is left to
+        // it, so this context only lets the transport be polled.
+        let mut cx = Context::from_waker(Waker::noop());
+        match self.control_send.send_priority_update::<B>(frame, &mut cx) {
+            Ok(true) => Ok(()),
+            Ok(false) => {
+                self.waker().wake();
+                Ok(())
+            }
+            Err(error) => Err(self.handle_quic_stream_error(error)),
+        }
     }
 
     fn outbound_qpack_closed(&mut self) -> StreamError {
@@ -491,6 +535,7 @@ where
             conn_state: self.conn_state.clone(),
             qpack_decoder: Arc::clone(&self.qpack_decoder),
             open: self.open.clone(),
+            control_send: self.control_send.clone(),
             max_field_section_size: self.max_field_section_size,
             sender_count: self.sender_count.clone(),
             _buf: PhantomData,
@@ -699,6 +744,10 @@ where
     where
         C::SendStream: quic::SendStreamUnframed<B>,
     {
+        if let Err(error) = self.inner.poll_control_send(cx) {
+            return Poll::Ready(error);
+        }
+
         if let Poll::Ready(Err(error)) = self.inner.poll_qpack(cx) {
             return Poll::Ready(error);
         }

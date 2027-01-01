@@ -229,23 +229,27 @@ impl TransportParameterProfile {
         transport: &mut TransportConfig,
         remote: IpAddr,
     ) -> Result<(), QuicTransportProfileError> {
-        let Some(mtu) = self.settings.initial_path_mtu else {
+        let (field, size) = if let Some(size) = self.settings.initial_udp_payload_size {
+            ("initial_udp_payload_size", size)
+        } else if let Some(mtu) = self.settings.initial_path_mtu {
+            let headers = match remote {
+                IpAddr::V4(_) => IPV4_UDP_HEADERS,
+                IpAddr::V6(_) => IPV6_UDP_HEADERS,
+            };
+            let size = mtu.checked_sub(headers).ok_or_else(|| {
+                profile_error(
+                    "initial_path_mtu",
+                    "the path MTU is smaller than the headers",
+                )
+            })?;
+            ("initial_path_mtu", size)
+        } else {
             return Ok(());
         };
-        let headers = match remote {
-            IpAddr::V4(_) => IPV4_UDP_HEADERS,
-            IpAddr::V6(_) => IPV6_UDP_HEADERS,
-        };
-        let size = mtu.checked_sub(headers).ok_or_else(|| {
-            profile_error(
-                "initial_path_mtu",
-                "the path MTU is smaller than the headers",
-            )
-        })?;
         transport.initial_mtu(size);
         transport
             .min_initial_datagram_size(size)
-            .map_err(|error| profile_error("initial_path_mtu", error.to_string()))?;
+            .map_err(|error| profile_error(field, error.to_string()))?;
         Ok(())
     }
 

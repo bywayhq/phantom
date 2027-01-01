@@ -42,9 +42,9 @@ engine minimum or proof that every isolated core feature needs Rust 1.88.
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
-renames the package (`h3` becomes `phantom-h3` at `0.0.9-phantom.1`,
-`h3-datagram` becomes `phantom-h3-datagram` at `0.0.3-phantom.1`, `h3-quinn`
-becomes `phantom-h3-quinn` at `0.0.12-phantom.1`), keeps the upstream library
+renames the package (`h3` becomes `phantom-h3` at `0.0.9-phantom.3`,
+`h3-datagram` becomes `phantom-h3-datagram` at `0.0.3-phantom.3`, `h3-quinn`
+becomes `phantom-h3-quinn` at `0.0.12-phantom.3`), keeps the upstream library
 name so source, tests, and examples are unchanged, and points the repository
 metadata at Phantom. It removes the upstream documentation link, keeps Cargo's
 reserved archive files out of the packaged crate, and records the upstream
@@ -378,6 +378,43 @@ then the reserved frame) over QUIC, and a request to an h3 server that ignores
 the frame. `patches/control-stream-reserved-frame.patch` contains this
 delta.
 
+## PRIORITY_UPDATE for a new request
+
+`priority-update.patch` adds `h3::ext::PriorityUpdate`. A request that
+carries it in its extensions gets one RFC 9218 `PRIORITY_UPDATE` frame (type
+`0xf0700`) on the client's control stream: the request stream's ID, then the
+value, 1 to 32 visible ASCII bytes. A request without the extension gets no
+frame, so existing callers are unchanged. The engine does not parse the value
+and does not read the request's `priority` field.
+
+`send_request` hands the frame to the transport right after the request's
+HEADERS frame, so the request stream's bytes are queued first. In captures of
+Firefox 162.0.2 the request stream precedes the control stream in one
+datagram. No test pins the order in which Quinn packs the two streams.
+
+The control stream's sending side moved into `ControlSend`, which the
+connection driver and every `SendRequest` share. The driver still writes
+SETTINGS and GOAWAY through it. A frame that the stream cannot take at once
+stays queued, the driver is woken, and `poll_close` writes it. A failed
+control-stream write there closes the connection with
+`H3_CLOSED_CRITICAL_STREAM`.
+
+`client::Builder::build` and `client::new` now state
+`O: OpenStreams<B, SendStream = C::SendStream>`. `quic::Connection` already
+requires that of its opener, so no implementation changes.
+
+## QUICHE control frames
+
+QUICHE draws its control-stream reserved frame from a 32-bit `N` with `N % 4`
+payload bytes, and writes a request's `PRIORITY_UPDATE` before the HEADERS
+frame (`HttpEncoder::SerializeGreasingFrame` and
+`QuicStream::SetPriority`, QUICHE revision
+`ac027f3065b8dcdf268386040785a5dc759f79a9`, the one Chrome 159.0.8154.59
+pins). `patches/quiche-control-frames.patch` adds
+`h3::client::Builder::reserved_frame_shape` and
+`h3::ext::PriorityUpdate::before_headers` for both, and a regression test.
+Without them the fork behaves as before.
+
 ## Unmatched-names QPACK encoding
 
 The stateful request encoder inserts every field without an exact static
@@ -620,6 +657,8 @@ cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 qpack::
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 qpack_
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 remembered_settings
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 reserved_frame
+cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 priority_update
+cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 control_send::tests
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 proto::headers::tests
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 header_too_big_server_error
 cargo test --manifest-path vendor/h3/Cargo.toml -p phantom-h3 peer_field_section_limit

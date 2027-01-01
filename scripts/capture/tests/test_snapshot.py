@@ -35,6 +35,8 @@ from scripts.capture.snapshot import (
     SnapshotFailures,
     SnapshotRun,
     client_hello_records,
+    control_frame_lines,
+    frame_list,
     hello_message,
     initial_datagram,
     launch_plan,
@@ -1851,6 +1853,39 @@ class ScriptedRunTests(unittest.TestCase):
             r"destination_cid_length:[0-9]+,source_cid_length:[0-9]+$",
         )
 
+    def test_initial_frames_are_recorded_in_wire_order(self) -> None:
+        frames = self.values["quic_connection_0_initial_frames_0"]
+        self.assertRegex(frames, r"^crypto:0:[0-9]+")
+
+    def test_server_advertises_no_qpack_dynamic_table(self) -> None:
+        # aioquic 1.9.1 and later keep no dynamic table, so a snapshot shows
+        # no encoder-stream inserts. A change here changes what samples show.
+        self.assertEqual(self.values["h3.server_qpack_max_table_capacity"], "0")
+        self.assertEqual(self.values["h3.server_qpack_blocked_streams"], "0")
+
+    def test_control_stream_frames_and_stream_order_are_recorded(self) -> None:
+        values = self.values
+        self.assertGreaterEqual(int(values["quic_connection_0_control_frame_count"]), 1)
+        self.assertRegex(
+            values["quic_connection_0_control_frame_0"],
+            r"^type:0x4,length:[0-9]+,payload_hex:[0-9a-f]+$",
+        )
+        events = [
+            dict(item.split(":") for item in values[key].split(","))
+            for key in (
+                f"quic_connection_0_stream_event_{number}"
+                for number in range(int(values["quic_connection_0_stream_event_count"]))
+            )
+        ]
+        streams = [int(event["stream"]) for event in events]
+        # The scripted client opens its control stream, then requests on
+        # bidirectional streams 0 and 4, in that order.
+        self.assertEqual(streams[0], 2)
+        self.assertLess(streams.index(0), streams.index(4))
+        datagrams = [int(event["datagram"]) for event in events]
+        self.assertEqual(datagrams, sorted(datagrams))
+        self.assertNotIn("probe", self.text)
+
     def test_split_writes_only_the_drop_in_fixtures(self) -> None:
         sections = split_snapshot(self.text)
         self.assertEqual(
@@ -2058,6 +2093,69 @@ class PortTests(unittest.TestCase):
             udp.close()
 
 
+class ControlFrameTests(unittest.TestCase):
+    # Stream type 0, SETTINGS, a reserved frame, then the PRIORITY_UPDATE that
+    # Firefox 162.0.2 wrote for its first HTTP/3 navigation.
+    SETTINGS = bytes.fromhex("041501800100000714ab6037420080ffd2770133010801")
+    RESERVED = bytes.fromhex("c0000000000000210196")
+    PRIORITY_UPDATE = bytes.fromhex("800f07000600753d302c69")
+
+    def lines(self, control: bytes) -> list[str]:
+        return control_frame_lines("quic_connection_0", {2: bytearray(control)})
+
+    def test_lists_each_complete_frame_after_the_stream_type(self) -> None:
+        control = b"\x00" + self.SETTINGS + self.RESERVED + self.PRIORITY_UPDATE
+        self.assertEqual(
+            self.lines(control),
+            [
+                "quic_connection_0_control_frame_count=3",
+                "quic_connection_0_control_frame_0=type:0x4,length:21,"
+                "payload_hex:01800100000714ab6037420080ffd2770133010801",
+                "quic_connection_0_control_frame_1=type:0x21,length:1,payload_hex:96",
+                "quic_connection_0_control_frame_2=type:0xf0700,length:6,"
+                "payload_hex:00753d302c69",
+            ],
+        )
+
+    def test_a_frame_cut_short_and_a_missing_stream_are_not_listed(self) -> None:
+        control = b"\x00" + self.SETTINGS + self.PRIORITY_UPDATE[:-1]
+        self.assertEqual(
+            self.lines(control)[0], "quic_connection_0_control_frame_count=1"
+        )
+        self.assertEqual(
+            control_frame_lines("quic_connection_0", {0: bytearray(b"\x01\x00")}),
+            ["quic_connection_0_control_frame_count=0"],
+        )
+
+    def test_an_empty_payload_is_named_none(self) -> None:
+        self.assertEqual(
+            self.lines(b"\x00\x04\x00")[1],
+            "quic_connection_0_control_frame_0=type:0x4,length:0,payload_hex:none",
+        )
+
+
+class PriorityProbeTests(unittest.TestCase):
+    def run_with(self, probe: bool) -> SnapshotRun:
+        return SnapshotRun("feedc0de", 4433, 8080, 0, priority_probe=probe)
+
+    def test_probe_loads_are_added_only_to_the_http3_next_page(self) -> None:
+        run = self.run_with(True)
+        self.assertEqual(run.classify(b"/probe?run=feedc0de&p=high"), "probe")
+        _, quic, _ = run.response("next", "quic")
+        for name in ("high", "low", "image", "script", "style"):
+            self.assertIn(f"/probe?run=feedc0de&p={name}".encode(), quic)
+        self.assertIn(b'priority: "high"', quic)
+        self.assertLess(quic.index(b"/probe?"), quic.index(b"/fetch?"))
+        _, tls, _ = run.response("next", "tls")
+        self.assertNotIn(b"/probe", tls)
+        self.assertEqual(run.response("probe", "quic")[:2], (200, b"ok"))
+
+    def test_default_run_has_no_probe(self) -> None:
+        run = self.run_with(False)
+        self.assertEqual(run.classify(b"/probe?run=feedc0de&p=high"), "other")
+        self.assertNotIn(b"/probe", run.response("next", "quic")[1])
+
+
 class InitialDatagramTests(unittest.TestCase):
     def test_reads_version_1_and_version_2_initials(self) -> None:
         v1 = bytes([0xC3]) + (1).to_bytes(4, "big") + bytes([11]) + bytes(11)
@@ -2070,6 +2168,15 @@ class InitialDatagramTests(unittest.TestCase):
         datagram = initial_datagram(v2)
         self.assertIsNotNone(datagram)
         self.assertEqual(datagram.version, 0x6B3343CF)
+
+    def test_frame_lists_keep_order_and_merge_padding(self) -> None:
+        payload = bytes.fromhex("000001060a02aaaa0600010100")
+        self.assertEqual(
+            frame_list(payload),
+            "padding:2,ping,crypto:10:2,crypto:0:1,padding:1",
+        )
+        # An ACK has no place in a first flight.
+        self.assertIsNone(frame_list(bytes.fromhex("0200000000")))
 
     def test_other_packets_are_not_initials(self) -> None:
         handshake = bytes([0xE3]) + (1).to_bytes(4, "big") + bytes([8]) + bytes(9)

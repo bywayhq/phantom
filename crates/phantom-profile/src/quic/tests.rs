@@ -33,6 +33,7 @@ fn minimal_valid_settings() -> QuicTransportSettings {
         min_ack_delay_us: None,
         reset_stream_at: false,
         initial_path_mtu: None,
+        initial_udp_payload_size: None,
         initial_destination_connection_id: None,
         wire_parameters: vec![parameter(
             QuicTransportParameterKind::InitialSourceConnectionId { length: 0 },

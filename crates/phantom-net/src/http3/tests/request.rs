@@ -7,12 +7,13 @@ use std::{
 };
 
 use bytes::{Buf, Bytes, BytesMut};
-use h3::ext::{OrderedHeaders, RequestPseudoHeader, RequestPseudoHeaderOrder};
+use h3::ext::{OrderedHeaders, PriorityUpdate, RequestPseudoHeader, RequestPseudoHeaderOrder};
 use http::{HeaderValue, Method, Request, Response, StatusCode};
 use http_body::{Body, Frame, SizeHint};
 use phantom_profile::{
     Http3PseudoHeader, Http3QpackDecoderStream, Http3QpackEncoderStream, Http3QpackEncoding,
-    Http3QpackStreamOrder, Http3Setting, Http3SettingOrder, Http3Settings, browser::chrome,
+    Http3QpackStreamOrder, Http3Setting, Http3SettingOrder, Http3Settings,
+    browser::{chrome, firefox},
 };
 use tokio::{sync::oneshot, time::timeout};
 use tracing::instrument::WithSubscriber;
@@ -181,6 +182,53 @@ fn prepared_get_retains_cross_name_order_and_duplicates() -> TestResult<()> {
             ("x-repeat", b"beta".as_slice()),
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn priority_update_comes_from_the_request_priority_field_when_the_profile_sends_one()
+-> TestResult<()> {
+    let prepared = |settings: &phantom_profile::Http3RequestSettings,
+                    fields: &[&str]|
+     -> TestResult<Option<Vec<u8>>> {
+        let request = crate::http3::request::prepare_get(
+            settings,
+            "server.phantom.test",
+            OriginForm::parse("/")?,
+            fields
+                .iter()
+                .map(|value| RequestHeader::new("priority", value))
+                .collect(),
+        )?;
+        Ok(request
+            .extensions()
+            .get::<PriorityUpdate>()
+            .map(|update| update.as_bytes().to_vec()))
+    };
+    let firefox_162 = firefox::v162_http3_request();
+    // Header values and frame values Firefox 162.0.2 sent together; see
+    // fixtures/snapshots/firefox/162.0.2/priority-probe-macos-arm64.
+    for (field, frame) in [
+        ("u=0, i", &b"u=0,i"[..]),
+        ("u=2", b"u=2"),
+        ("u=4", b"u=4"),
+        ("u=5, i", b"u=5,i"),
+        ("i", b"i"),
+    ] {
+        assert_eq!(prepared(&firefox_162, &[field])?.as_deref(), Some(frame));
+    }
+    // No field, the default priority, a value Firefox does not write, and a
+    // repeated field have no frame.
+    for fields in [&[][..], &["u=3"], &["u=8"], &["u=1,i"], &["u=1", "u=2"]] {
+        assert_eq!(prepared(&firefox_162, fields)?, None, "{fields:?}");
+    }
+    assert_eq!(prepared(&firefox::v157_http3_request(), &["u=0, i"])?, None);
+    // QUICHE writes the structured-field form, with a space.
+    let chromium = chrome::v154_http3_request();
+    for (field, frame) in [("u=0, i", &b"u=0, i"[..]), ("u=1, i", b"u=1, i")] {
+        assert_eq!(prepared(&chromium, &[field])?.as_deref(), Some(frame));
+    }
+    assert_eq!(prepared(&chromium, &["u=3"])?, None);
     Ok(())
 }
 
@@ -926,7 +974,7 @@ async fn request_errors_precede_profile_errors() -> TestResult<()> {
         qpack_decoder_stream: Http3QpackDecoderStream::Eager,
         qpack_encoder_stream: Http3QpackEncoderStream::Eager,
         qpack_stream_order: Http3QpackStreamOrder::EncoderFirst,
-        reserved_frame_after_settings: false,
+        reserved_frame_after_settings: phantom_profile::Http3ReservedFrame::Omit,
     };
     let mut invalid_request_settings = chrome::v154_http3_request();
     invalid_request_settings.pseudo_header_order[3] = Http3PseudoHeader::Method;

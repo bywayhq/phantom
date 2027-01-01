@@ -1,13 +1,13 @@
 //! Firefox connection settings and request templates.
 //!
-//! Desktop recipes target Firefox 157. Android provides TCP and TLS settings
+//! Desktop recipes target Firefox 157 and 162. Android provides TCP and TLS settings
 //! for Firefox 156.0.1; other Android layers are unavailable.
 
 pub use crate::catalog::browser_profiles::firefox::*;
 
 mod android;
 
-pub use android::{v156_android_tcp, v156_android_tcp_tls};
+pub use android::{v156_android_tcp, v156_android_tcp_tls, v162_android_tcp, v162_android_tcp_tls};
 
 use crate::{
     cookie::CookiePlacement,
@@ -259,6 +259,21 @@ pub fn v157_http3() -> Http3Settings {
 #[must_use]
 pub fn v157_http3_request() -> Http3RequestSettings {
     crate::catalog::http3_components::firefox_157_http3_request()
+}
+
+/// Returns Firefox 162.0.2 HTTP/3 request settings.
+///
+/// Follows [`v157_http3_request`], and also states a new request's priority
+/// in a `PRIORITY_UPDATE` frame on the control stream, with
+/// [`crate::Http3PriorityUpdate::InitialFromPriorityField`]. A navigation with
+/// `priority: u=0, i` sends `u=0,i` for its stream. A request without a
+/// `priority` field, such as a default `fetch`, sends no frame.
+///
+/// Firefox 162 enables `network.http.http3.send_initial_priority_update`
+/// (`modules/libpref/init/StaticPrefList.yaml` at `FIREFOX_162_0_2_RELEASE`).
+#[must_use]
+pub fn v162_http3_request() -> Http3RequestSettings {
+    crate::catalog::http3_components::firefox_162_http3_request()
 }
 
 const V157_ACCEPT_ENCODING: &str = "gzip, deflate, br, zstd";

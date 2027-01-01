@@ -1,0 +1,25 @@
+{
+  "operating_system": "macOS 15.5 arm64",
+  "repeat": 3,
+  "browsers": {
+    "firefox": {
+      "path": "/tmp/ff162-app.BTSQZd/Firefox.app/Contents/MacOS/firefox",
+      "version": "162.0.2"
+    }
+  },
+  "captures": [
+    {
+      "tool": "snapshot",
+      "browsers": [
+        "firefox"
+      ],
+      "output_dir": "samples",
+      "args": [
+        "--headful",
+        "--allow-partial",
+        "--run-timeout",
+        "20"
+      ]
+    }
+  ]
+}
