@@ -44,12 +44,11 @@ mod socks5;
 /// # Examples
 ///
 /// ```no_run
-/// use phantom::profile::{browser::chrome, ClientProfile};
+/// use phantom::profile::ClientProfile;
 /// use phantom::{Client, HttpProtocol, Route, Socks5Proxy};
 ///
 /// # async fn run() -> Result<(), Box<dyn std::error::Error>> {
-/// let profile = ClientProfile::new(chrome::v154_tcp_tls())
-///     .with_http2(chrome::v154_http2());
+/// let profile = ClientProfile::browser("chrome-159-windows")?;
 /// let proxy = Socks5Proxy::new("socks5h://127.0.0.1:1080")?;
 /// let client = Client::builder(profile).route(Route::socks5(proxy)).build()?;
 ///

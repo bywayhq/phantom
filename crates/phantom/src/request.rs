@@ -530,10 +530,10 @@ impl RequestBuilder {
     ///
     /// ```no_run
     /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// use phantom::{Client, RequestHeader, profile::browser::chrome};
+    /// use phantom::{Client, RequestHeader};
     /// use phantom::profile::catalog::RequestTemplateKind;
     ///
-    /// let client = Client::builder(chrome::v154_windows()).build()?;
+    /// let client = Client::browser("chrome-159-windows")?.build()?;
     /// let response = client.get("https://example.com/data")?
     ///     .context(RequestTemplateKind::Fetch)?
     ///     .header(RequestHeader::new("referer", "https://example.com/"))

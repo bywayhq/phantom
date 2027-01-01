@@ -152,11 +152,10 @@ Phantom connects directly by default and does not read operating-system
 proxy settings. To read proxy environment variables once for a client:
 
 ```no_run
-use phantom::profile::browser::chrome;
 use phantom::{Client, EnvironmentProxies};
 
 # fn example() -> Result<(), Box<dyn std::error::Error>> {
-let client = Client::builder(chrome::v154_windows())
+let client = Client::browser("chrome-159-windows")?
     .environment_proxies(EnvironmentProxies::from_env()?)
     .build()?;
 # drop(client);

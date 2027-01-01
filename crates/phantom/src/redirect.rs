@@ -48,12 +48,12 @@ pub use history::{RedirectHistory, RedirectHop};
 /// ```
 /// use std::num::NonZeroUsize;
 ///
-/// use phantom::profile::{browser::chrome, ClientProfile};
+/// use phantom::profile::ClientProfile;
 /// use phantom::{Client, RedirectPolicy};
 ///
 /// # fn run() -> Result<(), Box<dyn std::error::Error>> {
 /// let policy = RedirectPolicy::limited(NonZeroUsize::new(5).expect("five is nonzero"));
-/// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+/// let profile = ClientProfile::browser("chrome-159-windows")?;
 /// let client = Client::builder(profile).redirect_policy(policy).build()?;
 /// # drop(client);
 /// # Ok(())

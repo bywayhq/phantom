@@ -25,9 +25,16 @@ The client prepares the selected headers once and uses them for later requests.
 Choose navigation, fetch, or upload for your operation. Individual requests can
 override the template.
 
-Composed constructors such as `chrome::v159_windows()` select connection settings
-without request headers. Use `with_request_template` when assembling your own
-combination.
+### Two similar names that send different requests
+
+| Call | Connection settings | Browser headers |
+| --- | --- | --- |
+| `Client::browser("chrome-159-windows")` | Chrome 159 | Yes, those of a page load |
+| `Client::builder(chrome::v159_windows())` | Chrome 159 | **None**: no `User-Agent`, no `Accept` |
+
+A server can tell a request with Chrome's TLS and no `User-Agent` from Chrome.
+Use the constructors only when you supply the headers yourself, or attach a
+template with `with_request_template`.
 
 For selection by name, use [`catalog::profile`](crate::profile::catalog::profile):
 

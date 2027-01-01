@@ -261,10 +261,10 @@ client; it includes attempts, retry delays, and the final body read:
 
 ```no_run
 use std::time::Duration;
-use phantom::{Client, RequestTimeouts, profile::browser::chrome};
+use phantom::{Client, RequestTimeouts};
 
-# fn example() -> Result<(), phantom::BuildError> {
-let client = Client::builder(chrome::v154_windows())
+# fn example() -> Result<(), Box<dyn std::error::Error>> {
+let client = Client::browser("chrome-159-windows")?
     .request_timeouts(RequestTimeouts::new().total(Duration::from_secs(30)))
     .build()?;
 # let _ = client;

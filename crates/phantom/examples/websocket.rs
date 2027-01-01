@@ -14,7 +14,7 @@
 
 use std::{env, process, time::Duration};
 
-use phantom::{Client, WebSocketMessage, profile::browser::chrome};
+use phantom::{Client, WebSocketMessage};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -27,7 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let text = args.next().unwrap_or_else(|| "hello".to_owned());
 
-    let client = Client::builder(chrome::v159_windows()).build()?;
+    let client = Client::browser("chrome-159-windows")?.build()?;
 
     let connect = client.websocket(&url)?.connect();
     let mut socket = tokio::time::timeout(CONNECT_TIMEOUT, connect).await??;

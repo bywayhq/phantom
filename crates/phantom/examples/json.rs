@@ -9,7 +9,10 @@
 
 use std::{env, io};
 
-use phantom::{Client, HttpProtocol, RequestHeader, ResponseExt, profile::browser::chrome};
+use phantom::{
+    Client, HttpProtocol, ResponseExt,
+    profile::catalog::{RequestTemplateKind, profile_for},
+};
 
 const BODY_LIMIT: usize = 1 << 20;
 
@@ -18,11 +21,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let url = env::args()
         .nth(1)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "usage: json <url>"))?;
-    let client = Client::builder(chrome::v159_windows()).build()?;
+    // Chrome 156 has a `fetch` template; its later recipes have navigation only.
+    let profile = profile_for("chrome-156-windows", RequestTemplateKind::Fetch)?;
+    let client = Client::builder(profile).build()?;
     let response = client
         .get(&url)?
         .protocol(HttpProtocol::Http2)
-        .header(RequestHeader::new("accept", "application/json"))
+        .header(("accept", "application/json"))
         .response_body_limit(BODY_LIMIT)
         .send()
         .await?

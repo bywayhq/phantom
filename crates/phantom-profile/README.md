@@ -10,6 +10,9 @@ Use a platform factory, such as `chrome::v159_windows()` or
 request headers without a template. Set one with
 `ClientProfile::with_request_template`.
 
+**Factories send no browser request headers.** For a profile that sends them,
+use `ClientProfile::browser("chrome-159-windows")`.
+
 Layer coverage varies by recipe. Each constructor documents its included
 settings and generic defaults.
 

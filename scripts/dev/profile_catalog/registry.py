@@ -552,6 +552,20 @@ def generate(profiles):
     return "\n".join(lines) + "\n"
 
 
+def header_advice(entry):
+    """Say how to get the headers a composed constructor leaves out."""
+    if "default_context" in entry:
+        return [
+            "    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with",
+            f'    /// `"{entry["selector"]}"` gives these settings with the headers of a page',
+            "    /// load.",
+        ]
+    return [
+        "    /// Pick a request template with",
+        "    /// [`catalog::profile_for`](crate::catalog::profile_for).",
+    ]
+
+
 def generate_constructors(profiles):
     """Expose catalog compositions through the existing browser modules."""
     lines = [
@@ -581,6 +595,10 @@ def generate_constructors(profiles):
             lines.extend(
                 [
                     f"    /// Returns {browser} {major} settings for {platform}, without a request template.",
+                    "    ///",
+                    "    /// **It sends no browser request headers**, such as `User-Agent` or",
+                    "    /// `Accept`.",
+                    *header_advice(entry),
                     "    ///",
                     f"    /// Catalog: [`{entry['selector']}`](crate::catalog::profile).",
                     "    #[must_use]",

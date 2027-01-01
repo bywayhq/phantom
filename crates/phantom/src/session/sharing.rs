@@ -91,9 +91,9 @@ impl Client {
     /// shared. A fork can be created from a closed client and starts open.
     ///
     /// ```no_run
-    /// use phantom::{Client, SessionSharing, profile::browser::chrome};
+    /// use phantom::{Client, SessionSharing};
     /// # fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// let client = Client::builder(chrome::v154_windows()).build()?;
+    /// let client = Client::browser("chrome-159-windows")?.build()?;
     /// let worker = client.fork(SessionSharing::none().dns(true));
     /// // Closing worker leaves client usable; their DNS cache is shared.
     /// # drop(worker);

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Document that the composed constructors, such as `chrome::v159_windows()`,
+  send no browser request headers, unlike
+  `Client::browser("chrome-159-windows")`. Examples use the path that sends
+  them. No behavior changes.
+
 - `HttpProxy::new` and `Socks5Proxy::new` now accept `user:password@` in the
   proxy URL, percent-decoded, where they returned an error before. The
   credentials stay out of `Debug` output and errors. Add `Route::proxy(url)`,

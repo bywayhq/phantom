@@ -553,11 +553,11 @@ impl Client {
 /// ```
 /// use std::{num::NonZeroUsize, time::Duration};
 ///
-/// use phantom::profile::{browser::chrome, ClientProfile};
+/// use phantom::profile::ClientProfile;
 /// use phantom::{Client, RequestTimeouts};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+/// let profile = ClientProfile::browser("chrome-159-windows")?;
 /// let client = Client::builder(profile)
 ///     .request_timeouts(RequestTimeouts::new().total(Duration::from_secs(30)))
 ///     .max_retained_http2_connections(NonZeroUsize::new(8).expect("eight is nonzero"))
@@ -717,9 +717,9 @@ impl ClientBuilder {
     ///
     /// ```no_run
     /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// use phantom::{Client, RequestHeader, profile::browser::chrome};
+    /// use phantom::{Client, RequestHeader};
     ///
-    /// let client = Client::builder(chrome::v154_windows())
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .async_header_hook(|headers| Box::pin(async move {
     ///         tokio::task::yield_now().await;
     ///         headers.append(RequestHeader::new("X-Job", "example"))
@@ -800,12 +800,13 @@ impl ClientBuilder {
     /// [`Self::build`] rejects pins with disabled server authentication.
     ///
     /// ```
-    /// use phantom::{Client, ServerSpkiPins, profile::browser::chrome};
+    /// use phantom::{Client, ServerSpkiPins};
     ///
-    /// # fn build(pins: ServerSpkiPins) -> Result<Client, phantom::BuildError> {
-    /// Client::builder(chrome::v154_windows())
+    /// # fn build(pins: ServerSpkiPins) -> Result<Client, Box<dyn std::error::Error>> {
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .server_spki_pins(pins)
-    ///     .build()
+    ///     .build()?;
+    /// # Ok(client)
     /// # }
     /// ```
     pub fn server_spki_pins(mut self, pins: ServerSpkiPins) -> Self {
@@ -1038,11 +1039,11 @@ impl ClientBuilder {
     /// ```
     /// use std::net::{IpAddr, Ipv4Addr};
     ///
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::Client;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// // Send example.com traffic to a staging server, keeping SNI and Host.
     /// let client = Client::builder(profile)
     ///     .resolve("example.com", [IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10))])
@@ -1073,9 +1074,9 @@ impl ClientBuilder {
     /// Keep the callback short, nonblocking and stable for the client's lifetime.
     ///
     /// ```
-    /// use phantom::{Client, DestinationPolicy, profile::browser::chrome};
+    /// use phantom::{Client, DestinationPolicy};
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let client = Client::builder(chrome::v154_windows())
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .destination_policy(DestinationPolicy::from_fn(|address| address.ip().is_loopback()))
     ///     .build()?;
     /// # drop(client);
@@ -1128,7 +1129,7 @@ impl ClientBuilder {
     /// use std::io;
     /// use std::net::{IpAddr, Ipv4Addr};
     ///
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::{AddressResolver, Client};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1139,7 +1140,7 @@ impl ClientBuilder {
     ///         _ => Err(io::Error::new(io::ErrorKind::NotFound, "unknown host")),
     ///     }
     /// });
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// let client = Client::builder(profile).dns_resolver(resolver).build()?;
     /// # drop(client);
     /// # Ok(())
@@ -1181,11 +1182,11 @@ impl ClientBuilder {
     /// ```
     /// use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
     ///
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::Client;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// let client = Client::builder(profile)
     ///     .local_address(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10)))
     ///     .local_address(IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 10)))
@@ -1265,7 +1266,7 @@ impl ClientBuilder {
     /// # Examples
     ///
     /// ```no_run
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::{Client, ClientCertificate};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1273,7 +1274,7 @@ impl ClientBuilder {
     ///     &std::fs::read("client-chain.pem")?,
     ///     &std::fs::read("client-key.pem")?,
     /// )?;
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// let client = Client::builder(profile)
     ///     .client_certificate(certificate)
     ///     .build()?;
@@ -1320,7 +1321,7 @@ impl ClientBuilder {
     /// # Examples
     ///
     /// ```no_run
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::{Client, ClientCertificate};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1332,7 +1333,7 @@ impl ClientBuilder {
     ///     &std::fs::read("api-chain.pem")?,
     ///     &std::fs::read("api-key.pem")?,
     /// )?;
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// let client = Client::builder(profile)
     ///     .client_certificate(default)
     ///     .client_certificate_for("https://api.example:8443", api)
@@ -1506,10 +1507,10 @@ impl ClientBuilder {
     /// HTTP/2, HTTP/3, CONNECT and SOCKS negotiation are unaffected.
     ///
     /// ```
-    /// use phantom::{Client, Http1WriteStrategy, profile::browser::chrome};
+    /// use phantom::{Client, Http1WriteStrategy};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let client = Client::builder(chrome::v154_windows())
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .http1_write_strategy(Http1WriteStrategy::Queued)
     ///     .build()?;
     /// # drop(client);
@@ -2502,13 +2503,13 @@ impl ClientBuilder {
     /// In-memory TLS resumption remains available.
     ///
     /// ```no_run
-    /// use phantom::{Client, ConnectedStream, TcpConnector, profile::browser::chrome};
+    /// use phantom::{Client, ConnectedStream, TcpConnector};
     /// let connector = TcpConnector::from_fn(|target| async move {
     ///     tokio::net::TcpStream::connect((target.host.as_str(), target.port))
     ///         .await.map(ConnectedStream::new)
     /// });
-    /// let client = Client::builder(chrome::v154_windows()).tcp_connector(connector).build()?;
-    /// # Ok::<(), phantom::BuildError>(())
+    /// let client = Client::browser("chrome-159-windows")?.tcp_connector(connector).build()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn tcp_connector(mut self, connector: crate::TcpConnector) -> Self {
         self.tcp_connector = Some(connector);
