@@ -11,11 +11,11 @@ pages.
 ## First request
 
 ```no_run
-use phantom::{profile::catalog::{profile_for, RequestTemplateKind}, Client};
+use phantom::{profile::catalog::{profile_for, RequestTemplateKind}, Client, ResponseExt};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
+    let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
     let client = Client::builder(profile).build()?;
     let response = client
         .get("https://example.com/")?
@@ -23,8 +23,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     println!("{}", response.status());
-    let body = response.into_body().collect_with_limit(1 << 20).await?;
-    println!("{} bytes", body.len());
+    let response = response.bytes().await?;
+    println!("{} bytes", response.body().len());
     Ok(())
 }
 ```

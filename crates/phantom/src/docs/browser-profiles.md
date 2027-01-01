@@ -15,7 +15,7 @@ Select the browser and request kind together:
 use phantom::{Client, profile::catalog::{profile_for, RequestTemplateKind}};
 
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
+let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
 let client = Client::builder(profile).build()?;
 # Ok(())
 # }
@@ -25,15 +25,15 @@ The client prepares the selected headers once and uses them for later requests.
 Choose navigation, fetch, or upload for your operation. Individual requests can
 override the template.
 
-Composed constructors such as `chrome::v156_windows()` select connection settings
+Composed constructors such as `chrome::v159_windows()` select connection settings
 without request headers. Use `with_request_template` when assembling your own
 combination.
 
 For selection by name, use [`catalog::profile`](crate::profile::catalog::profile):
 
 ```rust
-let definition = phantom::profile::catalog::profile("chrome-154-windows")?;
-assert_eq!(definition.metadata().build(), Some("154.0.8037.97"));
+let definition = phantom::profile::catalog::profile("chrome-159-windows")?;
+assert_eq!(definition.metadata().build(), Some("159.0.8154.59"));
 # Ok::<(), phantom::profile::catalog::CatalogError>(())
 ```
 
@@ -51,6 +51,28 @@ x86_64. Select it with `chrome::v156_linux()` or the catalog.
 startup settings, client hints and request templates for hosted macOS 26.6.2
 arm64 and macOS 15.7.9 x86_64. Their constructors are `chrome::v156_macos()`
 and `chrome::v156_macos_intel()`.
+
+## Ask for the newest recipe
+
+[`catalog::latest`](crate::profile::catalog::latest) returns the newest recipe
+of a browser on a platform:
+
+```rust,no_run
+use phantom::Client;
+use phantom::profile::catalog::{Browser, ProfilePlatform, latest};
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+let definition = latest(Browser::Chrome, ProfilePlatform::Windows)?;
+println!("using {}", definition.id());
+let client = Client::builder(definition.instantiate_browser()?).build()?;
+# Ok(())
+# }
+```
+
+Upgrading Phantom can change what `latest` returns, and with it the bytes your
+client sends. Use an exact selector such as `chrome-159-windows` when the
+fingerprint must stay the same. "Newest" is the newest recipe in your version of
+Phantom, which can be behind the newest browser release.
 
 ## Derive a custom profile
 
@@ -76,10 +98,10 @@ Changing only `User-Agent` does not change TLS, HTTP settings, or client hints.
 A profile's platform names the configuration it represents. Check the
 constructor's API documentation for the included layers and any limitations:
 
-- [Chrome on Windows](crate::profile::browser::chrome::v154_windows)
-- [Chrome on macOS](crate::profile::browser::chrome::v154_macos)
+- [Chrome on Windows](crate::profile::browser::chrome::v159_windows)
+- [Chrome on macOS](crate::profile::browser::chrome::v159_macos)
 - [Chrome on Android](crate::profile::browser::chrome::v154_android)
-- [Firefox on Windows](crate::profile::browser::firefox::v157_windows)
+- [Firefox on Windows](crate::profile::browser::firefox::v162_windows)
 - [OkHttp on Android](crate::profile::browser::okhttp::v5_android)
 
 `okhttp-5-android` imitates the OkHttp library, not a browser. Its TLS is the
@@ -118,7 +140,7 @@ use std::num::NonZeroUsize;
 use phantom::{Client, profile::browser::chrome};
 
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
-let client = Client::builder(chrome::v154_windows())
+let client = Client::builder(chrome::v159_windows())
     .max_concurrent_http1_requests_per_origin(NonZeroUsize::new(32).ok_or("zero limit")?)
     .build()?;
 # Ok(())
@@ -139,14 +161,19 @@ A profile and a request template answer different questions:
 | [RequestTemplate](crate::profile::RequestTemplate) | Request fields, their placement, and any required caller values |
 | [RequestHeader](crate::RequestHeader) | Values you supply for a particular request |
 
-For Chrome on Windows, choose the template that matches your operation:
+Choose the template that matches your operation with a
+[`RequestTemplateKind`](crate::profile::catalog::RequestTemplateKind):
 
-| Operation | Template |
+| Operation | Kind |
 | --- | --- |
-| Address-bar navigation | [Navigation](crate::profile::browser::chrome::v154_windows_navigation_template) |
-| Same-origin fetch GET | [Fetch](crate::profile::browser::chrome::v154_windows_fetch_template) |
-| Same-origin fetch GET with `cache: "no-store"` | [No-store fetch](crate::profile::browser::chrome::v154_windows_fetch_no_store_template) |
-| Same-origin fetch POST upload | [Fetch upload](crate::profile::browser::chrome::v154_windows_fetch_upload_template) |
+| Address-bar navigation | `Navigation` |
+| Same-origin fetch GET | `Fetch` |
+| Same-origin fetch GET with `cache: "no-store"` | `FetchNoStore` |
+| Same-origin fetch POST upload | `FetchUpload` |
+
+Pass the kind to `profile_for`, or to
+[`request_template`](crate::profile::catalog::ProfileDefinition::request_template)
+on a recipe. A recipe returns an error for a kind it does not offer.
 
 Templates supply request fields. Choose one for the request context documented
 in its API reference.
@@ -157,6 +184,9 @@ through [`RequestTemplateKind`](crate::profile::catalog::RequestTemplateKind).
 Chrome 156 Windows also offers `Fetch` and `FetchUpload` over HTTP/1.1 and HTTP/2.
 Resource templates require a caller-supplied `Referer`. Fonts also
 require `Origin`, with the stylesheet URL as `Referer`.
+
+The Chrome 157, 158 and 159 recipes offer `Navigation` only, so the examples
+below that need a fetch template use Chrome 156.
 
 ## Override the template for one request
 

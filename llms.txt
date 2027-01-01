@@ -20,7 +20,9 @@ these files in the matching checkout or run
 ## When writing code
 
 Check API signatures and feature requirements in this checkout. Start with a
-composed browser profile or a short catalog selector such as `chrome-154-windows`.
+composed browser profile or a short catalog selector such as `chrome-159-windows`.
+`catalog::latest(browser, platform)` follows the newest recipe, so its
+fingerprint changes on upgrade. Read bodies with `ResponseExt`.
 Attach a default request template for the operation, then reuse the client for
 shared pools and session state. Override the template on individual requests
 when needed. Preserve header order, select a protocol deliberately, and use

@@ -5,8 +5,8 @@ collecting the request or response body in memory.
 
 ```console
 phantom profiles list
-phantom request https://example.com/ --profile chrome-154-windows --protocol negotiated --context navigation
-phantom request https://example.com/upload --profile chrome-154-windows --protocol h2 --method PUT --upload input.bin --output response.bin --timeout-ms 30000
+phantom request https://example.com/ --profile chrome-159-windows --protocol negotiated --context navigation
+phantom request https://example.com/upload --profile chrome-159-windows --protocol h2 --method PUT --upload input.bin --output response.bin --timeout-ms 30000
 ```
 
 Build from this repository with `cargo build -p phantom-cli --release --locked`.
@@ -78,8 +78,8 @@ and `font`. Supply `Referer` with `--header` for resources; fonts also need
 `Origin` and use the stylesheet URL as `Referer`.
 
 ```console
-phantom profiles describe chrome-154-windows
-phantom profiles export chrome-154-windows --output profile.json
+phantom profiles describe chrome-159-windows
+phantom profiles export chrome-159-windows --output profile.json
 phantom profiles import edited.json --output checked.json
 phantom request https://example.com/ --profile-file checked.json --protocol h2
 ```
@@ -87,7 +87,7 @@ phantom request https://example.com/ --profile-file checked.json --protocol h2
 `list` prints short selectors. `describe` includes the selector, full identifier,
 browser build, platform release and recipe revision.
 
-`phantom profiles inspect chrome-154-windows` prints the exact recipe ID.
+`phantom profiles inspect chrome-159-windows` prints the exact recipe ID.
 Its `contexts` object lists each context's available protocols and the ordered
 names of caller headers it requires.
 
@@ -95,7 +95,7 @@ Save this sparse declaration as `sparse.json` to inherit the pinned recipe,
 attach its navigation template, and change one TLS setting.
 
 ```json
-{"base":"chrome-154-windows","context":"navigation","overrides":{"tls":{"close_notify":false}}}
+{"base":"chrome-159-windows","context":"navigation","overrides":{"tls":{"close_notify":false}}}
 ```
 
 ```console

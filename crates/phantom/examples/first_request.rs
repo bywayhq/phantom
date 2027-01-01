@@ -1,4 +1,4 @@
-//! Sends one request with Chrome 156's Windows connection settings,
+//! Sends one request with Chrome 159's Windows connection settings,
 //! then reads the body, up to the default 16 MiB limit, and prints the status
 //! and body length.
 //! No optional features are needed:
@@ -19,7 +19,7 @@ const DEFAULT_URL: &str = "https://example.com/";
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let url = env::args().nth(1).unwrap_or_else(|| DEFAULT_URL.to_owned());
 
-    let client = Client::browser("chrome-156-windows")?.build()?;
+    let client = Client::browser("chrome-159-windows")?.build()?;
     let response = client.get(&url)?.send().await?.bytes().await?;
     println!("status: {}", response.status());
     println!("body: {} bytes", response.body().len());

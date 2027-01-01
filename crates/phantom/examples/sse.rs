@@ -27,7 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(_) => usage(),
     };
 
-    let client = Client::builder(chrome::v154_windows()).build()?;
+    let client = Client::builder(chrome::v159_windows()).build()?;
 
     let response = client
         .event_source(protocol, &url)?

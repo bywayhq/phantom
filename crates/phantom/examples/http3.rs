@@ -1,4 +1,4 @@
-//! Sends one exact HTTP/3 GET with Chrome 154's QUIC transport parameters,
+//! Sends one exact HTTP/3 GET with Chrome 159's QUIC transport parameters,
 //! HTTP/3 settings, and H3 TLS handshake.
 //!
 //! This example needs no feature:
@@ -12,7 +12,10 @@
 
 use std::env;
 
-use phantom::{Client, HttpProtocol, ResponseInfo, profile::browser::chrome};
+use phantom::{
+    Client, HttpProtocol, ResponseInfo,
+    profile::catalog::{RequestTemplateKind, profile_for},
+};
 
 const DEFAULT_URL: &str = "https://example.com/";
 
@@ -23,8 +26,7 @@ const BODY_LIMIT: usize = 1 << 20;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let url = env::args().nth(1).unwrap_or_else(|| DEFAULT_URL.to_owned());
 
-    let profile =
-        chrome::v154_windows().with_request_template(chrome::v154_windows_navigation_template());
+    let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
     let client = Client::builder(profile).build()?;
 
     let response = client

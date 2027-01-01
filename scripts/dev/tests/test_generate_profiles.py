@@ -20,6 +20,37 @@ class CatalogDeclarationTests(unittest.TestCase):
         with self.assertRaises(generator.DeclarationError):
             generator.validate(document)
 
+    def test_latest_prefers_observed_then_arm_then_version_then_revision(self):
+        def entry(identifier, version, revision=1, architecture="arm64", peer=False):
+            identity = (
+                {"kind": "Peer", "release": version}
+                if peer
+                else {
+                    "kind": "Observed",
+                    "build": version,
+                    "architecture": architecture,
+                }
+            )
+            return {
+                "id": identifier,
+                "metadata": {
+                    "browser": "Chrome",
+                    "platform": "Macos",
+                    "revision": revision,
+                    "identity": identity,
+                },
+            }
+
+        entries = [
+            entry("peer", "200", peer=True),
+            entry("intel", "160.0", architecture="x86_64"),
+            entry("old", "99.0"),
+            entry("first", "159.0.1", revision=1),
+            entry("second", "159.0.1", revision=2),
+        ]
+        latest = registry.latest_profiles(entries)
+        self.assertEqual([item["id"] for item in latest.values()], ["second"])
+
     def test_firefox_socks_feedback_advances_only_the_windows_recipe(self):
         profiles = {entry["id"]: entry for entry in self.document["profiles"]}
         old = profiles["firefox/157.0/windows-11-26200/r2"]

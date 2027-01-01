@@ -14,7 +14,7 @@ import (
 )
 
 func example(ctx context.Context) error {
-    client, err := phantom.NewBrowserWithConfig("chrome-154-windows", phantom.Config{
+    client, err := phantom.NewBrowserWithConfig("chrome-159-windows", phantom.Config{
         Timeout: 30 * time.Second,
     })
     if err != nil { return err }
@@ -72,7 +72,7 @@ timeouts, routing, trust, or any other client option. Leave `Profile` and
 named context. Set `Config.Context` to `"raw"` to omit the template.
 
 ```go
-profile, err := phantom.NewDerivedProfile("chrome-154-windows", phantom.ProfileOverrides{
+profile, err := phantom.NewDerivedProfile("chrome-159-windows", phantom.ProfileOverrides{
     TLS: phantom.TLSOverrides{CloseNotify: new(false)},
 })
 if err != nil { return err }

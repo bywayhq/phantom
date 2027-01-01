@@ -25,7 +25,7 @@ use phantom::{Client, ResponseExt};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let client = Client::browser("chrome-156-windows")?.build()?;
+    let client = Client::browser("chrome-159-windows")?.build()?;
     let response = client.get("https://example.com/")?.send().await?;
     let response = response.bytes().await?;
     println!("{} ({} bytes)", response.status(), response.body().len());
@@ -39,6 +39,10 @@ settings and page-load headers once for the client. Choose another
 for fetches or uploads. Reuse the client across requests to reuse connections
 and session state.
 
+`chrome-159-windows` always means the same recipe. To follow the newest one
+instead, call `phantom::profile::catalog::latest` with a browser and platform.
+Upgrading Phantom can then change the fingerprint your client sends.
+
 ### Customize a browser profile
 
 Start with an owned profile to edit TCP TLS settings while keeping the
@@ -48,7 +52,7 @@ browser's other layers and named request contexts.
 use phantom::{Client, profile::{ClientProfile, SessionTicketOrder}};
 
 fn custom_client() -> Result<Client, Box<dyn std::error::Error>> {
-    let mut profile = ClientProfile::browser("chrome-154-windows")?;
+    let mut profile = ClientProfile::browser("chrome-159-windows")?;
     profile.tls_mut().session_ticket_order = SessionTicketOrder::OldestFirst;
     Ok(Client::builder(profile).build()?)
 }

@@ -96,7 +96,7 @@ impl HttpProtocol {
 /// use phantom::Client;
 ///
 /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-/// let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
+/// let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
 /// let client = Client::builder(profile).build()?;
 ///
 /// let response = client

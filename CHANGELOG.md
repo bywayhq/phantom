@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add `profile::catalog::latest(browser, platform)`, which returns the newest
+  recipe in the catalog. Its answer, and so the fingerprint a client sends,
+  changes when a release adds a newer recipe. Exact selectors keep their
+  fixed mappings.
+
 - Breaking: response reading moves to the new `ResponseExt` trait on
   `Response<ResponseBody>`: `bytes()`, `text()`, `json()`, `xml()`,
   `text_with_charset()` and `error_for_status()`. The reading methods take no

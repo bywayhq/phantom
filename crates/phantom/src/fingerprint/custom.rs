@@ -73,7 +73,7 @@ impl CustomProfile {
     /// use phantom::fingerprint::CustomProfile;
     ///
     /// let profile = CustomProfile::from_overrides(
-    ///     "chrome-156-windows", None, br#"{"tls":{"close_notify":false}}"#,
+    ///     "chrome-159-windows", None, br#"{"tls":{"close_notify":false}}"#,
     /// )?;
     /// let standalone = profile.export_json();
     /// assert!(!standalone.is_empty());
@@ -254,7 +254,7 @@ mod tests {
     use serde_json::json;
     use std::error::Error;
 
-    const BASE: &str = "chrome-156-windows";
+    const BASE: &str = "chrome-159-windows";
     const NAVIGATION: Option<RequestTemplateKind> = Some(RequestTemplateKind::Navigation);
 
     #[test]
@@ -293,7 +293,7 @@ mod tests {
     fn declaration_reuses_native_validation_and_accepts_context_spellings()
     -> std::result::Result<(), Box<dyn Error>> {
         let expected = CustomProfile::from_overrides(
-            "chrome-156-windows",
+            "chrome-159-windows",
             Some(RequestTemplateKind::FetchNoStore),
             br#"{"tls":{"close_notify":false}}"#,
         )?;
@@ -304,7 +304,7 @@ mod tests {
             "fetchNoStore",
         ] {
             let input = format!(
-                r#"{{"base":"chrome-156-windows","context":"{name}","overrides":{{"tls":{{"close_notify":false}}}}}}"#
+                r#"{{"base":"chrome-159-windows","context":"{name}","overrides":{{"tls":{{"close_notify":false}}}}}}"#
             );
             let actual = CustomProfile::from_declaration(input.as_bytes())?;
             assert_eq!(actual.base(), expected.base());

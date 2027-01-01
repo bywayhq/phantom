@@ -6,7 +6,7 @@ profiles. Read bodies in chunks or collect them within an explicit byte limit.
 ```python
 from phantom_http import Client
 
-PROFILE = "chrome-154-windows"
+PROFILE = "chrome-159-windows"
 
 with Client.browser(PROFILE, timeout_ms=30_000) as client:
     response = client.request_buffered(
@@ -60,7 +60,7 @@ to omit it or name a different context on the client or a single request.
 ```python
 from phantom_http import Client, Profile
 
-profile = Profile.browser("chrome-154-windows", tls={"close_notify": False})
+profile = Profile.browser("chrome-159-windows", tls={"close_notify": False})
 with Client.browser(profile, base_url="https://example.com/") as client:
     with client.get("/") as response:
         print(response.check_status().status)

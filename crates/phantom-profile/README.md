@@ -5,8 +5,8 @@ change TLS, HTTP, QUIC, socket, WebSocket, and proxy CONNECT settings in one
 profile.
 
 Recipes are grouped under `browser::{chrome, edge, brave, opera, firefox, okhttp}`.
-Use a platform factory, such as `chrome::v154_windows()` or
-`chrome::v154_macos()`. Factories compose available connection layers and leave
+Use a platform factory, such as `chrome::v159_windows()` or
+`chrome::v159_macos()`. Factories compose available connection layers and leave
 request headers without a template. Set one with
 `ClientProfile::with_request_template`.
 
@@ -16,7 +16,7 @@ settings and generic defaults.
 Component functions keep custom layering available. `*_tcp_tls` supplies TLS
 for HTTP/1.1 and HTTP/2. `*_quic_tls` supplies TLS for QUIC and HTTP/3.
 The `catalog` module lists exact browser builds, platforms, and layer coverage.
-Select by a fixed short name with `catalog::profile("chrome-154-windows")`,
+Select by a fixed short name with `catalog::profile("chrome-159-windows")`,
 or pass its full ID. `selector()` returns the short name; `id()` and
 `metadata()` retain the exact build, platform and recipe revision. Selection
 never follows updates or chooses your host's platform.

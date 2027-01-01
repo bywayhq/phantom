@@ -10,11 +10,11 @@ minutes.
 
 | Example | Task | Run | Feature |
 | --- | --- | --- | --- |
-| [`first-request`](first_request.rs) | Send an HTTP/2 GET with Chrome 154's profile; print the status and body length | `cargo run -p phantom-http --example first-request -- [url]` | None |
+| [`first-request`](first_request.rs) | Send an HTTP/2 GET with Chrome 159's profile; print the status and body length | `cargo run -p phantom-http --example first-request -- [url]` | None |
 | [`json`](json.rs) | Read a bounded JSON array from an endpoint | `cargo run -p phantom-http --example json --features json -- <url>` | `json` |
-| [`request-template`](request_template.rs) | Send a navigation, then a `fetch`, with Chrome 154's request templates | `cargo run -p phantom-http --example request-template -- [url] [fetch-path]` | None |
+| [`request-template`](request_template.rs) | Send a navigation, then a `fetch`, with Chrome 156's request templates | `cargo run -p phantom-http --example request-template -- [url] [fetch-path]` | None |
 | [`proxy`](proxy.rs) | Send a request through an HTTP or SOCKS5 proxy | `cargo run -p phantom-http --example proxy -- <proxy-uri> [url]` | None |
-| [`http3`](http3.rs) | Send an exact HTTP/3 GET with the Chrome 154 H3 recipes | `cargo run -p phantom-http --example http3 -- [url]` | None |
+| [`http3`](http3.rs) | Send an exact HTTP/3 GET with the Chrome 159 recipes | `cargo run -p phantom-http --example http3 -- [url]` | None |
 | [`cookies`](cookies.rs) | Send two requests that share a cookie jar | `cargo run -p phantom-http --example cookies --features cookies -- [url]` | `cookies` |
 | [`sse`](sse.rs) | Read a server-sent event stream with browser-style reconnects | `cargo run -p phantom-http --example sse --features sse -- <url> [h1\|h2]` | `sse` |
 | [`websocket`](websocket.rs) | Open a WebSocket, send one message, and print the reply | `cargo run -p phantom-http --example websocket --features websocket -- <url> [text]` | `websocket` |

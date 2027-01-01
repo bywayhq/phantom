@@ -12,7 +12,10 @@
 
 use std::env;
 
-use phantom::{Client, HttpProtocol, profile::browser::chrome};
+use phantom::{
+    Client, HttpProtocol,
+    profile::catalog::{RequestTemplateKind, profile_for},
+};
 
 const DEFAULT_URL: &str = "https://example.com/";
 
@@ -23,8 +26,7 @@ const BODY_LIMIT: usize = 1 << 20;
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let url = env::args().nth(1).unwrap_or_else(|| DEFAULT_URL.to_owned());
 
-    let profile =
-        chrome::v154_windows().with_request_template(chrome::v154_windows_navigation_template());
+    let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
     let client = Client::builder(profile).cookies().build()?;
 
     for attempt in 1..=2 {

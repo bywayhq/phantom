@@ -55,11 +55,11 @@ Replace `src/main.rs` with:
 
 ```no_run
 use phantom::profile::catalog::{profile_for, RequestTemplateKind};
-use phantom::Client;
+use phantom::{Client, ResponseExt};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
+    let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
     let client = Client::builder(profile).build()?;
     let response = client
         .get("https://example.com/")?
@@ -67,8 +67,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     println!("status: {}", response.status());
-    let body = response.into_body().collect_with_limit(1 << 20).await?;
-    println!("body: {} bytes", body.len());
+    let response = response.bytes().await?;
+    println!("body: {} bytes", response.body().len());
     Ok(())
 }
 ```
@@ -80,14 +80,18 @@ cargo run
 ```
 
 The program prints the HTTP status and the number of response bytes. The body
-limit is 1 MiB; a larger response returns an error instead of being fully buffered.
+limit is 16 MiB by default; a larger response returns an error instead of being
+fully buffered.
 TLS negotiates HTTP/1.1 or HTTP/2. Use
 [`Client::get_with_protocol`](crate::Client::get_with_protocol) when you need
 one exact protocol.
 
-[`profile_for`](crate::profile::catalog::profile_for) selects Chrome 156's
+[`profile_for`](crate::profile::catalog::profile_for) selects Chrome 159's
 Windows settings and page-load headers together. Choose a fetch or upload
 context when needed, as shown in [Browser profiles](crate::guide::browser_profiles).
+The name `chrome-159-windows` always means the same recipe.
+[`catalog::latest`](crate::profile::catalog::latest) instead follows the newest
+one, so its fingerprint changes when you upgrade Phantom.
 
 ## Keep the client for later requests
 

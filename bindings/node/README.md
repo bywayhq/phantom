@@ -10,7 +10,7 @@ a local proxy. See [libuv's Windows fix](https://github.com/libuv/libuv/pull/510
 ```js
 import { Client } from '@byway/phantom';
 
-const client = Client.browser('chrome-154-windows');
+const client = Client.browser('chrome-159-windows');
 try {
   const response = await client.get('https://example.com/', {
     timeoutMs: 30_000,
@@ -47,7 +47,7 @@ selected recipe's declared default.
 ```js
 import { Client, Profile } from '@byway/phantom';
 
-const profile = Profile.browser('chrome-154-windows', {tls: {close_notify: false}});
+const profile = Profile.browser('chrome-159-windows', {tls: {close_notify: false}});
 console.log(profile.inspect());
 const client = Client.browser(profile, {baseUrl: 'https://example.com/'});
 try {
@@ -573,7 +573,7 @@ stays disabled.
 import { Profile } from '@byway/phantom';
 
 const original = Profile.fromCatalog(
-  'chrome-154-windows', 'navigation',
+  'chrome-159-windows', 'navigation',
 );
 const document = original.describe();
 document.profile.tls.session_ticket_order = 'OldestFirst';

@@ -1,5 +1,6 @@
 //! Sends an address-bar navigation and then a same-origin `fetch` GET, each
-//! with the request fields Chrome 154 sends, in Chrome's order.
+//! with the request fields Chrome 156 sends, in Chrome's order.
+//! The catalog's later Chrome recipes offer a navigation template only.
 //!
 //! It needs no feature:
 //!
@@ -31,7 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let target = args.next();
     let (page_url, fetch_url) = request_urls(&page_url, target.as_deref())?;
 
-    let profile = profile_for("chrome-154-windows", RequestTemplateKind::Navigation)?;
+    let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
     let client = Client::builder(profile).build()?;
 
     let page = client

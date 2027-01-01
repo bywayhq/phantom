@@ -27,7 +27,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let text = args.next().unwrap_or_else(|| "hello".to_owned());
 
-    let client = Client::builder(chrome::v154_windows()).build()?;
+    let client = Client::builder(chrome::v159_windows()).build()?;
 
     let connect = client.websocket(&url)?.connect();
     let mut socket = tokio::time::timeout(CONNECT_TIMEOUT, connect).await??;
