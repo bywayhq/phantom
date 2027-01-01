@@ -5,7 +5,8 @@ records each snapshot update.
 
 Generated with `cargo-public-api` 0.52.0 and `nightly-2026-09-01`, on
 `aarch64-apple-darwin`. `-sss` omits blanket, auto-trait, and derived
-implementations. These files therefore do not prove `Send` or `Sync`.
+implementations. Items marked `#[doc(hidden)]` are not listed; in
+`phantom-net` that covers what only `phantom-http` uses. These files therefore do not prove `Send` or `Sync`.
 
 ```sh
 scripts/dev/with-cargo-lock.sh cargo +nightly-2026-09-01 public-api \
@@ -30,9 +31,9 @@ inventory uses the Windows name: it was generated on macOS and
 
 | Package | All-feature lines | Interface |
 | --- | ---: | --- |
-| `phantom-http` | 1,640 | Application client, ordered requests, responses, state, custom profile authoring |
-| `phantom-net` | 1,811 | Protocol connections, routes, resolvers, transport errors |
-| `phantom-profile` | 1,197 | Browser recipes and typed settings |
+| `phantom-http` | 1,654 | Application client, ordered requests, responses, state, custom profile authoring |
+| `phantom-net` | 478 | The types `phantom-http` re-exports |
+| `phantom-profile` | 1,232 | Browser recipes and typed settings |
 | `phantom-quic-btls` | 306 | Quinn crypto provider, handshake state, ticket transfer, typed errors |
 | `phantom-testkit` | 389 | Wire inspection and loopback test tools |
 

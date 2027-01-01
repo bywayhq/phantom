@@ -9,6 +9,9 @@
 //! pools, redirects, cookies, and retry policy.
 //!
 //! Applications should depend on `phantom-http`; this crate's API is internal.
+//! The documented items are the ones `phantom-http` re-exports. Everything
+//! else the client needs is public for it alone, hidden from documentation,
+//! and can change in any release.
 //! The optional `qlog` feature enables HTTP/3 qlog output, and `keylog` enables
 //! NSS key logging on every TLS context. The facade exposes both through its
 //! `diagnostics` feature. The optional
@@ -22,6 +25,7 @@
 #![deny(unsafe_code)]
 
 mod accept_ch;
+#[doc(hidden)]
 pub mod address_cache;
 mod attempt_budget;
 mod authorization;
@@ -35,10 +39,13 @@ pub mod dns;
 pub mod host_resolver;
 pub mod http1;
 /// One-handshake HTTP/1.1 or HTTP/2 selection over TLS ALPN.
+#[doc(hidden)]
 pub mod http1_or_2;
+#[doc(hidden)]
 pub mod http2;
 /// HTTP/3 connections and transactions over the BoringSSL-backed QUIC provider,
 /// on direct UDP, SOCKS5 UDP ASSOCIATE, or CONNECT-UDP.
+#[doc(hidden)]
 pub mod http3;
 #[cfg(all(feature = "https-records", target_os = "linux"))]
 #[allow(unsafe_code, reason = "private Linux system DNS FFI boundary")]
@@ -71,6 +78,7 @@ mod source_binding;
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "private Windows system DNS FFI boundary")]
 mod system_dns_ffi;
+#[doc(hidden)]
 pub mod tcp;
 mod tcp_connector;
 pub use tcp_connector::{ConnectTarget, TcpConnector};
@@ -85,13 +93,16 @@ pub use connection_diagnostics::{
 };
 pub use destination_policy::{DestinationDenied, DestinationPolicy};
 #[cfg(feature = "keylog")]
+#[doc(hidden)]
 pub use phantom_quic_btls::{NssKeyLogReceiver, NssKeyLogSender, nss_key_log_channel};
+#[doc(hidden)]
 pub use phantom_quic_btls::{QuicSessionRecordMetadata, QuicSessionStoreHeader};
 pub use request_diagnostics::{
     RequestDiagnostics, RequestTimeline, RequestTimelineOutcome, RequestTiming,
     RequestTimingOutcome, RequestTimingPhase,
 };
 pub use response::{OrderedResponseHeaders, ResponseHeader};
+#[doc(hidden)]
 pub use session_tickets::{
     FrozenSessionTicketCache, PreparedSessionTicketReplacement, PreparedTcpSessionReplacement,
     RetiredSessionTicketPublications, RetiredSessionTicketReplacements,
@@ -103,9 +114,13 @@ pub use session_tickets::{
 pub use shutdown_timer::run_after;
 pub use source_binding::{InvalidSourceBinding, SourceBinding};
 pub use tls::{
-    ClientCertificate, ClientCertificateError, ClientCertificateErrorKind, EchFailure,
-    InvalidServerSpkiPins, ServerAuthentication, ServerSpkiPins, TlsError, TlsErrorKind,
-    bundled_server_root_identity, draw_per_client, preview_client_hello,
+    ClientCertificate, ClientCertificateError, ClientCertificateErrorKind, InvalidServerSpkiPins,
+    ServerAuthentication, ServerSpkiPins,
+};
+#[doc(hidden)]
+pub use tls::{
+    EchFailure, TlsError, TlsErrorKind, bundled_server_root_identity, draw_per_client,
+    preview_client_hello,
 };
 #[doc(hidden)]
 pub use transfer::TransferStream;

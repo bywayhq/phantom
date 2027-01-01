@@ -9,8 +9,10 @@ use crate::{
 };
 
 #[cfg(feature = "https-records")]
+#[doc(hidden)]
 pub use crate::tls::EchRetry;
 pub use connected::ConnectedStream;
+#[doc(hidden)]
 pub use datagram::{ConnectUdpRoute, ConnectUdpTransport, DatagramRoute};
 
 mod connected;
@@ -18,12 +20,14 @@ mod datagram;
 
 /// Pinned HTTPS-record lookup borrowed for one connection setup.
 #[cfg(feature = "https-records")]
+#[doc(hidden)]
 pub type EchLookup<'a> = std::pin::Pin<
     &'a mut (dyn std::future::Future<Output = Option<crate::dns::EchConfigList>> + Send + 'a),
 >;
 
 /// A host and port to connect to or ask a proxy to reach.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[doc(hidden)]
 pub struct Endpoint<'a> {
     /// Host name or IP address, without IPv6 brackets.
     pub host: &'a str,
@@ -34,6 +38,7 @@ pub struct Endpoint<'a> {
 /// Transport used to reach an HTTP proxy.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum ProxyTransport<'a> {
     /// A plaintext TCP connection to the proxy.
     Tcp(Endpoint<'a>),
@@ -54,6 +59,7 @@ pub enum ProxyTransport<'a> {
 /// the proxy's challenge and credential-cache policy. Debug output redacts
 /// the credential values.
 #[derive(Clone, Copy, Debug)]
+#[doc(hidden)]
 pub struct HttpConnectRoute<'a> {
     /// Transport to the proxy.
     pub proxy: ProxyTransport<'a>,
@@ -73,6 +79,7 @@ pub struct HttpConnectRoute<'a> {
 /// A SOCKS5 CONNECT target with explicit DNS ownership.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum Socks5Target<'a> {
     /// Resolve the target locally before opening a tunnel.
     LocalDns(Endpoint<'a>),
@@ -83,6 +90,7 @@ pub enum Socks5Target<'a> {
 /// A SOCKS4 CONNECT target with explicit DNS ownership.
 #[derive(Clone, Copy, Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum Socks4Target<'a> {
     /// Resolve locally and use the first IPv4 answer; IPv6-only answers fail.
     LocalDns(Endpoint<'a>),
@@ -100,6 +108,7 @@ pub enum Socks4Target<'a> {
 /// failure does not cause a direct connection or a change of route.
 #[derive(Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum TcpRoute<'a> {
     /// Connect directly to this host and port.
     Direct(Endpoint<'a>),
@@ -134,6 +143,7 @@ pub enum TcpRoute<'a> {
 /// support retention. After HTTP/2 selection, only an already-connected
 /// slower attempt is retained.
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum DirectTlsSetup<'a> {
     /// Use the connector's normal TLS setup.
     Default,
@@ -177,6 +187,7 @@ impl std::fmt::Debug for DirectTlsSetup<'_> {
 /// Transport and authentication used to reach the origin through a TCP route.
 #[derive(Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum OriginRoute<'a> {
     /// Plaintext HTTP, with optional family memory for HTTP/1.1.
     Plaintext {
@@ -245,6 +256,7 @@ impl OriginRoute<'_> {
 /// HTTP/1.1 origin transport or explicit forward-proxy transport.
 #[derive(Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum Http1Route<'a> {
     /// Reach the origin directly or through a byte-stream tunnel.
     Origin(OriginRoute<'a>),
@@ -255,6 +267,7 @@ pub enum Http1Route<'a> {
 /// HTTP/2 origin transport or explicit TLS forward-proxy transport.
 #[derive(Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum Http2Route<'a> {
     /// Reach an origin with TLS over a direct connection or a tunnel, or use
     /// direct plaintext with HTTP/2 prior knowledge.
@@ -271,6 +284,7 @@ pub enum Http2Route<'a> {
 /// HTTP/1.1 request target, with forwarding selected explicitly.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum Http1Target {
     /// Origin-form target for an origin route.
     Origin(OriginForm),

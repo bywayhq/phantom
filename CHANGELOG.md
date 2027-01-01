@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `phantom-net` now documents only the items `phantom-http` re-exports. Its
+  connection, proxy, route and session-ticket types are `#[doc(hidden)]`.
+  They still compile, but are internal and can change in any release.
+
 - Breaking: the protocol of an HTTP request is now a builder option.
   `Client::get_with_protocol` and `Client::request_with_protocol` are removed.
   A profile that cannot serve the selection now fails
