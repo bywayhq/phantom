@@ -42,9 +42,9 @@ engine minimum or proof that every isolated core feature needs Rust 1.88.
 ## Publish identity
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
-renames the package (`h3` becomes `phantom-h3` at `0.0.9-phantom.3`,
-`h3-datagram` becomes `phantom-h3-datagram` at `0.0.3-phantom.3`, `h3-quinn`
-becomes `phantom-h3-quinn` at `0.0.12-phantom.3`), keeps the upstream library
+renames the package (`h3` becomes `phantom-h3` at `0.0.9-phantom.4`,
+`h3-datagram` becomes `phantom-h3-datagram` at `0.0.3-phantom.4`, `h3-quinn`
+becomes `phantom-h3-quinn` at `0.0.12-phantom.4`), keeps the upstream library
 name so source, tests, and examples are unchanged, and points the repository
 metadata at Phantom. It removes the upstream documentation link, keeps Cargo's
 reserved archive files out of the packaged crate, and records the upstream
@@ -67,8 +67,8 @@ the upstream version changes, and update the exact pins in the root
 
 ## Why this patch exists
 
-The current identity pins the Quinn forks at `0.11.12-phantom.7` and
-`0.11.18-phantom.7`.
+The current identity pins the Quinn forks at `0.11.12-phantom.8` and
+`0.11.18-phantom.8`.
 
 Upstream builds the outbound SETTINGS frame from individual builder fields in
 library-defined order. It also generates its own GREASE entry and always emits

@@ -37,7 +37,7 @@ class AdvisoryChecks(unittest.TestCase):
         self.manifest(
             "quinn",
             "phantom-quinn-proto",
-            "0.11.18-phantom.7",
+            "0.11.18-phantom.8",
             "quinn-proto",
             "0.11.18",
         )
@@ -46,7 +46,7 @@ class AdvisoryChecks(unittest.TestCase):
             'version = "0.5.20-phantom.23"\n[[package]]\n'
             'name = "phantom-btls-sys"\nversion = "0.5.6-phantom.3"\n'
             '[[package]]\nname = "phantom-quinn-proto"\n'
-            'version = "0.11.18-phantom.7"\n'
+            'version = "0.11.18-phantom.8"\n'
             '[[package]]\nname = "quinn-udp"\nversion = "0.5.16"\n'
             'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
         )
@@ -81,7 +81,7 @@ class AdvisoryChecks(unittest.TestCase):
                 **{
                     advisory: {
                         "fork": "phantom-quinn-proto",
-                        "version": "0.11.18-phantom.7",
+                        "version": "0.11.18-phantom.8",
                         "upstream": ["quinn-proto", "0.11.18"],
                         **self.backport("quinn"),
                     }
@@ -191,7 +191,7 @@ class AdvisoryChecks(unittest.TestCase):
     def test_lock_manifest_and_reviewed_version_mismatches_fail(self) -> None:
         for before, after in (
             ("0.5.6-phantom.3", "0.5.6-phantom.2"),
-            ("0.11.18-phantom.7", "0.11.18-phantom.6"),
+            ("0.11.18-phantom.8", "0.11.18-phantom.6"),
             ("0.5.20-phantom.23", "0.5.20-phantom.24"),
         ):
             with self.subTest(version=after):

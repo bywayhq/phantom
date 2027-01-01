@@ -64,7 +64,7 @@ The focused controls are `transport_parameters::tests`.
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
 renames the package (`quinn-proto` becomes `phantom-quinn-proto` at
-`0.11.18-phantom.7`), keeps the upstream library name so source, tests, and
+`0.11.18-phantom.8`), keeps the upstream library name so source, tests, and
 examples are unchanged, and points the repository metadata at Phantom. It
 removes the upstream documentation link, keeps Cargo's reserved archive files
 out of the packaged crate, and records the upstream package, version, and
@@ -259,6 +259,27 @@ The ordered canonical source and test deltas are stored in
 `patches/ack-frequency-receive-format.patch`. Apply them in that order.
 `PHANTOM.md` and the patch files are packaging metadata and are not part of
 the patches.
+
+## Scrambled client Initials
+
+`scrambled-client-initials.patch` adds
+`TransportConfig::scramble_client_initials`, off by default. It follows
+`QuicChaosProtector` and `QuicPacketCreator::MultiPacketChaosProtect` in QUICHE
+revision `ac027f3065b8dcdf268386040785a5dc759f79a9`, which Chrome
+159.0.8154.59 pins and enables by default:
+
+- A ClientHello that does not fit one Initial packet is divided. The first
+  packet carries its first 55 to 86 bytes and enough of its end to balance the
+  packets, and ends its datagram; the rest follows. Only the first
+  transmission is divided.
+- Each client Initial packet with CRYPTO and PADDING then has its CRYPTO frames
+  split at 2 to 10 random points, 2 to 10 PING frames added, its padding
+  scattered, and its frames reordered. ACK frames stay in place, and the packet
+  length does not change. A packet with any other frame is left alone.
+
+The frame logic is in `src/connection/initial_scramble.rs`. Loss recovery keeps
+recording the CRYPTO ranges each packet carried, not the frames on the wire.
+No retained browser capture records these layouts.
 
 ## Refreshing the vendor copy
 

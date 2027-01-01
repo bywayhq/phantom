@@ -1,0 +1,589 @@
+diff --git a/src/config/transport.rs b/src/config/transport.rs
+index a72fb33..8956e9f 100644
+--- a/src/config/transport.rs
++++ b/src/config/transport.rs
+@@ -43,6 +43,7 @@ pub struct TransportConfig {
+     pub(crate) mtu_discovery_config: Option<MtuDiscoveryConfig>,
+     pub(crate) pad_to_mtu: bool,
+     pub(crate) min_initial_datagram_size: u16,
++    pub(crate) scramble_client_initials: bool,
+     pub(crate) ack_frequency_config: Option<AckFrequencyConfig>,
+     pub(crate) max_ack_delay: Duration,
+     pub(crate) active_connection_id_limit: Option<u8>,
+@@ -289,6 +290,17 @@ impl TransportConfig {
+         Ok(self)
+     }
+ 
++    /// Rearrange a client's Initial packets as QUICHE does
++    ///
++    /// A ClientHello that does not fit one packet is divided so that the first carries its
++    /// start and its end. Each Initial packet that has CRYPTO data and padding then gets its
++    /// CRYPTO frames split, PING frames added, and its frames and padding reordered, without
++    /// changing its length. Off by default.
++    pub fn scramble_client_initials(&mut self, value: bool) -> &mut Self {
++        self.scramble_client_initials = value;
++        self
++    }
++
+     /// Largest delay this endpoint uses before acknowledging an ack-eliciting packet
+     ///
+     /// Advertised as `max_ack_delay` (RFC 9000 section 18.2) and used as the local
+@@ -412,8 +424,7 @@ impl TransportConfig {
+         match (buffer_size, max_frame_size) {
+             (None, Some(_)) => return Err(InvalidDatagramFrameSize::ReceiveDisabled),
+             (Some(buffer_size), Some(max_frame_size))
+-                if max_frame_size.into_inner()
+-                    > u64::try_from(buffer_size).unwrap_or(u64::MAX) =>
++                if max_frame_size.into_inner() > u64::try_from(buffer_size).unwrap_or(u64::MAX) =>
+             {
+                 return Err(InvalidDatagramFrameSize::ExceedsReceiveBuffer);
+             }
+@@ -517,6 +528,7 @@ impl Default for TransportConfig {
+             mtu_discovery_config: Some(MtuDiscoveryConfig::default()),
+             pad_to_mtu: false,
+             min_initial_datagram_size: MIN_INITIAL_SIZE,
++            scramble_client_initials: false,
+             ack_frequency_config: None,
+             max_ack_delay: Duration::from_millis(25),
+             active_connection_id_limit: None,
+@@ -562,6 +574,7 @@ impl fmt::Debug for TransportConfig {
+             mtu_discovery_config,
+             pad_to_mtu,
+             min_initial_datagram_size,
++            scramble_client_initials,
+             ack_frequency_config,
+             max_ack_delay,
+             active_connection_id_limit,
+@@ -602,6 +615,7 @@ impl fmt::Debug for TransportConfig {
+             .field("mtu_discovery_config", mtu_discovery_config)
+             .field("pad_to_mtu", pad_to_mtu)
+             .field("min_initial_datagram_size", min_initial_datagram_size)
++            .field("scramble_client_initials", scramble_client_initials)
+             .field("ack_frequency_config", ack_frequency_config)
+             .field("max_ack_delay", max_ack_delay)
+             .field("active_connection_id_limit", active_connection_id_limit)
+diff --git a/src/connection/initial_scramble.rs b/src/connection/initial_scramble.rs
+new file mode 100644
+index 0000000..e7b6ab5
+--- /dev/null
++++ b/src/connection/initial_scramble.rs
+@@ -0,0 +1,349 @@
++//! QUICHE's rearrangement of a client's Initial packets.
++//!
++//! Follows `QuicChaosProtector` and `QuicPacketCreator::MultiPacketChaosProtect`
++//! in QUICHE revision `ac027f3065b8dcdf268386040785a5dc759f79a9`. Neither
++//! changes the length of a packet.
++
++use bytes::{BufMut, Bytes};
++
++use crate::{
++    VarInt,
++    coding::{BufExt, BufMutExt},
++};
++
++const PADDING: u8 = 0x00;
++const PING: u8 = 0x01;
++const ACK: u8 = 0x02;
++const ACK_ECN: u8 = 0x03;
++const CRYPTO: u8 = 0x06;
++
++/// Bounds of the random number of CRYPTO splits and of PING frames.
++const FEWEST_ADDED: u64 = 2;
++const MOST_ADDED: u64 = 10;
++
++/// Bounds of the CRYPTO data that starts the first of several packets.
++const FIRST_FRAME_MIN: u64 = 55;
++const FIRST_FRAME_RANDOM: u64 = 32;
++
++/// Uniform enough draws for layout choices, from a source of random words.
++pub(super) trait Draw {
++    fn draw(&mut self) -> u64;
++
++    fn below(&mut self, bound: u64) -> u64 {
++        self.draw() % bound
++    }
++}
++
++impl<F: FnMut() -> u64> Draw for F {
++    fn draw(&mut self) -> u64 {
++        self()
++    }
++}
++
++/// How the first of several packets carries a ClientHello.
++#[derive(Debug, PartialEq, Eq)]
++pub(super) struct FirstPacket {
++    /// Bytes from the start of the message.
++    pub(super) head: usize,
++    /// Bytes from its end.
++    pub(super) tail: usize,
++}
++
++/// Chooses the head and tail of a ClientHello of `length` bytes for a first
++/// packet with `free` bytes left for frames, or `None` when the message fits
++/// that packet or leaves no room for the split.
++pub(super) fn first_packet(
++    length: usize,
++    free: usize,
++    draw: &mut impl Draw,
++) -> Option<FirstPacket> {
++    let frame = crypto_header_len(length.saturating_sub(1) as u64, length as u64);
++    let room = free.checked_sub(2 * frame)?;
++    if length <= room {
++        return None;
++    }
++    // Every packet offers the same space, so the first one's two frame headers
++    // cost it one header more than the others.
++    let other = free - frame;
++    let occupied = other - room;
++    let packets = (length + occupied).div_ceil(other);
++    let per_packet = (length + occupied).div_ceil(packets);
++    let data = per_packet.checked_sub(occupied)?;
++    let head = (FIRST_FRAME_MIN + draw.below(FIRST_FRAME_RANDOM)) as usize;
++    (length > head && data > head).then(|| FirstPacket {
++        head,
++        tail: data - head,
++    })
++}
++
++enum Frame {
++    Crypto { offset: u64, data: Bytes },
++    Ack(Bytes),
++    Ping,
++    Padding(usize),
++}
++
++/// Splits CRYPTO frames, adds PING frames, scatters the PADDING and reorders
++/// the frames of `payload`, keeping its length.
++///
++/// A payload without both CRYPTO and PADDING, or with a frame other than
++/// those, PING and ACK, is left alone.
++pub(super) fn scramble(payload: &mut [u8], draw: &mut impl Draw) {
++    let Some((mut frames, mut padding)) = parse(payload) else {
++        return;
++    };
++    let crypto = frames.iter().filter_map(|frame| match frame {
++        Frame::Crypto { offset, data } => Some((*offset, *offset + data.len() as u64)),
++        _ => None,
++    });
++    let Some((start, end)) = crypto.reduce(|(a, b), (c, d)| (a.min(c), b.max(d))) else {
++        return;
++    };
++    if padding == 0 {
++        return;
++    }
++
++    split(
++        &mut frames,
++        &mut padding,
++        crypto_header_len(end, end - start),
++        draw,
++    );
++
++    let pings = (FEWEST_ADDED + draw.below(MOST_ADDED - FEWEST_ADDED + 1)).min(padding as u64);
++    frames.extend((0..pings).map(|_| Frame::Ping));
++    padding -= pings as usize;
++
++    let mut spread = Vec::with_capacity(2 * frames.len() + 1);
++    for frame in frames {
++        let here = draw.below(padding as u64 + 1) as usize;
++        if here > 0 && !matches!(frame, Frame::Ack(_)) {
++            spread.push(Frame::Padding(here));
++            padding -= here;
++        }
++        spread.push(frame);
++    }
++    if padding > 0 {
++        spread.push(Frame::Padding(padding));
++    }
++
++    // Walk backwards and swap each frame with itself or an earlier one. ACK
++    // frames stay where they are.
++    for index in (1..spread.len()).rev() {
++        let other = draw.below(index as u64 + 1) as usize;
++        if !matches!(spread[index], Frame::Ack(_)) && !matches!(spread[other], Frame::Ack(_)) {
++            spread.swap(index, other);
++        }
++    }
++
++    let mut out = Vec::with_capacity(payload.len());
++    for frame in &spread {
++        match frame {
++            Frame::Crypto { offset, data } => {
++                out.put_u8(CRYPTO);
++                out.write_var(*offset);
++                out.write_var(data.len() as u64);
++                out.put_slice(data);
++            }
++            Frame::Ack(bytes) => out.put_slice(bytes),
++            Frame::Ping => out.put_u8(PING),
++            Frame::Padding(length) => out.put_bytes(PADDING, *length),
++        }
++    }
++    // The padding pays for every added byte, so the lengths agree.
++    debug_assert_eq!(out.len(), payload.len());
++    if out.len() == payload.len() {
++        payload.copy_from_slice(&out);
++    }
++}
++
++fn split(
++    frames: &mut Vec<Frame>,
++    padding: &mut usize,
++    largest_header: usize,
++    draw: &mut impl Draw,
++) {
++    let splits = FEWEST_ADDED + draw.below(MOST_ADDED - FEWEST_ADDED + 1);
++    for _ in 0..splits {
++        if *padding < largest_header {
++            break;
++        }
++        let index = draw.below(frames.len() as u64) as usize;
++        let Frame::Crypto { offset, data } = &mut frames[index] else {
++            continue;
++        };
++        if data.len() <= 1 {
++            continue;
++        }
++        let before = crypto_header_len(*offset, data.len() as u64);
++        let kept = 1 + draw.below(data.len() as u64 - 1) as usize;
++        let moved = data.split_off(kept);
++        let moved_offset = *offset + kept as u64;
++        let added = crypto_header_len(moved_offset, moved.len() as u64)
++            + crypto_header_len(*offset, kept as u64);
++        *padding = *padding + before - added;
++        frames.push(Frame::Crypto {
++            offset: moved_offset,
++            data: moved,
++        });
++    }
++}
++
++/// The frames of `payload` and its total PADDING, or `None` for a payload that
++/// holds another kind of frame.
++fn parse(payload: &[u8]) -> Option<(Vec<Frame>, usize)> {
++    let mut rest = Bytes::copy_from_slice(payload);
++    let mut frames = Vec::new();
++    let mut padding = 0;
++    while let Some(&kind) = rest.first() {
++        match kind {
++            PADDING => {
++                let _ = rest.split_to(1);
++                padding += 1;
++            }
++            PING => {
++                let _ = rest.split_to(1);
++                frames.push(Frame::Ping);
++            }
++            CRYPTO => {
++                let _ = rest.split_to(1);
++                let offset = rest.get_var().ok()?;
++                let length = usize::try_from(rest.get_var().ok()?).ok()?;
++                if length > rest.len() {
++                    return None;
++                }
++                frames.push(Frame::Crypto {
++                    offset,
++                    data: rest.split_to(length),
++                });
++            }
++            ACK | ACK_ECN => {
++                let mut ack = rest.clone();
++                let _ = ack.split_to(1);
++                let _largest = ack.get_var().ok()?;
++                let _delay = ack.get_var().ok()?;
++                let ranges = ack.get_var().ok()?;
++                let _first = ack.get_var().ok()?;
++                for _ in 0..ranges {
++                    let _gap = ack.get_var().ok()?;
++                    let _length = ack.get_var().ok()?;
++                }
++                for _ in 0..if kind == ACK_ECN { 3 } else { 0 } {
++                    let _count = ack.get_var().ok()?;
++                }
++                let length = rest.len() - ack.len();
++                frames.push(Frame::Ack(rest.split_to(length)));
++            }
++            _ => return None,
++        }
++    }
++    Some((frames, padding))
++}
++
++/// Bytes of a CRYPTO frame before its data.
++fn crypto_header_len(offset: u64, length: u64) -> usize {
++    let size = |value| VarInt::from_u64(value).map_or(8, VarInt::size);
++    1 + size(offset) + size(length)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn source(mut state: u64) -> impl FnMut() -> u64 {
++        move || {
++            state = state
++                .wrapping_mul(6_364_136_223_846_793_005)
++                .wrapping_add(1_442_695_040_888_963_407);
++            state >> 16
++        }
++    }
++
++    fn payload(data: &[u8], offset: u64, padding: usize) -> Vec<u8> {
++        let mut out = vec![CRYPTO];
++        out.write_var(offset);
++        out.write_var(data.len() as u64);
++        out.put_slice(data);
++        out.put_bytes(PADDING, padding);
++        out
++    }
++
++    fn reassemble(payload: &[u8], offset: u64, length: usize) -> Vec<u8> {
++        let (frames, _) = parse(payload).unwrap();
++        let mut message = vec![None; length];
++        for frame in frames {
++            if let Frame::Crypto { offset: at, data } = frame {
++                for (index, byte) in data.iter().enumerate() {
++                    let slot = &mut message[(at - offset) as usize + index];
++                    assert!(slot.replace(*byte).is_none());
++                }
++            }
++        }
++        message.into_iter().map(Option::unwrap).collect()
++    }
++
++    #[test]
++    fn scrambling_keeps_the_length_and_the_data() {
++        let data = (0..900).map(|index| index as u8).collect::<Vec<_>>();
++        for seed in 0..256 {
++            let original = payload(&data, 61, 250);
++            let mut scrambled = original.clone();
++            scramble(&mut scrambled, &mut source(seed));
++            assert_eq!(scrambled.len(), original.len());
++            assert_eq!(reassemble(&scrambled, 61, data.len()), data);
++            let (frames, _) = parse(&scrambled).unwrap();
++            let pings = frames.iter().filter(|f| matches!(f, Frame::Ping)).count();
++            let crypto = frames
++                .iter()
++                .filter(|f| matches!(f, Frame::Crypto { .. }))
++                .count();
++            assert!((2..=10).contains(&pings), "{pings} PING frames");
++            assert!(crypto <= 11, "{crypto} CRYPTO frames");
++        }
++    }
++
++    #[test]
++    fn a_packet_without_padding_or_with_another_frame_is_left_alone() {
++        let mut full = payload(b"hello", 0, 0);
++        let mut close = payload(b"hello", 0, 20);
++        close.push(0x1c);
++        for original in [&mut full, &mut close] {
++            let before = original.clone();
++            scramble(original, &mut source(1));
++            assert_eq!(*original, before);
++        }
++    }
++
++    #[test]
++    fn scarce_padding_bounds_the_added_frames() {
++        let original = payload(b"hello world", 0, 1);
++        let mut scrambled = original.clone();
++        scramble(&mut scrambled, &mut source(3));
++        assert_eq!(scrambled.len(), original.len());
++        assert_eq!(reassemble(&scrambled, 0, 11), b"hello world");
++    }
++
++    #[test]
++    fn an_ack_keeps_its_place() {
++        let mut original = vec![ACK, 0, 0, 0, 0];
++        original.extend(payload(&[7; 100], 0, 100));
++        for seed in 0..64 {
++            let mut scrambled = original.clone();
++            scramble(&mut scrambled, &mut source(seed));
++            assert_eq!(scrambled[..5], original[..5]);
++        }
++    }
++
++    #[test]
++    fn a_long_client_hello_is_balanced_across_the_first_packets() {
++        let mut draw = || 0;
++        // One packet with 1200 bytes for frames and an 1800-byte message:
++        // each of two packets gets half, less the extra frame header.
++        let first = first_packet(1_800, 1_200, &mut draw).unwrap();
++        assert_eq!(first.head, 55);
++        assert_eq!(first.head + first.tail, 898);
++        assert_eq!(first_packet(1_000, 1_200, &mut draw), None);
++        let mut last = || FIRST_FRAME_RANDOM - 1;
++        assert_eq!(first_packet(1_800, 1_200, &mut last).unwrap().head, 86);
++    }
++}
+diff --git a/src/connection/mod.rs b/src/connection/mod.rs
+index 75156be..7c4f242 100644
+--- a/src/connection/mod.rs
++++ b/src/connection/mod.rs
+@@ -50,6 +50,8 @@ mod datagrams;
+ use datagrams::DatagramState;
+ pub use datagrams::{Datagrams, SendDatagramError};
+ 
++mod initial_scramble;
++
+ mod mtud;
+ mod pacing;
+ 
+@@ -134,6 +136,8 @@ pub struct Connection {
+     endpoint_config: Arc<EndpointConfig>,
+     config: Arc<TransportConfig>,
+     rng: StdRng,
++    /// Whether the first transmission of the ClientHello is still to be divided
++    divide_client_hello: bool,
+     crypto: Box<dyn crypto::Session>,
+     /// The CID we initially chose, for use during the handshake
+     handshake_cid: ConnectionId,
+@@ -295,6 +299,7 @@ impl Connection {
+                     .collect(),
+                 false => Vec::new(),
+             };
++        let divide_client_hello = side.is_client() && config.scramble_client_initials;
+         let mut this = Self {
+             endpoint_config,
+             crypto,
+@@ -382,6 +387,7 @@ impl Connection {
+             datagrams: DatagramState::default(),
+             config,
+             rem_cids: CidQueue::with_limit(rem_cid, active_connection_id_limit),
++            divide_client_hello,
+             rng,
+             stats: ConnectionStats::default(),
+             version,
+@@ -937,6 +943,9 @@ impl Connection {
+                 self.next_bundled_ack_time = Some(now + self.next_bundled_ack_delay());
+             }
+ 
++            // The first packet of a divided ClientHello ends its datagram.
++            coalesce &= !sent.ends_datagram;
++
+             // Keep information about the packet around until it gets finalized
+             sent_frames = Some(sent);
+ 
+@@ -3438,7 +3447,41 @@ impl Connection {
+         }
+ 
+         // CRYPTO
+-        while buf.len() + frame::Crypto::SIZE_BOUND < max_size && !is_0rtt {
++        if space_id == SpaceId::Initial
++            && self.divide_client_hello
++            && space
++                .pending
++                .crypto
++                .front()
++                .is_some_and(|frame| frame.offset == 0)
++        {
++            self.divide_client_hello = false;
++            let rng = &mut self.rng;
++            let mut draw = || rng.random::<u64>();
++            let hello = space.pending.crypto.front().expect("checked above");
++            let free = max_size.saturating_sub(buf.len());
++            if let Some(first) = initial_scramble::first_packet(hello.data.len(), free, &mut draw) {
++                let mut middle = space.pending.crypto.pop_front().expect("checked above");
++                let end = middle.data.len();
++                let head = frame::Crypto {
++                    offset: 0,
++                    data: middle.data.split_to(first.head),
++                };
++                let tail = frame::Crypto {
++                    offset: (end - first.tail) as u64,
++                    data: middle.data.split_off(middle.data.len() - first.tail),
++                };
++                middle.offset = first.head as u64;
++                for frame in [head, tail] {
++                    frame.encode(buf);
++                    self.stats.frame_tx.crypto += 1;
++                    sent.retransmits.get_or_create().crypto.push_back(frame);
++                }
++                space.pending.crypto.push_front(middle);
++                sent.ends_datagram = true;
++            }
++        }
++        while buf.len() + frame::Crypto::SIZE_BOUND < max_size && !is_0rtt && !sent.ends_datagram {
+             let mut frame = match space.pending.crypto.pop_front() {
+                 Some(x) => x,
+                 None => break,
+@@ -4398,6 +4441,8 @@ struct SentFrames {
+     /// Whether the packet contains non-retransmittable frames (like datagrams)
+     non_retransmits: bool,
+     requires_padding: bool,
++    /// Whether no further packet may join this one's datagram
++    ends_datagram: bool,
+ }
+ 
+ impl SentFrames {
+diff --git a/src/connection/packet_builder.rs b/src/connection/packet_builder.rs
+index 3832f1e..209f1da 100644
+--- a/src/connection/packet_builder.rs
++++ b/src/connection/packet_builder.rs
+@@ -2,7 +2,7 @@ use bytes::Bytes;
+ use rand::RngExt;
+ use tracing::{debug, trace, trace_span};
+ 
+-use super::{Connection, SentFrames, spaces::SentPacket};
++use super::{Connection, SentFrames, initial_scramble::scramble, spaces::SentPacket};
+ use crate::{
+     ConnectionId, Instant, TransportError, TransportErrorCode,
+     connection::ConnectionSide,
+@@ -282,6 +282,15 @@ impl PacketBuilder {
+             "Mismatching crypto tag len"
+         );
+ 
++        if self.space == SpaceId::Initial
++            && conn.side.is_client()
++            && conn.config.scramble_client_initials
++        {
++            let payload = self.partial_encode.start + self.partial_encode.header_len;
++            let rng = &mut conn.rng;
++            scramble(&mut buffer[payload..], &mut || rng.random::<u64>());
++        }
++
+         buffer.resize(buffer.len() + packet_crypto.tag_len(), 0);
+         let encode_start = self.partial_encode.start;
+         let packet_buf = &mut buffer[encode_start..];
+diff --git a/src/tests/transport_limits.rs b/src/tests/transport_limits.rs
+index 1b62725..8703be1 100644
+--- a/src/tests/transport_limits.rs
++++ b/src/tests/transport_limits.rs
+@@ -382,3 +382,36 @@ fn draft02_invalid_flag_is_an_encoding_error_in_initial_and_handshake() {
+         assert_eq!(error.code, TransportErrorCode::PROTOCOL_VIOLATION);
+     }
+ }
++
++#[test]
++fn a_scrambled_client_hello_across_two_datagrams_completes_the_handshake() {
++    let _guard = subscribe();
++    // Enough ALPN names that the ClientHello needs a second Initial packet.
++    let protocols = (0..12)
++        .map(|index| vec![b'a' + index; 120])
++        .collect::<Vec<_>>();
++    let server = ServerConfig::with_crypto(Arc::new(server_crypto_with_alpn(protocols.clone())));
++    let mut transport = TransportConfig::default();
++    transport.scramble_client_initials(true);
++    let mut config = ClientConfig::new(Arc::new(client_crypto_with_alpn(protocols)));
++    config.transport_config(Arc::new(transport));
++    let mut pair = Pair::new(Default::default(), server);
++    let client = pair.begin_connect(config);
++    let now = pair.time;
++    pair.client.drive_outgoing(now);
++    let datagrams = pair
++        .client
++        .outbound
++        .iter()
++        .map(|(transmit, _)| transmit.size)
++        .collect::<Vec<_>>();
++    assert_eq!(datagrams, [usize::from(INITIAL_MTU); 2]);
++
++    pair.drive();
++    pair.server.assert_accept();
++    assert_matches!(
++        pair.client_conn_mut(client).poll(),
++        Some(Event::HandshakeDataReady)
++    );
++    assert_matches!(pair.client_conn_mut(client).poll(), Some(Event::Connected));
++}
