@@ -1086,6 +1086,7 @@ pub phantom_profile::QuicTransportSettings::max_udp_payload_size: u64
 pub phantom_profile::QuicTransportSettings::min_ack_delay_us: core::option::Option<u64>
 pub phantom_profile::QuicTransportSettings::parameter_order: phantom_profile::QuicTransportParameterOrder
 pub phantom_profile::QuicTransportSettings::reset_stream_at: bool
+pub phantom_profile::QuicTransportSettings::scramble_initials: bool
 pub phantom_profile::QuicTransportSettings::wire_parameters: alloc::vec::Vec<phantom_profile::QuicTransportParameter>
 impl phantom_profile::QuicTransportSettings
 pub fn phantom_profile::QuicTransportSettings::validate(&self) -> core::result::Result<(), phantom_profile::InvalidQuicTransportSettings>

@@ -102,6 +102,7 @@
   `response.text_with_charset()`, which applies one limit to both; to bound
   them separately, use `ResponseTextDecoder`. A limit failure now has kind
   `BodyLimit`, not `Body`.
+
 - Breaking: the Chromium-family QUIC recipes now scramble their Initial
   packets, as Chrome 159 does: a two-packet ClientHello is divided so that the
   first carries its start and its end, and each Initial has its CRYPTO frames

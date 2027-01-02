@@ -1144,6 +1144,7 @@ impl core::fmt::Debug for phantom::RedirectHop
 pub fn phantom::RedirectHop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom::RedirectPolicy
 impl phantom::RedirectPolicy
+pub fn phantom::RedirectPolicy::allow_https_downgrade(self) -> Self
 pub fn phantom::RedirectPolicy::credential_headers(self, impl core::iter::traits::collect::IntoIterator<Item = http::header::name::HeaderName>) -> Self
 pub fn phantom::RedirectPolicy::custom(core::num::nonzero::NonZeroUsize, impl core::ops::function::Fn(&phantom::RedirectAttempt<'_>) -> phantom::RedirectDecision + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn phantom::RedirectPolicy::custom_async<F>(core::num::nonzero::NonZeroUsize, F) -> Self where F: for<'a, 'context> core::ops::function::Fn(&'a phantom::RedirectAttempt<'context>) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<phantom::RedirectDecision, phantom::RedirectCallbackError>> + core::marker::Send + 'a)>> + core::marker::Send + core::marker::Sync + 'static
