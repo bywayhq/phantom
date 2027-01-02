@@ -66,7 +66,7 @@
     },
     "GHSA-53rm-773f-4q8c": {
       "fork": "phantom-quinn-proto",
-      "version": "0.11.18-phantom.8",
+      "version": "0.11.18-phantom.9",
       "upstream": [
         "quinn-proto",
         "0.11.18"
@@ -82,7 +82,7 @@
     },
     "GHSA-wppq-2f6r-wfvm": {
       "fork": "phantom-quinn-proto",
-      "version": "0.11.18-phantom.8",
+      "version": "0.11.18-phantom.9",
       "upstream": [
         "quinn-proto",
         "0.11.18"
@@ -97,8 +97,8 @@
         "vendor/quinn-proto/patches/initial-token-space-security.patch": "f482c1de8e0b0f045daab60db16c0f8292934b6ea913d1c4f7a5be9c953cf5bf"
       },
       "files": {
-        "vendor/quinn-proto/src/connection/mod.rs": "fd1db9cad37d797313bfa5138f0fa49407592f06a84f386795026b2c7c9cad6d",
-        "vendor/quinn-proto/src/connection/packet_builder.rs": "66ef6e98ce084a23421160a546f433b9f7b667d54b02c5ecf624188bf0efe557",
+        "vendor/quinn-proto/src/connection/mod.rs": "57a33007ae858508a90daf3bef8890e0e50dcd25fdee6f5747f36b83cea19a2b",
+        "vendor/quinn-proto/src/connection/packet_builder.rs": "40f98e2fd0772a7c48cd4b798ce5149090e7fa061baedcb630074e529e32055b",
         "vendor/quinn-proto/src/tests/token.rs": "0996030424a37b8d3e0eab63bca69ef5a5c55295c7ce39e49dd2a264aaea5caf"
       }
     }
