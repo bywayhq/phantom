@@ -121,7 +121,8 @@ fn with_counting_cache(client: &Client, gate: watch::Receiver<bool>) -> (Client,
 
 async fn get(client: &Client, url: &str) -> TestResult {
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, url)?
+        .get(url)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     let body = response.into_body().collect_with_limit(16).await?;
@@ -498,7 +499,8 @@ async fn caller_negative_answers_keep_their_kind_through_request_errors() -> Tes
             let error = tokio::time::timeout(
                 Duration::from_secs(5),
                 client
-                    .get_with_protocol(HttpProtocol::Http1, "http://missing.phantom.test/")?
+                    .get("http://missing.phantom.test/")?
+                    .protocol(HttpProtocol::Http1)
                     .send(),
             )
             .await?
@@ -535,7 +537,8 @@ async fn caller_dns_errors_are_retried_despite_the_negative_cache_setting() -> T
         let error = tokio::time::timeout(
             Duration::from_secs(5),
             client
-                .get_with_protocol(HttpProtocol::Http1, "http://invalid.phantom.test/")?
+                .get("http://invalid.phantom.test/")?
+                .protocol(HttpProtocol::Http1)
                 .send(),
         )
         .await?

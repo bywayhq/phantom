@@ -244,7 +244,8 @@ async fn invalid_uri() -> TestResult {
     let client = replaying_client()?;
 
     let _response = client
-        .get_with_protocol(HttpProtocol::Http1, "http://127.0.0.1/invalid uri")?
+        .get("http://127.0.0.1/invalid uri")?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     Ok(())

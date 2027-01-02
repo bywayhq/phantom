@@ -95,7 +95,7 @@ async fn request(
     let builder = if negotiated {
         client.get(uri)?
     } else {
-        client.get_with_protocol(HttpProtocol::Http1, uri)?
+        client.get(uri)?.protocol(HttpProtocol::Http1)
     };
     Ok(builder.send().await?)
 }

@@ -243,7 +243,8 @@ async fn drive_completed_exit(
         .resolve(ORIGIN_NAME, [Ipv4Addr::LOCALHOST.into()])
         .build()?;
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, &origin.url("/completed-child-ready"))?
+        .get(&origin.url("/completed-child-ready"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     let protocol = response

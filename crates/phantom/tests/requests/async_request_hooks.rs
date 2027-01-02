@@ -213,7 +213,7 @@ async fn mixed_hooks_observe_one_final_head_across_retries_and_redirects() -> Te
             };
             let caller = async {
                 let observer = Probe::new("request", &recorded);
-                let request = client.get_with_protocol(HttpProtocol::Http1, URL)?;
+                let request = client.get(URL)?.protocol(HttpProtocol::Http1);
                 let request = if async_client { request.request_hooks(SyncProbe(observer)) }
                     else { request.async_request_hooks(observer) };
                 let response = request.send().await?;

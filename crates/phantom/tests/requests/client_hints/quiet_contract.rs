@@ -120,7 +120,8 @@ async fn exchange(action: QuietAction) -> TestResult<QuietExchange> {
             .as_ref()
             .ok_or("ALPS control client was not retained")?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http2, &format!("{origin}/quiet"))?
+            .get(&format!("{origin}/quiet"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -151,7 +152,8 @@ async fn exchange(action: QuietAction) -> TestResult<QuietExchange> {
             }
             QuietAction::SendAnotherRequest => {
                 let result = client
-                    .get_with_protocol(HttpProtocol::Http2, &format!("{origin}/second"))?
+                    .get(&format!("{origin}/second"))?
+                    .protocol(HttpProtocol::Http2)
                     .send()
                     .await;
                 second_error = Some(

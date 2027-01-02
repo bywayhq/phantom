@@ -10,53 +10,16 @@ use quick_xml::{
 };
 use serde::de::DeserializeOwned;
 
-use super::{ResponseReadCause, ResponseReadError, response_bytes};
+use super::{ResponseReadCause, ResponseReadError, collect};
 use crate::ResponseBody;
 
 const MAXIMUM_DEPTH: usize = 128;
 
-/// Reads bounded UTF-8 XML into your chosen type, keeping response metadata.
-///
-/// Enable the `xml` feature. Uses [`response_bytes`] for collection, byte limits
-/// and cleanup. The limit counts decoded bytes when content decoding is enabled.
-/// This helper does not check the status, require a Content-Type, choose an HTTP
-/// charset, or enable content decoding. Completed trailers remain in response
-/// extensions; partial data is discarded.
-///
-/// Accepts one XML document with at most 128 element levels, an optional UTF-8
-/// byte-order mark, and an absent or UTF-8 XML encoding declaration. DOCTYPE
-/// declarations are rejected, including in ignored content. Custom entities and
-/// external resources are not resolved. Attribute fields use `@name`; text
-/// fields use `$text`, following quick-xml's Serde mapping. These checks are not
-/// complete XML well-formedness or schema validation.
-///
-/// The byte cap bounds collected input, not allocations made by deserialization.
-/// Dropping the future cancels a pending body read. Parsing runs synchronously
-/// after collection; cancellation and I/O deadlines cannot preempt that work.
-///
-/// ```no_run
-/// # async fn example(response: phantom::Response<phantom::ResponseBody>) -> Result<(), Box<dyn std::error::Error>> {
-/// #[derive(serde::Deserialize)]
-/// struct Message {
-///     text: String,
-/// }
-/// let response = phantom::response_xml::<Message>(response, 1 << 20).await?;
-/// println!("{}", response.body().text);
-/// # Ok(())
-/// # }
-/// ```
-///
-/// # Errors
-///
-/// Returns a body error, [`super::ResponseReadErrorKind::Utf8`] for invalid UTF-8,
-/// or [`super::ResponseReadErrorKind::Xml`] for unsupported XML, malformed input,
-/// or a value that cannot be deserialized into `T`. Errors retain the original
-/// status, headers, version and extensions with a unit body.
-pub async fn response_xml<T: DeserializeOwned>(
+pub(super) async fn read_xml<T: DeserializeOwned>(
     response: Response<ResponseBody>,
     maximum_bytes: usize,
 ) -> Result<Response<T>, ResponseReadError> {
-    let (parts, bytes) = response_bytes(response, maximum_bytes).await?.into_parts();
+    let (parts, bytes) = collect(response, maximum_bytes).await?.into_parts();
     let value = match std::str::from_utf8(&bytes) {
         Ok(text) => parse(text).map_err(ResponseReadCause::Xml),
         Err(error) => Err(ResponseReadCause::Utf8(error)),

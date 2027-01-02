@@ -93,7 +93,8 @@ async fn public_resolvers_share_tls_across_cname_addresses_and_https_records() -
             .no_dns_cache()
             .build()?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &url)?
+            .get(&url)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(

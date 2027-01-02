@@ -290,7 +290,8 @@ async fn drive_origin(
         .build()?;
 
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, &origin.url("/tcp-owner-ready"))?
+        .get(&origin.url("/tcp-owner-ready"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     if response.status() != StatusCode::OK || response.version() != Version::HTTP_11 {

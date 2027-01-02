@@ -73,7 +73,7 @@ impl CustomProfile {
     /// use phantom::fingerprint::CustomProfile;
     ///
     /// let profile = CustomProfile::from_overrides(
-    ///     "chrome-156-windows", None, br#"{"tls":{"close_notify":false}}"#,
+    ///     "chrome-159-windows", None, br#"{"tls":{"close_notify":false}}"#,
     /// )?;
     /// let standalone = profile.export_json();
     /// assert!(!standalone.is_empty());

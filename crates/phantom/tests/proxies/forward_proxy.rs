@@ -67,11 +67,7 @@ async fn one_shot_forwarding_preserves_absolute_target_fields_and_body() -> Test
             let client = client_builder(&identity, false).route(route).build()?;
 
             let response = client
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    "http://BÜCHER.Example:8080/a/%2e%2e/final?value=%2f",
-                )?
+                .request(Method::POST, "http://BÜCHER.Example:8080/a/%2e%2e/final?value=%2f")?.protocol(HttpProtocol::Http1)
                 .headers(vec![
                     RequestHeader::new("X-First", "one"),
                     RequestHeader::new("x-repeat", "alpha"),
@@ -116,7 +112,7 @@ async fn forward_proxy_status_is_returned_without_direct_fallback() -> TestResul
             let response = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .get_with_protocol(HttpProtocol::Http1, "http://unresolvable.invalid/resource")?
+                .get("http://unresolvable.invalid/resource")?.protocol(HttpProtocol::Http1)
                 .send()
                 .await?;
             assert_eq!(response.status(), StatusCode::PROXY_AUTHENTICATION_REQUIRED);
@@ -181,11 +177,7 @@ async fn basic_challenge_replays_owned_body_and_trailers_on_the_challenged_conne
             let response = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    "http://BÜCHER.Example:8080/upload?part=%2f",
-                )?
+                .request(Method::POST, "http://BÜCHER.Example:8080/upload?part=%2f")?.protocol(HttpProtocol::Http1)
                 .headers(vec![
                     RequestHeader::new("X-First", "one"),
                     RequestHeader::new("x-repeat", "alpha"),
@@ -281,7 +273,7 @@ async fn basic_challenge_retries_on_the_challenged_verified_tls_proxy_connection
                 .add_proxy_root_certificate_der(proxy_identity.root_der.clone())
                 .route(route)
                 .build()?
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/secure")?
+                .get("http://origin.test/secure")?.protocol(HttpProtocol::Http1)
                 .send()
                 .await?;
             assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -350,7 +342,8 @@ async fn second_basic_challenge_is_proxy_error_redacted_and_bounded() -> TestRes
             let error = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/private")?
+                .get("http://origin.test/private")?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await
                 .err()
@@ -417,7 +410,8 @@ async fn unusable_basic_challenge_is_proxy_error_without_retry() -> TestResult<(
                 let error = client_builder(&identity, false)
                     .route(route)
                     .build()?
-                    .get_with_protocol(HttpProtocol::Http1, "http://origin.test/")?
+                    .get("http://origin.test/")?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await
                     .err()
@@ -472,11 +466,8 @@ async fn buffered_streaming_body_is_replayed_after_basic_challenge() -> TestResu
             let response = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    "http://origin.test/upload",
-                )?
+                .request(Method::POST, "http://origin.test/upload")?
+                .protocol(HttpProtocol::Http1)
                 .buffered_streaming_body(Full::new(Bytes::from_static(b"payload")), 7)
                 .send()
                 .await?;
@@ -537,11 +528,8 @@ async fn one_shot_streaming_body_is_not_replayed_after_basic_challenge() -> Test
             let error = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    "http://origin.test/upload",
-                )?
+                .request(Method::POST, "http://origin.test/upload")?
+                .protocol(HttpProtocol::Http1)
                 .streaming_body(Full::new(Bytes::from_static(b"payload")))
                 .send()
                 .with_subscriber(subscriber.dispatch())
@@ -596,7 +584,8 @@ async fn configured_basic_credentials_are_omitted_without_a_challenge() -> TestR
             let response = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/public")?
+                .get("http://origin.test/public")?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?;
             assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -666,7 +655,8 @@ async fn disabled_preemptive_authentication_starts_every_forwarded_request_witho
 
             for path in ["first", "second"] {
                 let response = client
-                    .get_with_protocol(HttpProtocol::Http1, &format!("http://origin.test/{path}"))?
+                    .get(&format!("http://origin.test/{path}"))?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?;
                 assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -741,7 +731,8 @@ async fn accepted_forward_credentials_are_sent_first_on_the_pooled_connection() 
 
             for path in ["first", "second", "third"] {
                 let response = client
-                    .get_with_protocol(HttpProtocol::Http1, &format!("http://origin.test/{path}"))?
+                    .get(&format!("http://origin.test/{path}"))?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .with_subscriber(subscriber.dispatch())
                     .await?;
@@ -821,7 +812,8 @@ async fn a_challenge_to_remembered_forward_credentials_retries_once_and_relearns
 
             for path in ["first", "second", "third"] {
                 let response = client
-                    .get_with_protocol(HttpProtocol::Http1, &format!("http://origin.test/{path}"))?
+                    .get(&format!("http://origin.test/{path}"))?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?;
                 assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -875,7 +867,8 @@ async fn queued_request_does_not_take_the_challenged_connection_from_the_replay(
             let first_client = client.clone();
             let mut first = Box::pin(async move {
                 let response = first_client
-                    .get_with_protocol(HttpProtocol::Http1, "http://origin.test/first")?
+                    .get("http://origin.test/first")?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?;
                 response.into_body().collect().await?;
@@ -893,7 +886,8 @@ async fn queued_request_does_not_take_the_challenged_connection_from_the_replay(
             let sibling_client = client.clone();
             let mut sibling = Box::pin(async move {
                 let response = sibling_client
-                    .get_with_protocol(HttpProtocol::Http1, "http://origin.test/sibling")?
+                    .get("http://origin.test/sibling")?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?;
                 response.into_body().collect().await?;
@@ -1128,7 +1122,8 @@ async fn basic_authentication_retry_shares_the_total_deadline() -> TestResult<()
             let error = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/deadline")?
+                .get("http://origin.test/deadline")?
+                .protocol(HttpProtocol::Http1)
                 .timeouts(
                     RequestTimeoutOverrides::disabled()
                         .total(TimeoutOverride::Limit(TOTAL_DEADLINE)),
@@ -1214,14 +1209,16 @@ async fn intermediate_proxy_challenge_does_not_poison_origin_cookies() -> TestRe
                 .build()?;
 
             client
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/first")?
+                .get("http://origin.test/first")?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
                 .collect()
                 .await?;
             client
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/followup")?
+                .get("http://origin.test/followup")?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -1278,7 +1275,8 @@ async fn client_reuses_same_origin_and_forward_route() -> TestResult<()> {
 
             for path in ["first", "second"] {
                 client
-                    .get_with_protocol(HttpProtocol::Http1, &format!("http://origin.test/{path}"))?
+                    .get(&format!("http://origin.test/{path}"))?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?
                     .into_body()
@@ -1325,7 +1323,8 @@ async fn session_reuses_same_origin_and_forward_route() -> TestResult<()> {
             let session = client_builder(&identity, false).route(route).build()?;
 
             let first = session
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/first")?
+                .get("http://origin.test/first")?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -1333,7 +1332,8 @@ async fn session_reuses_same_origin_and_forward_route() -> TestResult<()> {
                 .await?
                 .to_bytes();
             let second = session
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/second")?
+                .get("http://origin.test/second")?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -1383,7 +1383,8 @@ async fn session_isolates_forward_connections_by_origin() -> TestResult<()> {
 
             for origin in ["first.test", "second.test"] {
                 session
-                    .get_with_protocol(HttpProtocol::Http1, &format!("http://{origin}/resource"))?
+                    .get(&format!("http://{origin}/resource"))?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?
                     .into_body()
@@ -1448,11 +1449,7 @@ async fn tls_forwarding_preserves_wire_shape_and_reuses_the_proxy_connection() -
                 .build()?;
 
             let response = client
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    "http://BÜCHER.Example:8080/upload?part=%2f",
-                )?
+                .request(Method::POST, "http://BÜCHER.Example:8080/upload?part=%2f")?.protocol(HttpProtocol::Http1)
                 .headers(vec![
                     RequestHeader::new("X-First", "one"),
                     RequestHeader::new("x-repeat", "alpha"),
@@ -1470,10 +1467,7 @@ async fn tls_forwarding_preserves_wire_shape_and_reuses_the_proxy_connection() -
             assert_eq!(response.into_body().collect().await?.to_bytes(), "through");
 
             let response = client
-                .get_with_protocol(
-                    HttpProtocol::Http1,
-                    "http://BÜCHER.Example:8080/reused",
-                )?
+                .get("http://BÜCHER.Example:8080/reused")?.protocol(HttpProtocol::Http1)
                 .send()
                 .await?;
             assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -1522,7 +1516,8 @@ async fn untrusted_tls_forward_proxy_fails_without_direct_fallback() -> TestResu
             let error = client_builder(&origin_identity, false)
                 .route(route)
                 .build()?
-                .get_with_protocol(HttpProtocol::Http1, &format!("http://{origin_address}/"))?
+                .get(&format!("http://{origin_address}/"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await
                 .err()
@@ -1568,7 +1563,8 @@ async fn tls_forward_proxy_rejects_h2_alpn_without_direct_fallback() -> TestResu
                 .add_proxy_root_certificate_der(proxy_identity.root_der.clone())
                 .route(route)
                 .build()?
-                .get_with_protocol(HttpProtocol::Http1, &format!("http://{origin_address}/"))?
+                .get(&format!("http://{origin_address}/"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await
                 .err()
@@ -1604,12 +1600,14 @@ async fn unsupported_forward_combinations_fail_before_proxy_io() -> TestResult<(
             .route(route.clone())
             .build()?;
         let fragment_error = forward_client
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.test/path#fragment")
+            .get("http://origin.test/path#fragment")
+            .map(|request| request.protocol(HttpProtocol::Http1))
             .err()
             .ok_or("fragment-bearing forwarding target was accepted")?;
         assert_eq!(fragment_error.kind(), RequestErrorKind::InvalidTarget);
         let connection_error = forward_client
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.test/")?
+            .get("http://origin.test/")?
+            .protocol(HttpProtocol::Http1)
             .header(RequestHeader::new("Connection", "content-length"))
             .send()
             .await
@@ -1621,7 +1619,8 @@ async fn unsupported_forward_combinations_fail_before_proxy_io() -> TestResult<(
             .route(route.clone())
             .build()?;
         let h2_error = h2_client
-            .get_with_protocol(HttpProtocol::Http2, "http://origin.test/")?
+            .get("http://origin.test/")?
+            .protocol(HttpProtocol::Http2)
             .header(RequestHeader::new("Proxy-Authorization", "Basic secret"))
             .send()
             .await
@@ -1635,7 +1634,8 @@ async fn unsupported_forward_combinations_fail_before_proxy_io() -> TestResult<(
             .route(route)
             .build()?;
         let h3_error = h3_client
-            .get_with_protocol(HttpProtocol::Http3, "http://origin.test/")?
+            .get("http://origin.test/")?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await
             .err()
@@ -1674,7 +1674,7 @@ async fn caller_proxy_authorization_is_forwarded_without_configured_credentials(
             let client = client_builder(&identity, false).route(route).build()?;
 
             let response = client
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/preemptive")?
+                .get("http://origin.test/preemptive")?.protocol(HttpProtocol::Http1)
                 .header(RequestHeader::new("Proxy-Authorization", "Basic YWxpY2U6c2VjcmV0").sensitive())
                 .send()
                 .await?;
@@ -1711,7 +1711,8 @@ async fn caller_proxy_authorization_is_refused_directly_and_with_configured_cred
             let error = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .get_with_protocol(HttpProtocol::Http1, &target)?
+                .get(&target)?
+                .protocol(HttpProtocol::Http1)
                 .header(RequestHeader::new("Proxy-Authorization", "Basic secret"))
                 .send()
                 .await
@@ -1741,7 +1742,8 @@ async fn forward_proxy_connection_failure_has_proxy_category() -> TestResult<()>
         let error = client_builder(&identity, false)
             .route(route)
             .build()?
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.test/")?
+            .get("http://origin.test/")?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await
             .err()
@@ -1790,7 +1792,7 @@ async fn plaintext_forwarding_does_not_generate_or_learn_client_hints() -> TestR
                 .build()?;
 
             session
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/first")?
+                .get("http://origin.test/first")?.protocol(HttpProtocol::Http1)
                 .header(RequestHeader::new("Sec-CH-UA", "caller"))
                 .send()
                 .await?
@@ -1798,7 +1800,7 @@ async fn plaintext_forwarding_does_not_generate_or_learn_client_hints() -> TestR
                 .collect()
                 .await?;
             session
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/second")?
+                .get("http://origin.test/second")?.protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -1920,7 +1922,8 @@ async fn forward_challenge_connections(
         let response = client_builder(&identity, false)
             .route(route)
             .build()?
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.test/challenged")?
+            .get("http://origin.test/challenged")?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -2167,11 +2170,8 @@ async fn post_replay_is_not_resent_when_the_proxy_closes_the_challenged_connecti
             let result = client_builder(&identity, false)
                 .route(route)
                 .build()?
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    "http://origin.test/post",
-                )?
+                .request(Method::POST, "http://origin.test/post")?
+                .protocol(HttpProtocol::Http1)
                 .body(Bytes::from_static(b"payload"))
                 .send()
                 .await;
@@ -2249,7 +2249,8 @@ async fn stalled_challenge_body_ends_with_the_configured_timeout() -> TestResult
                 let error = client_builder(&identity, false)
                     .route(route)
                     .build()?
-                    .get_with_protocol(HttpProtocol::Http1, "http://origin.test/stalled")?
+                    .get("http://origin.test/stalled")?
+                    .protocol(HttpProtocol::Http1)
                     .timeouts(timeouts)
                     .send()
                     .await
@@ -2321,7 +2322,8 @@ async fn proxy_that_shuts_down_after_the_challenge_gets_the_replay_on_a_new_conn
             let client = client_builder(&identity, false).route(route).build()?;
 
             let response = client
-                .get_with_protocol(HttpProtocol::Http1, "http://origin.test/challenged")?
+                .get("http://origin.test/challenged")?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?;
             assert_eq!(response.status(), StatusCode::NO_CONTENT);

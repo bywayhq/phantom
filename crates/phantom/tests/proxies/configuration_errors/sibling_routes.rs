@@ -10,21 +10,10 @@ use super::{TestResult, canary};
 const TEMPLATE: &str = "https://proxy.example/udp/{target_host}/{target_port}/";
 
 #[test]
-fn socks_uri_authority_validation_keeps_its_static_cause() -> TestResult {
+fn socks_uri_credentials_are_used_and_never_shown() -> TestResult {
     let marker = canary()?;
-    let error = Socks5Proxy::new(&format!("socks5h://{marker}:{marker}@proxy.example"))
-        .err()
-        .ok_or("SOCKS URI credentials were accepted")?;
-
-    assert_eq!(error.kind(), Socks5ProxyConfigErrorKind::InvalidAuthority);
-    assert_eq!(
-        error.to_string(),
-        "authority must not contain user information"
-    );
-    assert_eq!(
-        error.source().ok_or("missing authority cause")?.to_string(),
-        error.to_string()
-    );
+    let proxy = Socks5Proxy::new(&format!("socks5h://{marker}:{marker}@proxy.example"))?;
+    assert!(!format!("{proxy:?}").contains(&marker));
     Ok(())
 }
 
@@ -183,9 +172,10 @@ fn oversized_template_expansion_keeps_its_origin_form_cause() -> TestResult {
 #[test]
 fn sibling_route_diagnostics_omit_supplied_credentials() -> TestResult {
     let marker = canary()?;
-    let socks = Socks5Proxy::new(&format!("socks5h://{marker}:{marker}@proxy.example"))
+    // A username without a password is refused.
+    let socks = Socks5Proxy::new(&format!("socks5h://{marker}@proxy.example"))
         .err()
-        .ok_or("SOCKS URI credentials were accepted")?;
+        .ok_or("SOCKS URI without a password was accepted")?;
     let connect_udp = ConnectUdpProxy::new(TEMPLATE)?
         .with_basic_auth(&marker, format!("{marker}\r"))
         .err()

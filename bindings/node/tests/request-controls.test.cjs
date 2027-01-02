@@ -102,7 +102,7 @@ test('zero wait sends normally and invalid fields fail before shared attempt adm
     [{expectContinueMs: 1, headers: [field('Expect', 'private-invalid')]}, 'InvalidHeader'],
     [{expectContinueMs: 1, headers: [field('Expect', '100-continue'), field('expect', '100-continue')]}, 'InvalidHeader'],
     [{trailers: [field('x-invalid', 'private\r\nvalue')]}, 'Http1'],
-    [{protocol: 'http2', trailers: [field('X-Upper', 'private')]}, 'Http2'],
+    [{protocol: 'http2', trailers: [field('x(upper)', 'private')]}, 'Http2'],
   ]) {
     await assert.rejects(client.request(url, {...options, body: Buffer.from('data'), ...invalid, attemptBudget: budget}),
       (error) => error instanceof PhantomError && error.code === code && !String(error).includes('private'));

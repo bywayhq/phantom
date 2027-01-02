@@ -48,7 +48,8 @@ async fn acquired_peer_cancellation(kind: Cancellation) -> TestResult<()> {
     let response = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http2, "http://acquired.test:8080/first")?
+            .get("http://acquired.test:8080/first")?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await??;
@@ -132,7 +133,8 @@ async fn forward_driver_cancellation(kind: Cancellation) -> TestResult<()> {
     let response = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http2, "http://forward.test:8080/ready")?
+            .get("http://forward.test:8080/ready")?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await??;
@@ -221,7 +223,8 @@ async fn connect_cancellation(kind: Cancellation) -> TestResult<()> {
     let response = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/held"))?
+            .get(&format!("https://{address}/held"))?
+            .protocol(HttpProtocol::Http1)
             .send(),
     )
     .await??;
@@ -320,7 +323,8 @@ async fn completed_outcome(fail_peer: bool, fail_caller: bool) -> TestResult<()>
     let response = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http2, "http://completed.test:8080/")?
+            .get("http://completed.test:8080/")?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await??;
@@ -444,7 +448,8 @@ async fn recording(poison: bool) -> TestResult<()> {
     let response = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http2, "http://recording.test:8080/first")?
+            .get("http://recording.test:8080/first")?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await??;
@@ -475,7 +480,8 @@ async fn recording(poison: bool) -> TestResult<()> {
         let response = timeout(
             Duration::from_secs(5),
             client
-                .get_with_protocol(HttpProtocol::Http2, "http://recording.test:8080/second")?
+                .get("http://recording.test:8080/second")?
+                .protocol(HttpProtocol::Http2)
                 .send(),
         )
         .await?;
@@ -534,7 +540,8 @@ async fn deliberate_http_connect_502_is_typed_after_real_traffic() -> TestResult
     let error = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http2, "https://origin.test/page")?
+            .get("https://origin.test/page")?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await?
@@ -575,7 +582,8 @@ async fn rejection_observation(case: RejectionCase) -> TestResult<()> {
     let error = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http2, "https://origin.test/page")?
+            .get("https://origin.test/page")?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await?

@@ -100,15 +100,11 @@ impl Prepared {
         };
         let method = Method::from_bytes(options.method.as_bytes())
             .map_err(|_| failure("InvalidMethod", "invalid HTTP method"))?;
-        let mut builder = match protocol {
-            Some(protocol) => client
-                .core
-                .request_with_protocol(protocol, method, &options.url),
-            None => client.core.request(method, &options.url),
+        let mut builder = client.core.request(method, &options.url).map_err(request)?;
+        if let Some(protocol) = protocol {
+            builder = builder.protocol(protocol);
         }
-        .map_err(request)?
-        .headers(headers)
-        .trailers(controls.trailers);
+        builder = builder.headers(headers).trailers(controls.trailers);
 
         if let Some(route) = options.route {
             builder = builder.route(route.bounded_route("request route exceeds 65536 bytes")?);
@@ -153,7 +149,7 @@ impl Prepared {
 
         let upload = match body {
             Some(BodyInput::Prepared(body)) => {
-                builder = builder.prepared_body(body);
+                builder = builder.prepared_body(body).require_declared_content_type();
                 None
             }
             Some(BodyInput::Bytes(body)) => {
@@ -217,7 +213,9 @@ impl Prepared {
 
         if let Some(upload) = upload {
             builder = if let Some(multipart) = upload.multipart() {
-                builder.multipart_body(multipart.take_body(&upload)?)
+                builder
+                    .multipart_body(multipart.take_body(&upload)?)
+                    .require_declared_content_type()
             } else {
                 builder.streaming_body(upload.body()?)
             };

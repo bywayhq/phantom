@@ -119,7 +119,8 @@ async fn skipping_header_hooks_clears_earlier_hooks_and_keeps_the_same_pool() ->
         };
         let caller = async {
             client
-                .get_with_protocol(HttpProtocol::Http1, URL)?
+                .get(URL)?
+                .protocol(HttpProtocol::Http1)
                 .without_header_hooks()
                 .send()
                 .await?

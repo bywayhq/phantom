@@ -103,10 +103,7 @@ impl Opening {
                     Self::Http1 => HttpProtocol::Http1,
                     _ => HttpProtocol::Http2,
                 };
-                let response = client
-                    .get_with_protocol(protocol, &url("https"))?
-                    .send()
-                    .await?;
+                let response = client.get(&url("https"))?.protocol(protocol).send().await?;
                 response.into_body().collect().await?;
             }
             Self::Negotiated => {

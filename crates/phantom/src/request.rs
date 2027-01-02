@@ -38,10 +38,10 @@ pub(crate) mod template;
 /// See [Requests and responses](crate::guide::requests_and_responses) for
 /// uploads, bounded body reads, and error handling.
 ///
-/// [`Client::get_with_protocol`] and [`Client::request_with_protocol`] build exact-protocol requests;
-/// [`Client::get`] and [`Client::request`] build requests
-/// whose H1 or H2 selection is made by ALPN. Fields, route, and policies are
-/// checked when [`Self::send`] runs, before any I/O.
+/// [`Client::get`] and [`Client::request`] build requests whose H1 or H2
+/// selection is made by ALPN; [`Self::protocol`] selects exactly one protocol.
+/// The protocol, fields, route, and policies are checked when [`Self::send`]
+/// runs, before any I/O.
 /// New requests inherit the profile's default template. Use [`Self::context`]
 /// to select another context, [`Self::template`] for a custom template, or
 /// [`Self::without_template`] to opt out for one request.
@@ -58,7 +58,7 @@ pub(crate) mod template;
 ///
 /// async fn post(client: &Client) -> Result<(), RequestError> {
 ///     let response = client
-///         .request_with_protocol(HttpProtocol::Http2, Method::POST, "https://example.com/api")?
+///         .request(Method::POST, "https://example.com/api")?.protocol(HttpProtocol::Http2)
 ///         .header(RequestHeader::new("content-type", "application/json"))
 ///         .body(r#"{"name":"phantom"}"#)
 ///         .timeouts(RequestTimeoutOverrides::new()
@@ -80,6 +80,7 @@ pub struct RequestBuilder {
     trailers: Vec<RequestHeader>,
     body: RequestBodySource,
     prepared_content_type: Option<Box<str>>,
+    require_declared_content_type: bool,
     filled_slots: Vec<Box<str>>,
     header_hooks: Vec<crate::header_hook::HeaderHook>,
     request_hooks: Option<crate::request_hook::SharedRequestHooks>,
@@ -87,13 +88,14 @@ pub struct RequestBuilder {
     protected_hook_headers: &'static [&'static str],
     // A per-request override is optional, so default requests can keep it out of the send future.
     route: Option<Box<Route>>,
+    response_body_limit: Option<usize>,
     timeouts: Option<RequestTimeoutOverrides>,
     retry_policy: Option<RetryPolicy>,
     redirect_policy: Option<RedirectPolicy>,
     redirect_history: Option<std::num::NonZeroUsize>,
     attempt_budget: Option<crate::HttpAttemptBudget>,
     diagnostics: Option<crate::RequestDiagnostics>,
-    content_decoding: ContentDecoding,
+    content_decoding: Option<ContentDecoding>,
     response_body_timeouts: bool,
     body_declares_alt_used_trailer: bool,
     /// The host and port of a caller-pinned alternative, checked by `send`.
@@ -139,7 +141,7 @@ impl RequestBuilder {
     /// use phantom::{HttpProtocol, TransferControl, TransferLimits};
     ///
     /// let control = TransferControl::new(TransferLimits::new().download_bytes(1 << 20));
-    /// let response = client.get_with_protocol(HttpProtocol::Http2, "https://example.com/")?
+    /// let response = client.get("https://example.com/")?.protocol(HttpProtocol::Http2)
     ///     .transfer_control(control.clone()).send().await?;
     /// response.into_body().collect_with_limit(1 << 20).await?;
     /// println!("{:?}", control.snapshot());
@@ -151,53 +153,7 @@ impl RequestBuilder {
         self
     }
 
-    pub(crate) fn new_client(
-        client: Client,
-        protocol: HttpProtocol,
-        method: Method,
-        uri: &str,
-    ) -> Result<Self, RequestError> {
-        Self::new(client, ProtocolSelection::Exact(protocol), method, uri)
-    }
-
-    pub(crate) fn new_client_negotiated(
-        client: Client,
-        method: Method,
-        uri: &str,
-    ) -> Result<Self, RequestError> {
-        Self::new(client, ProtocolSelection::Http1Or2, method, uri)
-    }
-
-    fn new(
-        client: Client,
-        selection: ProtocolSelection,
-        method: Method,
-        uri: &str,
-    ) -> Result<Self, RequestError> {
-        match selection {
-            ProtocolSelection::Exact(HttpProtocol::Http1)
-                if client.inner.transport.http1.is_none() =>
-            {
-                return Err(RequestError::unsupported_protocol(HttpProtocol::Http1));
-            }
-            ProtocolSelection::Exact(HttpProtocol::Http2)
-                if client.inner.transport.http2.is_none() =>
-            {
-                return Err(RequestError::unsupported_protocol(HttpProtocol::Http2));
-            }
-            ProtocolSelection::Exact(HttpProtocol::Http3)
-                if client.inner.transport.http3.is_none() =>
-            {
-                return Err(RequestError::unsupported_protocol(HttpProtocol::Http3));
-            }
-            ProtocolSelection::Http1Or2 if client.inner.transport.http1_or_2.is_none() => {
-                return Err(RequestError::unsupported_negotiation());
-            }
-            ProtocolSelection::Exact(
-                HttpProtocol::Http1 | HttpProtocol::Http2 | HttpProtocol::Http3,
-            )
-            | ProtocolSelection::Http1Or2 => {}
-        }
+    pub(crate) fn new(client: Client, method: Method, uri: &str) -> Result<Self, RequestError> {
         let uri = match &client.inner.defaults.base_url {
             Some(base) => base.resolve(uri)?,
             None => parse_absolute_uri(uri).map_err(request_uri_error)?,
@@ -207,29 +163,99 @@ impl RequestBuilder {
         Ok(Self {
             client,
             request,
-            selection,
+            selection: ProtocolSelection::Http1Or2,
             method,
             headers: Vec::new(),
             trailers: Vec::new(),
             body: RequestBodySource::Absent,
             prepared_content_type: None,
+            require_declared_content_type: false,
             filled_slots: Vec::new(),
             header_hooks: Vec::new(),
             request_hooks: None,
             client_header_hooks: true,
             protected_hook_headers: &[],
             route: None,
+            response_body_limit: None,
             timeouts: None,
             retry_policy: None,
             redirect_policy: None,
             redirect_history: None,
             attempt_budget: None,
             diagnostics: None,
-            content_decoding: ContentDecoding::none(),
+            content_decoding: None,
             response_body_timeouts: true,
             body_declares_alt_used_trailer: false,
             alternative: None,
         })
+    }
+
+    /// Replaces the client's response body limit for this request.
+    ///
+    /// The limit bounds the [`ResponseExt`](crate::ResponseExt) reading
+    /// methods of this request's response. See
+    /// [`ClientBuilder::response_body_limit`](crate::ClientBuilder::response_body_limit).
+    pub fn response_body_limit(mut self, maximum_bytes: usize) -> Self {
+        self.response_body_limit = Some(maximum_bytes);
+        self
+    }
+
+    /// Sends this request with exactly `protocol`.
+    ///
+    /// Without this call, TLS negotiates HTTP/2 or HTTP/1.1, and a learned
+    /// Alt-Svc alternative can select HTTP/3. With it, the request never falls
+    /// back to another protocol, except an exact HTTP/3 request under
+    /// [`RetryPolicy::with_http2_fallback`](crate::RetryPolicy::with_http2_fallback).
+    /// Exact requests use their own connection pools. A later call replaces an
+    /// earlier one. Call it before [`Self::fill_slots`], which offers the
+    /// slots of the protocols the request may use at that point.
+    ///
+    /// [`Self::send`] checks the choice before any I/O. It returns
+    /// [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
+    /// when the profile does not configure `protocol`, and checks the scheme
+    /// and route against it. Direct, SOCKS5 and HTTP/1 proxy routes send
+    /// `http://` requests with [`HttpProtocol::Http1`]. An HTTP/2 proxy can
+    /// forward them with [`HttpProtocol::Http2`].
+    ///
+    /// ```no_run
+    /// # async fn example(client: &phantom::Client) -> Result<(), phantom::RequestError> {
+    /// use phantom::HttpProtocol;
+    ///
+    /// let response = client
+    ///     .get("https://example.com/")?
+    ///     .protocol(HttpProtocol::Http3)
+    ///     .send()
+    ///     .await?;
+    /// # drop(response);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn protocol(mut self, protocol: HttpProtocol) -> Self {
+        self.selection = ProtocolSelection::Exact(protocol);
+        self
+    }
+
+    /// Fails when the profile cannot serve the protocol selection.
+    fn ensure_protocol_available(&self) -> Result<(), RequestError> {
+        let transport = &self.client.inner.transport;
+        match self.selection {
+            ProtocolSelection::Exact(protocol) => {
+                let available = match protocol {
+                    HttpProtocol::Http1 => transport.http1.is_some(),
+                    HttpProtocol::Http2 => transport.http2.is_some(),
+                    HttpProtocol::Http3 => transport.http3.is_some(),
+                };
+                if available {
+                    Ok(())
+                } else {
+                    Err(RequestError::unsupported_protocol(protocol))
+                }
+            }
+            ProtocolSelection::Http1Or2 if transport.http1_or_2.is_none() => {
+                Err(RequestError::unsupported_negotiation())
+            }
+            ProtocolSelection::Http1Or2 => Ok(()),
+        }
     }
 
     /// Appends query pairs in their supplied order, including duplicate names.
@@ -242,7 +268,7 @@ impl RequestBuilder {
     ///
     /// ```no_run
     /// # fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
-    /// let request = client.get_with_protocol(phantom::HttpProtocol::Http1, "https://example.com/?tag=old")?
+    /// let request = client.get("https://example.com/?tag=old")?.protocol(phantom::HttpProtocol::Http1)
     ///     .query_pairs([("tag", "new"), ("tag", "last")])?;
     /// # drop(request);
     /// # Ok(())
@@ -273,12 +299,52 @@ impl RequestBuilder {
     /// them. Caller cookies follow the profile's [`phantom_profile::CookiePlacement`]:
     /// their names become `Cookie` on HTTP/1.1 and `cookie` on HTTP/2 and HTTP/3.
     ///
+    /// Pass a [`RequestHeader`], or a `(name, value)` pair:
+    ///
+    /// ```no_run
+    /// # fn example(client: &phantom::Client) -> Result<(), phantom::RequestError> {
+    /// let request = client.get("https://example.com/")?.header(("Accept", "text/html"));
+    /// # drop(request);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// HTTP/2 and HTTP/3 send the name in lowercase, at the same position.
+    ///
     /// A new builder has no caller headers. The URI supplies `Host`.
     /// If you add a `Host` header, [`Self::send`] returns
     /// [`RequestErrorKind::InvalidHeader`](crate::RequestErrorKind::InvalidHeader).
-    pub fn header(mut self, header: RequestHeader) -> Self {
-        self.headers.push(header);
+    pub fn header(mut self, header: impl Into<RequestHeader>) -> Self {
+        self.headers.push(header.into());
         self
+    }
+
+    /// Appends a sensitive `authorization: Bearer` field, as
+    /// [`RequestHeader::bearer_authorization`] builds it.
+    ///
+    /// Redirects to another origin remove it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::InvalidAuthorization`] for an invalid token.
+    pub fn bearer_auth(self, token: impl AsRef<str>) -> Result<Self, crate::InvalidAuthorization> {
+        Ok(self.header(RequestHeader::bearer_authorization(token)?))
+    }
+
+    /// Appends a sensitive `authorization: Basic` field, as
+    /// [`RequestHeader::basic_authorization`] builds it.
+    ///
+    /// Redirects to another origin remove it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`crate::InvalidAuthorization`] for invalid credentials.
+    pub fn basic_auth(
+        self,
+        username: impl AsRef<str>,
+        password: impl AsRef<str>,
+    ) -> Result<Self, crate::InvalidAuthorization> {
+        Ok(self.header(RequestHeader::basic_authorization(username, password)?))
     }
 
     /// Replaces the ordered list of caller request headers.
@@ -445,7 +511,6 @@ impl RequestBuilder {
                 &self.request,
                 &self.selected_route(),
             ),
-            content_decoding: false,
         }
     }
 
@@ -465,10 +530,10 @@ impl RequestBuilder {
     ///
     /// ```no_run
     /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// use phantom::{Client, RequestHeader, profile::browser::chrome};
+    /// use phantom::{Client, RequestHeader};
     /// use phantom::profile::catalog::RequestTemplateKind;
     ///
-    /// let client = Client::builder(chrome::v154_windows()).build()?;
+    /// let client = Client::browser("chrome-159-windows")?.build()?;
     /// let response = client.get("https://example.com/data")?
     ///     .context(RequestTemplateKind::Fetch)?
     ///     .header(RequestHeader::new("referer", "https://example.com/"))
@@ -549,7 +614,7 @@ impl RequestBuilder {
     ///
     /// A new builder has no static trailers. Static trailers are emitted only
     /// after the request body completes successfully. HTTP/1.1 preserves
-    /// header-name spelling. HTTP/2 and HTTP/3 require lowercase names. Every
+    /// header-name spelling. HTTP/2 and HTTP/3 send names in lowercase. Every
     /// protocol preserves field order, duplicate positions, values, and
     /// sensitivity. A nonempty static list cannot be combined with
     /// body-produced trailers. [`Self::send`] returns
@@ -572,7 +637,7 @@ impl RequestBuilder {
     /// use std::num::NonZeroUsize;
     /// use phantom::HttpProtocol;
     ///
-    /// let mut request = client.get_with_protocol(HttpProtocol::Http2, "https://example.com/")?;
+    /// let mut request = client.get("https://example.com/")?.protocol(HttpProtocol::Http2);
     /// let diagnostics = request.diagnostics(NonZeroUsize::new(128).unwrap());
     /// let response = request.send().await?;
     /// println!("{:?}", diagnostics.snapshot());
@@ -605,15 +670,17 @@ impl RequestBuilder {
 
     /// Encodes a replayable JSON body and supplies its `Content-Type` header.
     ///
-    /// `maximum_bytes` bounds the encoded body. An existing content type must
-    /// match `application/json`; duplicates and conflicts fail before sending.
+    /// The encoded body is limited to
+    /// [`DEFAULT_REQUEST_BODY_LIMIT`](crate::DEFAULT_REQUEST_BODY_LIMIT). An
+    /// existing content type must match `application/json`; duplicates and
+    /// conflicts fail before sending.
     /// Template slots retain their configured position. Without a slot, the
     /// header follows caller headers already added to this builder.
     ///
     /// ```no_run
     /// # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
     /// let response = client.request(phantom::Method::POST, "https://example.com/messages")?
-    ///     .json(&serde_json::json!({"message": "hello"}), 4096)?
+    ///     .json(&serde_json::json!({"message": "hello"}))?
     ///     .send().await?;
     /// # drop(response);
     /// # Ok(())
@@ -627,16 +694,16 @@ impl RequestBuilder {
     pub fn json<T: serde::Serialize + ?Sized>(
         self,
         value: &T,
-        maximum_bytes: usize,
     ) -> Result<Self, crate::PreparedBodyError> {
-        let body = crate::PreparedRequestBody::json(value, maximum_bytes)?;
+        let body = crate::PreparedRequestBody::json(value, crate::DEFAULT_REQUEST_BODY_LIMIT)?;
         Ok(self.encoded_body(body))
     }
 
     /// Encodes ordered form pairs and supplies their `Content-Type` header.
     ///
-    /// Duplicate names retain their order. `maximum_bytes` bounds the encoded
-    /// body. The content type is `application/x-www-form-urlencoded;charset=UTF-8`.
+    /// Duplicate names retain their order. The encoded body is limited to
+    /// [`DEFAULT_REQUEST_BODY_LIMIT`](crate::DEFAULT_REQUEST_BODY_LIMIT). The
+    /// content type is `application/x-www-form-urlencoded;charset=UTF-8`.
     /// An existing content type must match; duplicates and conflicts fail before
     /// sending. Template slots keep their position; otherwise the header follows
     /// caller headers already added to this builder.
@@ -644,7 +711,7 @@ impl RequestBuilder {
     /// ```no_run
     /// # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
     /// let response = client.request(phantom::Method::POST, "https://example.com/submit")?
-    ///     .form([("tag", "first"), ("tag", "last")], 4096)?
+    ///     .form([("tag", "first"), ("tag", "last")])?
     ///     .send().await?;
     /// # drop(response);
     /// # Ok(())
@@ -654,17 +721,56 @@ impl RequestBuilder {
     /// # Errors
     ///
     /// Returns [`crate::PreparedBodyError`] if encoding exceeds the limit.
-    pub fn form<I, K, V>(
-        self,
-        pairs: I,
-        maximum_bytes: usize,
-    ) -> Result<Self, crate::PreparedBodyError>
+    pub fn form<I, K, V>(self, pairs: I) -> Result<Self, crate::PreparedBodyError>
     where
         I: IntoIterator<Item = (K, V)>,
         K: AsRef<str>,
         V: AsRef<str>,
     {
-        let body = crate::PreparedRequestBody::form(pairs, maximum_bytes)?;
+        let body = crate::PreparedRequestBody::form(pairs, crate::DEFAULT_REQUEST_BODY_LIMIT)?;
+        Ok(self.encoded_body(body))
+    }
+
+    /// Encodes ordered multipart parts, with a boundary in the format of the
+    /// client's browser, and supplies their `Content-Type` header.
+    ///
+    /// The encoded body is limited to
+    /// [`DEFAULT_REQUEST_BODY_LIMIT`](crate::DEFAULT_REQUEST_BODY_LIMIT). To
+    /// choose the boundary or the limit, use
+    /// [`PreparedRequestBody::multipart`](crate::PreparedRequestBody::multipart)
+    /// with [`Self::prepared_body`].
+    ///
+    /// ```no_run
+    /// # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
+    /// use phantom::MultipartPart;
+    ///
+    /// let parts = [
+    ///     MultipartPart::text("label", "upload")?,
+    ///     MultipartPart::bytes("file", b"file bytes")?.with_filename("upload.bin")?,
+    /// ];
+    /// let response = client.request(phantom::Method::POST, "https://example.com/upload")?
+    ///     .multipart(parts)?
+    ///     .send().await?;
+    /// # drop(response);
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of
+    /// [`Client::multipart_boundary`](crate::Client::multipart_boundary) and
+    /// [`PreparedRequestBody::multipart`](crate::PreparedRequestBody::multipart).
+    pub fn multipart<'a, I>(self, parts: I) -> Result<Self, crate::PreparedBodyError>
+    where
+        I: IntoIterator<Item = crate::MultipartPart<'a>>,
+    {
+        let boundary = self.client.multipart_boundary()?;
+        let body = crate::PreparedRequestBody::multipart(
+            &boundary,
+            parts,
+            crate::DEFAULT_REQUEST_BODY_LIMIT,
+        )?;
         Ok(self.encoded_body(body))
     }
 
@@ -683,10 +789,11 @@ impl RequestBuilder {
     /// Sets bounded, replayable bytes with an exact content type.
     ///
     /// At send time, a declared `Content-Type` caller slot receives the value.
-    /// Without that slot, supply one matching header in your chosen position.
-    /// Existing headers keep their order. Missing placement, duplicates, or
-    /// a different value fail with [`crate::RequestErrorKind::InvalidHeader`]
-    /// before I/O. Later body setters replace both bytes and this requirement.
+    /// Without that slot, and without a `Content-Type` header of your own, the
+    /// header follows your other headers. Existing headers keep their order.
+    /// Duplicates or a different value fail with
+    /// [`crate::RequestErrorKind::InvalidHeader`] before I/O. Later body
+    /// setters replace both bytes and content type.
     pub fn prepared_body(mut self, body: crate::PreparedRequestBody) -> Self {
         let (bytes, content_type) = body.into_parts();
         self.body = RequestBodySource::Bytes(bytes);
@@ -697,7 +804,9 @@ impl RequestBuilder {
 
     /// Streams multipart fields and files with ordered content-type placement.
     ///
-    /// Uses the same caller-slot or matching-header rules as [`Self::prepared_body`].
+    /// Places the content type as [`Self::prepared_body`] does. Draw a browser
+    /// format boundary with
+    /// [`Client::multipart_boundary`](crate::Client::multipart_boundary).
     /// The body is one-shot. A required resend fails before starting another attempt.
     ///
     /// ```no_run
@@ -707,7 +816,7 @@ impl RequestBuilder {
     /// let file = tokio::fs::File::open("upload.bin").await?;
     /// let field = StreamingMultipartPart::reader("file", file)?.with_filename("upload.bin")?;
     /// let body = StreamingMultipartBody::new("caller-boundary", [field], 16 * 1024 * 1024)?;
-    /// let response = client.request_with_protocol(HttpProtocol::Http2, Method::POST, "https://example.com/upload")?
+    /// let response = client.request(Method::POST, "https://example.com/upload")?.protocol(HttpProtocol::Http2)
     ///     .header(RequestHeader::new("content-type", body.content_type()))
     ///     .multipart_body(body).send().await?;
     /// # drop(response);
@@ -718,6 +827,16 @@ impl RequestBuilder {
         self.prepared_content_type = Some(body.content_type().into());
         self.body = RequestBodySource::Streaming(Some(RequestBody::streaming(body)));
         self.body_declares_alt_used_trailer = false;
+        self
+    }
+
+    /// Fails a prepared or multipart body that has no declared `Content-Type`
+    /// slot or matching header, instead of appending the header.
+    ///
+    /// The language bindings use this to keep their documented behavior.
+    #[doc(hidden)]
+    pub fn require_declared_content_type(mut self) -> Self {
+        self.require_declared_content_type = true;
         self
     }
 
@@ -752,7 +871,7 @@ impl RequestBuilder {
     /// `trailer_names` declares the exact wire order, including duplicate
     /// positions. The body's terminal `Frame::trailers` must contain exactly
     /// those normalized names and multiplicities. HTTP/1 preserves declared
-    /// spelling; HTTP/2 and HTTP/3 require lowercase names. This body is
+    /// spelling; HTTP/2 and HTTP/3 send lowercase names. This body is
     /// one-shot and cannot be combined with nonempty [`Self::trailers`].
     pub fn streaming_body_with_trailers<B>(
         mut self,
@@ -988,31 +1107,29 @@ impl RequestBuilder {
 
     /// Sets the response content-decoding policy for this request.
     ///
-    /// The default is [`ContentDecoding::none`], which returns the wire body.
-    /// [`ContentDecoding::advertised`] decodes only codings named by this
-    /// request's own ordered `Accept-Encoding` fields; Phantom never adds or
-    /// moves that field. The request head is byte-identical with and without
-    /// decoding. Only the response returned by [`Self::send`] is decoded;
-    /// intermediate redirect bodies are dropped undecoded. HEAD, 204, 304, and
-    /// already-empty bodies are never validated or decoded.
+    /// Replaces the client's
+    /// [`content_decoding`](crate::ClientBuilder::content_decoding) policy,
+    /// which is [`ContentDecoding::automatic`] by default.
     ///
-    /// A response coding that is unknown, unadvertised, stacked more than
-    /// three deep, mixed with `identity`, or malformed fails the first body
-    /// poll with
+    /// Decoding covers codings named by this request's own ordered
+    /// `Accept-Encoding` fields, or by the template's field for the protocol
+    /// used when you supply none; Phantom never adds or moves that field. The
+    /// request head is byte-identical with and without decoding. Only the
+    /// response returned by [`Self::send`] is decoded; intermediate redirect
+    /// bodies are dropped undecoded. HEAD, 204, 304, and already-empty bodies
+    /// are never validated or decoded.
+    ///
+    /// Under [`ContentDecoding::advertised`], a response coding that is
+    /// unknown, unadvertised, stacked more than three deep, mixed with
+    /// `identity`, or malformed fails the first body poll with
     /// [`RequestErrorKind::ContentDecoding`](crate::RequestErrorKind::ContentDecoding);
-    /// the status and fields remain visible. With decoding enabled,
-    /// [`Self::send`] fails before the affected hop's I/O with
+    /// the status and fields remain visible. [`Self::send`] also fails before
+    /// the affected hop's I/O with
     /// [`RequestErrorKind::InvalidHeader`](crate::RequestErrorKind::InvalidHeader)
-    /// for a malformed `Accept-Encoding` field, and with
-    /// [`RequestErrorKind::RequestTemplate`](crate::RequestErrorKind::RequestTemplate)
-    /// when the template's per-protocol lists carry different
-    /// `Accept-Encoding` values for that forwarding state. With a template
-    /// and no `Accept-Encoding` of your own, the final hop's URL and route
-    /// select the template value used for decoding. Inactive forwarding
-    /// values are ignored. A redirect that activates an invalid value fails
-    /// before sending that hop.
+    /// for a malformed `Accept-Encoding` field. The default policy returns
+    /// such responses as received instead, and accepts any `Accept-Encoding`.
     pub fn content_decoding(mut self, policy: ContentDecoding) -> Self {
-        self.content_decoding = policy;
+        self.content_decoding = Some(policy);
         self
     }
 
@@ -1040,7 +1157,7 @@ impl RequestBuilder {
     /// # async fn example(client: &phantom::Client) -> Result<(), phantom::RequestError> {
     /// let budget = phantom::HttpAttemptBudget::new(20);
     /// for url in ["https://example.com/", "https://example.com/about"] {
-    ///     let response = client.get_with_protocol(phantom::HttpProtocol::Http2, url)?
+    ///     let response = client.get(url)?.protocol(phantom::HttpProtocol::Http2)
     ///         .attempt_budget(budget.clone()).send().await?;
     ///     drop(response);
     /// }
@@ -1080,6 +1197,10 @@ impl RequestBuilder {
     /// Initial validation returns these kinds before any I/O. A redirect
     /// that activates an invalid template value fails before that hop's I/O:
     ///
+    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
+    ///   when the profile does not configure the protocol set with
+    ///   [`Self::protocol`], or, without it, cannot negotiate HTTP/2 and
+    ///   HTTP/1.1;
     /// - [`InvalidTimeout`](crate::RequestErrorKind::InvalidTimeout) when a
     ///   timeout or retry delay exceeds the runtime clock range, or a retry
     ///   backoff cap is below its initial delay;
@@ -1087,7 +1208,8 @@ impl RequestBuilder {
     ///   caller `Host` field, a caller `Alt-Used` field while Alt-Svc learning
     ///   is enabled, a `Proxy-Authorization` field on an `http://` request
     ///   unless the route is an HTTP proxy without configured credentials, or
-    ///   a malformed `Accept-Encoding` while content decoding is enabled;
+    ///   a malformed `Accept-Encoding` under
+    ///   [`ContentDecoding::advertised`](crate::ContentDecoding::advertised);
     /// - [`RequestTemplate`](crate::RequestErrorKind::RequestTemplate) as
     ///   described on [`Self::template`];
     /// - [`RequestBody`](crate::RequestErrorKind::RequestBody) when static
@@ -1125,7 +1247,7 @@ impl RequestBuilder {
     /// # use phantom::{Client, HttpProtocol, RequestError};
     /// # async fn example(client: &Client) -> Result<(), RequestError> {
     /// let response = client
-    ///     .get_with_protocol(HttpProtocol::Http2, "https://example.com/")?
+    ///     .get("https://example.com/")?.protocol(HttpProtocol::Http2)
     ///     .send()
     ///     .await?;
     /// assert!(response.status().is_success());
@@ -1133,6 +1255,8 @@ impl RequestBuilder {
     /// # }
     /// ```
     pub async fn send(self) -> Result<Response<ResponseBody>, RequestError> {
+        self.ensure_protocol_available()
+            .map_err(|error| error.with_origin(self.request.origin()))?;
         let hooks = crate::request_hook::ActiveRequestHooks::new(
             &self.method,
             &self.request.uri,
@@ -1169,6 +1293,9 @@ impl RequestBuilder {
         if let ProtocolSelection::Exact(protocol) = self.selection {
             span.record("selected_protocol", protocol.trace_name());
         }
+        let body_limit = self
+            .response_body_limit
+            .unwrap_or(self.client.state.response_body_limit);
         // Keep the public future small when callers join many requests.
         let diagnostics = self.diagnostics.clone();
         let operation = match hooks.as_ref() {
@@ -1178,11 +1305,14 @@ impl RequestBuilder {
             _ => crate::session::box_send_unscoped(self.send_inner(&span, None, None)),
         }
         .instrument(span.clone());
-        let result = match diagnostics {
+        let mut result = match diagnostics {
             Some(diagnostics) => diagnostics.observe(operation).await,
             None => phantom_net::request_diagnostics::Observation::scope(None, operation).await,
         }
         .map_err(|error| error.with_origin(origin));
+        if let Ok(response) = &mut result {
+            response.body_mut().set_read_limit(body_limit);
+        }
         if let Some(hooks) = hooks.as_ref().filter(|hooks| !hooks.has_async()) {
             hooks.finish_sync(&result);
         }
@@ -1284,7 +1414,6 @@ impl RequestBuilder {
                             &self.request,
                             &self.selected_route(),
                         ),
-                        content_decoding: false,
                     },
                     initial_fallback,
                     &mut self.headers,
@@ -1308,6 +1437,12 @@ impl RequestBuilder {
                 filled_slots.push(Box::<str>::from("content-length"));
             }
         }
+
+        // A hook may supply the content type, but not remove one already here.
+        let content_type_before_hooks = self
+            .headers
+            .iter()
+            .any(|header| header.name().eq_ignore_ascii_case("content-type"));
 
         {
             let mut context = crate::HeaderHookContext {
@@ -1354,6 +1489,16 @@ impl RequestBuilder {
         }
 
         if let Some(content_type) = &self.prepared_content_type {
+            if !self.require_declared_content_type
+                && !content_type_before_hooks
+                && !self
+                    .headers
+                    .iter()
+                    .any(|header| header.name().eq_ignore_ascii_case("content-type"))
+            {
+                self.headers
+                    .push(RequestHeader::new("content-type", content_type.as_bytes()));
+            }
             let mut fields = self
                 .headers
                 .iter()
@@ -1449,7 +1594,9 @@ impl RequestBuilder {
             return Err(RequestError::alt_used_header());
         }
 
-        let content_decoding = self.content_decoding;
+        let content_decoding = self
+            .content_decoding
+            .unwrap_or(self.client.state.content_decoding);
         if let Some(template) = &self.request.template {
             let route = self.selected_route();
             let scope = template::ProtocolScope {
@@ -1460,7 +1607,6 @@ impl RequestBuilder {
                 // A route that cannot carry QUIC never moves a negotiated
                 // request to HTTP/3, so it needs no HTTP/3 list.
                 alt_svc: negotiated_http3_available(&self.client, &self.request, &route),
-                content_decoding: content_decoding.is_enabled(),
             };
             template::check_with_managed_headers(
                 template,
@@ -1485,6 +1631,7 @@ impl RequestBuilder {
             trailers: request_trailers,
             body,
             prepared_content_type: _,
+            require_declared_content_type: _,
             filled_slots: _,
             header_hooks: _,
             request_hooks: _,
@@ -1501,6 +1648,7 @@ impl RequestBuilder {
             response_body_timeouts,
             body_declares_alt_used_trailer: _,
             alternative: _,
+            response_body_limit: _,
         } = self;
         let mut request = request;
         request.alternative = alternative;
@@ -1542,8 +1690,9 @@ impl RequestBuilder {
 
         if policy.max_hops().is_none() {
             let mut body = body;
-            let advertised = AdvertisedByTrust::for_route(
+            let advertised = AdvertisedByProtocol::for_route(
                 content_decoding,
+                selection,
                 request.template.as_ref(),
                 &request_headers,
                 route.forwards(&request.uri),
@@ -1601,6 +1750,7 @@ impl RequestBuilder {
             request_trailers,
             body,
         );
+        let initial_origin = request.url.origin();
         let mut resolved = request;
 
         loop {
@@ -1618,7 +1768,6 @@ impl RequestBuilder {
                         ProtocolSelection::Http1Or2 => None,
                     },
                     alt_svc: negotiated_http3_available(&client, &resolved, route),
-                    content_decoding: false,
                 },
                 http2_fallback && resolved.alternative.is_none(),
                 redirect.headers(),
@@ -1645,7 +1794,6 @@ impl RequestBuilder {
                             ProtocolSelection::Http1Or2 => None,
                         },
                         alt_svc: negotiated_http3_available(&client, &resolved, route),
-                        content_decoding: content_decoding.is_enabled(),
                     },
                     http2_fallback && resolved.alternative.is_none(),
                     redirect.headers(),
@@ -1658,8 +1806,9 @@ impl RequestBuilder {
                 )
                 .map_err(|error| error.with_origin(resolved.origin()))?;
             }
-            let advertised = AdvertisedByTrust::for_route(
+            let advertised = AdvertisedByProtocol::for_route(
                 content_decoding,
+                selection,
                 resolved.template.as_ref(),
                 redirect.headers(),
                 route.forwards(&resolved.uri),
@@ -1693,6 +1842,23 @@ impl RequestBuilder {
             let target = redirect
                 .prepare(&response)
                 .map_err(|error| error.with_origin(resolved.origin()))?;
+            let target = match target {
+                // The client-wide certificate stays with the origin the
+                // caller named.
+                Some(target)
+                    if target.url().scheme() == "https"
+                        && target.url().origin() != initial_origin =>
+                {
+                    let next = ResolvedRequest::from_redirect_url(target.url())
+                        .map_err(|error| error.with_origin(resolved.origin()))?;
+                    (!client
+                        .inner
+                        .transport
+                        .presents_default_certificate(&next.endpoint))
+                    .then_some(target)
+                }
+                target => target,
+            };
             let action = if redirect.policy().has_async_callback() {
                 timeout_budget
                     .run(
@@ -1781,37 +1947,71 @@ impl RequestBuilder {
     }
 }
 
-/// The content codings a request advertises to each kind of URL.
-#[derive(Clone, Copy, Default)]
-struct AdvertisedByTrust {
-    untrustworthy: AdvertisedContentCodings,
-    trustworthy: AdvertisedContentCodings,
-}
+/// The codings one hop advertises, by URL trust and then by the protocol that
+/// may carry it, in the order HTTP/1.1, HTTP/2, HTTP/3.
+#[derive(Default)]
+struct AdvertisedByProtocol([[AdvertisedContentCodings; 3]; 2]);
 
-impl AdvertisedByTrust {
-    /// Parses both URL-trust values for this hop's actual forwarding state.
-    /// A redirect may activate another state, which is checked before its I/O.
+impl AdvertisedByProtocol {
+    /// Parses the values each usable protocol sends on this hop's forwarding
+    /// state. A redirect may activate another state, which is checked before
+    /// its I/O. Under a strict policy a malformed value is an error; otherwise
+    /// it advertises nothing.
     fn for_route(
         policy: ContentDecoding,
+        selection: ProtocolSelection,
         template: Option<&PreparedRequestTemplate>,
         headers: &[RequestHeader],
         forwarded: bool,
     ) -> Result<Self, RequestError> {
+        let mut codings = Self::default();
         if !policy.is_enabled() {
-            return Ok(Self::default());
+            return Ok(codings);
         }
-        Ok(Self {
-            untrustworthy: advertised_codings(template, headers, false, forwarded)?,
-            trustworthy: advertised_codings(template, headers, true, forwarded)?,
-        })
+        for trustworthy in [false, true] {
+            for protocol in [
+                HttpProtocol::Http1,
+                HttpProtocol::Http2,
+                HttpProtocol::Http3,
+            ] {
+                // An exact HTTP/3 request may fall back to HTTP/2.
+                let usable = match selection {
+                    ProtocolSelection::Exact(exact) => {
+                        exact == protocol
+                            || (exact == HttpProtocol::Http3 && protocol == HttpProtocol::Http2)
+                    }
+                    ProtocolSelection::Http1Or2 => true,
+                };
+                if !usable {
+                    continue;
+                }
+                match advertised_codings(template, headers, protocol, trustworthy, forwarded) {
+                    Ok(advertised) => {
+                        codings.0[usize::from(trustworthy)][protocol_index(protocol)] = advertised;
+                    }
+                    Err(error) if policy.is_strict() => return Err(error),
+                    Err(_) => {}
+                }
+            }
+        }
+        Ok(codings)
     }
 
-    fn for_url(self, url: &url::Url) -> AdvertisedContentCodings {
+    fn for_url(self, url: &url::Url) -> [AdvertisedContentCodings; 3] {
+        let [untrustworthy, trustworthy] = self.0;
         if secure_context::is_potentially_trustworthy(url) {
-            self.trustworthy
+            trustworthy
         } else {
-            self.untrustworthy
+            untrustworthy
         }
+    }
+}
+
+const fn protocol_index(protocol: HttpProtocol) -> usize {
+    match protocol {
+        HttpProtocol::Http1 => 0,
+        HttpProtocol::Http2 => 1,
+        HttpProtocol::Http3 => 2,
     }
 }
 
@@ -1839,13 +2039,14 @@ fn negotiated_http3_available(client: &Client, request: &ResolvedRequest, route:
 fn advertised_codings(
     template: Option<&PreparedRequestTemplate>,
     headers: &[RequestHeader],
+    protocol: HttpProtocol,
     trustworthy: bool,
     forwarded: bool,
 ) -> Result<AdvertisedContentCodings, RequestError> {
     let caller_supplied = headers
         .iter()
         .any(|header| header.name().eq_ignore_ascii_case("accept-encoding"));
-    match template.and_then(|template| template.accept_encoding(trustworthy, forwarded)) {
+    match template.and_then(|template| template.accept_encoding(protocol, trustworthy, forwarded)) {
         Some(value) if !caller_supplied => {
             AdvertisedContentCodings::from_request_headers(&[RequestHeader::new(
                 "accept-encoding",
@@ -1859,12 +2060,16 @@ fn advertised_codings(
 /// Content-decoding inputs for the response `send` returns.
 struct FinalDecoding {
     policy: ContentDecoding,
-    advertised: AdvertisedContentCodings,
+    advertised: [AdvertisedContentCodings; 3],
     method: Method,
 }
 
 impl FinalDecoding {
-    fn new(policy: ContentDecoding, advertised: AdvertisedContentCodings, method: &Method) -> Self {
+    fn new(
+        policy: ContentDecoding,
+        advertised: [AdvertisedContentCodings; 3],
+        method: &Method,
+    ) -> Self {
         Self {
             policy,
             advertised,
@@ -1877,9 +2082,15 @@ impl FinalDecoding {
         response: &mut Response<ResponseBody>,
         protocol: HttpProtocol,
     ) -> Box<[ContentCoding]> {
+        let [http1, http2, http3] = self.advertised;
+        let advertised = match protocol {
+            HttpProtocol::Http1 => http1,
+            HttpProtocol::Http2 => http2,
+            HttpProtocol::Http3 => http3,
+        };
         match content_coding::plan(
             self.policy,
-            self.advertised,
+            advertised,
             &self.method,
             response.status(),
             response.headers(),

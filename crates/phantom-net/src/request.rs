@@ -37,6 +37,7 @@ const MAX_REQUEST_TRAILER_BYTES: usize = 32 * 1024;
 /// Stable category of a caller-provided request-body failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum RequestBodyErrorKind {
     /// The caller-provided body returned an error.
     Source,
@@ -53,6 +54,7 @@ pub enum RequestBodyErrorKind {
 }
 
 /// Error produced while pulling a caller-provided request body.
+#[doc(hidden)]
 pub struct RequestBodyError {
     kind: RequestBodyErrorKind,
     source: Option<BoxError>,
@@ -151,6 +153,7 @@ impl StdError for RequestBodyError {
 
 /// Framing metadata captured before a request body is polled.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[doc(hidden)]
 pub struct RequestBodyMetadata {
     exact_length: Option<u64>,
     has_trailers: bool,
@@ -230,6 +233,7 @@ impl fmt::Debug for RequestTrailerName {
 /// assert_eq!(body.metadata().exact_length(), Some(6));
 /// ```
 #[must_use]
+#[doc(hidden)]
 pub struct RequestBody {
     inner: UnsyncBoxBody<Bytes, RequestBodyError>,
     exact_length: Option<u64>,
@@ -565,6 +569,7 @@ fn order_body_trailers(
 /// HTTP forward proxies receive this form instead of the origin-form used by
 /// direct and tunneled requests.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[doc(hidden)]
 pub struct AbsoluteForm {
     uri: Uri,
     authority: Authority,
@@ -625,6 +630,7 @@ impl AbsoluteForm {
 
 /// Error returned when a request target is not valid HTTP absolute-form.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[doc(hidden)]
 pub struct InvalidAbsoluteForm;
 
 impl fmt::Display for InvalidAbsoluteForm {
@@ -639,6 +645,7 @@ impl StdError for InvalidAbsoluteForm {}
 
 /// An HTTP origin-form request target such as `/search?q=rust`.
 #[derive(Clone, Debug, Eq, PartialEq)]
+#[doc(hidden)]
 pub struct OriginForm(PathAndQuery);
 
 impl OriginForm {
@@ -697,6 +704,7 @@ impl OriginForm {
 
 /// Error returned when a request target is not valid HTTP origin-form.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[doc(hidden)]
 pub struct InvalidOriginForm;
 
 impl fmt::Display for InvalidOriginForm {
@@ -719,6 +727,13 @@ pub struct RequestHeader {
     name: Arc<str>,
     value: Bytes,
     sensitive: bool,
+}
+
+impl<N: Into<Box<str>>, V: AsRef<[u8]>> From<(N, V)> for RequestHeader {
+    /// Creates a field from a `(name, value)` pair, as [`RequestHeader::new`].
+    fn from((name, value): (N, V)) -> Self {
+        Self::new(name, value)
+    }
 }
 
 impl RequestHeader {
@@ -864,6 +879,7 @@ impl fmt::Debug for RequestHeader {
 /// `FIREFOX_157_0_RELEASE`), which also admits a body and `PROPFIND`,
 /// `REPORT`, and `SEARCH`; Phantom holds those back.
 #[must_use]
+#[doc(hidden)]
 pub fn is_replay_safe(method: &Method, has_body: bool, has_trailers: bool) -> bool {
     method.is_safe() && !has_body && !has_trailers
 }

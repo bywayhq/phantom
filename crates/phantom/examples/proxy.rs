@@ -16,7 +16,8 @@
 use std::{env, process};
 
 use phantom::{
-    Client, ContentDecoding, HttpProxy, Route, Socks5Proxy, profile::browser::chrome, response_text,
+    Client, HttpProxy, ResponseExt, Route, Socks5Proxy,
+    profile::catalog::{RequestTemplateKind, profile_for},
 };
 
 const PROXY_VARIABLE: &str = "PHANTOM_EXAMPLE_PROXY";
@@ -39,16 +40,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Route::http_proxy(HttpProxy::new(&proxy)?)
     };
 
-    let profile =
-        chrome::v154_windows().with_request_template(chrome::v154_windows_navigation_template());
+    let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
     let client = Client::builder(profile).route(route).build()?;
 
-    let response = client
-        .get(&url)?
-        .content_decoding(ContentDecoding::advertised(1 << 20))
-        .send()
-        .await?;
-    let response = response_text(response, 1 << 20).await?;
+    let response = client.get(&url)?.send().await?;
+    let response = response.text().await?;
     println!("{}\n{}", response.status(), response.body());
     Ok(())
 }

@@ -382,7 +382,7 @@ async fn failure_after_early_data(
         wait_for_first_close.await?;
         let uri = format!("https://{address}/failed");
         let failed = match protocol {
-            Some(protocol) => session.get_with_protocol(protocol, &uri)?,
+            Some(protocol) => session.get(&uri)?.protocol(protocol),
             None => session.get(&uri)?,
         };
         client_error = Some(match failed.send().await {
@@ -512,7 +512,8 @@ async fn send(
     uri: &str,
 ) -> TestResult<()> {
     let response = session
-        .request_with_protocol(protocol, method, uri)?
+        .request(method, uri)?
+        .protocol(protocol)
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);

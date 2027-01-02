@@ -10,7 +10,7 @@ a local proxy. See [libuv's Windows fix](https://github.com/libuv/libuv/pull/510
 ```js
 import { Client } from '@byway/phantom';
 
-const client = Client.browser('chrome-154-windows');
+const client = Client.browser('chrome-159-windows');
 try {
   const response = await client.get('https://example.com/', {
     timeoutMs: 30_000,
@@ -47,7 +47,7 @@ selected recipe's declared default.
 ```js
 import { Client, Profile } from '@byway/phantom';
 
-const profile = Profile.browser('chrome-154-windows', {tls: {close_notify: false}});
+const profile = Profile.browser('chrome-159-windows', {tls: {close_notify: false}});
 console.log(profile.inspect());
 const client = Client.browser(profile, {baseUrl: 'https://example.com/'});
 try {
@@ -129,7 +129,7 @@ existing query spelling. URLs can be strings, relative to `baseUrl`, or `URL`
 objects. Buffered bodies are limited to 16 MiB, URLs to 65,536 encoded bytes.
 
 Headers are ordered `{name, value: Uint8Array, sensitive?}` entries, including
-duplicates. H2/H3 caller names must be lowercase. `response.headers` retains
+duplicates. H2/H3 send caller names in lowercase, at the same position. `response.headers` retains
 received spelling, order, raw bytes and actual `sensitive` markers.
 Inputs are copied before async work; shared byte buffers are rejected.
 Client defaults are copied at construction. Request fields replace defaults
@@ -509,7 +509,7 @@ automatic formatting omits their text. Cleanup errors may settle later and
 are reported by `close()`.
 
 Use `trailers` for ordered static fields sent after a successful body; H2/H3
-names must be lowercase. `expectContinueMs` opts into waiting for 100 Continue
+send their names in lowercase. `expectContinueMs` opts into waiting for 100 Continue
 before sending a body, including a zero wait. It accepts exact nonnegative
 safe integer numbers or u64 `bigint`; the wait counts toward existing deadlines.
 A final response before the wait ends sends no upload bytes; producer cleanup
@@ -573,7 +573,7 @@ stays disabled.
 import { Profile } from '@byway/phantom';
 
 const original = Profile.fromCatalog(
-  'chrome-154-windows', 'navigation',
+  'chrome-159-windows', 'navigation',
 );
 const document = original.describe();
 document.profile.tls.session_ticket_order = 'OldestFirst';

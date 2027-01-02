@@ -1,12 +1,15 @@
 //! Select compiled browser recipes and inspect their sources.
 //!
+//! [`profile`] selects one exact recipe. [`latest`] selects the newest recipe
+//! of a browser and platform, and its answer changes between releases.
+//!
 //! Definitions describe a recipe revision. Instantiation returns fresh owned
 //! settings; changing those settings does not change the catalog definition.
 //!
 //! ```
 //! use phantom_profile::catalog::{profile, ProfileLayer};
 //!
-//! let definition = profile("chrome-154-windows")?;
+//! let definition = profile("chrome-159-windows")?;
 //! let settings = definition.instantiate(&[ProfileLayer::Http2, ProfileLayer::Http3])?;
 //! assert!(settings.http3().is_some());
 //! # Ok::<(), phantom_profile::catalog::CatalogError>(())
@@ -546,7 +549,7 @@ impl std::error::Error for CatalogError {}
 /// ```
 /// use phantom_profile::catalog::{RequestTemplateKind, profile_for};
 ///
-/// let settings = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
+/// let settings = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
 /// assert!(settings.request_template().is_some());
 /// # Ok::<(), phantom_profile::catalog::CatalogError>(())
 /// ```
@@ -586,6 +589,49 @@ pub fn profile(name: &str) -> Result<&'static ProfileDefinition, CatalogError> {
         .ok_or(CatalogError::UnknownProfile)
 }
 
+/// Returns the newest compiled recipe for a browser on a platform.
+///
+/// **The result changes when you upgrade this library.** A new release that
+/// adds a newer recipe makes this function return it, so the bytes your client
+/// sends change with it. Settings, headers and available layers can all
+/// differ. Use [`profile`] with an exact selector when a fingerprint must stay
+/// the same across upgrades, and log [`ProfileDefinition::id`] to record what
+/// a process used.
+///
+/// "Newest" means the highest browser version in this library's catalog, not
+/// the newest browser on the internet. Observed recipes rank above external
+/// clients' presets, and on macOS an Apple silicon recording ranks above an
+/// Intel one. The newest recipe is returned even if an older one configures
+/// more layers or request templates;
+/// [`ProfileDefinition::instantiate`] checks the layers you require and
+/// [`ProfileDefinition::request_template_kinds`] lists the templates. Chrome
+/// 157 and later, for example, offer a navigation template only.
+///
+/// ```
+/// use phantom_profile::catalog::{Browser, ProfilePlatform, latest};
+///
+/// let definition = latest(Browser::Chrome, ProfilePlatform::Windows)?;
+/// println!("using {}", definition.id());
+/// let settings = definition.instantiate_browser()?;
+/// assert!(settings.request_template().is_some());
+/// # Ok::<(), phantom_profile::catalog::CatalogError>(())
+/// ```
+///
+/// # Errors
+///
+/// Returns [`CatalogError::UnknownProfile`] when the catalog has no recipe for
+/// the browser on that platform.
+pub fn latest(
+    browser: Browser,
+    platform: ProfilePlatform,
+) -> Result<&'static ProfileDefinition, CatalogError> {
+    generated::LATEST
+        .iter()
+        .find(|(candidate, on, _)| *candidate == browser && *on == platform)
+        .ok_or(CatalogError::UnknownProfile)
+        .and_then(|(_, _, selector)| profile(selector))
+}
+
 #[derive(Debug)]
 struct RequestTemplateBinding {
     kind: RequestTemplateKind,
@@ -595,6 +641,49 @@ struct RequestTemplateBinding {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Recomputes the generated table from the definitions themselves.
+    #[test]
+    fn latest_is_the_newest_recipe_of_each_browser_and_platform() -> Result<(), CatalogError> {
+        fn rank(definition: &ProfileDefinition) -> (bool, bool, Vec<u32>, u32) {
+            let metadata = definition.metadata();
+            let intel = matches!(metadata.architecture(), Some("x86_64" | "x86-64"));
+            (
+                metadata.build().is_some(),
+                !(metadata.platform() == ProfilePlatform::Macos && intel),
+                metadata
+                    .version()
+                    .split(|character: char| !character.is_ascii_digit())
+                    .filter_map(|part| part.parse().ok())
+                    .collect(),
+                metadata.revision(),
+            )
+        }
+        let mut targets = 0;
+        for (index, definition) in profiles().iter().enumerate() {
+            let metadata = definition.metadata();
+            let same = |other: &&ProfileDefinition| {
+                other.metadata().browser() == metadata.browser()
+                    && other.metadata().platform() == metadata.platform()
+            };
+            let chosen = latest(metadata.browser(), metadata.platform())?;
+            assert!(same(&chosen));
+            assert!(rank(chosen) >= rank(definition), "{}", definition.id());
+            if !profiles()[..index].iter().any(|earlier| same(&earlier)) {
+                targets += 1;
+            }
+        }
+        assert_eq!(targets, generated::LATEST.len());
+        Ok(())
+    }
+
+    #[test]
+    fn latest_rejects_a_target_without_a_recipe() {
+        assert_eq!(
+            latest(Browser::Safari, ProfilePlatform::Windows).map(ProfileDefinition::id),
+            Err(CatalogError::UnknownProfile)
+        );
+    }
 
     #[test]
     fn missing_default_does_not_prevent_explicit_selection() -> Result<(), CatalogError> {

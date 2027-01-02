@@ -49,10 +49,11 @@ async fn canonical_and_unicode_equivalent_hosts_reuse_one_connection() -> TestRe
 
         let session = test_client(&identity, false)?;
         let first = session
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("https://１２７．０．０．１:{}/first", address.port()),
-            )?
+            .get(&format!(
+                "https://１２７．０．０．１:{}/first",
+                address.port()
+            ))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body()
@@ -60,7 +61,8 @@ async fn canonical_and_unicode_equivalent_hosts_reuse_one_connection() -> TestRe
             .await?
             .to_bytes();
         let second = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/second"))?
+            .get(&format!("https://{address}/second"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body()
@@ -134,7 +136,8 @@ async fn disabled_authentication_completes_requests_on_replacement_connections()
         .build()?;
         for path in ["first", "second"] {
             client
-                .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/{path}"))?
+                .get(&format!("https://{address}/{path}"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -177,7 +180,8 @@ async fn connection_close_response_is_replaced_without_replay() -> TestResult {
         let session = test_client(&identity, false)?;
         for path in ["first", "second"] {
             session
-                .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/{path}"))?
+                .get(&format!("https://{address}/{path}"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()
@@ -235,7 +239,7 @@ async fn segmented_close_response_is_reassembled_before_connection_replacement()
 
         let session = test_client(&identity, false)?;
         let first = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/segmented"))?
+            .get(&format!("https://{address}/segmented"))?.protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body()
@@ -245,7 +249,7 @@ async fn segmented_close_response_is_reassembled_before_connection_replacement()
         assert_eq!(first, "segmented response body");
 
         let second = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/followup"))?
+            .get(&format!("https://{address}/followup"))?.protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(second.status(), 204);
@@ -288,12 +292,14 @@ async fn incomplete_body_is_discarded_before_the_next_request() -> TestResult {
 
         let session = test_client(&identity, false)?;
         let first = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/first"))?
+            .get(&format!("https://{address}/first"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         drop(first);
         session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/second"))?
+            .get(&format!("https://{address}/second"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body()
@@ -345,7 +351,8 @@ async fn truncated_chunked_body_fails_and_replaces_the_connection() -> TestResul
 
         let session = test_client(&identity, false)?;
         let mut body = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/truncated"))?
+            .get(&format!("https://{address}/truncated"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body();
@@ -370,7 +377,8 @@ async fn truncated_chunked_body_fails_and_replaces_the_connection() -> TestResul
         assert_eq!(received, [vec![b'a'; 64], vec![b'\n']].concat());
 
         let followup = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/followup"))?
+            .get(&format!("https://{address}/followup"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(followup.status(), 204);
@@ -409,14 +417,12 @@ async fn pending_requests_are_bounded_while_a_body_is_active() -> TestResult {
             .as_ref()
             .ok_or("original active HTTP/1 client missing")?;
 
-        let first_waiter = client.get_with_protocol(
-            HttpProtocol::Http1,
-            &format!("https://{address}/waiting-one"),
-        )?;
-        let second_waiter = client.get_with_protocol(
-            HttpProtocol::Http1,
-            &format!("https://{address}/waiting-two"),
-        )?;
+        let first_waiter = client
+            .get(&format!("https://{address}/waiting-one"))?
+            .protocol(HttpProtocol::Http1);
+        let second_waiter = client
+            .get(&format!("https://{address}/waiting-two"))?
+            .protocol(HttpProtocol::Http1);
         requests = Some(ownership::QueuedPair::new(
             first_waiter,
             second_waiter,
@@ -478,7 +484,8 @@ async fn reused_send_failure_is_not_replayed() -> TestResult {
 
         let session = test_client(&identity, false)?;
         session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/first"))?
+            .get(&format!("https://{address}/first"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body()
@@ -489,7 +496,8 @@ async fn reused_send_failure_is_not_replayed() -> TestResult {
             .map_err(|()| "HTTP/1 peer closed before request release")?;
 
         let failed = session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/second"))?
+            .get(&format!("https://{address}/second"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await;
         let error = match failed {
@@ -499,7 +507,8 @@ async fn reused_send_failure_is_not_replayed() -> TestResult {
         assert_eq!(error.kind(), RequestErrorKind::Http1);
 
         session
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/third"))?
+            .get(&format!("https://{address}/third"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body()

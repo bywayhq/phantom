@@ -91,7 +91,8 @@ pub(super) async fn invalid_mime(context: &Context) -> Result<(), BoxError> {
     )?;
     let response = context
         .client
-        .get_with_protocol(HttpProtocol::Http1, url.as_str())?
+        .get(url.as_str())?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     let error = match SseStream::from_response(response) {
@@ -193,7 +194,8 @@ async fn open_stream(
     let url = endpoint(&context.base_url, path, query)?;
     let response = context
         .client
-        .get_with_protocol(HttpProtocol::Http1, url.as_str())?
+        .get(url.as_str())?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     Ok(SseStream::from_response(response)?.into_body())

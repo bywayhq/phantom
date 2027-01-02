@@ -86,10 +86,11 @@ async fn plaintext_http1_tunnels_an_origin_form_request_with_a_canonical_domain(
             }))
             .build()?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("http://BÜCHER.example:{}/plain", origin_address.port()),
-            )?
+            .get(&format!(
+                "http://BÜCHER.example:{}/plain",
+                origin_address.port()
+            ))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(response.status(), 200);
@@ -282,7 +283,7 @@ async fn request_through_proxy(case: RequestCase) -> TestResult<()> {
         let request = if negotiated {
             client.get(&url)?
         } else {
-            client.get_with_protocol(protocol, &url)?
+            client.get(&url)?.protocol(protocol)
         };
         let response = request.send().await?;
         assert_eq!(response.status(), 204);
@@ -321,14 +322,16 @@ async fn http3_ipv6_and_failed_local_dns_never_contact_the_proxy() -> TestResult
         }))
         .build()?;
     let error = client
-        .get_with_protocol(HttpProtocol::Http3, "https://origin.socks4.test/")?
+        .get("https://origin.socks4.test/")?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await
         .err()
         .ok_or("operation unexpectedly succeeded")?;
     assert_eq!(error.kind(), RequestErrorKind::UnsupportedRoute);
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, "http://[::1]/")?
+        .get("http://[::1]/")?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -338,7 +341,8 @@ async fn http3_ipv6_and_failed_local_dns_never_contact_the_proxy() -> TestResult
         Socks4ErrorKind::UnsupportedTarget
     );
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, "http://origin.socks4.test/")?
+        .get("http://origin.socks4.test/")?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -368,7 +372,8 @@ async fn rejection_preserves_status_and_never_dials_the_origin_directly() -> Tes
         .build()?;
     let result: TestResult<()> = async {
         let error = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{target}/"))?
+            .get(&format!("http://{target}/"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await
             .err()
@@ -401,7 +406,8 @@ async fn connect_deadline_closes_a_stalled_proxy_without_origin_bytes() -> TestR
         .build()?;
     let result: TestResult<()> = async {
         let error = client
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.socks4.test/")?
+            .get("http://origin.socks4.test/")?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await
             .err()
@@ -435,7 +441,8 @@ async fn cancellation_after_negotiation_starts_closes_the_proxy() -> TestResult<
         .build()?;
     let operation: TestResult<()> = match tokio::time::timeout(Duration::from_secs(5), async {
         let request = client
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.socks4.test/")?
+            .get("http://origin.socks4.test/")?
+            .protocol(HttpProtocol::Http1)
             .send();
         tokio::pin!(request);
         tokio::select! {
@@ -496,7 +503,8 @@ async fn ipv6_only_and_empty_dns_answers_fail_before_proxy_contact() -> TestResu
             ))?))
             .build()?;
         let error = client
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.socks4.test/")?
+            .get("http://origin.socks4.test/")?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await
             .err()
@@ -522,10 +530,8 @@ async fn refused_proxy_keeps_connection_cause_and_never_uses_direct_route() -> T
     let error = tokio::time::timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("http://{}/", origin.local_addr()?),
-            )?
+            .get(&format!("http://{}/", origin.local_addr()?))?
+            .protocol(HttpProtocol::Http1)
             .send(),
     )
     .await?

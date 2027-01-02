@@ -258,7 +258,8 @@ impl RawFixture {
         let response = match self.protocol {
             Protocol::Plain => {
                 self.client
-                    .get_with_protocol(HttpProtocol::Http1, &url)?
+                    .get(&url)?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?
             }
@@ -276,7 +277,8 @@ impl RawFixture {
     pub(super) async fn invalid_uri(&self) -> TestResult {
         let _response = self
             .client
-            .get_with_protocol(HttpProtocol::Http1, "http://127.0.0.1/invalid uri")?
+            .get("http://127.0.0.1/invalid uri")?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         Ok(())
@@ -284,10 +286,8 @@ impl RawFixture {
 
     pub(super) async fn held_request(&self, address: SocketAddr) -> TestResult {
         self.client
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("http://{address}/held-deadline"),
-            )?
+            .get(&format!("http://{address}/held-deadline"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body()

@@ -148,7 +148,8 @@ async fn quic_rejection(
     let (served, requested) = timeout(TEST_TIMEOUT, async {
         tokio::join!(serve_one_http3(&endpoint, done_received), async {
             client
-                .get_with_protocol(phantom::HttpProtocol::Http3, &format!("https://{address}/"))?
+                .get(&format!("https://{address}/"))?
+                .protocol(phantom::HttpProtocol::Http3)
                 .send()
                 .await
         })

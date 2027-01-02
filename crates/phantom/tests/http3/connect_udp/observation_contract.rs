@@ -74,7 +74,8 @@ async fn an_unobserved_real_proxy_rejection_cannot_prove_zero_retries() -> TestR
         let subscriber = OutcomeSubscriber::default();
 
         let error = client
-            .get_with_protocol(HttpProtocol::Http3, "https://127.0.0.1:9/unobserved")?
+            .get("https://127.0.0.1:9/unobserved")?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await
             .err()
@@ -105,7 +106,8 @@ async fn an_observed_real_proxy_rejection_reports_zero_retries() -> TestResult<(
         let subscriber = OutcomeSubscriber::default();
 
         let error = client
-            .get_with_protocol(HttpProtocol::Http3, "https://127.0.0.1:9/observed")?
+            .get("https://127.0.0.1:9/observed")?
+            .protocol(HttpProtocol::Http3)
             .send()
             .with_subscriber(subscriber.dispatch())
             .await

@@ -57,11 +57,8 @@ async fn stale_reused_http1_close_replays_idempotent_request_once() -> TestResul
 
         prime(client, &format!("http://{address}/prime")).await?;
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::PUT,
-                &format!("http://{address}/item"),
-            )?
+            .request(Method::PUT, &format!("http://{address}/item"))?
+            .protocol(HttpProtocol::Http1)
             .body(Bytes::from_static(b"payload"))
             .send()
             .await?;
@@ -101,7 +98,8 @@ async fn fresh_http1_close_is_not_replayed() -> TestResult {
         let client = client.insert(replaying_client()?);
 
         let result = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/fresh"))?
+            .get(&format!("http://{address}/fresh"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await;
 
@@ -133,11 +131,8 @@ async fn stale_reuse_replay_skips_post() -> TestResult {
 
         prime(client, &format!("http://{address}/prime")).await?;
         let result = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::POST,
-                &format!("http://{address}/submit"),
-            )?
+            .request(Method::POST, &format!("http://{address}/submit"))?
+            .protocol(HttpProtocol::Http1)
             .body(Bytes::from_static(b"payload"))
             .send()
             .await;
@@ -171,11 +166,8 @@ async fn stale_reuse_replay_refuses_one_shot_streaming_body() -> TestResult {
 
         prime(client, &format!("http://{address}/prime")).await?;
         let result = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::PUT,
-                &format!("http://{address}/upload"),
-            )?
+            .request(Method::PUT, &format!("http://{address}/upload"))?
+            .protocol(HttpProtocol::Http1)
             .streaming_body(Full::new(Bytes::from_static(b"payload")))
             .send()
             .await;
@@ -209,11 +201,8 @@ async fn stale_reuse_replays_a_buffered_streaming_body() -> TestResult {
 
         prime(client, &format!("http://{address}/prime")).await?;
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::PUT,
-                &format!("http://{address}/upload"),
-            )?
+            .request(Method::PUT, &format!("http://{address}/upload"))?
+            .protocol(HttpProtocol::Http1)
             .buffered_streaming_body(Full::new(Bytes::from_static(b"payload")), 64)
             .send()
             .await?;
@@ -271,11 +260,8 @@ async fn stale_reuse_replays_a_chunked_buffered_body_with_its_frames() -> TestRe
                 .collect(),
         );
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::PUT,
-                &format!("http://{address}/upload"),
-            )?
+            .request(Method::PUT, &format!("http://{address}/upload"))?
+            .protocol(HttpProtocol::Http1)
             .buffered_streaming_body(chunks, 64)
             .send()
             .await?;
@@ -312,7 +298,8 @@ async fn stale_reuse_replay_is_bounded() -> TestResult {
 
         prime(client, &format!("http://{address}/prime")).await?;
         let result = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/twice"))?
+            .get(&format!("http://{address}/twice"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await;
 
@@ -346,7 +333,8 @@ async fn stale_reuse_replay_is_observable() -> TestResult {
 
         prime(client, &format!("http://{address}/prime")).await?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/observed"))?
+            .get(&format!("http://{address}/observed"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .with_subscriber(subscriber.dispatch())
             .await?;
@@ -391,7 +379,8 @@ async fn stale_reuse_is_not_replayed_by_default() -> TestResult {
 
         prime(client, &format!("http://{address}/prime")).await?;
         let result = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/default"))?
+            .get(&format!("http://{address}/default"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .with_subscriber(subscriber.dispatch())
             .await;
@@ -476,7 +465,8 @@ fn replaying_client() -> TestResult<Client> {
 /// Completes one keep-alive exchange so the next request reuses the connection.
 async fn prime(client: &Client, url: &str) -> TestResult {
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, url)?
+        .get(url)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);

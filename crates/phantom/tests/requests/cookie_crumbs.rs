@@ -176,11 +176,8 @@ async fn http3_splits_more_than_100_caller_cookie_pairs_in_order() -> TestResult
 
     let response = cookie_h3_request(async {
         let response = client
-            .request_with_protocol(
-                HttpProtocol::Http3,
-                http::Method::GET,
-                &format!("https://{address}/cookies"),
-            )?
+            .request(http::Method::GET, &format!("https://{address}/cookies"))?
+            .protocol(HttpProtocol::Http3)
             .header(RequestHeader::new("cookie", pairs.join("; ")))
             .send()
             .await
@@ -294,7 +291,8 @@ async fn replay(
             let response = timeout(
                 TEST_TIMEOUT,
                 client
-                    .get_with_protocol(HttpProtocol::Http2, &url)?
+                    .get(&url)?
+                    .protocol(HttpProtocol::Http2)
                     .headers(headers)
                     .send(),
             )

@@ -195,7 +195,7 @@ async fn serve_extended_connect(stream: Server) -> TestResult<()> {
 
 async fn get(client: &Client, protocol: Option<HttpProtocol>, uri: &str) -> TestResult<()> {
     let request = match protocol {
-        Some(protocol) => client.get_with_protocol(protocol, uri)?,
+        Some(protocol) => client.get(uri)?.protocol(protocol),
         None => client.get(uri)?,
     };
     let response = request.send().await?;

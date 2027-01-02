@@ -9,7 +9,7 @@ async fn unpolled_sends_have_no_callbacks() -> TestResult<()> {
     let client = builder
         .async_request_hooks(Probe::new("client", &recorded))
         .build()?;
-    drop(client.get_with_protocol(HttpProtocol::Http1, URL)?.send());
+    drop(client.get(URL)?.protocol(HttpProtocol::Http1).send());
     assert!(events(&recorded).is_empty());
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     Ok(())
@@ -35,7 +35,8 @@ async fn shutdown_waits_for_request_and_error_callbacks_until_the_send_is_droppe
         }
         let client = builder.async_request_hooks(observer).build()?;
         let mut request = client
-            .get_with_protocol(HttpProtocol::Http1, URL)?
+            .get(URL)?
+            .protocol(HttpProtocol::Http1)
             .header_hook(|_| Err(HeaderHookError::new(io::Error::other("header failure"))));
         let trace = request.diagnostics(std::num::NonZeroUsize::MIN);
         let mut send = Box::pin(request.send());
@@ -96,8 +97,8 @@ async fn cancelling_a_response_callback_preserves_a_live_http2_sibling() -> Test
             TestResult::Ok(())
         };
         let caller = async {
-            let sibling = client.get_with_protocol(HttpProtocol::Http2, URL)?.send().await?;
-            let mut request = client.get_with_protocol(HttpProtocol::Http2, URL)?.async_request_hooks(observer);
+            let sibling = client.get(URL)?.protocol(HttpProtocol::Http2).send().await?;
+            let mut request = client.get(URL)?.protocol(HttpProtocol::Http2).async_request_hooks(observer);
             let trace = request.diagnostics(std::num::NonZeroUsize::MIN.saturating_add(15));
             let mut send = Box::pin(request.send());
             tokio::select! {
@@ -111,7 +112,7 @@ async fn cancelling_a_response_callback_preserves_a_live_http2_sibling() -> Test
             assert_eq!(events(&recorded), ["request:request", "request:response:200"]);
             release.send(()).map_err(|_| "HTTP/2 peer stopped early")?;
             assert_eq!(sibling.into_body().collect_with_limit(4).await?.as_ref(), b"tail");
-            assert_eq!(client.get_with_protocol(HttpProtocol::Http2, URL)?.send().await?.status(), StatusCode::OK);
+            assert_eq!(client.get(URL)?.protocol(HttpProtocol::Http2).send().await?.status(), StatusCode::OK);
             assert_eq!(calls.load(Ordering::SeqCst), 1);
             TestResult::Ok(())
         };

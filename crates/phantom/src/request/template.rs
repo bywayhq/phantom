@@ -32,11 +32,9 @@ struct Prepared {
     /// The fields that follow the restart client-hints slot, the same on
     /// every protocol list, or `None` without one.
     restart_client_hint_slot: Option<Vec<Box<str>>>,
-    /// The HTTP/1.1 list's values by forwarding state, then URL trust.
-    accept_encoding: [[Option<Box<str>>; 2]; 2],
-    /// Whether every protocol list sends the same `Accept-Encoding` value to
-    /// both kinds of URL, separately for each forwarding state.
-    accept_encoding_agrees: [bool; 2],
+    /// Each protocol list's values by forwarding state, then URL trust, in
+    /// the order HTTP/1.1, HTTP/2, HTTP/3.
+    accept_encoding: [[[Option<Box<str>>; 2]; 2]; 3],
 }
 
 impl fmt::Debug for PreparedRequestTemplate {
@@ -111,27 +109,33 @@ impl PreparedRequestTemplate {
     fn prepare(template: RequestTemplate) -> Self {
         let client_hint_slots = client_hint_placement(&template.http2_fields);
         let restart_client_hint_slot = restart_client_hint_placement(&template.http2_fields);
-        let mut accept_encoding = [[None, None], [None, None]];
-        let mut accept_encoding_agrees = [true; 2];
-        for forwarded in [false, true] {
-            for trustworthy in [false, true] {
-                let mut codings = lists(&template).map(|fields| {
-                    default_value_on_route(fields, "accept-encoding", trustworthy, forwarded)
-                });
-                let first = codings.next().flatten();
-                accept_encoding_agrees[usize::from(forwarded)] &=
-                    codings.all(|coding| coding == first);
-                accept_encoding[usize::from(forwarded)][usize::from(trustworthy)] =
-                    first.map(Box::from);
-            }
-        }
+        let lists = [
+            Some(template.http1_fields.as_slice()),
+            Some(template.http2_fields.as_slice()),
+            template.http3_fields.as_deref(),
+        ];
+        let accept_encoding = lists.map(|fields| {
+            [false, true].map(|forwarded| {
+                [false, true].map(|trustworthy| {
+                    fields
+                        .and_then(|fields| {
+                            default_value_on_route(
+                                fields,
+                                "accept-encoding",
+                                trustworthy,
+                                forwarded,
+                            )
+                        })
+                        .map(Box::from)
+                })
+            })
+        });
         Self(Arc::new(Prepared {
             template,
             direct_defaults: Default::default(),
             client_hint_slots,
             restart_client_hint_slot,
             accept_encoding,
-            accept_encoding_agrees,
         }))
     }
 
@@ -202,10 +206,20 @@ impl PreparedRequestTemplate {
         default_value(&self.0.template.http1_fields, name, trustworthy)
     }
 
-    /// Returns the `Accept-Encoding` value the template sends to a URL of
-    /// this trust and forwarding state, before the protocol is chosen.
-    pub(crate) fn accept_encoding(&self, trustworthy: bool, forwarded: bool) -> Option<&str> {
-        self.0.accept_encoding[usize::from(forwarded)][usize::from(trustworthy)].as_deref()
+    /// Returns the `Accept-Encoding` value the template's `protocol` list
+    /// sends to a URL of this trust and forwarding state.
+    pub(crate) fn accept_encoding(
+        &self,
+        protocol: HttpProtocol,
+        trustworthy: bool,
+        forwarded: bool,
+    ) -> Option<&str> {
+        let index = match protocol {
+            HttpProtocol::Http1 => 0,
+            HttpProtocol::Http2 => 1,
+            HttpProtocol::Http3 => 2,
+        };
+        self.0.accept_encoding[index][usize::from(forwarded)][usize::from(trustworthy)].as_deref()
     }
 }
 
@@ -473,8 +487,6 @@ pub(crate) struct ProtocolScope {
     /// Whether a negotiated request may move to HTTP/3 through Alt-Svc: the
     /// client stores alternatives and the route can carry QUIC.
     pub(crate) alt_svc: bool,
-    /// Whether the response will be decoded from `Accept-Encoding`.
-    pub(crate) content_decoding: bool,
 }
 
 /// Fills a declared caller slot, or validates a header explicitly placed by
@@ -674,9 +686,6 @@ pub(crate) fn check_with_managed_headers(
         && (scope.exact == Some(HttpProtocol::Http3) || (scope.exact.is_none() && scope.alt_svc));
     if missing_http3 {
         return Err(RequestError::request_template_protocol());
-    }
-    if scope.content_decoding && !prepared.0.accept_encoding_agrees[usize::from(conditions.1)] {
-        return Err(RequestError::request_template_accept_encoding());
     }
 
     let missing_required = selected_protocols(scope, http2_fallback).any(|protocol| {

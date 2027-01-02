@@ -11634,3 +11634,31 @@ pub(super) static PROFILES: &[ProfileDefinition] = &[
         ],
     },
 ];
+
+/// The selector `latest` resolves for each browser and platform.
+#[rustfmt::skip]
+pub(super) static LATEST: &[(Browser, ProfilePlatform, &str)] = &[
+    (Browser::Brave, ProfilePlatform::Android, "brave-153-android"),
+    (Browser::Brave, ProfilePlatform::Linux, "brave-159-linux"),
+    (Browser::Brave, ProfilePlatform::Macos, "brave-159-macos"),
+    (Browser::Brave, ProfilePlatform::Windows, "brave-159-windows"),
+    (Browser::Chrome, ProfilePlatform::Android, "chrome-154-android"),
+    (Browser::Chrome, ProfilePlatform::Linux, "chrome-159-linux"),
+    (Browser::Chrome, ProfilePlatform::Macos, "chrome-159-macos"),
+    (Browser::Chrome, ProfilePlatform::Windows, "chrome-159-windows"),
+    (Browser::Edge, ProfilePlatform::Android, "edge-153-android"),
+    (Browser::Edge, ProfilePlatform::Linux, "edge-159-linux"),
+    (Browser::Edge, ProfilePlatform::Macos, "edge-159-macos"),
+    (Browser::Edge, ProfilePlatform::Windows, "edge-159-windows"),
+    (Browser::Firefox, ProfilePlatform::Android, "firefox-162-android"),
+    (Browser::Firefox, ProfilePlatform::Linux, "firefox-162-linux"),
+    (Browser::Firefox, ProfilePlatform::Macos, "firefox-162-macos"),
+    (Browser::Firefox, ProfilePlatform::Windows, "firefox-162-windows"),
+    (Browser::OkHttp, ProfilePlatform::Android, "okhttp-5-android"),
+    (Browser::Opera, ProfilePlatform::Android, "opera-102-android"),
+    (Browser::Opera, ProfilePlatform::Linux, "opera-143-linux"),
+    (Browser::Opera, ProfilePlatform::Macos, "opera-142-macos"),
+    (Browser::Opera, ProfilePlatform::Windows, "opera-142-windows"),
+    (Browser::Safari, ProfilePlatform::Ios, "safari-26-ios"),
+    (Browser::Safari, ProfilePlatform::Macos, "safari-26-macos"),
+];

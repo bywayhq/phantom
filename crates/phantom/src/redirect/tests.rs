@@ -32,7 +32,7 @@ fn redirect(status: StatusCode, location: &str) -> Result<Response<()>, http::Er
 fn state(method: Method) -> Result<RedirectState, Box<dyn Error>> {
     let maximum = NonZeroUsize::new(2).ok_or("redirect limit must be non-zero")?;
     Ok(RedirectState::new(
-        RedirectPolicy::limited(maximum),
+        RedirectPolicy::limited(maximum).allow_https_downgrade(),
         url::Url::parse("https://example.test/start")?,
         method,
         vec![
@@ -50,8 +50,8 @@ fn state(method: Method) -> Result<RedirectState, Box<dyn Error>> {
 }
 
 #[test]
-fn policy_is_disabled_by_default() {
-    assert_eq!(RedirectPolicy::default().max_hops(), None);
+fn the_default_policy_follows_ten_hops() {
+    assert_eq!(RedirectPolicy::default().max_hops(), NonZeroUsize::new(10));
     assert_eq!(RedirectPolicy::none().max_hops(), None);
 }
 

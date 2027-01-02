@@ -66,7 +66,8 @@ impl RedirectPolicyOptions {
             )),
             _ => Err(failure("InvalidArgument", "invalid redirect policy")),
         }?;
-        Ok(policy.credential_headers(names))
+        // The Node API follows a downgrade when a policy follows redirects.
+        Ok(policy.credential_headers(names).allow_https_downgrade())
     }
 }
 

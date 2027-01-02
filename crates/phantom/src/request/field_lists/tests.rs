@@ -910,7 +910,8 @@ fn pinned_alt_used_policy_preserves_the_optional_template_slot() -> TestResult {
                 .with_request_template(template);
             let client = Client::builder(profile).build()?;
             let mut request = client
-                .get_with_protocol(HttpProtocol::Http3, "https://origin.example:8443/")?
+                .get("https://origin.example:8443/")?
+                .protocol(HttpProtocol::Http3)
                 .request;
             let original = super::attempt_headers(&client, &request, HttpProtocol::Http3, &[]);
             assert_eq!(

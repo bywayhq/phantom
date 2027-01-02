@@ -12,8 +12,7 @@ use std::{
 use http::{HeaderMap, Response, StatusCode, Version};
 use phantom::{
     Client, ContentDecoding, HttpProtocol, RequestError, RequestErrorKind, RequestHeader,
-    ResponseBody, ResponseInfo, ResponseReadErrorKind, error_for_status, profile::ClientProfile,
-    response_bytes, response_text,
+    ResponseBody, ResponseExt, ResponseInfo, ResponseReadErrorKind, profile::ClientProfile,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -80,6 +79,14 @@ fn wire(status: &str, headers: &str, body: &[u8]) -> Vec<u8> {
 }
 
 async fn exchange(wire: Vec<u8>, decoding: ContentDecoding) -> TestResult<Response<ResponseBody>> {
+    exchange_limited(wire, decoding, phantom::DEFAULT_RESPONSE_BODY_LIMIT).await
+}
+
+async fn exchange_limited(
+    wire: Vec<u8>,
+    decoding: ContentDecoding,
+    limit: usize,
+) -> TestResult<Response<ResponseBody>> {
     timeout(TEST_TIMEOUT, async {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let address = listener.local_addr()?;
@@ -93,12 +100,11 @@ async fn exchange(wire: Vec<u8>, decoding: ContentDecoding) -> TestResult<Respon
         let (head, response) = exchange_peer(peer, async {
             let client = Client::builder(ClientProfile::new(tls_settings())).build()?;
             let response = client
-                .get_with_protocol(
-                    HttpProtocol::Http1,
-                    &format!("http://{address}/private?token=sensitive"),
-                )?
+                .get(&format!("http://{address}/private?token=sensitive"))?
+                .protocol(HttpProtocol::Http1)
                 .header(RequestHeader::new("Accept-Encoding", "gzip"))
                 .content_decoding(decoding)
+                .response_body_limit(limit)
                 .send()
                 .await?;
             Ok(response)
@@ -124,7 +130,8 @@ async fn status_error_keeps_the_unread_body_and_all_metadata() -> TestResult<()>
     .await?;
     let metadata = Metadata::record(&mut response)?;
 
-    let mut error = error_for_status(response)
+    let mut error = response
+        .error_for_status()
         .err()
         .ok_or("error status accepted")?;
 
@@ -134,44 +141,42 @@ async fn status_error_keeps_the_unread_body_and_all_metadata() -> TestResult<()>
     assert!(!format!("{error:?} {error}").contains("preserved"));
 
     error.response_mut().extensions_mut().insert(42_u32);
-    let response = response_bytes(error.into_response(), 6).await?;
+    let response = error.into_response().bytes().await?;
 
     metadata.check(&response);
     assert_eq!(response.extensions().get::<u32>(), Some(&42));
     assert_eq!(response.body(), b"denied".as_slice());
 
-    let response = exchange(
+    let response = exchange_limited(
         wire("404 Not Found", "Content-Length: 0\r\n", b""),
         ContentDecoding::none(),
+        0,
     )
     .await?;
-    let error = error_for_status(response)
+    let error = response
+        .error_for_status()
         .err()
         .ok_or("4xx status accepted")?;
     assert_eq!(error.status(), StatusCode::NOT_FOUND);
-    assert!(
-        response_bytes(error.into_response(), 0)
-            .await?
-            .body()
-            .is_empty()
-    );
+    assert!(error.into_response().bytes().await?.body().is_empty());
     Ok(())
 }
 
 #[tokio::test]
 async fn non_error_status_and_chunked_reads_keep_headers_and_discard_trailers() -> TestResult<()> {
-    let mut response = exchange(
+    let mut response = exchange_limited(
         wire(
             "302 Found",
             "Transfer-Encoding: chunked\r\nTrailer: X-Trailer\r\n",
             b"2\r\nhe\r\n3\r\nllo\r\n0\r\nX-Trailer: discarded\r\n\r\n",
         ),
         ContentDecoding::none(),
+        5,
     )
     .await?;
     let metadata = Metadata::record(&mut response)?;
 
-    let response = response_text(error_for_status(response)?, 5).await?;
+    let response = response.error_for_status()?.text().await?;
 
     metadata.check(&response);
     assert_eq!(response.body(), "hello");
@@ -193,19 +198,25 @@ async fn decoded_data_limit_returns_metadata_and_the_original_typed_body_error()
         encoded.len()
     );
 
-    let mut response = exchange(
+    let mut response = exchange_limited(
         wire("200 OK", &headers, &encoded),
         ContentDecoding::advertised(4096),
+        100,
     )
     .await?;
     let metadata = Metadata::record(&mut response)?;
 
-    let mut error = response_bytes(response, 100)
+    let mut error = response
+        .bytes()
         .await
         .err()
         .ok_or("decoded limit ignored")?;
 
-    assert_eq!(error.kind(), ResponseReadErrorKind::Body);
+    assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
+    assert_eq!(error.body_limit(), Some(100));
+    let message = error.to_string();
+    assert!(message.contains("100-byte limit"), "{message}");
+    assert!(message.contains("response_body_limit"), "{message}");
 
     let original = error.request_error().ok_or("body cause missing")?;
     assert_eq!(original.kind(), RequestErrorKind::ResponseBodyLimit);
@@ -226,13 +237,14 @@ async fn decoded_data_limit_returns_metadata_and_the_original_typed_body_error()
     metadata.check(&response);
     assert_eq!(response.extensions().get::<u32>(), Some(&42));
 
-    let mut response = exchange(
+    let mut response = exchange_limited(
         wire("200 OK", &headers, &encoded),
         ContentDecoding::advertised(4096),
+        data.len(),
     )
     .await?;
     let metadata = Metadata::record(&mut response)?;
-    let response = response_bytes(response, data.len()).await?;
+    let response = response.bytes().await?;
     metadata.check(&response);
     assert_eq!(response.body(), &data);
     Ok(())
@@ -247,7 +259,8 @@ async fn truncated_wire_body_keeps_metadata_and_transport_classification() -> Te
     .await?;
     let metadata = Metadata::record(&mut response)?;
 
-    let error = response_text(response, 8)
+    let error = response
+        .text()
         .await
         .err()
         .ok_or("truncated body accepted")?;
@@ -270,7 +283,8 @@ async fn invalid_utf8_keeps_metadata_and_exposes_utf8_source() -> TestResult<()>
     .await?;
     let metadata = Metadata::record(&mut response)?;
 
-    let error = response_text(response, 1)
+    let error = response
+        .text()
         .await
         .err()
         .ok_or("invalid UTF-8 accepted")?;
@@ -320,10 +334,11 @@ async fn dropping_a_pending_read_closes_the_unfinished_body() -> TestResult<()> 
         let client = Client::builder(ClientProfile::new(tls_settings())).build()?;
         let (closed, ()) = exchange_peer(peer, async {
             let response = client
-                .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/"))?
+                .get(&format!("http://{address}/"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?;
-            let mut read = Box::pin(response_bytes(response, 100));
+            let mut read = Box::pin(response.bytes());
             poll_fn(|context| {
                 assert!(read.as_mut().poll(context).is_pending());
                 Poll::Ready(())
@@ -343,14 +358,15 @@ async fn dropping_a_pending_read_closes_the_unfinished_body() -> TestResult<()> 
 #[cfg(feature = "json")]
 #[tokio::test]
 async fn typed_json_keeps_metadata_without_a_content_type_header() -> TestResult<()> {
-    let mut response = exchange(
+    let mut response = exchange_limited(
         wire("200 OK", "Content-Length: 5\r\n", b"[1,2]"),
         ContentDecoding::none(),
+        5,
     )
     .await?;
     let metadata = Metadata::record(&mut response)?;
 
-    let response = phantom::response_json::<Vec<u32>>(response, 5).await?;
+    let response = response.json::<Vec<u32>>().await?;
 
     metadata.check(&response);
     assert_eq!(response.body(), &[1, 2]);
@@ -368,7 +384,8 @@ async fn invalid_json_keeps_metadata_and_its_typed_source() -> TestResult<()> {
     .await?;
     let metadata = Metadata::record(&mut response)?;
 
-    let error = phantom::response_json::<Vec<u32>>(response, 5)
+    let error = response
+        .json::<Vec<u32>>()
         .await
         .err()
         .ok_or("invalid JSON accepted")?;
@@ -383,23 +400,69 @@ async fn invalid_json_keeps_metadata_and_its_typed_source() -> TestResult<()> {
     metadata.check(error.response());
     assert!(!format!("{error:?} {error}").contains("sensitive"));
 
-    let response = exchange(
+    let response = exchange_limited(
         wire("200 OK", "Content-Length: 5\r\n", b"[1,2,"),
         ContentDecoding::none(),
+        4,
     )
     .await?;
 
-    let error = phantom::response_json::<Vec<u32>>(response, 4)
+    let error = response
+        .json::<Vec<u32>>()
         .await
         .err()
         .ok_or("JSON input limit ignored")?;
 
-    assert_eq!(error.kind(), ResponseReadErrorKind::Body);
+    assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
     assert_eq!(
         error.request_error().ok_or("body cause missing")?.kind(),
         RequestErrorKind::ResponseBodyLimit
     );
     Ok(())
+}
+
+#[tokio::test]
+async fn a_request_limit_replaces_the_client_limit() -> TestResult<()> {
+    timeout(TEST_TIMEOUT, async {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = listener.local_addr()?;
+        let peer = async move {
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().await?;
+                read_head(&mut stream).await?;
+                stream
+                    .write_all(&wire(
+                        "200 OK",
+                        "Connection: close\r\nContent-Length: 5\r\n",
+                        b"hello",
+                    ))
+                    .await?;
+            }
+            Ok::<_, Box<dyn Error + Send + Sync>>(())
+        };
+        let client = Client::builder(ClientProfile::new(tls_settings()))
+            .response_body_limit(4)
+            .build()?;
+        let url = format!("http://{address}/");
+        exchange_peer(peer, async {
+            let get = || {
+                client
+                    .get(&url)
+                    .map(|request| request.protocol(HttpProtocol::Http1))
+            };
+            let error = get()?.send().await?.bytes().await.err();
+            assert_eq!(error.and_then(|error| error.body_limit()), Some(4));
+            let raised = get()?.response_body_limit(5).send().await?;
+            assert_eq!(raised.bytes().await?.body(), b"hello".as_slice());
+            let lowered = get()?.response_body_limit(0).send().await?;
+            let error = lowered.text().await.err();
+            assert_eq!(error.and_then(|error| error.body_limit()), Some(0));
+            Ok(())
+        })
+        .await?;
+        Ok(())
+    })
+    .await?
 }
 
 async fn exchange_peer<T, R>(

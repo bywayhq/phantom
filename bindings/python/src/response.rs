@@ -697,7 +697,8 @@ mod tests {
                 .redirect_policy(phantom::RedirectPolicy::limited(NonZeroUsize::MIN))
                 .build()?;
             let request = client
-                .get_with_protocol(phantom::HttpProtocol::Http1, &format!("{origin}/start"))?;
+                .get(&format!("{origin}/start"))?
+                .protocol(phantom::HttpProtocol::Http1);
             let response = tokio::time::timeout(Duration::from_secs(5), request.send()).await??;
             NativeResponse::new(response)
                 .map_err(Into::<Box<dyn std::error::Error + Send + Sync>>::into)

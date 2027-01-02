@@ -18,7 +18,9 @@ async fn request_redirect_policy_applies_to_exact_and_negotiated_http2() -> Test
             let request = if negotiated {
                 client.request(Method::POST, &uri)?
             } else {
-                client.request_with_protocol(HttpProtocol::Http2, Method::POST, &uri)?
+                client
+                    .request(Method::POST, &uri)?
+                    .protocol(HttpProtocol::Http2)
             };
             let response = request
                 .redirect_policy(RedirectPolicy::custom(NonZeroUsize::MIN, |attempt| {
@@ -73,7 +75,8 @@ async fn request_redirect_policy_overrides_do_not_change_later_requests() -> Tes
             .build()?;
         let start = format!("http://{address}/start");
         let stopped = client
-            .get_with_protocol(HttpProtocol::Http1, &start)?
+            .get(&start)?
+            .protocol(HttpProtocol::Http1)
             .redirect_policy(RedirectPolicy::none())
             .send()
             .await?;
@@ -89,14 +92,16 @@ async fn request_redirect_policy_overrides_do_not_change_later_requests() -> Tes
         stopped.into_body().collect().await?;
 
         let inherited = client
-            .get_with_protocol(HttpProtocol::Http1, &start)?
+            .get(&start)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(inherited.status(), StatusCode::OK);
         inherited.into_body().collect().await?;
 
         let error = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/chain"))?
+            .get(&format!("http://{address}/chain"))?
+            .protocol(HttpProtocol::Http1)
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .send()
             .await
@@ -106,7 +111,8 @@ async fn request_redirect_policy_overrides_do_not_change_later_requests() -> Tes
 
         let inherited = client
             .clone()
-            .get_with_protocol(HttpProtocol::Http1, &start)?
+            .get(&start)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(inherited.status(), StatusCode::OK);
@@ -130,7 +136,8 @@ async fn request_redirect_policy_overrides_do_not_change_later_requests() -> Tes
 }
 
 #[tokio::test]
-async fn request_redirect_policy_can_enable_following_for_a_default_client() -> TestResult<()> {
+async fn request_redirect_policy_can_enable_following_for_a_client_that_does_not() -> TestResult<()>
+{
     let mut server = None;
     let primary = bounded(async {
         let identity = TestIdentity::generate()?;
@@ -140,10 +147,13 @@ async fn request_redirect_policy_can_enable_following_for_a_default_client() -> 
         server = Some(HopServer::spawn(listener, heads_tx, |path| {
             (path == "/start").then(|| "/final".into())
         }));
-        let client = client_builder(&identity, false).build()?;
+        let client = client_builder(&identity, false)
+            .redirect_policy(RedirectPolicy::none())
+            .build()?;
         let uri = format!("http://{address}/start");
         let followed = client
-            .get_with_protocol(HttpProtocol::Http1, &uri)?
+            .get(&uri)?
+            .protocol(HttpProtocol::Http1)
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .send()
             .await?;
@@ -152,7 +162,8 @@ async fn request_redirect_policy_can_enable_following_for_a_default_client() -> 
         followed.into_body().collect().await?;
 
         let stopped = client
-            .get_with_protocol(HttpProtocol::Http1, &uri)?
+            .get(&uri)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(stopped.status(), StatusCode::FOUND);
@@ -160,7 +171,8 @@ async fn request_redirect_policy_can_enable_following_for_a_default_client() -> 
 
         let budget = phantom::HttpAttemptBudget::new(1);
         let error = client
-            .get_with_protocol(HttpProtocol::Http1, &uri)?
+            .get(&uri)?
+            .protocol(HttpProtocol::Http1)
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .attempt_budget(budget.clone())
             .send()

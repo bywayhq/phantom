@@ -377,7 +377,7 @@ async fn redirect_activating_an_inherited_id_default_fails_before_the_next_hop()
         ClientProfile::new(super::tls_support::tls_settings()).with_request_template(template),
     )
     .add_root_certificate_der(identity.root_der.clone())
-    .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
+    .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN).allow_https_downgrade())
     .resolve("redirect.phantom.test", [target_address.ip()])
     .build()?;
     let mut server = SsePeer::spawn(async move {

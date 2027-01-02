@@ -6,7 +6,7 @@ use phantom_net::dns::wire::{DnsWireErrorKind, DnsWireQuery, DnsWireResult, MAX_
 use tokio::time::Instant;
 
 use super::{DohMethod, Endpoint, HttpsEndpoint, Transport};
-use crate::{Bytes, ContentDecoding, HttpProtocol, RequestHeader};
+use crate::{Bytes, ContentDecoding, HttpProtocol, RedirectPolicy, RequestHeader};
 
 #[cfg(test)]
 mod tests;
@@ -53,10 +53,13 @@ async fn send_https(endpoint: &HttpsEndpoint, query: &DnsWireQuery) -> io::Resul
     };
     let mut request = endpoint
         .client
-        .request_with_protocol(HttpProtocol::Http2, method, endpoint.url.as_str())
+        .request(method, endpoint.url.as_str())
         .map_err(io::Error::other)?
+        .protocol(HttpProtocol::Http2)
         .without_header_hooks()
-        .content_decoding(ContentDecoding::none());
+        .content_decoding(ContentDecoding::none())
+        // A resolver answers at its configured URI.
+        .redirect_policy(RedirectPolicy::none());
     let mut headers = vec![RequestHeader::new("accept", "application/dns-message")];
     if endpoint.configuration.chromium_headers {
         // Chromium 154.0.8037.58 net/dns/dns_http_attempt.cc sends these

@@ -95,7 +95,8 @@ async fn connector_io_errors_keep_their_original_kind() -> TestResult<()> {
     }))
     .build()?;
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, URL)?
+        .get(URL)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -120,7 +121,10 @@ async fn explicit_http3_cannot_bypass_the_tcp_connector() -> TestResult<()> {
         .tcp_connector(connector)
         .build()?;
     let error = client
-        .get_with_protocol(HttpProtocol::Http3, "https://127.0.0.1:4321/")
+        .get("https://127.0.0.1:4321/")?
+        .protocol(HttpProtocol::Http3)
+        .send()
+        .await
         .err()
         .ok_or("HTTP/3 request was accepted")?;
     assert_eq!(error.kind(), RequestErrorKind::ProtocolUnavailable);
@@ -135,7 +139,8 @@ async fn custom_stream_carries_explicit_cleartext_http2() -> TestResult<()> {
         let client = builder(connector).build()?;
         let caller = async {
             let response = client
-                .get_with_protocol(HttpProtocol::Http2, URL)?
+                .get(URL)?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             assert_eq!(response.status(), http::StatusCode::OK);

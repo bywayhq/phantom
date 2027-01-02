@@ -552,10 +552,6 @@ async fn invalid_last_event_id_placeholders_fail_before_io() -> TestResult<()> {
             HttpProtocol::Http1,
             vec![SseHeader::last_event_id("X-Last-Event-ID")],
         ),
-        (
-            HttpProtocol::Http2,
-            vec![SseHeader::last_event_id("Last-Event-ID")],
-        ),
     ] {
         let error = test_client(&identity, true)?
             .event_source(protocol, &format!("https://{address}/events"))?

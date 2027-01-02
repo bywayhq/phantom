@@ -14,7 +14,7 @@ import (
 )
 
 func example(ctx context.Context) error {
-    client, err := phantom.NewBrowserWithConfig("chrome-154-windows", phantom.Config{
+    client, err := phantom.NewBrowserWithConfig("chrome-159-windows", phantom.Config{
         Timeout: 30 * time.Second,
     })
     if err != nil { return err }
@@ -72,7 +72,7 @@ timeouts, routing, trust, or any other client option. Leave `Profile` and
 named context. Set `Config.Context` to `"raw"` to omit the template.
 
 ```go
-profile, err := phantom.NewDerivedProfile("chrome-154-windows", phantom.ProfileOverrides{
+profile, err := phantom.NewDerivedProfile("chrome-159-windows", phantom.ProfileOverrides{
     TLS: phantom.TLSOverrides{CloseNotify: new(false)},
 })
 if err != nil { return err }
@@ -260,10 +260,10 @@ it. Direct H2 with an HTTP URL uses cleartext prior knowledge. Add
 uses caller headers only.
 
 Headers are ordered `[]Header` values, including duplicates. Names and byte
-values retain template placement rules; use lowercase caller names for H2/H3.
+values retain template placement rules; H2/H3 send names in lowercase.
 `Sensitive` requests never-indexed compression, subject to cookie policy.
 `Request.Trailers` retains the same order and spelling after the body. H1 uses
-chunked coding; H2/H3 names must be lowercase. `Request.ExpectContinue` opts into
+chunked coding; H2/H3 send their names in lowercase. `Request.ExpectContinue` opts into
 waiting for `100 Continue` after sending the head. Supply a nonnegative
 `*time.Duration`; nil disables it, and zero sends without waiting. A final
 response received while waiting suppresses body transmission. Existing upload

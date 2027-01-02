@@ -72,7 +72,8 @@ async fn base_urls_and_hooks_preserve_template_order_and_request_overrides() -> 
             .build()?;
 
             client
-                .get_with_protocol(HttpProtocol::Http1, "users")?
+                .get("users")?
+                .protocol(HttpProtocol::Http1)
                 .query_pairs([("page", "2")])?
                 .header_hook(|context| context.set(RequestHeader::new("x-token", "request")))
                 .send()
@@ -153,7 +154,7 @@ async fn redirects_strip_hook_credentials_without_running_hooks_again() -> TestR
                     context.append(RequestHeader::new("Cookie", hook_cookie.clone()).sensitive())
                 }).build()?;
 
-            client.get_with_protocol(HttpProtocol::Http1, "start")?.send().await?.into_body().collect_with_limit(0).await?;
+            client.get("start")?.protocol(HttpProtocol::Http1).send().await?.into_body().collect_with_limit(0).await?;
 
             Ok(calls)
         })
@@ -176,7 +177,8 @@ async fn invalid_hooks_and_changed_prepared_metadata_fail_before_connecting() ->
     let client = Client::builder(ClientProfile::new(tls_settings())).build()?;
 
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, &uri)?
+        .get(&uri)?
+        .protocol(HttpProtocol::Http1)
         .header_hook(|_| {
             Err(HeaderHookError::new(std::io::Error::other(
                 "private-canary",
@@ -193,7 +195,8 @@ async fn invalid_hooks_and_changed_prepared_metadata_fail_before_connecting() ->
 
     for remove in [false, true] {
         let error = client
-            .request_with_protocol(HttpProtocol::Http1, phantom::Method::POST, &uri)?
+            .request(phantom::Method::POST, &uri)?
+            .protocol(HttpProtocol::Http1)
             .prepared_body(PreparedRequestBody::form([("key", "value")], 100)?)
             .header(RequestHeader::new(
                 "Content-Type",
@@ -262,7 +265,8 @@ async fn status_retries_reuse_the_hook_result() -> TestResult<()> {
                 .build()?;
 
             client
-                .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/retry"))?
+                .get(&format!("http://{address}/retry"))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .await?
                 .into_body()

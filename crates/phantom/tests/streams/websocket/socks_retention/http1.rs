@@ -102,7 +102,7 @@ async fn run(socks: Socks, policy: bool, plaintext: bool, claim: Claim) -> TestR
                 let request = if policy {
                     client.get(&page)?
                 } else {
-                    client.get_with_protocol(HttpProtocol::Http1, &page)?
+                    client.get(&page)?.protocol(HttpProtocol::Http1)
                 };
                 let response = request
                     .template(&fields)

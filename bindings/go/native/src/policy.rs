@@ -134,7 +134,9 @@ impl RedirectPolicy {
                 phantom::RedirectPolicy::none,
                 phantom::RedirectPolicy::limited,
             )
-            .credential_headers(names))
+            .credential_headers(names)
+            // The Go API follows a downgrade when a policy follows redirects.
+            .allow_https_downgrade())
     }
 
     pub(super) fn into_parts(

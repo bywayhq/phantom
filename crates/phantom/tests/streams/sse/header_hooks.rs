@@ -199,7 +199,8 @@ async fn cancelling_an_event_source_hook_preserves_an_active_http2_sibling() -> 
         };
         let caller = async {
             let response = client
-                .get_with_protocol(HttpProtocol::Http2, URL)?
+                .get(URL)?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             let mut connect = Box::pin(
@@ -217,7 +218,8 @@ async fn cancelling_an_event_source_hook_preserves_an_active_http2_sibling() -> 
             );
             assert_eq!(
                 client
-                    .get_with_protocol(HttpProtocol::Http2, URL)?
+                    .get(URL)?
+                    .protocol(HttpProtocol::Http2)
                     .send()
                     .await?
                     .status(),

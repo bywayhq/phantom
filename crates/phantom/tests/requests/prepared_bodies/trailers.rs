@@ -74,11 +74,8 @@ async fn prepared_bytes_with_trailers_use_chunked_framing_without_length() -> Te
 
         let operation = async {
             let response = client
-                .request_with_protocol(
-                    HttpProtocol::Http1,
-                    Method::POST,
-                    &format!("http://{address}/upload"),
-                )?
+                .request(Method::POST, &format!("http://{address}/upload"))?
+                .protocol(HttpProtocol::Http1)
                 .template(&prepared)
                 .prepared_body(body)
                 .trailers(vec![RequestHeader::new("x-upload-check", "done")])
@@ -102,11 +99,8 @@ async fn explicit_length_with_trailers_keeps_the_typed_framing_error() -> TestRe
         let address = listener.local_addr()?;
         let client = Client::builder(profile()).build()?;
         let error = client
-            .request_with_protocol(
-                HttpProtocol::Http1,
-                Method::POST,
-                &format!("http://{address}/upload"),
-            )?
+            .request(Method::POST, &format!("http://{address}/upload"))?
+            .protocol(HttpProtocol::Http1)
             .template(&upload_template()?)
             .header(RequestHeader::new("Content-Length", "3"))
             .prepared_body(PreparedRequestBody::form([("a", "b")], 128)?)

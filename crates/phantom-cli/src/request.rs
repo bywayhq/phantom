@@ -13,8 +13,9 @@ use http_body::{Body, Frame, SizeHint};
 use http_body_util::BodyExt;
 use phantom::fingerprint::parse_profile_context;
 use phantom::{
-    Bytes, Client, HttpAttemptBudget, HttpProtocol, HttpProxy, Method, RequestBuilder,
-    RequestHeader, RequestTimeouts, Route, Socks4Proxy, Socks5Proxy,
+    Bytes, Client, ContentDecoding, HttpAttemptBudget, HttpProtocol, HttpProxy, Method,
+    RedirectPolicy, RequestBuilder, RequestHeader, RequestTimeouts, Route, Socks4Proxy,
+    Socks5Proxy,
 };
 use phantom_profile::catalog;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, ReadBuf};
@@ -76,14 +77,23 @@ async fn prepare(arguments: &ArgMatches) -> Result<(Client, RequestBuilder)> {
         .map_err(CliError::operation)?;
     let url = profiles::required(arguments, "url")?;
     let protocol = profiles::required(arguments, "protocol")?;
-    let mut request = match protocol {
-        "h1" => client.request_with_protocol(HttpProtocol::Http1, method, url),
-        "h2" => client.request_with_protocol(HttpProtocol::Http2, method, url),
-        "h3" => client.request_with_protocol(HttpProtocol::Http3, method, url),
-        "negotiated" => client.request(method, url),
+    let exact = match protocol {
+        "h1" => Some(HttpProtocol::Http1),
+        "h2" => Some(HttpProtocol::Http2),
+        "h3" => Some(HttpProtocol::Http3),
+        "negotiated" => None,
         _ => return Err(CliError::invalid("unsupported protocol")),
+    };
+    let mut request = client.request(method, url).map_err(CliError::operation)?;
+    if arguments.get_flag("no-redirect") {
+        request = request.redirect_policy(RedirectPolicy::none());
     }
-    .map_err(CliError::operation)?;
+    if arguments.get_flag("no-decode") {
+        request = request.content_decoding(ContentDecoding::none());
+    }
+    if let Some(protocol) = exact {
+        request = request.protocol(protocol);
+    }
     if let Some(context) = arguments.get_one::<String>("context") {
         if context == "raw" {
             request = request.without_template();

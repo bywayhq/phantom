@@ -19,7 +19,8 @@ async fn request_failure_enters_error_once_without_spending_an_attempt() -> Test
     let client = builder.async_request_hooks(observer).build()?;
     let budget = HttpAttemptBudget::new(1);
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, URL)?
+        .get(URL)?
+        .protocol(HttpProtocol::Http1)
         .request_hooks(SyncProbe(Probe::new("request", &recorded)))
         .attempt_budget(budget.clone())
         .send()
@@ -57,7 +58,8 @@ async fn error_callback_failure_preserves_both_causes_and_original_metadata() ->
         .header_hook(move |_| Err(HeaderHookError::new(Cause(Arc::clone(&marker)))))
         .build()?;
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, URL)?
+        .get(URL)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -117,7 +119,7 @@ async fn response_failure_drops_the_body_without_entering_error() -> TestResult<
             TestResult::Ok(())
         };
         let caller = async {
-            let mut request = client.get_with_protocol(HttpProtocol::Http1, URL)?;
+            let mut request = client.get(URL)?.protocol(HttpProtocol::Http1);
             let trace = request.diagnostics(std::num::NonZeroUsize::MIN.saturating_add(15));
             let error = request
                 .send()

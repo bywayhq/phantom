@@ -345,7 +345,7 @@ async fn refused_connect_fails_like_the_exact_request() -> TestResult<()> {
                 let request = if negotiated {
                     client.get(&uri)?
                 } else {
-                    client.get_with_protocol(HttpProtocol::Http2, &uri)?
+                    client.get(&uri)?.protocol(HttpProtocol::Http2)
                 };
                 let error = request
                     .send()
@@ -582,7 +582,7 @@ async fn basic_challenge_matches_exact(leg: ProxyLeg) -> TestResult<()> {
                     let request = if negotiated {
                         client.get(&uri)?
                     } else {
-                        client.get_with_protocol(HttpProtocol::Http2, &uri)?
+                        client.get(&uri)?.protocol(HttpProtocol::Http2)
                     };
                     let response = request.send().await?;
                     assert_eq!(protocol(&response)?, HttpProtocol::Http2);

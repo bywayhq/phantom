@@ -65,7 +65,8 @@ async fn direct_http3_retries_a_refused_quic_handshake_before_dispatch() -> Test
 
         let without_retry = h3_client(&identity)?;
         let error = match without_retry
-            .get_with_protocol(HttpProtocol::Http3, &uri)?
+            .get(&uri)?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await
         {
@@ -79,7 +80,8 @@ async fn direct_http3_retries_a_refused_quic_handshake_before_dispatch() -> Test
 
         let client = h3_client(&identity)?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http3, &uri)?
+            .get(&uri)?
+            .protocol(HttpProtocol::Http3)
             .retry_policy(RetryPolicy::connection_failures(
                 NonZeroUsize::MIN,
                 RETRY_DELAY,
@@ -129,10 +131,8 @@ async fn socks5_http3_retries_a_refused_proxy_connect_before_association() -> Te
             .build()?;
         let subscriber = OutcomeSubscriber::default();
         let request = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{origin_address}/through-proxy"),
-            )?
+            .get(&format!("https://{origin_address}/through-proxy"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .with_subscriber(subscriber.dispatch());
         let request = tokio::spawn(request);
@@ -216,10 +216,8 @@ async fn socks5_http3_retries_a_refused_quic_handshake_through_a_fresh_associati
             ))
             .build()?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{origin_address}/fresh-association"),
-            )?
+            .get(&format!("https://{origin_address}/fresh-association"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .await?;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);

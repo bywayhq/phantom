@@ -297,21 +297,18 @@ fn failures_and_builder_debug_do_not_include_supplied_secrets() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn unsupported_client_protocol_retains_the_original_request_error() -> TestResult {
+#[tokio::test]
+async fn an_unsupported_protocol_selection_fails_when_the_import_is_sent() -> TestResult {
     let mut tls = chrome::v154_tcp_tls();
     tls.alpn_protocols = vec![b"h2".as_slice().into()];
     let client =
         Client::builder(ClientProfile::new(tls).with_http2(chrome::v154_http2())).build()?;
     let raw = b"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n";
-    let error = import(&client, "https://example.com/", raw, raw.len())
+    let error = import(&client, "https://example.com/", raw, raw.len())?
+        .send()
+        .await
         .err()
         .ok_or("unsupported protocol accepted")?;
-    assert_eq!(error.kind(), RawRequestErrorKind::Request);
-    let source = error
-        .source()
-        .and_then(|error| error.downcast_ref::<RequestError>())
-        .ok_or("missing RequestError source")?;
-    assert_eq!(source.kind(), crate::RequestErrorKind::ProtocolUnavailable);
+    assert_eq!(error.kind(), crate::RequestErrorKind::ProtocolUnavailable);
     Ok(())
 }

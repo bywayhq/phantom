@@ -322,7 +322,7 @@ async fn send(client: &Client, negotiated: bool, url: &str) -> TestResult<phanto
     let request = if negotiated {
         client.get(url)?
     } else {
-        client.get_with_protocol(HttpProtocol::Http2, url)?
+        client.get(url)?.protocol(HttpProtocol::Http2)
     };
     let response = request.send().await?;
     assert_eq!(response.status(), 200);

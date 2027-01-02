@@ -39,7 +39,7 @@ async fn invalid_settings_and_request_never_touch_stream() -> TestResult<()> {
         (
             v154_http2(),
             "example.test",
-            vec![RequestHeader::new("Uppercase", "value")],
+            vec![RequestHeader::new("bad(name", "value")],
         ),
         (
             v154_http2(),
@@ -292,7 +292,7 @@ async fn invalid_request_is_traced_before_stream_io() -> TestResult<()> {
 #[tokio::test]
 async fn invalid_static_trailers_never_touch_stream() -> TestResult<()> {
     let mut cases = vec![
-        vec![RequestHeader::new("Uppercase", "value")],
+        vec![RequestHeader::new("bad(name", "value")],
         vec![RequestHeader::new("x-bad", b"ok\r\ninjected")],
     ];
     for name in [

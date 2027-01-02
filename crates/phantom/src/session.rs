@@ -1,5 +1,6 @@
 use std::{fmt, num::NonZeroUsize, sync::Arc};
 
+use crate::ContentDecoding;
 use crate::{
     BuildError, Client, RedirectPolicy, RequestTimeouts, RetryPolicy, client::ClientInner,
 };
@@ -136,6 +137,8 @@ fn current_runtime() -> Option<tokio::runtime::Id> {
 
 #[derive(Clone)]
 pub(crate) struct ClientOptions {
+    pub(crate) content_decoding: ContentDecoding,
+    pub(crate) response_body_limit: usize,
     pub(crate) redirect_policy: RedirectPolicy,
     pub(crate) retry_policy: RetryPolicy,
     pub(crate) request_timeouts: RequestTimeouts,
@@ -175,7 +178,9 @@ pub(crate) struct ClientOptions {
 impl Default for ClientOptions {
     fn default() -> Self {
         Self {
-            redirect_policy: RedirectPolicy::none(),
+            content_decoding: ContentDecoding::automatic(),
+            response_body_limit: crate::DEFAULT_RESPONSE_BODY_LIMIT,
+            redirect_policy: RedirectPolicy::default(),
             retry_policy: RetryPolicy::none(),
             request_timeouts: RequestTimeouts::default(),
             max_retained_http1_connections: DEFAULT_MAX_RETAINED_HTTP1_CONNECTIONS,
@@ -219,6 +224,8 @@ pub(crate) struct ClientState {
     options: ClientOptions,
     pub(crate) lifecycle: Arc<lifecycle::Lifecycle>,
     tickets: Arc<tickets::TicketOwner>,
+    pub(crate) content_decoding: ContentDecoding,
+    pub(crate) response_body_limit: usize,
     pub(crate) redirect_policy: RedirectPolicy,
     pub(crate) retry_policy: RetryPolicy,
     pub(crate) request_timeouts: RequestTimeouts,
@@ -395,6 +402,8 @@ impl ClientOptions {
     /// it is printed here.
     pub(crate) fn debug_fields(&self, formatter: &mut fmt::DebugStruct<'_, '_>) {
         let Self {
+            content_decoding,
+            response_body_limit,
             redirect_policy,
             retry_policy,
             request_timeouts,
@@ -433,6 +442,8 @@ impl ClientOptions {
                 .map(|_| "[configured]"),
         );
         formatter
+            .field("content_decoding", content_decoding)
+            .field("response_body_limit", response_body_limit)
             .field("redirect_policy", redirect_policy)
             .field("retry_policy", retry_policy)
             .field("request_timeouts", request_timeouts)
@@ -609,6 +620,8 @@ impl ClientOptions {
             options,
             lifecycle: Arc::default(),
             tickets,
+            response_body_limit: self.response_body_limit,
+            content_decoding: self.content_decoding,
             redirect_policy: self.redirect_policy,
             retry_policy: self.retry_policy,
             request_timeouts: self.request_timeouts,

@@ -608,7 +608,7 @@ fn invalid_static_trailers_fail_during_preparation() -> TestResult<()> {
     assert_eq!(error.kind(), Http3ErrorKind::Request);
 
     for trailer in [
-        RequestHeader::new("Uppercase", "value"),
+        RequestHeader::new("bad(name", "value"),
         RequestHeader::new("bad name", "value"),
         RequestHeader::new("x-field", b"value\r\ninjected"),
         RequestHeader::new("content-length", "0"),
@@ -773,8 +773,8 @@ fn ordered_get_rejects_invalid_input_before_network_setup() -> TestResult<()> {
         ),
         (
             TEST_SERVER_NAME,
-            vec![RequestHeader::new("Uppercase", "value")],
-            "uppercase field name",
+            vec![RequestHeader::new("bad(name", "value")],
+            "delimiter in field name",
         ),
         (
             TEST_SERVER_NAME,

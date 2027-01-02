@@ -200,7 +200,7 @@ impl DnsOverHttps {
     ///     NonZeroUsize::MIN,
     /// );
     /// let doh = DnsOverHttps::builder(chrome::v154_windows(), configuration)?.build()?;
-    /// let client = Client::builder(chrome::v154_windows())
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .dns_resolver(doh.address_resolver())
     ///     .build()?;
     /// # drop(client);

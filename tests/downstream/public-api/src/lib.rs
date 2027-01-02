@@ -89,11 +89,13 @@ mod tests {
     async fn bounded_read(
         response: Response<ResponseBody>,
     ) -> Result<Response<Bytes>, phantom::ResponseReadError> {
-        let response = match phantom::error_for_status(response) {
+        use phantom::ResponseExt as _;
+
+        let response = match response.error_for_status() {
             Ok(response) => response,
             Err(error) => error.into_response(),
         };
-        phantom::response_bytes(response, 1_024).await
+        response.bytes().await
     }
 
     #[cfg(feature = "json")]
@@ -101,7 +103,7 @@ mod tests {
     async fn typed_read(
         response: Response<ResponseBody>,
     ) -> Result<Response<Vec<String>>, phantom::ResponseReadError> {
-        phantom::response_json(response, 1_024).await
+        phantom::ResponseExt::json(response).await
     }
 
     // Compile the asynchronous request/response workflow without opening a socket.

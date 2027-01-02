@@ -63,7 +63,8 @@ async fn imported_accepted_early_winner_421_recovers_without_reconfirming_or_rer
         // the cold recipient will use; a different origin would scope its ticket away.
         let fresh = OutcomeSubscriber::default();
         let seed = source
-            .get_with_protocol(HttpProtocol::Http3, &origin.origin_url("/seed"))?
+            .get(&origin.origin_url("/seed"))?
+            .protocol(HttpProtocol::Http3)
             .alt_svc_alternative("127.0.0.1", address.port())
             .send()
             .with_subscriber(fresh.dispatch())

@@ -11,11 +11,11 @@ pages.
 ## First request
 
 ```no_run
-use phantom::{profile::catalog::{profile_for, RequestTemplateKind}, Client};
+use phantom::{profile::catalog::{profile_for, RequestTemplateKind}, Client, ResponseExt};
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
+    let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
     let client = Client::builder(profile).build()?;
     let response = client
         .get("https://example.com/")?
@@ -23,8 +23,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .await?;
 
     println!("{}", response.status());
-    let body = response.into_body().collect_with_limit(1 << 20).await?;
-    println!("{} bytes", body.len());
+    let response = response.bytes().await?;
+    println!("{} bytes", response.body().len());
     Ok(())
 }
 ```
@@ -34,7 +34,7 @@ native build prerequisites, follow [Getting started](crate::guide::getting_start
 
 Reuse the client to share connection pools and session state. TLS negotiates
 HTTP/1.1 or HTTP/2. Select an exact protocol with
-[`Client::get_with_protocol`](crate::Client::get_with_protocol).
+[`RequestBuilder::protocol`](crate::RequestBuilder::protocol).
 
 The profile supplies connection settings and page-load headers together.
 See [Browser profiles](crate::guide::browser_profiles) for other request contexts.
@@ -70,7 +70,7 @@ configuration and returns a separate client.
   shared connections and client policies.
 - [`RequestBuilder`](crate::RequestBuilder) selects the request protocol,
   headers, body, and per-request settings.
-- [`ResponseBody`](crate::ResponseBody), [`response_text`](crate::response_text),
+- [`ResponseBody`](crate::ResponseBody), [`ResponseExt`](crate::ResponseExt),
   and [`ResponseInfo`](crate::ResponseInfo) provide body reads and response metadata.
 - [`profile`](crate::profile) contains browser profiles and their settings.
 - [`Route`](crate::Route) chooses a direct connection or proxy.

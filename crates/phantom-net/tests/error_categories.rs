@@ -30,11 +30,11 @@ fn invalid_fields_are_request_errors_on_both_protocols() -> TestResult {
         &Method::GET,
         "example.test",
         &target,
-        &[RequestHeader::new("Uppercase", "value")],
+        &[RequestHeader::new("bad(name", "value")],
         None,
     )
     .err()
-    .ok_or("uppercase HTTP/2 field accepted")?;
+    .ok_or("invalid HTTP/2 field accepted")?;
     assert_eq!(h2.kind(), Http2ErrorKind::Request);
     assert!(matches!(h2, Http2Error::InvalidHeaderName { index: 0 }));
     Ok(())

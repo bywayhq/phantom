@@ -4,6 +4,12 @@
 pub(crate) mod chrome {
     /// Returns Chrome 154 settings for Android, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-154-android"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-154-android`](crate::catalog::profile).
     #[must_use]
     pub fn v154_android() -> crate::ClientProfile {
@@ -15,6 +21,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 156 settings for Linux, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-156-linux"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-156-linux`](crate::catalog::profile).
     #[must_use]
@@ -28,6 +40,12 @@ pub(crate) mod chrome {
 
     /// Returns Chrome 157 settings for Linux, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-157-linux"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-157-linux`](crate::catalog::profile).
     #[must_use]
     pub fn v157_linux() -> crate::ClientProfile {
@@ -39,6 +57,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 158 settings for Linux, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-158-linux"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-158-linux`](crate::catalog::profile).
     #[must_use]
@@ -52,6 +76,12 @@ pub(crate) mod chrome {
 
     /// Returns Chrome 159 settings for Linux, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-159-linux"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-159-linux`](crate::catalog::profile).
     #[must_use]
     pub fn v159_linux() -> crate::ClientProfile {
@@ -63,6 +93,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 154 settings for macOS, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-154-macos"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-154-macos`](crate::catalog::profile).
     #[must_use]
@@ -76,6 +112,12 @@ pub(crate) mod chrome {
 
     /// Returns Chrome 156 settings for macOS, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-156-macos"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-156-macos`](crate::catalog::profile).
     #[must_use]
     pub fn v156_macos() -> crate::ClientProfile {
@@ -87,6 +129,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 156 settings for macOS, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-156-macos-intel"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-156-macos-intel`](crate::catalog::profile).
     #[must_use]
@@ -100,6 +148,12 @@ pub(crate) mod chrome {
 
     /// Returns Chrome 157 settings for macOS, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-157-macos"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-157-macos`](crate::catalog::profile).
     #[must_use]
     pub fn v157_macos() -> crate::ClientProfile {
@@ -111,6 +165,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 158 settings for macOS, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-158-macos"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-158-macos`](crate::catalog::profile).
     #[must_use]
@@ -124,6 +184,12 @@ pub(crate) mod chrome {
 
     /// Returns Chrome 158 settings for macOS, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-158-0-8127-88-macos"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-158-0-8127-88-macos`](crate::catalog::profile).
     #[must_use]
     pub fn v158_macos_b0x8127x88() -> crate::ClientProfile {
@@ -135,6 +201,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 158 settings for macOS, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-158-0-8127-89-macos"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-158-0-8127-89-macos`](crate::catalog::profile).
     #[must_use]
@@ -148,6 +220,12 @@ pub(crate) mod chrome {
 
     /// Returns Chrome 159 settings for macOS, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-159-macos"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-159-macos`](crate::catalog::profile).
     #[must_use]
     pub fn v159_macos() -> crate::ClientProfile {
@@ -159,6 +237,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 154 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-154-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-154-windows`](crate::catalog::profile).
     #[must_use]
@@ -172,6 +256,12 @@ pub(crate) mod chrome {
 
     /// Returns Chrome 156 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-156-windows"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-156-windows`](crate::catalog::profile).
     #[must_use]
     pub fn v156_windows() -> crate::ClientProfile {
@@ -183,6 +273,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 157 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-157-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-157-windows`](crate::catalog::profile).
     #[must_use]
@@ -196,6 +292,12 @@ pub(crate) mod chrome {
 
     /// Returns Chrome 158 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-158-windows"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`chrome-158-windows`](crate::catalog::profile).
     #[must_use]
     pub fn v158_windows() -> crate::ClientProfile {
@@ -207,6 +309,12 @@ pub(crate) mod chrome {
     }
 
     /// Returns Chrome 159 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"chrome-159-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`chrome-159-windows`](crate::catalog::profile).
     #[must_use]
@@ -223,6 +331,12 @@ pub(crate) mod chrome {
 pub(crate) mod edge {
     /// Returns Edge 153 settings for Android, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"edge-153-android"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`edge-153-android`](crate::catalog::profile).
     #[must_use]
     pub fn v153_android() -> crate::ClientProfile {
@@ -234,6 +348,12 @@ pub(crate) mod edge {
     }
 
     /// Returns Edge 159 settings for Linux, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"edge-159-linux"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`edge-159-linux`](crate::catalog::profile).
     #[must_use]
@@ -247,6 +367,12 @@ pub(crate) mod edge {
 
     /// Returns Edge 159 settings for macOS, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"edge-159-macos"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`edge-159-macos`](crate::catalog::profile).
     #[must_use]
     pub fn v159_macos() -> crate::ClientProfile {
@@ -258,6 +384,12 @@ pub(crate) mod edge {
     }
 
     /// Returns Edge 153 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"edge-153-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`edge-153-windows`](crate::catalog::profile).
     #[must_use]
@@ -271,6 +403,12 @@ pub(crate) mod edge {
 
     /// Returns Edge 154 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"edge-154-windows"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`edge-154-windows`](crate::catalog::profile).
     #[must_use]
     pub fn v154_windows() -> crate::ClientProfile {
@@ -283,6 +421,12 @@ pub(crate) mod edge {
 
     /// Returns Edge 157 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"edge-157-windows"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`edge-157-windows`](crate::catalog::profile).
     #[must_use]
     pub fn v157_windows() -> crate::ClientProfile {
@@ -294,6 +438,12 @@ pub(crate) mod edge {
     }
 
     /// Returns Edge 159 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"edge-159-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`edge-159-windows`](crate::catalog::profile).
     #[must_use]
@@ -310,6 +460,12 @@ pub(crate) mod edge {
 pub(crate) mod brave {
     /// Returns Brave 153 settings for Android, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"brave-153-android"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`brave-153-android`](crate::catalog::profile).
     #[must_use]
     pub fn v153_android() -> crate::ClientProfile {
@@ -321,6 +477,12 @@ pub(crate) mod brave {
     }
 
     /// Returns Brave 159 settings for Linux, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"brave-159-linux"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`brave-159-linux`](crate::catalog::profile).
     #[must_use]
@@ -334,6 +496,12 @@ pub(crate) mod brave {
 
     /// Returns Brave 159 settings for macOS, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"brave-159-macos"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`brave-159-macos`](crate::catalog::profile).
     #[must_use]
     pub fn v159_macos() -> crate::ClientProfile {
@@ -345,6 +513,12 @@ pub(crate) mod brave {
     }
 
     /// Returns Brave 154 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"brave-154-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`brave-154-windows`](crate::catalog::profile).
     #[must_use]
@@ -358,6 +532,12 @@ pub(crate) mod brave {
 
     /// Returns Brave 157 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"brave-157-windows"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`brave-157-windows`](crate::catalog::profile).
     #[must_use]
     pub fn v157_windows() -> crate::ClientProfile {
@@ -370,6 +550,12 @@ pub(crate) mod brave {
 
     /// Returns Brave 158 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"brave-158-windows"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`brave-158-windows`](crate::catalog::profile).
     #[must_use]
     pub fn v158_windows() -> crate::ClientProfile {
@@ -381,6 +567,12 @@ pub(crate) mod brave {
     }
 
     /// Returns Brave 159 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"brave-159-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`brave-159-windows`](crate::catalog::profile).
     #[must_use]
@@ -397,6 +589,11 @@ pub(crate) mod brave {
 pub(crate) mod firefox {
     /// Returns Firefox 156 settings for Android, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// Pick a request template with
+    /// [`catalog::profile_for`](crate::catalog::profile_for).
+    ///
     /// Catalog: [`firefox-156-android`](crate::catalog::profile).
     #[must_use]
     pub fn v156_android() -> crate::ClientProfile {
@@ -408,6 +605,11 @@ pub(crate) mod firefox {
     }
 
     /// Returns Firefox 162 settings for Android, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// Pick a request template with
+    /// [`catalog::profile_for`](crate::catalog::profile_for).
     ///
     /// Catalog: [`firefox-162-android`](crate::catalog::profile).
     #[must_use]
@@ -421,6 +623,12 @@ pub(crate) mod firefox {
 
     /// Returns Firefox 162 settings for Linux, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"firefox-162-linux"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`firefox-162-linux`](crate::catalog::profile).
     #[must_use]
     pub fn v162_linux() -> crate::ClientProfile {
@@ -432,6 +640,12 @@ pub(crate) mod firefox {
     }
 
     /// Returns Firefox 162 settings for macOS, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"firefox-162-macos"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`firefox-162-macos`](crate::catalog::profile).
     #[must_use]
@@ -445,6 +659,12 @@ pub(crate) mod firefox {
 
     /// Returns Firefox 157 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"firefox-157-windows-r3"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`firefox-157-windows-r3`](crate::catalog::profile).
     #[must_use]
     pub fn v157_windows() -> crate::ClientProfile {
@@ -457,6 +677,12 @@ pub(crate) mod firefox {
 
     /// Returns Firefox 157 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"firefox-157-windows-r2"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`firefox-157-windows-r2`](crate::catalog::profile).
     #[must_use]
     pub fn v157_windows_r2() -> crate::ClientProfile {
@@ -468,6 +694,12 @@ pub(crate) mod firefox {
     }
 
     /// Returns Firefox 162 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"firefox-162-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`firefox-162-windows`](crate::catalog::profile).
     #[must_use]
@@ -484,6 +716,11 @@ pub(crate) mod firefox {
 pub(crate) mod opera {
     /// Returns Opera 102 settings for Android, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// Pick a request template with
+    /// [`catalog::profile_for`](crate::catalog::profile_for).
+    ///
     /// Catalog: [`opera-102-android`](crate::catalog::profile).
     #[must_use]
     pub fn v102_android() -> crate::ClientProfile {
@@ -495,6 +732,12 @@ pub(crate) mod opera {
     }
 
     /// Returns Opera 143 settings for Linux, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"opera-143-linux"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`opera-143-linux`](crate::catalog::profile).
     #[must_use]
@@ -508,6 +751,12 @@ pub(crate) mod opera {
 
     /// Returns Opera 142 settings for macOS, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"opera-142-macos"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`opera-142-macos`](crate::catalog::profile).
     #[must_use]
     pub fn v142_macos() -> crate::ClientProfile {
@@ -519,6 +768,12 @@ pub(crate) mod opera {
     }
 
     /// Returns Opera 136 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"opera-136-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`opera-136-windows`](crate::catalog::profile).
     #[must_use]
@@ -532,6 +787,12 @@ pub(crate) mod opera {
 
     /// Returns Opera 139 settings for Windows, without a request template.
     ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"opera-139-windows"` gives these settings with the headers of a page
+    /// load.
+    ///
     /// Catalog: [`opera-139-windows`](crate::catalog::profile).
     #[must_use]
     pub fn v139_windows() -> crate::ClientProfile {
@@ -543,6 +804,12 @@ pub(crate) mod opera {
     }
 
     /// Returns Opera 142 settings for Windows, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"opera-142-windows"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`opera-142-windows`](crate::catalog::profile).
     #[must_use]
@@ -558,6 +825,12 @@ pub(crate) mod opera {
 #[rustfmt::skip]
 pub(crate) mod okhttp {
     /// Returns OkHttp 5 settings for Android, without a request template.
+    ///
+    /// **It sends no browser request headers**, such as `User-Agent` or
+    /// `Accept`.
+    /// [`ClientProfile::browser`](crate::ClientProfile::browser) with
+    /// `"okhttp-5-android"` gives these settings with the headers of a page
+    /// load.
     ///
     /// Catalog: [`okhttp-5-android`](crate::catalog::profile).
     #[must_use]

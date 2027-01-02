@@ -7,6 +7,7 @@ use super::{StageError, Step};
 
 pub(super) struct DeflateDecoder {
     state: DeflateState,
+    ignores_trailing_bytes: bool,
 }
 
 enum DeflateState {
@@ -29,7 +30,12 @@ impl DeflateDecoder {
                 bytes: [0; 2],
                 length: 0,
             },
+            ignores_trailing_bytes: false,
         }
+    }
+
+    pub(super) fn ignore_trailing_bytes(&mut self) {
+        self.ignores_trailing_bytes = true;
     }
 
     pub(super) fn decode(&mut self, input: &[u8], output: &mut [u8]) -> Result<Step, StageError> {
@@ -62,6 +68,9 @@ impl DeflateDecoder {
             header_fed,
         } = &mut self.state
         else {
+            if self.ignores_trailing_bytes {
+                return Ok(Step::new(input.len(), 0));
+            }
             return trailing_input(input.len() - consumed);
         };
 
@@ -82,7 +91,9 @@ impl DeflateDecoder {
             finished = end;
         }
         if finished {
-            if *header_fed < header.len() || consumed < input.len() {
+            if self.ignores_trailing_bytes {
+                consumed = input.len();
+            } else if *header_fed < header.len() || consumed < input.len() {
                 return Err(StageError::new(
                     "deflate response has bytes after its stream",
                 ));

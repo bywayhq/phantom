@@ -61,7 +61,8 @@ async fn an_actual_h2_origin_keeps_its_postexchange_accept_error() -> TestResult
     let response = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/nested"))?
+            .get(&format!("https://{address}/nested"))?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await??;
@@ -136,7 +137,8 @@ async fn a_forward_driver_keeps_its_actual_postexchange_accept_error() -> TestRe
     let response = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http2, "http://driver.test:8080/ready")?
+            .get("http://driver.test:8080/ready")?
+            .protocol(HttpProtocol::Http2)
             .send(),
     )
     .await??;
@@ -222,7 +224,8 @@ async fn a_connect_driver_keeps_its_actual_postexchange_accept_error() -> TestRe
     let response = timeout(
         Duration::from_secs(5),
         client
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/held"))?
+            .get(&format!("https://{address}/held"))?
+            .protocol(HttpProtocol::Http1)
             .send(),
     )
     .await??;

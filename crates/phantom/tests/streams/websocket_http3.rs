@@ -860,7 +860,8 @@ async fn assert_echoes(socket: &mut WebSocket) -> TestResult<()> {
 
 async fn get_body(client: &Client, uri: &str) -> TestResult<Bytes> {
     let response = client
-        .get_with_protocol(HttpProtocol::Http3, uri)?
+        .get(uri)?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);
@@ -869,10 +870,8 @@ async fn get_body(client: &Client, uri: &str) -> TestResult<Bytes> {
 
 async fn ordinary_get(client: &Client, origin: &Origin) -> TestResult<()> {
     let response = client
-        .get_with_protocol(
-            HttpProtocol::Http3,
-            &format!("https://{}/ordinary", origin.address),
-        )?
+        .get(&format!("https://{}/ordinary", origin.address))?
+        .protocol(HttpProtocol::Http3)
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);

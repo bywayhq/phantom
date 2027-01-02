@@ -131,7 +131,7 @@ impl fmt::Debug for StreamingMultipartPart {
 /// Fields retain their supplied order and duplicate names. Metadata is prepared
 /// up front; readers are pulled one at a time with transport backpressure.
 /// Buffered text and metadata are retained, but file contents are not collected.
-/// No browser-specific boundary is generated.
+/// [`crate::Client::multipart_boundary`] draws a boundary in a browser's format.
 ///
 /// Use [`crate::RequestBuilder::multipart_body`] to retain content-type placement
 /// checks. The body has an unknown total size: HTTP/1.1 uses chunked coding,

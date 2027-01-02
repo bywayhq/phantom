@@ -121,7 +121,7 @@ fn validate_request_body(
 
 /// Validates one HTTP/2 request body and ordered static trailer list without I/O.
 ///
-/// Trailer fields must have lowercase names and may not contain message framing
+/// Trailer names are sent in lowercase. Trailers may not contain message framing
 /// or connection-specific fields. `Content-Length` describes DATA only.
 ///
 /// # Errors

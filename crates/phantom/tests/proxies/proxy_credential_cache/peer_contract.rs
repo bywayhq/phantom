@@ -71,7 +71,8 @@ async fn held_tunnel() -> TestResult<HeldTunnel> {
     });
 
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/held"))?
+        .get(&format!("https://{address}/held"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     assert_eq!(response.status(), 200);

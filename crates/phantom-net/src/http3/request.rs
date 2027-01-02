@@ -259,7 +259,7 @@ fn validate_profiled_request_head(
     if request_settings.cookie_crumbs == Http3CookieCrumbs::Split
         && headers
             .iter()
-            .any(|header| header.name() == COOKIE.as_str())
+            .any(|header| header.name().eq_ignore_ascii_case(COOKIE.as_str()))
     {
         ValidatedHeaders::new(headers, metadata, request_settings.cookie_crumbs)?
             .populate(&mut HeaderMap::new())?;
@@ -730,13 +730,10 @@ fn validate_fields(
         if total_bytes > MAX_REQUEST_HEADER_BYTES {
             return Err(invalid("HTTP/3 request headers are too large"));
         }
-        let name = HeaderName::from_lowercase(header.name().as_bytes()).map_err(|_| {
-            if header.name().bytes().any(|byte| byte.is_ascii_uppercase()) {
-                invalid("HTTP/3 request header names must be lowercase")
-            } else {
-                invalid("HTTP/3 request header name is invalid")
-            }
-        })?;
+        // HTTP/3 field names are lowercase (RFC 9114 section 4.2);
+        // `from_bytes` lowercases the caller's spelling.
+        let name = HeaderName::from_bytes(header.name().as_bytes())
+            .map_err(|_| invalid("HTTP/3 request header name is invalid"))?;
         let mut value = HeaderValue::from_maybe_shared(header.shared_value())
             .map_err(|_| invalid("HTTP/3 request header value is invalid"))?;
         value.set_sensitive(header.is_sensitive());
@@ -833,13 +830,6 @@ impl PreparedTrailers {
                 .ok_or_else(|| invalid("HTTP/3 request trailers are too large"))?;
             if total_bytes > MAX_REQUEST_HEADER_BYTES {
                 return Err(invalid("HTTP/3 request trailers are too large"));
-            }
-            if !trailer
-                .name()
-                .bytes()
-                .all(|byte| !byte.is_ascii_uppercase())
-            {
-                return Err(invalid("HTTP/3 request trailer names must be lowercase"));
             }
             let name = HeaderName::from_bytes(trailer.name().as_bytes())
                 .map_err(|_| invalid("HTTP/3 request trailer name is invalid"))?;

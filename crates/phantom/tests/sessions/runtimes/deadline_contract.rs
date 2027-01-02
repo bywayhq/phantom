@@ -185,7 +185,9 @@ enum RequestMode {
 
 fn request(client: &Client, uri: &str, mode: RequestMode) -> Result<RequestBuilder, RequestError> {
     match mode {
-        RequestMode::Exact => client.get_with_protocol(HttpProtocol::Http1, uri),
+        RequestMode::Exact => client
+            .get(uri)
+            .map(|request| request.protocol(HttpProtocol::Http1)),
         RequestMode::Negotiated => client.get(uri),
     }
 }

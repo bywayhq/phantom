@@ -326,7 +326,8 @@ async fn send_with_observed(
         let client = configure(builder, &url)?.build()?;
 
         let response = client
-            .get_with_protocol(protocol, &url)?
+            .get(&url)?
+            .protocol(protocol)
             .template(&PreparedRequestTemplate::new(template)?)
             .headers(caller)
             .send()
@@ -1293,7 +1294,8 @@ async fn redirect_hop() -> TestResult<()> {
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &first_url)?
+            .get(&first_url)?
+            .protocol(HttpProtocol::Http1)
             .template(&PreparedRequestTemplate::new(
                 chrome::v154_windows_navigation_template(),
             )?)
@@ -1386,7 +1388,8 @@ async fn fork_templates_without_a_user_agent_fail_before_any_connection() -> Tes
         let url = "https://127.0.0.1:9/";
         for template in templates {
             let mut builder = client
-                .get_with_protocol(HttpProtocol::Http2, url)?
+                .get(url)?
+                .protocol(HttpProtocol::Http2)
                 .template(&PreparedRequestTemplate::new(template)?)
                 .header(RequestHeader::new("referer", "https://127.0.0.1:9/"));
             if let Some(language) = language {
@@ -1417,7 +1420,8 @@ async fn brave_template_without_an_accept_language_fails_before_any_connection()
         brave::v154_windows_fetch_no_store_template(),
     ] {
         let error = client
-            .get_with_protocol(HttpProtocol::Http2, url)?
+            .get(url)?
+            .protocol(HttpProtocol::Http2)
             .template(&PreparedRequestTemplate::new(template)?)
             .header(RequestHeader::new("referer", "https://127.0.0.1:9/"))
             .header(RequestHeader::new("user-agent", "Mozilla/5.0"))
@@ -1439,7 +1443,8 @@ async fn fetch_template_with_a_requested_hint_fails_before_any_connection() -> T
     // Nothing listens here; an attempted connection would fail differently.
     let url = "https://127.0.0.1:9/";
     let error = client
-        .get_with_protocol(HttpProtocol::Http2, url)?
+        .get(url)?
+        .protocol(HttpProtocol::Http2)
         .template(&PreparedRequestTemplate::new(
             chrome::v154_windows_fetch_no_store_template(),
         )?)
@@ -1454,7 +1459,8 @@ async fn fetch_template_with_a_requested_hint_fails_before_any_connection() -> T
     // Automatic hints never go to an `http://` origin, but a caller hint
     // does, so it is refused there too.
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, "http://127.0.0.1:9/")?
+        .get("http://127.0.0.1:9/")?
+        .protocol(HttpProtocol::Http1)
         .template(&PreparedRequestTemplate::new(
             chrome::v154_windows_fetch_no_store_template(),
         )?)
@@ -1521,7 +1527,8 @@ async fn fetch_template_after_accept_ch_fails_before_the_request_is_sent() -> Te
             PreparedRequestTemplate::new(chrome::v154_windows_fetch_no_store_template())?;
         let fetch = || {
             client
-                .get_with_protocol(HttpProtocol::Http1, &url)
+                .get(&url)
+                .map(|request| request.protocol(HttpProtocol::Http1))
                 .map(|request| {
                     request
                         .template(&template)
@@ -1573,7 +1580,8 @@ async fn fetch_template_critical_ch_retry_fails_before_the_retry_is_sent() -> Te
         let error = timeout(
             TEST_TIMEOUT,
             client
-                .get_with_protocol(HttpProtocol::Http1, &url)?
+                .get(&url)?
+                .protocol(HttpProtocol::Http1)
                 .template(&PreparedRequestTemplate::new(
                     chrome::v154_windows_fetch_no_store_template(),
                 )?)
@@ -1605,7 +1613,8 @@ async fn template_without_http3_order_rejects_http3_before_any_connection() -> T
     let mut template = firefox::v157_windows_fetch_no_store_template();
     template.http3_fields = None;
     let error = client
-        .get_with_protocol(HttpProtocol::Http3, "https://127.0.0.1:9/")?
+        .get("https://127.0.0.1:9/")?
+        .protocol(HttpProtocol::Http3)
         .template(&PreparedRequestTemplate::new(template)?)
         .send()
         .await

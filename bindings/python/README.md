@@ -6,7 +6,7 @@ profiles. Read bodies in chunks or collect them within an explicit byte limit.
 ```python
 from phantom_http import Client
 
-PROFILE = "chrome-154-windows"
+PROFILE = "chrome-159-windows"
 
 with Client.browser(PROFILE, timeout_ms=30_000) as client:
     response = client.request_buffered(
@@ -60,7 +60,7 @@ to omit it or name a different context on the client or a single request.
 ```python
 from phantom_http import Client, Profile
 
-profile = Profile.browser("chrome-154-windows", tls={"close_notify": False})
+profile = Profile.browser("chrome-159-windows", tls={"close_notify": False})
 with Client.browser(profile, base_url="https://example.com/") as client:
     with client.get("/") as response:
         print(response.check_status().status)
@@ -327,7 +327,7 @@ Use `await client.aclose()` for explicit async shutdown; `close()` remains
 available with the same awaitable behavior.
 
 Set `trailers=(Header("X-Final", b"value"), ...)` for ordered static trailers;
-HTTP/2 and HTTP/3 names must be lowercase. `expect_continue_ms=1000` opts into
+HTTP/2 and HTTP/3 send their names in lowercase. `expect_continue_ms=1000` opts into
 100-continue; `None` disables it and zero is a zero wait. The wait spends the
 request's head/total deadlines. Headers and trailers share a 256-field/64-KiB
 input bound; core trailer restrictions also apply.
@@ -341,8 +341,8 @@ a fresh owner for each logical request.
 Use `StreamingBody(source, trailer_names=("x-final",), trailers=finish)` when
 the trailer values depend on the body. The callback runs once when the
 transport asks past the last data chunk. The declaration sets the wire order.
-Supply matching names and duplicate counts, using lowercase for HTTP/2 and
-HTTP/3. Dynamic trailers are bounded to 100 fields and 32 KiB.
+Supply matching names and duplicate counts. HTTP/2 and HTTP/3 send the names
+in lowercase. Dynamic trailers are bounded to 100 fields and 32 KiB.
 `AsyncClient` accepts an async iterable and an ordinary or awaitable trailer
 callback. `Client` uses synchronous
 iterables and callbacks. Choose static or producer-supplied trailers for each
@@ -411,7 +411,7 @@ Pass `context="navigation"` or `"fetch"` for that catalog profile's headers.
 Omit the request context or use `None` to inherit the client default; `"raw"`
 omits its template. Headers are ordered
 pairs, including duplicates: `headers=[("x-example", b"value")]`. Values accept
-bytes or Latin-1 text. H2/H3 caller names must be lowercase. Use
+bytes or Latin-1 text. H2/H3 send caller names in lowercase. Use
 `Header("x-secret", b"value", sensitive=True)` for never-index encoding.
 
 Use `RequestTemplate.from_profile(profile, context="fetch")` to prepare one

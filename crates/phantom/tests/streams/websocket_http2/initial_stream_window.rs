@@ -124,7 +124,8 @@ async fn reused_connection(target: Option<u32>) -> TestResult<()> {
             .add_root_certificate_der(identity.root_der.clone())
             .build()?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/ordinary"))?
+            .get(&format!("https://{address}/ordinary"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(response.status(), 200);

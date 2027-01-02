@@ -292,6 +292,7 @@ pub use phantom::profile::Http3QpackEncoderStream
 pub use phantom::profile::Http3QpackEncoding
 pub use phantom::profile::Http3QpackStreamOrder
 pub use phantom::profile::Http3RequestSettings
+pub use phantom::profile::Http3ReservedFrame
 pub use phantom::profile::Http3Setting
 pub use phantom::profile::Http3SettingOrder
 pub use phantom::profile::Http3Settings
@@ -453,8 +454,10 @@ pub phantom::PreparedBodyErrorKind::InvalidContentType
 pub phantom::PreparedBodyErrorKind::InvalidFilename
 pub phantom::PreparedBodyErrorKind::InvalidName
 pub phantom::PreparedBodyErrorKind::Json
+pub phantom::PreparedBodyErrorKind::Random
 pub phantom::PreparedBodyErrorKind::TooLarge
 pub phantom::PreparedBodyErrorKind::TooManyParts
+pub phantom::PreparedBodyErrorKind::UnknownBoundaryFormat
 #[non_exhaustive] pub enum phantom::ProxyConfigErrorKind
 pub phantom::ProxyConfigErrorKind::InvalidAuthority
 pub phantom::ProxyConfigErrorKind::InvalidClientCertificate
@@ -526,6 +529,7 @@ pub phantom::RequestSlotErrorKind::InvalidValue
 pub phantom::RequestSlotErrorKind::Undeclared
 #[non_exhaustive] pub enum phantom::ResponseReadErrorKind
 pub phantom::ResponseReadErrorKind::Body
+pub phantom::ResponseReadErrorKind::BodyLimit
 pub phantom::ResponseReadErrorKind::InvalidContentType
 pub phantom::ResponseReadErrorKind::Json
 pub phantom::ResponseReadErrorKind::MalformedText
@@ -547,6 +551,7 @@ impl phantom::Route
 pub fn phantom::Route::connect_udp(phantom::ConnectUdpProxy) -> Self
 pub const fn phantom::Route::direct() -> Self
 pub fn phantom::Route::http_proxy(phantom::HttpProxy) -> Self
+pub fn phantom::Route::proxy(&str) -> core::result::Result<Self, phantom::ProxyConfigError>
 pub fn phantom::Route::socks4(phantom::Socks4Proxy) -> Self
 pub fn phantom::Route::socks5(phantom::Socks5Proxy) -> Self
 #[non_exhaustive] pub enum phantom::SessionSnapshotErrorKind
@@ -762,12 +767,11 @@ impl phantom::Client
 pub fn phantom::Client::browser(&str) -> core::result::Result<phantom::ClientBuilder, phantom_profile::catalog::CatalogError>
 pub fn phantom::Client::builder(phantom_profile::client::ClientProfile) -> phantom::ClientBuilder
 pub fn phantom::Client::get(&self, &str) -> core::result::Result<phantom::RequestBuilder, phantom::RequestError>
-pub fn phantom::Client::get_with_protocol(&self, phantom::HttpProtocol, &str) -> core::result::Result<phantom::RequestBuilder, phantom::RequestError>
 pub fn phantom::Client::key_log(&self) -> core::option::Option<&phantom::KeyLog>
+pub fn phantom::Client::multipart_boundary(&self) -> core::result::Result<alloc::string::String, phantom::PreparedBodyError>
 pub async fn phantom::Client::preconnect(&self, &str) -> core::result::Result<(), phantom::RequestError>
 pub fn phantom::Client::request(&self, http::method::Method, &str) -> core::result::Result<phantom::RequestBuilder, phantom::RequestError>
 pub fn phantom::Client::request_from_http1(&self, &str, &[u8], usize) -> core::result::Result<phantom::RequestBuilder, phantom::RawRequestError>
-pub fn phantom::Client::request_with_protocol(&self, phantom::HttpProtocol, http::method::Method, &str) -> core::result::Result<phantom::RequestBuilder, phantom::RequestError>
 pub fn phantom::Client::websocket(&self, &str) -> core::result::Result<phantom::WebSocketRequestBuilder, phantom::WebSocketError>
 pub fn phantom::Client::websocket_with_profile_policy(&self, &str) -> core::result::Result<phantom::WebSocketRequestBuilder, phantom::WebSocketError>
 pub fn phantom::Client::websocket_with_protocol(&self, phantom::HttpProtocol, &str) -> core::result::Result<phantom::WebSocketRequestBuilder, phantom::WebSocketError>
@@ -816,6 +820,7 @@ pub fn phantom::ClientBuilder::base_url(self, &str) -> core::result::Result<Self
 pub fn phantom::ClientBuilder::build(self) -> core::result::Result<phantom::Client, phantom::BuildError>
 pub fn phantom::ClientBuilder::client_certificate(self, phantom_net::tls::client_certificate::ClientCertificate) -> Self
 pub fn phantom::ClientBuilder::client_certificate_for(self, &str, phantom_net::tls::client_certificate::ClientCertificate) -> Self
+pub fn phantom::ClientBuilder::content_decoding(self, phantom::ContentDecoding) -> Self
 pub fn phantom::ClientBuilder::cookie_jar(self, phantom::CookieJar) -> Self
 pub fn phantom::ClientBuilder::cookies(self) -> Self
 pub fn phantom::ClientBuilder::destination_policy(self, phantom_net::destination_policy::DestinationPolicy) -> Self
@@ -853,6 +858,7 @@ pub fn phantom::ClientBuilder::redirect_policy(self, phantom::RedirectPolicy) ->
 pub fn phantom::ClientBuilder::request_hooks(self, impl phantom::RequestHooks + 'static) -> Self
 pub fn phantom::ClientBuilder::request_timeouts(self, phantom::RequestTimeouts) -> Self
 pub fn phantom::ClientBuilder::resolve(self, &str, impl core::iter::traits::collect::IntoIterator<Item = core::net::ip_addr::IpAddr>) -> Self
+pub fn phantom::ClientBuilder::response_body_limit(self, usize) -> Self
 pub fn phantom::ClientBuilder::retry_policy(self, phantom::RetryPolicy) -> Self
 pub fn phantom::ClientBuilder::route(self, phantom::Route) -> Self
 pub fn phantom::ClientBuilder::server_authentication(self, phantom_net::tls::ServerAuthentication) -> Self
@@ -884,6 +890,7 @@ pub fn phantom::ConnectUdpProxyConfigError::fmt(&self, &mut core::fmt::Formatter
 pub struct phantom::ContentDecoding
 impl phantom::ContentDecoding
 pub const fn phantom::ContentDecoding::advertised(u64) -> Self
+pub const fn phantom::ContentDecoding::automatic() -> Self
 pub const fn phantom::ContentDecoding::maximum_decoded_bytes(self) -> core::option::Option<u64>
 pub const fn phantom::ContentDecoding::none() -> Self
 pub struct phantom::CookieError
@@ -1137,12 +1144,15 @@ impl core::fmt::Debug for phantom::RedirectHop
 pub fn phantom::RedirectHop::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom::RedirectPolicy
 impl phantom::RedirectPolicy
+pub fn phantom::RedirectPolicy::allow_https_downgrade(self) -> Self
 pub fn phantom::RedirectPolicy::credential_headers(self, impl core::iter::traits::collect::IntoIterator<Item = http::header::name::HeaderName>) -> Self
 pub fn phantom::RedirectPolicy::custom(core::num::nonzero::NonZeroUsize, impl core::ops::function::Fn(&phantom::RedirectAttempt<'_>) -> phantom::RedirectDecision + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn phantom::RedirectPolicy::custom_async<F>(core::num::nonzero::NonZeroUsize, F) -> Self where F: for<'a, 'context> core::ops::function::Fn(&'a phantom::RedirectAttempt<'context>) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<phantom::RedirectDecision, phantom::RedirectCallbackError>> + core::marker::Send + 'a)>> + core::marker::Send + core::marker::Sync + 'static
 pub const fn phantom::RedirectPolicy::limited(core::num::nonzero::NonZeroUsize) -> Self
 pub const fn phantom::RedirectPolicy::max_hops(&self) -> core::option::Option<core::num::nonzero::NonZeroUsize>
 pub const fn phantom::RedirectPolicy::none() -> Self
+impl core::default::Default for phantom::RedirectPolicy
+pub fn phantom::RedirectPolicy::default() -> Self
 impl core::fmt::Debug for phantom::RedirectPolicy
 pub fn phantom::RedirectPolicy::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom::RequestBuilder
@@ -1151,6 +1161,8 @@ pub fn phantom::RequestBuilder::alt_svc_alternative(self, &str, u16) -> Self
 pub fn phantom::RequestBuilder::async_header_hook<F>(self, F) -> Self where F: for<'a, 'context> core::ops::function::Fn(&'a mut phantom::HeaderHookContext<'context>) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<(), phantom::HeaderHookError>> + core::marker::Send + 'a)>> + core::marker::Send + core::marker::Sync + 'static
 pub fn phantom::RequestBuilder::async_request_hooks(self, impl phantom::AsyncRequestHooks + 'static) -> Self
 pub fn phantom::RequestBuilder::attempt_budget(self, phantom_net::attempt_budget::HttpAttemptBudget) -> Self
+pub fn phantom::RequestBuilder::basic_auth(self, impl core::convert::AsRef<str>, impl core::convert::AsRef<str>) -> core::result::Result<Self, phantom_net::authorization::InvalidAuthorization>
+pub fn phantom::RequestBuilder::bearer_auth(self, impl core::convert::AsRef<str>) -> core::result::Result<Self, phantom_net::authorization::InvalidAuthorization>
 pub fn phantom::RequestBuilder::body(self, impl core::convert::Into<bytes::bytes::Bytes>) -> Self
 pub fn phantom::RequestBuilder::buffered_streaming_body<B>(self, B, usize) -> Self where B: http_body::Body<Data = bytes::bytes::Bytes> + core::marker::Send + 'static, <B as http_body::Body>::Error: core::error::Error + core::marker::Send + core::marker::Sync + 'static
 pub fn phantom::RequestBuilder::buffered_streaming_body_with_trailers<B>(self, B, alloc::vec::Vec<phantom_net::request::RequestTrailerName>, usize) -> Self where B: http_body::Body<Data = bytes::bytes::Bytes> + core::marker::Send + 'static, <B as http_body::Body>::Error: core::error::Error + core::marker::Send + core::marker::Sync + 'static
@@ -1159,17 +1171,20 @@ pub fn phantom::RequestBuilder::context(self, phantom_profile::catalog::RequestT
 pub fn phantom::RequestBuilder::diagnostics(&mut self, core::num::nonzero::NonZeroUsize) -> phantom_net::request_diagnostics::RequestDiagnostics
 pub fn phantom::RequestBuilder::expect_continue(self, core::time::Duration) -> Self
 pub fn phantom::RequestBuilder::fill_slots<F>(self, F) -> core::result::Result<Self, phantom::RequestSlotError> where F: core::ops::function::FnOnce(&mut phantom::RequestSlots<'_>) -> core::result::Result<(), phantom::RequestSlotError>
-pub fn phantom::RequestBuilder::form<I, K, V>(self, I, usize) -> core::result::Result<Self, phantom::PreparedBodyError> where I: core::iter::traits::collect::IntoIterator<Item = (K, V)>, K: core::convert::AsRef<str>, V: core::convert::AsRef<str>
-pub fn phantom::RequestBuilder::header(self, phantom_net::request::RequestHeader) -> Self
+pub fn phantom::RequestBuilder::form<I, K, V>(self, I) -> core::result::Result<Self, phantom::PreparedBodyError> where I: core::iter::traits::collect::IntoIterator<Item = (K, V)>, K: core::convert::AsRef<str>, V: core::convert::AsRef<str>
+pub fn phantom::RequestBuilder::header(self, impl core::convert::Into<phantom_net::request::RequestHeader>) -> Self
 pub fn phantom::RequestBuilder::header_hook<F>(self, F) -> Self where F: core::ops::function::Fn(&mut phantom::HeaderHookContext<'_>) -> core::result::Result<(), phantom::HeaderHookError> + core::marker::Send + core::marker::Sync + 'static
 pub fn phantom::RequestBuilder::headers(self, alloc::vec::Vec<phantom_net::request::RequestHeader>) -> Self
-pub fn phantom::RequestBuilder::json<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &T, usize) -> core::result::Result<Self, phantom::PreparedBodyError>
+pub fn phantom::RequestBuilder::json<T: serde_core::ser::Serialize + ?core::marker::Sized>(self, &T) -> core::result::Result<Self, phantom::PreparedBodyError>
+pub fn phantom::RequestBuilder::multipart<'a, I>(self, I) -> core::result::Result<Self, phantom::PreparedBodyError> where I: core::iter::traits::collect::IntoIterator<Item = phantom::MultipartPart<'a>>
 pub fn phantom::RequestBuilder::multipart_body(self, phantom::StreamingMultipartBody) -> Self
 pub fn phantom::RequestBuilder::prepared_body(self, phantom::PreparedRequestBody) -> Self
+pub fn phantom::RequestBuilder::protocol(self, phantom::HttpProtocol) -> Self
 pub fn phantom::RequestBuilder::query_pairs<I, K, V>(self, I) -> core::result::Result<Self, phantom::RequestError> where I: core::iter::traits::collect::IntoIterator<Item = (K, V)>, K: core::convert::AsRef<str>, V: core::convert::AsRef<str>
 pub fn phantom::RequestBuilder::redirect_history(self, core::num::nonzero::NonZeroUsize) -> Self
 pub fn phantom::RequestBuilder::redirect_policy(self, phantom::RedirectPolicy) -> Self
 pub fn phantom::RequestBuilder::request_hooks(self, impl phantom::RequestHooks + 'static) -> Self
+pub fn phantom::RequestBuilder::response_body_limit(self, usize) -> Self
 pub fn phantom::RequestBuilder::retry_policy(self, phantom::RetryPolicy) -> Self
 pub fn phantom::RequestBuilder::route(self, phantom::Route) -> Self
 pub async fn phantom::RequestBuilder::send(self) -> core::result::Result<http::response::Response<phantom::ResponseBody>, phantom::RequestError>
@@ -1310,6 +1325,7 @@ impl core::fmt::Debug for phantom::ResponseInfo
 pub fn phantom::ResponseInfo::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
 pub struct phantom::ResponseReadError
 impl phantom::ResponseReadError
+pub const fn phantom::ResponseReadError::body_limit(&self) -> core::option::Option<usize>
 pub fn phantom::ResponseReadError::into_response(self) -> http::response::Response<()>
 pub const fn phantom::ResponseReadError::kind(&self) -> phantom::ResponseReadErrorKind
 pub const fn phantom::ResponseReadError::request_error(&self) -> core::option::Option<&phantom::RequestError>
@@ -1612,6 +1628,8 @@ pub const fn phantom::WebSocketRetryPolicy::connection_failures(core::num::nonze
 pub const fn phantom::WebSocketRetryPolicy::delay(self) -> core::time::Duration
 pub const fn phantom::WebSocketRetryPolicy::max_connection_failures(self) -> core::option::Option<core::num::nonzero::NonZeroUsize>
 pub const fn phantom::WebSocketRetryPolicy::none() -> Self
+pub const phantom::DEFAULT_REQUEST_BODY_LIMIT: usize
+pub const phantom::DEFAULT_RESPONSE_BODY_LIMIT: usize
 pub trait phantom::AsyncRequestHooks: core::marker::Send + core::marker::Sync
 pub fn phantom::AsyncRequestHooks::on_error<'a>(&'a self, &'a phantom::RequestErrorHookContext<'_>) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<(), phantom::RequestHookError>> + core::marker::Send + 'a)>>
 pub fn phantom::AsyncRequestHooks::on_request<'a>(&'a self, &'a phantom::RequestHookContext<'_>) -> core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<(), phantom::RequestHookError>> + core::marker::Send + 'a)>>
@@ -1628,14 +1646,22 @@ impl<T: phantom::RequestHooks + ?core::marker::Sized> phantom::RequestHooks for 
 pub fn alloc::sync::Arc<T>::on_error(&self, &phantom::RequestErrorHookContext<'_>)
 pub fn alloc::sync::Arc<T>::on_request(&self, &phantom::RequestHookContext<'_>)
 pub fn alloc::sync::Arc<T>::on_response(&self, &phantom::ResponseHookContext<'_>)
+pub trait phantom::ResponseExt: phantom::response::sealed::Sealed + core::marker::Sized
+pub fn phantom::ResponseExt::bytes(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<bytes::bytes::Bytes>, phantom::ResponseReadError>> + core::marker::Send
+pub fn phantom::ResponseExt::error_for_status(self) -> core::result::Result<Self, phantom::StatusError>
+pub fn phantom::ResponseExt::json<T: serde_core::de::DeserializeOwned>(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<T>, phantom::ResponseReadError>> + core::marker::Send
+pub fn phantom::ResponseExt::text(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<alloc::string::String>, phantom::ResponseReadError>> + core::marker::Send
+pub fn phantom::ResponseExt::text_with_charset(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<alloc::string::String>, phantom::ResponseReadError>> + core::marker::Send
+pub fn phantom::ResponseExt::xml<T: serde_core::de::DeserializeOwned>(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<T>, phantom::ResponseReadError>> + core::marker::Send
+impl phantom::ResponseExt for http::response::Response<phantom::ResponseBody>
+pub fn http::response::Response<phantom::ResponseBody>::bytes(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<bytes::bytes::Bytes>, phantom::ResponseReadError>> + core::marker::Send
+pub fn http::response::Response<phantom::ResponseBody>::error_for_status(self) -> core::result::Result<Self, phantom::StatusError>
+pub fn http::response::Response<phantom::ResponseBody>::json<T: serde_core::de::DeserializeOwned>(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<T>, phantom::ResponseReadError>> + core::marker::Send
+pub fn http::response::Response<phantom::ResponseBody>::text(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<alloc::string::String>, phantom::ResponseReadError>> + core::marker::Send
+pub fn http::response::Response<phantom::ResponseBody>::text_with_charset(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<alloc::string::String>, phantom::ResponseReadError>> + core::marker::Send
+pub fn http::response::Response<phantom::ResponseBody>::xml<T: serde_core::de::DeserializeOwned>(self) -> impl core::future::future::Future<Output = core::result::Result<http::response::Response<T>, phantom::ResponseReadError>> + core::marker::Send
 pub trait phantom::SessionStore: core::marker::Send + core::marker::Sync
 pub fn phantom::SessionStore::load<'a>(&'a self, &'a str) -> phantom::SessionStoreFuture<'a, core::option::Option<phantom::SessionSnapshot>>
 pub fn phantom::SessionStore::save<'a>(&'a self, &'a str, &'a phantom::SessionSnapshot) -> phantom::SessionStoreFuture<'a, ()>
-pub fn phantom::error_for_status(http::response::Response<phantom::ResponseBody>) -> core::result::Result<http::response::Response<phantom::ResponseBody>, phantom::StatusError>
 pub fn phantom::parse_link_headers<'a>(impl core::iter::traits::collect::IntoIterator<Item = &'a [u8]>, usize) -> core::result::Result<alloc::vec::Vec<phantom::Link>, phantom::LinkParseError>
-pub async fn phantom::response_bytes(http::response::Response<phantom::ResponseBody>, usize) -> core::result::Result<http::response::Response<bytes::bytes::Bytes>, phantom::ResponseReadError>
-pub async fn phantom::response_json<T: serde_core::de::DeserializeOwned>(http::response::Response<phantom::ResponseBody>, usize) -> core::result::Result<http::response::Response<T>, phantom::ResponseReadError>
-pub async fn phantom::response_text(http::response::Response<phantom::ResponseBody>, usize) -> core::result::Result<http::response::Response<alloc::string::String>, phantom::ResponseReadError>
-pub async fn phantom::response_text_with_charset(http::response::Response<phantom::ResponseBody>, usize, usize) -> core::result::Result<http::response::Response<alloc::string::String>, phantom::ResponseReadError>
-pub async fn phantom::response_xml<T: serde_core::de::DeserializeOwned>(http::response::Response<phantom::ResponseBody>, usize) -> core::result::Result<http::response::Response<T>, phantom::ResponseReadError>
 pub type phantom::SessionStoreFuture<'a, T> = core::pin::Pin<alloc::boxed::Box<(dyn core::future::future::Future<Output = core::result::Result<T, alloc::boxed::Box<(dyn core::error::Error + core::marker::Send + core::marker::Sync)>>> + core::marker::Send + 'a)>>

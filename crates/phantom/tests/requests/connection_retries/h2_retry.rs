@@ -63,10 +63,8 @@ impl Exchange {
         subscriber: &OutcomeSubscriber,
     ) -> TestResult {
         let request = client
-            .get_with_protocol(
-                HttpProtocol::Http2,
-                &format!("https://{address}/retried-h2"),
-            )?
+            .get(&format!("https://{address}/retried-h2"))?
+            .protocol(HttpProtocol::Http2)
             .retry_policy(RetryPolicy::connection_failures(
                 NonZeroUsize::MIN,
                 RETRY_DELAY,

@@ -40,7 +40,8 @@ fn unsupported_plaintext_proxy_route_fails_before_runtime_or_network_work() -> T
         )?))
         .build()?;
     let future = client
-        .get_with_protocol(HttpProtocol::Http2, "http://origin.test/")?
+        .get("http://origin.test/")?
+        .protocol(HttpProtocol::Http2)
         .send();
     let mut future = std::pin::pin!(future);
     let mut context = std::task::Context::from_waker(std::task::Waker::noop());
@@ -115,7 +116,8 @@ async fn explicit_h2c_reuses_one_connection_and_spends_the_shared_budget() -> Te
         let url = format!("http://{address}/prior-knowledge");
         for reused in [false, true] {
             let mut request = client
-                .get_with_protocol(HttpProtocol::Http2, &url)?
+                .get(&url)?
+                .protocol(HttpProtocol::Http2)
                 .attempt_budget(budget.clone());
             let trace = request.diagnostics(std::num::NonZeroUsize::MIN.saturating_add(63));
             let received = request.send().await?;
@@ -138,7 +140,8 @@ async fn explicit_h2c_reuses_one_connection_and_spends_the_shared_budget() -> Te
             );
         }
         let error = client
-            .get_with_protocol(HttpProtocol::Http2, &url)?
+            .get(&url)?
+            .protocol(HttpProtocol::Http2)
             .attempt_budget(budget)
             .send()
             .await
@@ -183,12 +186,14 @@ async fn cancelling_a_cleartext_body_preserves_the_reused_connection() -> TestRe
         let client = client()?;
         let url = format!("http://{address}/cancel");
         let first = client
-            .get_with_protocol(HttpProtocol::Http2, &url)?
+            .get(&url)?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         drop(first);
         let next = client
-            .get_with_protocol(HttpProtocol::Http2, &url)?
+            .get(&url)?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert!(next.into_body().collect_with_limit(0).await?.is_empty());
@@ -236,7 +241,8 @@ async fn negotiated_cleartext_remains_http1_and_incompatible_h2c_never_falls_bac
         assert_eq!(result.version(), http::Version::HTTP_11);
         assert!(result.into_body().collect_with_limit(0).await?.is_empty());
         let error = client
-            .get_with_protocol(HttpProtocol::Http2, &url)?
+            .get(&url)?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await
             .err()

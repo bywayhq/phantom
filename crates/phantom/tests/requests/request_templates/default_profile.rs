@@ -78,7 +78,7 @@ pub(super) async fn observe_with_owner(
         let request = if negotiated {
             client.get(&url)?
         } else {
-            client.get_with_protocol(protocol, &url)?
+            client.get(&url)?.protocol(protocol)
         };
         let response = configure(request)?.send().await?;
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
@@ -224,10 +224,8 @@ async fn inherited_required_slot_is_checked_before_connecting() -> TestResult<()
             Client::builder(ClientProfile::new(tls_settings()).with_request_template(default))
                 .build()?;
         let Err(error) = client
-            .get_with_protocol(
-                HttpProtocol::Http1,
-                &format!("https://{}/", listener.local_addr()?),
-            )?
+            .get(&format!("https://{}/", listener.local_addr()?))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await
         else {
@@ -287,7 +285,7 @@ async fn redirect_hops(opt_out: bool) -> TestResult<Vec<super::Fields>> {
                     NonZeroUsize::new(2).ok_or("zero limit")?,
                 ))
                 .build()?;
-        let request = client.get_with_protocol(HttpProtocol::Http1, &first_url)?;
+        let request = client.get(&first_url)?.protocol(HttpProtocol::Http1);
         let request = if opt_out {
             request.without_template()
         } else {

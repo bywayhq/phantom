@@ -191,7 +191,8 @@ async fn request(address: SocketAddr) -> TestResult {
         .build()?;
 
     client
-        .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/prime"))?
+        .get(&format!("http://{address}/prime"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?
         .into_body()
@@ -199,7 +200,8 @@ async fn request(address: SocketAddr) -> TestResult {
         .await?;
 
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/start"))?
+        .get(&format!("http://{address}/start"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);

@@ -3,7 +3,7 @@
 use encoding_rs::{Encoding, UTF_8};
 use http::{HeaderMap, Response, header, response::Parts};
 
-use super::{ResponseReadCause, ResponseReadError, ResponseReadErrorKind, response_bytes};
+use super::{ResponseReadCause, ResponseReadError, ResponseReadErrorKind, collect};
 use crate::ResponseBody;
 
 mod content_type;
@@ -11,47 +11,7 @@ mod decoder;
 
 pub use decoder::ResponseTextDecoder;
 
-/// Reads bounded text using the response's charset or UTF-8 by default.
-///
-/// Enable the `charset` feature. `maximum_bytes` limits collected input bytes
-/// after any enabled content decoding. `maximum_utf8_bytes` separately limits
-/// the returned string's UTF-8 bytes. Conversion uses a fixed scratch buffer
-/// and checks this limit before growing the output. Both limits accept zero.
-/// Status, headers, version and extensions are retained on success and failure.
-/// Headers remain the received metadata, including Content-Type and length.
-///
-/// Content-Type is validated before reading the body. A missing field or
-/// charset selects UTF-8. One declared charset is matched using Encoding
-/// Standard labels, including aliases such as ISO-8859-1 for Windows-1252.
-/// A UTF-8, UTF-16LE or UTF-16BE byte-order mark then overrides that valid
-/// selection and is removed. Invalid headers and unsupported labels fail even
-/// when a BOM is present. No HTML declarations or other content are inspected.
-/// Malformed byte sequences fail without replacement characters.
-///
-/// Uses [`response_bytes`] for input collection and body cleanup. Completed
-/// trailers remain in the response extensions; partial data is discarded.
-/// Dropping the future drops its owned body.
-/// This helper does not check the HTTP status or enable content decoding.
-///
-/// ```no_run
-/// # #[cfg(feature = "charset")]
-/// # async fn example(response: phantom::Response<phantom::ResponseBody>) -> Result<(), Box<dyn std::error::Error>> {
-/// let response = phantom::response_text_with_charset(response, 1 << 20, 3 << 20).await?;
-/// println!("{}", response.body());
-/// # Ok(())
-/// # }
-/// ```
-///
-/// # Errors
-///
-/// Returns [`ResponseReadErrorKind::InvalidContentType`] for a malformed field,
-/// multiple Content-Type fields, or repeated charset parameters, even when
-/// their values agree. Unknown and replacement-encoding labels return
-/// [`ResponseReadErrorKind::UnsupportedCharset`]. Invalid byte sequences return
-/// [`ResponseReadErrorKind::MalformedText`]. Output exceeding its byte cap or
-/// failing a bounded allocation returns [`ResponseReadErrorKind::TextLimit`].
-/// Input failures retain the original body error as [`ResponseReadErrorKind::Body`].
-pub async fn response_text_with_charset(
+pub(super) async fn read_text_with_charset(
     response: Response<ResponseBody>,
     maximum_bytes: usize,
     maximum_utf8_bytes: usize,
@@ -64,7 +24,7 @@ pub async fn response_text_with_charset(
             return Err(read_error(parts, error));
         }
     };
-    let (parts, bytes) = response_bytes(response, maximum_bytes).await?.into_parts();
+    let (parts, bytes) = collect(response, maximum_bytes).await?.into_parts();
     match decoder.decode_chunk(&bytes, maximum_utf8_bytes, true) {
         Ok(text) => Ok(Response::from_parts(parts, text)),
         Err(error) => Err(read_error(parts, error)),

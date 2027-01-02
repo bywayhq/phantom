@@ -74,10 +74,8 @@ async fn original_deadline_retains_the_completed_stale_serving_failure() -> Test
 
         let caller = bounded_until(deadline, async {
             let request = client
-                .get_with_protocol(
-                    HttpProtocol::Http1,
-                    &format!("http://{held_address}/held-deadline"),
-                )?
+                .get(&format!("http://{held_address}/held-deadline"))?
+                .protocol(HttpProtocol::Http1)
                 .send();
             tokio::pin!(request);
 

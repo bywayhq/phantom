@@ -52,7 +52,8 @@ async fn multipart_reader_reaches_http1_and_http2_with_matching_type_and_no_leng
             let observed = collect_upload(
                 async {
                     let response = client
-                        .request_with_protocol(protocol, Method::POST, &url)?
+                        .request(Method::POST, &url)?
+                        .protocol(protocol)
                         .template(&template)
                         .multipart_body(body)
                         .send()
@@ -97,8 +98,10 @@ async fn multipart_requires_content_type_placement_before_connecting() -> TestRe
         let client = Client::builder(ClientProfile::new(tls_settings())).build()?;
         let body = StreamingMultipartBody::new("boundary", [], 1024)?;
         let error = client
-            .request_with_protocol(HttpProtocol::Http1, Method::POST, &url)?
+            .request(Method::POST, &url)?
+            .protocol(HttpProtocol::Http1)
             .multipart_body(body)
+            .require_declared_content_type()
             .send()
             .await
             .err()
@@ -140,7 +143,7 @@ async fn multipart_does_not_replay_a_consumed_reader_on_307() -> TestResult<()> 
         });
         let operation = async {
             let error = client
-                .request_with_protocol(HttpProtocol::Http1, Method::POST, &url)?
+                .request(Method::POST, &url)?.protocol(HttpProtocol::Http1)
                 .header(RequestHeader::new("content-type", body.content_type()))
                 .multipart_body(body)
                 .send()

@@ -78,6 +78,7 @@ async fn stacked_header_work_yields_then_observes_the_total_deadline()
     decoder.push(Bytes::from(encoded));
     decoder.end_input();
     let mut body = ResponseBody {
+        read_limit: crate::DEFAULT_RESPONSE_BODY_LIMIT,
         transfer: None,
         activity: None,
         diagnostics: phantom_net::request_diagnostics::PhaseObservation::begin(
@@ -273,6 +274,7 @@ fn gzip_body_at_work_quota(
     }
 
     let mut body = ResponseBody {
+        read_limit: crate::DEFAULT_RESPONSE_BODY_LIMIT,
         transfer: None,
         activity: None,
         diagnostics: phantom_net::request_diagnostics::PhaseObservation::begin(

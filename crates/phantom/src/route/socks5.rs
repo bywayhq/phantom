@@ -4,6 +4,7 @@ use phantom_net::proxy::Socks5Auth;
 
 use super::ProxyConfigSource;
 use crate::authority::{AuthorityError, Endpoint, ParseUriError, parse_absolute_uri};
+use crate::route::split_userinfo;
 
 /// Ownership of SOCKS5 target DNS resolution.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -97,12 +98,16 @@ impl Socks5Proxy {
     /// - [`Socks5ProxyConfigErrorKind::UnsupportedScheme`] for a scheme other
     ///   than `socks5` or `socks5h`;
     /// - [`Socks5ProxyConfigErrorKind::InvalidAuthority`] when the authority
-    ///   is missing, contains user information, or has an invalid host or
-    ///   port;
+    ///   is missing or has an invalid host or port;
+    /// - [`Socks5ProxyConfigErrorKind::InvalidCredentials`] when the user
+    ///   information cannot be decoded or breaks
+    ///   [`Self::with_username_password`]'s rules;
     /// - [`Socks5ProxyConfigErrorKind::UnexpectedPath`] for a path other than
     ///   `/`, a query, or a fragment.
     pub fn new(uri: &str) -> Result<Self, Socks5ProxyConfigError> {
-        let uri = parse_absolute_uri(uri).map_err(|error| match error {
+        let (clean, credentials) =
+            split_userinfo(uri).ok_or_else(Socks5ProxyConfigError::invalid_credentials)?;
+        let uri = parse_absolute_uri(&clean).map_err(|error| match error {
             ParseUriError::Syntax(error) => Socks5ProxyConfigError::invalid_uri(error),
             ParseUriError::Authority(error) => Socks5ProxyConfigError::authority(error),
             ParseUriError::Fragment => Socks5ProxyConfigError::unexpected_path(),
@@ -123,11 +128,15 @@ impl Socks5Proxy {
             return Err(Socks5ProxyConfigError::unexpected_path());
         }
         let endpoint = Endpoint::new(authority, 1080).map_err(Socks5ProxyConfigError::authority)?;
-        Ok(Self {
+        let proxy = Self {
             endpoint,
             dns_mode,
             credentials: None,
-        })
+        };
+        match credentials {
+            Some((username, password)) => proxy.with_username_password(username, password),
+            None => Ok(proxy),
+        }
     }
 
     /// Configures RFC 1929 username/password authentication.
@@ -336,7 +345,7 @@ mod tests {
     }
 
     #[test]
-    fn rejects_credentials_paths_queries_and_other_schemes() -> Result<(), &'static str> {
+    fn rejects_paths_queries_and_other_schemes() -> Result<(), &'static str> {
         for (uri, kind) in [
             (
                 "http://proxy.example",
@@ -349,10 +358,6 @@ mod tests {
             (
                 "socks5h://proxy.example/?x=1",
                 Socks5ProxyConfigErrorKind::UnexpectedPath,
-            ),
-            (
-                "socks5h://user:secret@proxy.example",
-                Socks5ProxyConfigErrorKind::InvalidAuthority,
             ),
             (
                 "socks5h://\u{200d}.example",

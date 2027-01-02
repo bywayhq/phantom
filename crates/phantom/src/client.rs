@@ -96,7 +96,7 @@ impl HttpProtocol {
 /// use phantom::Client;
 ///
 /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-/// let profile = profile_for("chrome-156-windows", RequestTemplateKind::Navigation)?;
+/// let profile = profile_for("chrome-159-windows", RequestTemplateKind::Navigation)?;
 /// let client = Client::builder(profile).build()?;
 ///
 /// let response = client
@@ -229,71 +229,45 @@ impl Client {
         self.inner.transport.key_log.as_deref()
     }
 
-    /// Starts one empty-body GET using exactly `protocol`.
+    /// Draws a fresh `multipart/form-data` boundary in the format of this
+    /// client's browser.
     ///
-    /// The request never falls back to another protocol, except an exact
-    /// HTTP/3 request under
-    /// [`RetryPolicy::with_http2_fallback`](crate::RetryPolicy::with_http2_fallback).
+    /// [`RequestBuilder::multipart`] draws one itself. Use this to build a
+    /// [`StreamingMultipartBody`](crate::StreamingMultipartBody) or a
+    /// [`PreparedRequestBody`](crate::PreparedRequestBody) with your own
+    /// limit.
+    ///
+    /// Chrome, Edge, Brave, Opera and Safari recipes give
+    /// `----WebKitFormBoundary` and 16 characters, Firefox recipes
+    /// `----geckoformboundary` and hexadecimal digits, and the OkHttp recipe
+    /// a random UUID.
+    ///
+    /// ```
+    /// use phantom::Client;
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = Client::browser("chrome-159-windows")?.build()?;
+    /// assert!(client.multipart_boundary()?.starts_with("----WebKitFormBoundary"));
+    /// # Ok(())
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// Returns a [`crate::RequestError`] before any I/O, with kind:
-    ///
-    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
-    ///   when the profile does not configure `protocol`;
-    /// - [`InvalidUri`](crate::RequestErrorKind::InvalidUri) when `uri` does
-    ///   not parse;
-    /// - [`UnsupportedScheme`](crate::RequestErrorKind::UnsupportedScheme)
-    ///   when the scheme is neither `http` nor `https`;
-    /// - [`InvalidAuthority`](crate::RequestErrorKind::InvalidAuthority) when
-    ///   the authority is missing or invalid; or
-    /// - [`InvalidTarget`](crate::RequestErrorKind::InvalidTarget) when `uri`
-    ///   has a fragment or its path and query are not a valid request target.
-    ///
-    /// [`RequestBuilder::send`] checks the scheme against the protocol and
-    /// route, also before I/O. Direct, SOCKS5 and HTTP/1 proxy routes send
-    /// `http://` requests with [`HttpProtocol::Http1`]. An HTTP/2 proxy can
-    /// forward them with [`HttpProtocol::Http2`].
-    pub fn get_with_protocol(
-        &self,
-        protocol: HttpProtocol,
-        uri: &str,
-    ) -> Result<RequestBuilder, crate::RequestError> {
-        self.request_with_protocol(protocol, Method::GET, uri)
-    }
+    /// Returns
+    /// [`UnknownBoundaryFormat`](crate::PreparedBodyErrorKind::UnknownBoundaryFormat)
+    /// when the profile does not come from a catalog recipe, as a custom or
+    /// imported profile, and [`Random`](crate::PreparedBodyErrorKind::Random)
+    /// when no random bytes are available.
+    pub fn multipart_boundary(&self) -> Result<String, crate::PreparedBodyError> {
+        use crate::{PreparedBodyError, PreparedBodyErrorKind};
 
-    /// Starts one request using exactly `protocol`.
-    ///
-    /// The request never falls back to another protocol, except an exact
-    /// HTTP/3 request under
-    /// [`RetryPolicy::with_http2_fallback`](crate::RetryPolicy::with_http2_fallback).
-    ///
-    /// # Errors
-    ///
-    /// Returns a [`crate::RequestError`] before any I/O, with kind:
-    ///
-    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
-    ///   when the profile does not configure `protocol`;
-    /// - [`InvalidUri`](crate::RequestErrorKind::InvalidUri) when `uri` does
-    ///   not parse;
-    /// - [`UnsupportedScheme`](crate::RequestErrorKind::UnsupportedScheme)
-    ///   when the scheme is neither `http` nor `https`;
-    /// - [`InvalidAuthority`](crate::RequestErrorKind::InvalidAuthority) when
-    ///   the authority is missing or invalid; or
-    /// - [`InvalidTarget`](crate::RequestErrorKind::InvalidTarget) when `uri`
-    ///   has a fragment or its path and query are not a valid request target.
-    ///
-    /// [`RequestBuilder::send`] checks the scheme against the protocol and
-    /// route, also before I/O. Direct, SOCKS5 and HTTP/1 proxy routes send
-    /// `http://` requests with [`HttpProtocol::Http1`]. An HTTP/2 proxy can
-    /// forward them with [`HttpProtocol::Http2`].
-    pub fn request_with_protocol(
-        &self,
-        protocol: HttpProtocol,
-        method: Method,
-        uri: &str,
-    ) -> Result<RequestBuilder, crate::RequestError> {
-        RequestBuilder::new_client(self.clone(), protocol, method, uri)
+        self.inner
+            .defaults
+            .boundary_format
+            .ok_or_else(|| PreparedBodyError::new(PreparedBodyErrorKind::UnknownBoundaryFormat))?
+            .generate(btls::rand::rand_bytes)
+            .map_err(|_| PreparedBodyError::new(PreparedBodyErrorKind::Random))
     }
 
     /// Imports one complete HTTP/1.1 request into the ordinary request builder.
@@ -371,13 +345,12 @@ impl Client {
     /// [`crate::ResponseInfo::protocol`] reports the protocol used. Plaintext
     /// requests learn no Alt-Svc alternative.
     ///
+    /// [`RequestBuilder::protocol`] selects exactly one protocol instead.
+    ///
     /// # Errors
     ///
     /// Returns a [`crate::RequestError`] before any I/O, with kind:
     ///
-    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
-    ///   when the profile lacks HTTP/2 settings or does not offer `http/1.1`
-    ///   in its TLS ALPN list;
     /// - [`InvalidUri`](crate::RequestErrorKind::InvalidUri) when `uri` does
     ///   not parse;
     /// - [`UnsupportedScheme`](crate::RequestErrorKind::UnsupportedScheme)
@@ -387,7 +360,10 @@ impl Client {
     /// - [`InvalidTarget`](crate::RequestErrorKind::InvalidTarget) when `uri`
     ///   has a fragment or its path and query are not a valid request target.
     ///
-    /// [`RequestBuilder::send`] rejects an unsupported route, also before I/O.
+    /// [`RequestBuilder::send`] rejects, also before I/O, an unsupported route,
+    /// and a profile that cannot serve the protocol selection: without
+    /// [`RequestBuilder::protocol`], one that lacks HTTP/2 settings or does not
+    /// offer `http/1.1` in its TLS ALPN list.
     pub fn get(&self, uri: &str) -> Result<RequestBuilder, crate::RequestError> {
         self.request(Method::GET, uri)
     }
@@ -398,7 +374,8 @@ impl Client {
     /// Does nothing if the pool already holds a usable connection. The
     /// connection uses the client's configured route and negotiates HTTP/2 or
     /// HTTP/1.1. It serves requests that select their protocol by
-    /// negotiation; [`Self::get_with_protocol`] and HTTP/3 use other pools.
+    /// negotiation; requests with an exact
+    /// [`RequestBuilder::protocol`] use other pools.
     /// The first request has to come before the server or the pool closes the
     /// connection for being idle.
     ///
@@ -442,13 +419,12 @@ impl Client {
     /// request must be valid for both HTTP versions so validation can finish
     /// before network I/O.
     ///
+    /// [`RequestBuilder::protocol`] selects exactly one protocol instead.
+    ///
     /// # Errors
     ///
     /// Returns a [`crate::RequestError`] before any I/O, with kind:
     ///
-    /// - [`ProtocolUnavailable`](crate::RequestErrorKind::ProtocolUnavailable)
-    ///   when the profile lacks HTTP/2 settings or does not offer `http/1.1`
-    ///   in its TLS ALPN list;
     /// - [`InvalidUri`](crate::RequestErrorKind::InvalidUri) when `uri` does
     ///   not parse;
     /// - [`UnsupportedScheme`](crate::RequestErrorKind::UnsupportedScheme)
@@ -458,13 +434,16 @@ impl Client {
     /// - [`InvalidTarget`](crate::RequestErrorKind::InvalidTarget) when `uri`
     ///   has a fragment or its path and query are not a valid request target.
     ///
-    /// [`RequestBuilder::send`] rejects an unsupported route, also before I/O.
+    /// [`RequestBuilder::send`] rejects, also before I/O, an unsupported route,
+    /// and a profile that cannot serve the protocol selection: without
+    /// [`RequestBuilder::protocol`], one that lacks HTTP/2 settings or does not
+    /// offer `http/1.1` in its TLS ALPN list.
     pub fn request(
         &self,
         method: Method,
         uri: &str,
     ) -> Result<RequestBuilder, crate::RequestError> {
-        RequestBuilder::new_client_negotiated(self.clone(), method, uri)
+        RequestBuilder::new(self.clone(), method, uri)
     }
 
     /// Starts one ordered WebSocket opening handshake over HTTP/1.1.
@@ -574,11 +553,11 @@ impl Client {
 /// ```
 /// use std::{num::NonZeroUsize, time::Duration};
 ///
-/// use phantom::profile::{browser::chrome, ClientProfile};
+/// use phantom::profile::ClientProfile;
 /// use phantom::{Client, RequestTimeouts};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-/// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+/// let profile = ClientProfile::browser("chrome-159-windows")?;
 /// let client = Client::builder(profile)
 ///     .request_timeouts(RequestTimeouts::new().total(Duration::from_secs(30)))
 ///     .max_retained_http2_connections(NonZeroUsize::new(8).expect("eight is nonzero"))
@@ -738,9 +717,9 @@ impl ClientBuilder {
     ///
     /// ```no_run
     /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
-    /// use phantom::{Client, RequestHeader, profile::browser::chrome};
+    /// use phantom::{Client, RequestHeader};
     ///
-    /// let client = Client::builder(chrome::v154_windows())
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .async_header_hook(|headers| Box::pin(async move {
     ///         tokio::task::yield_now().await;
     ///         headers.append(RequestHeader::new("X-Job", "example"))
@@ -821,12 +800,13 @@ impl ClientBuilder {
     /// [`Self::build`] rejects pins with disabled server authentication.
     ///
     /// ```
-    /// use phantom::{Client, ServerSpkiPins, profile::browser::chrome};
+    /// use phantom::{Client, ServerSpkiPins};
     ///
-    /// # fn build(pins: ServerSpkiPins) -> Result<Client, phantom::BuildError> {
-    /// Client::builder(chrome::v154_windows())
+    /// # fn build(pins: ServerSpkiPins) -> Result<Client, Box<dyn std::error::Error>> {
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .server_spki_pins(pins)
-    ///     .build()
+    ///     .build()?;
+    /// # Ok(client)
     /// # }
     /// ```
     pub fn server_spki_pins(mut self, pins: ServerSpkiPins) -> Self {
@@ -1059,11 +1039,11 @@ impl ClientBuilder {
     /// ```
     /// use std::net::{IpAddr, Ipv4Addr};
     ///
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::Client;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// // Send example.com traffic to a staging server, keeping SNI and Host.
     /// let client = Client::builder(profile)
     ///     .resolve("example.com", [IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10))])
@@ -1094,9 +1074,9 @@ impl ClientBuilder {
     /// Keep the callback short, nonblocking and stable for the client's lifetime.
     ///
     /// ```
-    /// use phantom::{Client, DestinationPolicy, profile::browser::chrome};
+    /// use phantom::{Client, DestinationPolicy};
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let client = Client::builder(chrome::v154_windows())
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .destination_policy(DestinationPolicy::from_fn(|address| address.ip().is_loopback()))
     ///     .build()?;
     /// # drop(client);
@@ -1149,7 +1129,7 @@ impl ClientBuilder {
     /// use std::io;
     /// use std::net::{IpAddr, Ipv4Addr};
     ///
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::{AddressResolver, Client};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1160,7 +1140,7 @@ impl ClientBuilder {
     ///         _ => Err(io::Error::new(io::ErrorKind::NotFound, "unknown host")),
     ///     }
     /// });
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// let client = Client::builder(profile).dns_resolver(resolver).build()?;
     /// # drop(client);
     /// # Ok(())
@@ -1202,11 +1182,11 @@ impl ClientBuilder {
     /// ```
     /// use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
     ///
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::Client;
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// let client = Client::builder(profile)
     ///     .local_address(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10)))
     ///     .local_address(IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 10)))
@@ -1283,10 +1263,15 @@ impl ClientBuilder {
     /// with the kind of the request's protocol, such as
     /// [`Http1`](crate::RequestErrorKind::Http1).
     ///
+    /// A redirect to another `https://` origin would present this identity to
+    /// an origin the server chose, so it is returned instead of followed. Map
+    /// that origin with
+    /// [`client_certificate_for`](Self::client_certificate_for) to follow it.
+    ///
     /// # Examples
     ///
     /// ```no_run
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::{Client, ClientCertificate};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1294,7 +1279,7 @@ impl ClientBuilder {
     ///     &std::fs::read("client-chain.pem")?,
     ///     &std::fs::read("client-key.pem")?,
     /// )?;
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// let client = Client::builder(profile)
     ///     .client_certificate(certificate)
     ///     .build()?;
@@ -1341,7 +1326,7 @@ impl ClientBuilder {
     /// # Examples
     ///
     /// ```no_run
-    /// use phantom::profile::{browser::chrome, ClientProfile};
+    /// use phantom::profile::ClientProfile;
     /// use phantom::{Client, ClientCertificate};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -1353,7 +1338,7 @@ impl ClientBuilder {
     ///     &std::fs::read("api-chain.pem")?,
     ///     &std::fs::read("api-key.pem")?,
     /// )?;
-    /// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+    /// let profile = ClientProfile::browser("chrome-159-windows")?;
     /// let client = Client::builder(profile)
     ///     .client_certificate(default)
     ///     .client_certificate_for("https://api.example:8443", api)
@@ -1448,15 +1433,42 @@ impl ClientBuilder {
         }
     }
 
-    /// Sets the finite policy for following redirect responses.
+    /// Sets how response content codings are decoded.
     ///
-    /// The default is [`RedirectPolicy::none`](crate::RedirectPolicy::none),
-    /// which returns a 3xx response without following it. Redirects are
-    /// followed to `http://` and `https://` targets. A target with another
-    /// scheme fails with
-    /// [`RequestErrorKind::Redirect`](crate::RequestErrorKind::Redirect), and a
-    /// hop the request's protocol selection or route cannot carry fails with
-    /// that combination's typed error before the hop is sent.
+    /// The default is [`ContentDecoding::automatic`](crate::ContentDecoding::automatic):
+    /// bodies coded as the request's `Accept-Encoding` advertises are
+    /// decoded.
+    /// [`ContentDecoding::none`](crate::ContentDecoding::none) returns wire
+    /// bodies. The request bytes are the same either way. One request can
+    /// replace the policy with [`RequestBuilder::content_decoding`].
+    pub fn content_decoding(mut self, policy: crate::ContentDecoding) -> Self {
+        self.options.content_decoding = policy;
+        self
+    }
+
+    /// Bounds how many body bytes a [`ResponseExt`](crate::ResponseExt)
+    /// reading method collects.
+    ///
+    /// The default is
+    /// [`DEFAULT_RESPONSE_BODY_LIMIT`](crate::DEFAULT_RESPONSE_BODY_LIMIT),
+    /// 16 MiB. The limit counts decoded bytes when content decoding is
+    /// enabled, and is inclusive. One request can replace it with
+    /// [`RequestBuilder::response_body_limit`]. It does not affect streaming
+    /// reads or [`ResponseBody::collect_with_limit`](crate::ResponseBody::collect_with_limit).
+    pub fn response_body_limit(mut self, maximum_bytes: usize) -> Self {
+        self.options.response_body_limit = maximum_bytes;
+        self
+    }
+
+    /// Replaces how redirects are followed.
+    ///
+    /// By default the client follows up to ten redirects
+    /// ([`RedirectPolicy::default`](crate::RedirectPolicy::default)), and
+    /// removes `Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`
+    /// from cross-origin hops. Use
+    /// [`RedirectPolicy::none`](crate::RedirectPolicy::none) to return
+    /// redirect responses. See [`RedirectPolicy`](crate::RedirectPolicy) for
+    /// what each hop keeps.
     pub fn redirect_policy(mut self, policy: crate::RedirectPolicy) -> Self {
         self.options.redirect_policy = policy;
         self
@@ -1500,10 +1512,10 @@ impl ClientBuilder {
     /// HTTP/2, HTTP/3, CONNECT and SOCKS negotiation are unaffected.
     ///
     /// ```
-    /// use phantom::{Client, Http1WriteStrategy, profile::browser::chrome};
+    /// use phantom::{Client, Http1WriteStrategy};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
-    /// let client = Client::builder(chrome::v154_windows())
+    /// let client = Client::browser("chrome-159-windows")?
     ///     .http1_write_strategy(Http1WriteStrategy::Queued)
     ///     .build()?;
     /// # drop(client);
@@ -2404,6 +2416,7 @@ impl ClientBuilder {
                 #[cfg(feature = "websocket")]
                 websocket_http1,
                 certificate_origins: Box::default(),
+                default_certificate: self.client_certificate.is_some(),
                 #[cfg(feature = "diagnostics")]
                 key_log,
             },
@@ -2414,6 +2427,15 @@ impl ClientBuilder {
                 client_hints,
                 request_template,
                 request_contexts: RequestContexts::from_profile(&self.profile).map(Arc::new),
+                boundary_format: self
+                    .profile
+                    .request_context_profile()
+                    .and_then(|id| phantom_profile::catalog::profile(id.as_str()).ok())
+                    .and_then(|definition| {
+                        crate::multipart_boundary::BoundaryFormat::of(
+                            definition.metadata().browser(),
+                        )
+                    }),
                 cookie_placement: self.profile.cookie_placement().clone(),
                 route: self.route,
                 environment_proxies: self.environment_proxies,
@@ -2487,13 +2509,13 @@ impl ClientBuilder {
     /// In-memory TLS resumption remains available.
     ///
     /// ```no_run
-    /// use phantom::{Client, ConnectedStream, TcpConnector, profile::browser::chrome};
+    /// use phantom::{Client, ConnectedStream, TcpConnector};
     /// let connector = TcpConnector::from_fn(|target| async move {
     ///     tokio::net::TcpStream::connect((target.host.as_str(), target.port))
     ///         .await.map(ConnectedStream::new)
     /// });
-    /// let client = Client::builder(chrome::v154_windows()).tcp_connector(connector).build()?;
-    /// # Ok::<(), phantom::BuildError>(())
+    /// let client = Client::browser("chrome-159-windows")?.tcp_connector(connector).build()?;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn tcp_connector(mut self, connector: crate::TcpConnector) -> Self {
         self.tcp_connector = Some(connector);

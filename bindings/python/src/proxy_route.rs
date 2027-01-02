@@ -37,6 +37,9 @@ impl NativeRoute {
         speculative_tls: bool,
     ) -> PyResult<Self> {
         let url = bounded_text(url, MAX_PROXY_URL_BYTES, "invalid_http_proxy")?;
+        if crate::configuration::url_has_userinfo(url) {
+            return Err(error::input("invalid_http_proxy"));
+        }
         let mut proxy = HttpProxy::new(url).map_err(|_| error::input("invalid_http_proxy"))?;
         match transport {
             "h1" => {}
@@ -101,6 +104,9 @@ impl NativeRoute {
         password: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
         let url = socks_text(url, MAX_PROXY_URL_BYTES, "invalid_socks5_proxy")?;
+        if crate::configuration::url_has_userinfo(url) {
+            return Err(error::input("invalid_socks5_proxy"));
+        }
         let mut proxy = Socks5Proxy::new(url).map_err(|_| error::input("invalid_socks5_proxy"))?;
         match (username, password) {
             (None, None) => {}

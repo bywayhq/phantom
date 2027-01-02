@@ -20,6 +20,9 @@ pub fn phantom_profile::browser::brave::v154_windows_fetch_no_store_template() -
 pub fn phantom_profile::browser::brave::v154_windows_navigation_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::brave::v157_windows() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::brave::v158_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::brave::v159_linux() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::brave::v159_macos() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::brave::v159_windows() -> phantom_profile::ClientProfile
 pub mod phantom_profile::browser::chrome
 pub fn phantom_profile::browser::chrome::v154_android() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::chrome::v154_android_client_hints() -> phantom_profile::ClientHintSettings
@@ -71,7 +74,9 @@ pub fn phantom_profile::browser::chrome::v158_macos() -> phantom_profile::Client
 pub fn phantom_profile::browser::chrome::v158_macos_b0x8127x88() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::chrome::v158_macos_b0x8127x89() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::chrome::v158_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v159_linux() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::chrome::v159_macos() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::chrome::v159_windows() -> phantom_profile::ClientProfile
 pub mod phantom_profile::browser::edge
 pub fn phantom_profile::browser::edge::v153_android() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::edge::v153_android_client_hints() -> phantom_profile::ClientHintSettings
@@ -103,6 +108,9 @@ pub fn phantom_profile::browser::edge::v154_windows_client_hints() -> phantom_pr
 pub fn phantom_profile::browser::edge::v154_windows_fetch_no_store_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::edge::v154_windows_navigation_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::edge::v157_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::edge::v159_linux() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::edge::v159_macos() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::edge::v159_windows() -> phantom_profile::ClientProfile
 pub mod phantom_profile::browser::firefox
 pub fn phantom_profile::browser::firefox::v156_android() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::firefox::v156_android_tcp() -> phantom_profile::TcpSettings
@@ -113,10 +121,6 @@ pub fn phantom_profile::browser::firefox::v157_http1() -> phantom_profile::Http1
 pub fn phantom_profile::browser::firefox::v157_http2() -> phantom_profile::Http2Settings
 pub fn phantom_profile::browser::firefox::v157_http3() -> phantom_profile::Http3Settings
 pub fn phantom_profile::browser::firefox::v157_http3_request() -> phantom_profile::Http3RequestSettings
-pub fn phantom_profile::browser::firefox::v162_http3_request() -> phantom_profile::Http3RequestSettings
-pub fn phantom_profile::browser::firefox::v162_linux() -> phantom_profile::ClientProfile
-pub fn phantom_profile::browser::firefox::v162_macos() -> phantom_profile::ClientProfile
-pub fn phantom_profile::browser::firefox::v162_windows() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::firefox::v157_linux_tcp() -> phantom_profile::TcpSettings
 pub fn phantom_profile::browser::firefox::v157_macos_fetch_no_store_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::firefox::v157_macos_fetch_template() -> phantom_profile::RequestTemplate
@@ -134,6 +138,18 @@ pub fn phantom_profile::browser::firefox::v157_windows_fetch_template() -> phant
 pub fn phantom_profile::browser::firefox::v157_windows_fetch_upload_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::firefox::v157_windows_navigation_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::firefox::v157_windows_r2() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::firefox::v162_android() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::firefox::v162_android_tcp() -> phantom_profile::TcpSettings
+pub fn phantom_profile::browser::firefox::v162_android_tcp_tls() -> phantom_profile::TlsSettings
+pub fn phantom_profile::browser::firefox::v162_http3_request() -> phantom_profile::Http3RequestSettings
+pub fn phantom_profile::browser::firefox::v162_linux() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::firefox::v162_macos() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::firefox::v162_windows() -> phantom_profile::ClientProfile
+pub mod phantom_profile::browser::okhttp
+pub fn phantom_profile::browser::okhttp::v5_android() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::okhttp::v5_android_fetch_template() -> phantom_profile::RequestTemplate
+pub fn phantom_profile::browser::okhttp::v5_android_http2() -> phantom_profile::Http2Settings
+pub fn phantom_profile::browser::okhttp::v5_android_tcp_tls() -> phantom_profile::TlsSettings
 pub mod phantom_profile::browser::opera
 pub fn phantom_profile::browser::opera::v102_android() -> phantom_profile::ClientProfile
 pub fn phantom_profile::browser::opera::v102_android_client_hints() -> phantom_profile::ClientHintSettings
@@ -147,12 +163,16 @@ pub fn phantom_profile::browser::opera::v136_windows_client_hints() -> phantom_p
 pub fn phantom_profile::browser::opera::v136_windows_fetch_no_store_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::opera::v136_windows_navigation_template() -> phantom_profile::RequestTemplate
 pub fn phantom_profile::browser::opera::v139_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::opera::v142_macos() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::opera::v142_windows() -> phantom_profile::ClientProfile
+pub fn phantom_profile::browser::opera::v143_linux() -> phantom_profile::ClientProfile
 pub mod phantom_profile::catalog
 #[non_exhaustive] pub enum phantom_profile::catalog::Browser
 pub phantom_profile::catalog::Browser::Brave
 pub phantom_profile::catalog::Browser::Chrome
 pub phantom_profile::catalog::Browser::Edge
 pub phantom_profile::catalog::Browser::Firefox
+pub phantom_profile::catalog::Browser::OkHttp
 pub phantom_profile::catalog::Browser::Opera
 pub phantom_profile::catalog::Browser::Safari
 #[non_exhaustive] pub enum phantom_profile::catalog::CaptureEnvironment
@@ -263,6 +283,7 @@ pub const fn phantom_profile::catalog::ProfileMetadata::platform(&self) -> phant
 pub const fn phantom_profile::catalog::ProfileMetadata::platform_release(&self) -> core::option::Option<&'static str>
 pub const fn phantom_profile::catalog::ProfileMetadata::revision(&self) -> u32
 pub const fn phantom_profile::catalog::ProfileMetadata::version(&self) -> &'static str
+pub fn phantom_profile::catalog::latest(phantom_profile::catalog::Browser, phantom_profile::catalog::ProfilePlatform) -> core::result::Result<&'static phantom_profile::catalog::ProfileDefinition, phantom_profile::catalog::CatalogError>
 pub fn phantom_profile::catalog::profile(&str) -> core::result::Result<&'static phantom_profile::catalog::ProfileDefinition, phantom_profile::catalog::CatalogError>
 pub fn phantom_profile::catalog::profile_for(&str, phantom_profile::catalog::RequestTemplateKind) -> core::result::Result<phantom_profile::ClientProfile, phantom_profile::catalog::CatalogError>
 pub fn phantom_profile::catalog::profiles() -> &'static [phantom_profile::catalog::ProfileDefinition]
@@ -509,6 +530,7 @@ pub phantom_profile::Http3CookieCrumbs::Whole
 pub phantom_profile::Http3MisdirectedRequest::RetryFirst
 pub phantom_profile::Http3MisdirectedRequest::ReturnResponse
 #[non_exhaustive] pub enum phantom_profile::Http3PriorityUpdate
+pub phantom_profile::Http3PriorityUpdate::BeforeHeadersFromPriorityField
 pub phantom_profile::Http3PriorityUpdate::InitialFromPriorityField
 pub phantom_profile::Http3PriorityUpdate::Omit
 #[non_exhaustive] pub enum phantom_profile::Http3PseudoHeader
@@ -530,6 +552,10 @@ pub phantom_profile::Http3QpackEncoding::Stateless
 #[non_exhaustive] pub enum phantom_profile::Http3QpackStreamOrder
 pub phantom_profile::Http3QpackStreamOrder::DecoderFirst
 pub phantom_profile::Http3QpackStreamOrder::EncoderFirst
+#[non_exhaustive] pub enum phantom_profile::Http3ReservedFrame
+pub phantom_profile::Http3ReservedFrame::Neqo
+pub phantom_profile::Http3ReservedFrame::Omit
+pub phantom_profile::Http3ReservedFrame::Quiche
 #[non_exhaustive] pub enum phantom_profile::Http3Setting
 pub phantom_profile::Http3Setting::EnableConnectProtocol(bool)
 pub phantom_profile::Http3Setting::EnableWebTransportDraft02(bool)
@@ -934,7 +960,7 @@ pub phantom_profile::Http3Settings::qpack_decoder_stream: phantom_profile::Http3
 pub phantom_profile::Http3Settings::qpack_encoder_stream: phantom_profile::Http3QpackEncoderStream
 pub phantom_profile::Http3Settings::qpack_encoding: phantom_profile::Http3QpackEncoding
 pub phantom_profile::Http3Settings::qpack_stream_order: phantom_profile::Http3QpackStreamOrder
-pub phantom_profile::Http3Settings::reserved_frame_after_settings: bool
+pub phantom_profile::Http3Settings::reserved_frame_after_settings: phantom_profile::Http3ReservedFrame
 pub phantom_profile::Http3Settings::setting_order: phantom_profile::Http3SettingOrder
 impl phantom_profile::Http3Settings
 pub fn phantom_profile::Http3Settings::receives_datagrams(&self) -> bool
@@ -1052,6 +1078,7 @@ pub phantom_profile::QuicTransportSettings::initial_max_stream_data_uni: u64
 pub phantom_profile::QuicTransportSettings::initial_max_streams_bidi: u64
 pub phantom_profile::QuicTransportSettings::initial_max_streams_uni: u64
 pub phantom_profile::QuicTransportSettings::initial_path_mtu: core::option::Option<u16>
+pub phantom_profile::QuicTransportSettings::initial_udp_payload_size: core::option::Option<u16>
 pub phantom_profile::QuicTransportSettings::max_ack_delay_ms: u64
 pub phantom_profile::QuicTransportSettings::max_datagram_frame_size: core::option::Option<u64>
 pub phantom_profile::QuicTransportSettings::max_idle_timeout_ms: u64
@@ -1059,6 +1086,7 @@ pub phantom_profile::QuicTransportSettings::max_udp_payload_size: u64
 pub phantom_profile::QuicTransportSettings::min_ack_delay_us: core::option::Option<u64>
 pub phantom_profile::QuicTransportSettings::parameter_order: phantom_profile::QuicTransportParameterOrder
 pub phantom_profile::QuicTransportSettings::reset_stream_at: bool
+pub phantom_profile::QuicTransportSettings::scramble_initials: bool
 pub phantom_profile::QuicTransportSettings::wire_parameters: alloc::vec::Vec<phantom_profile::QuicTransportParameter>
 impl phantom_profile::QuicTransportSettings
 pub fn phantom_profile::QuicTransportSettings::validate(&self) -> core::result::Result<(), phantom_profile::InvalidQuicTransportSettings>

@@ -164,7 +164,8 @@ async fn caller_cookie_placement_also_applies_without_a_template() -> TestResult
         let response = timeout(
             TEST_TIMEOUT,
             client
-                .get_with_protocol(HttpProtocol::Http1, &url)?
+                .get(&url)?
+                .protocol(HttpProtocol::Http1)
                 .headers(caller_fields())
                 .send(),
         )

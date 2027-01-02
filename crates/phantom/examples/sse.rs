@@ -27,7 +27,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(_) => usage(),
     };
 
-    let client = Client::builder(chrome::v154_windows()).build()?;
+    // An EventSource is not a page load, so this takes Chrome's connection
+    // settings without its navigation headers. Add the headers your server
+    // expects, such as `User-Agent`, to the event source.
+    let client = Client::builder(chrome::v159_windows()).build()?;
 
     let response = client
         .event_source(protocol, &url)?

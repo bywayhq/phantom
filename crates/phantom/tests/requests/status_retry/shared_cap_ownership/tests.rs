@@ -379,7 +379,8 @@ async fn invalid_uri() -> TestResult {
     let client = plain_builder().build()?;
 
     let _response = client
-        .get_with_protocol(HttpProtocol::Http1, "http://127.0.0.1/invalid uri")?
+        .get("http://127.0.0.1/invalid uri")?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     Ok(())
@@ -408,7 +409,8 @@ async fn prime_request(address: std::net::SocketAddr) -> TestResult {
     let client = plain_builder().build()?;
 
     let response = client
-        .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/prime"))?
+        .get(&format!("http://{address}/prime"))?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await?;
     assert_eq!(response.status(), StatusCode::OK);

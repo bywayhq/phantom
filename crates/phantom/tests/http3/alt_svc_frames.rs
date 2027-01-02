@@ -130,7 +130,8 @@ async fn exact_http2_requests_do_not_learn_altsvc_frames() -> TestResult<()> {
             let client = client(&identity, true)?;
 
             let response = client
-                .get_with_protocol(HttpProtocol::Http2, &fixture.origin_url("/exact"))?
+                .get(&fixture.origin_url("/exact"))?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             assert_eq!(protocol(&response)?, HttpProtocol::Http2);

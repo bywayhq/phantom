@@ -36,11 +36,8 @@ pub(super) fn start(
     control: Option<ownership::RequestControl>,
 ) -> TestResult<Exchange> {
     let request = client
-        .request_with_protocol(
-            HttpProtocol::Http1,
-            Method::POST,
-            &format!("http://{address}/retried"),
-        )?
+        .request(Method::POST, &format!("http://{address}/retried"))?
+        .protocol(HttpProtocol::Http1)
         .header(RequestHeader::new("X-First", "one"))
         .header(RequestHeader::new("X-Repeat", "alpha"))
         .header(RequestHeader::new("X-Repeat", "beta"))

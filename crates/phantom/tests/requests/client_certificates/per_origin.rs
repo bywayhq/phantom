@@ -250,7 +250,7 @@ async fn mapping_applies_over_http2_and_negotiated_requests() -> TestResult<()> 
             let builder = if negotiated {
                 client.get(&uri)?
             } else {
-                client.get_with_protocol(HttpProtocol::Http2, &uri)?
+                client.get(&uri)?.protocol(HttpProtocol::Http2)
             };
             Ok::<_, RequestError>(builder.send().await?.status())
         };
@@ -287,7 +287,8 @@ async fn mapping_applies_over_http3() -> TestResult<()> {
     let (presented, status) = timeout(TEST_TIMEOUT, async {
         tokio::join!(serve_one_http3(&endpoint, done_received), async {
             let status = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))?
+                .get(&format!("https://{address}/"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?
                 .status();
@@ -338,7 +339,8 @@ async fn a_pinned_alternative_receives_the_origin_s_certificate() -> TestResult<
     let (presented, status) = timeout(TEST_TIMEOUT, async {
         tokio::join!(serve_one_http3(&endpoint, done_received), async {
             let status = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{ORIGIN}/"))?
+                .get(&format!("https://{ORIGIN}/"))?
+                .protocol(HttpProtocol::Http3)
                 .alt_svc_alternative(ORIGIN, address.port())
                 .send()
                 .await?
@@ -873,7 +875,8 @@ async fn a_connect_udp_tunnel_carries_the_mapped_certificate_to_the_origin_only(
     let (presented, status) = timeout(TEST_TIMEOUT, async {
         tokio::join!(serve_one_http3(&endpoint, done_received), async {
             let status = client
-                .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/"))?
+                .get(&format!("https://{address}/"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?
                 .status();
@@ -1028,5 +1031,94 @@ fn a_mapped_certificate_the_profile_cannot_sign_with_is_an_invalid_policy() -> T
             .ok_or("a profile without a usable signature scheme was accepted")?;
         assert_eq!(error.kind(), BuildErrorKind::InvalidPolicy);
     }
+    Ok(())
+}
+
+/// Serves one `302` to `location` over TLS and returns the client certificate
+/// the handshake received.
+async fn redirect_once(
+    listener: TcpListener,
+    acceptor: SslAcceptor,
+    location: String,
+) -> TestResult<Option<Vec<u8>>> {
+    let mut stream = accept_tls(listener, acceptor).await?;
+    let presented = presented(&stream)?;
+    read_head(&mut stream).await?;
+    let response = format!(
+        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
+    );
+    stream.write_all(response.as_bytes()).await?;
+    stream.shutdown().await?;
+    Ok(presented)
+}
+
+#[tokio::test]
+async fn a_redirect_to_another_origin_does_not_take_the_client_wide_certificate() -> TestResult<()>
+{
+    let server = TestIdentity::generate()?;
+    let default = ClientIdentity::p256()?;
+    let (first_listener, first_address) = bind().await?;
+    let (second_listener, second_address) = bind().await?;
+    let client = http1_builder(&server)
+        .client_certificate(default.certificate()?)
+        .build()?;
+    let first_acceptor = acceptor(&server, Some(&default.authority_der))?;
+
+    let (presented, status) = timeout(TEST_TIMEOUT, async {
+        tokio::join!(
+            redirect_once(
+                first_listener,
+                first_acceptor,
+                format!("https://{second_address}/")
+            ),
+            get(&client, format!("https://{first_address}/")),
+        )
+    })
+    .await?;
+
+    // The redirect comes back, and the other origin is never contacted.
+    assert_eq!(status?, StatusCode::FOUND);
+    assert_eq!(presented?, Some(default.leaf_der));
+    assert!(
+        timeout(
+            std::time::Duration::from_millis(100),
+            second_listener.accept()
+        )
+        .await
+        .is_err()
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_redirect_to_a_mapped_origin_is_followed_with_its_certificate() -> TestResult<()> {
+    let server = TestIdentity::generate()?;
+    let default = ClientIdentity::p256()?;
+    let mapped = ClientIdentity::p256()?;
+    let (first_listener, first_address) = bind().await?;
+    let (second_listener, second_address) = bind().await?;
+    let client = http1_builder(&server)
+        .client_certificate(default.certificate()?)
+        .client_certificate_for(&format!("https://{second_address}"), mapped.certificate()?)
+        .build()?;
+    let first_acceptor = acceptor(&server, Some(&default.authority_der))?;
+    let second_acceptor = acceptor(&server, Some(&mapped.authority_der))?;
+
+    let (first, second, status) = timeout(TEST_TIMEOUT, async {
+        tokio::join!(
+            redirect_once(
+                first_listener,
+                first_acceptor,
+                format!("https://{second_address}/")
+            ),
+            serve_one(second_listener, second_acceptor),
+            get(&client, format!("https://{first_address}/")),
+        )
+    })
+    .await?;
+
+    assert_eq!(status?, StatusCode::NO_CONTENT);
+    assert_eq!(first?, Some(default.leaf_der));
+    assert_eq!(second?, Some(mapped.leaf_der));
     Ok(())
 }

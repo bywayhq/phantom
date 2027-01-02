@@ -12,8 +12,9 @@ pub use history::{RedirectHistory, RedirectHop};
 
 /// Client policy for following HTTP redirects.
 ///
-/// The default, equal to [`RedirectPolicy::none`], returns every redirect
-/// response to the caller. Set the policy for a whole client with
+/// A client follows up to ten redirects by default, as
+/// [`RedirectPolicy::default`] describes. [`RedirectPolicy::none`] returns
+/// every redirect response to the caller. Set the policy for a whole client with
 /// [`ClientBuilder::redirect_policy`](crate::ClientBuilder::redirect_policy),
 /// or replace it for one request with
 /// [`RequestBuilder::redirect_policy`](crate::RequestBuilder::redirect_policy).
@@ -22,7 +23,14 @@ pub use history::{RedirectHistory, RedirectHop};
 /// required to be unwind safe.
 ///
 /// A 301, 302, 303, 307, or 308 is followed to an `http://` or `https://`
-/// target; any other resolved `Location` scheme fails with
+/// target, except from `https://` to `http://`, which is returned unchanged
+/// unless [`Self::allow_https_downgrade`] is set. A client with a
+/// [`ClientBuilder::client_certificate`](crate::ClientBuilder::client_certificate)
+/// also returns a redirect to another `https://` origin that has no
+/// certificate of its own from
+/// [`client_certificate_for`](crate::ClientBuilder::client_certificate_for),
+/// so the client-wide identity is not presented to an origin a server chose.
+/// Any other resolved `Location` scheme fails with
 /// [`RequestErrorKind::Redirect`](crate::RequestErrorKind::Redirect). A
 /// redirect without `Location` is returned unchanged. More than one
 /// `Location`, a location that does not resolve, or a hop past the limit
@@ -47,22 +55,23 @@ pub use history::{RedirectHistory, RedirectHop};
 /// ```
 /// use std::num::NonZeroUsize;
 ///
-/// use phantom::profile::{browser::chrome, ClientProfile};
+/// use phantom::profile::ClientProfile;
 /// use phantom::{Client, RedirectPolicy};
 ///
 /// # fn run() -> Result<(), Box<dyn std::error::Error>> {
 /// let policy = RedirectPolicy::limited(NonZeroUsize::new(5).expect("five is nonzero"));
-/// let profile = ClientProfile::new(chrome::v154_tcp_tls()).with_http2(chrome::v154_http2());
+/// let profile = ClientProfile::browser("chrome-159-windows")?;
 /// let client = Client::builder(profile).redirect_policy(policy).build()?;
 /// # drop(client);
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct RedirectPolicy {
     maximum: Option<NonZeroUsize>,
     callback: Option<RedirectCallback>,
     credential_headers: Vec<HeaderName>,
+    https_downgrade: bool,
 }
 
 type SyncCallback = dyn Fn(&RedirectAttempt<'_>) -> RedirectDecision + Send + Sync;
@@ -117,6 +126,7 @@ impl fmt::Debug for RedirectPolicy {
             .field("maximum", &self.maximum)
             .field("custom", &self.callback.is_some())
             .field("credential_header_count", &self.credential_headers.len())
+            .field("https_downgrade", &self.https_downgrade)
             .finish()
     }
 }
@@ -197,6 +207,16 @@ impl fmt::Debug for RedirectAttempt<'_> {
     }
 }
 
+/// The number of redirects [`RedirectPolicy::default`] follows.
+const DEFAULT_MAXIMUM: NonZeroUsize = NonZeroUsize::new(10).unwrap();
+
+impl Default for RedirectPolicy {
+    /// Follows up to ten redirects, the client default.
+    fn default() -> Self {
+        Self::limited(DEFAULT_MAXIMUM)
+    }
+}
+
 impl RedirectPolicy {
     /// Leaves redirect responses visible to the caller.
     #[must_use]
@@ -205,6 +225,7 @@ impl RedirectPolicy {
             maximum: None,
             callback: None,
             credential_headers: Vec::new(),
+            https_downgrade: false,
         }
     }
 
@@ -218,6 +239,7 @@ impl RedirectPolicy {
             maximum: Some(maximum),
             callback: None,
             credential_headers: Vec::new(),
+            https_downgrade: false,
         }
     }
 
@@ -253,6 +275,7 @@ impl RedirectPolicy {
             maximum: Some(maximum),
             callback: Some(RedirectCallback::Sync(Arc::new(callback))),
             credential_headers: Vec::new(),
+            https_downgrade: false,
         }
     }
 
@@ -297,6 +320,7 @@ impl RedirectPolicy {
             maximum: Some(maximum),
             callback: Some(RedirectCallback::Async(Arc::new(callback))),
             credential_headers: Vec::new(),
+            https_downgrade: false,
         }
     }
 
@@ -330,6 +354,24 @@ impl RedirectPolicy {
         self
     }
 
+    /// Follows a redirect from an `https://` URL to an `http://` one.
+    ///
+    /// By default such a redirect is returned to the caller unchanged, without
+    /// consulting a callback, so that a request does not leave TLS on the
+    /// server's word. Allowing it still drops credential headers, because the
+    /// hop is cross-origin.
+    ///
+    /// ```
+    /// use phantom::RedirectPolicy;
+    ///
+    /// let policy = RedirectPolicy::default().allow_https_downgrade();
+    /// ```
+    #[must_use]
+    pub fn allow_https_downgrade(mut self) -> Self {
+        self.https_downgrade = true;
+        self
+    }
+
     /// Returns the configured redirect limit, or `None` when following is disabled.
     #[must_use]
     pub const fn max_hops(&self) -> Option<NonZeroUsize> {
@@ -354,6 +396,12 @@ pub(crate) enum RedirectAction {
 pub(crate) struct RedirectTarget {
     url: Url,
     status: StatusCode,
+}
+
+impl RedirectTarget {
+    pub(crate) fn url(&self) -> &Url {
+        &self.url
+    }
 }
 
 pub(crate) struct RedirectState {
@@ -463,6 +511,12 @@ impl RedirectState {
             .map_err(RequestError::invalid_redirect_url)?;
         if !matches!(next_url.scheme(), "http" | "https") {
             return Err(RequestError::redirect_scheme());
+        }
+        if self.current_url.scheme() == "https"
+            && next_url.scheme() == "http"
+            && !self.policy.https_downgrade
+        {
+            return Ok(None);
         }
 
         Ok(Some(RedirectTarget {

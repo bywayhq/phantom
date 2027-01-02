@@ -1,4 +1,4 @@
-//! Public opt-in response content decoding behavior.
+//! Public response content decoding behavior.
 
 use crate::support::h3 as h3_support;
 use crate::support::tls as tls_support;
@@ -12,8 +12,8 @@ use http::{HeaderMap, HeaderValue, Method, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use phantom::{
     Client, ContentCoding, ContentDecoding, HttpProtocol, HttpProxy, RedirectPolicy,
-    RequestErrorKind, RequestHeader, RequestTimeoutOverrides, ResponseBody, ResponseInfo, Route,
-    TimeoutOverride,
+    RequestErrorKind, RequestHeader, RequestTimeoutOverrides, ResponseBody, ResponseExt,
+    ResponseInfo, ResponseReadErrorKind, Route, TimeoutOverride,
     profile::{ClientProfile, RequestField, browser::firefox},
 };
 use tokio::{
@@ -81,7 +81,8 @@ async fn forwarded_template_coding_decodes_the_coding_sent_to_the_proxy() -> Tes
         });
         let route = Route::http_proxy(HttpProxy::new(&format!("http://{address}"))?);
         let response = forwarding_coding_client(route, "deflate")?
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.test/coded")?
+            .get("http://origin.test/coded")?
+            .protocol(HttpProtocol::Http1)
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
             .await?;
@@ -114,7 +115,8 @@ async fn direct_template_coding_decodes_gzip_and_ignores_inactive_forwarding_val
             serve_http1(stream, vec![http1_response("gzip", &encoded)]).await
         });
         let response = forwarding_coding_client(Route::direct(), "gzip;q=2")?
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/coded"))?
+            .get(&format!("http://{address}/coded"))?
+            .protocol(HttpProtocol::Http1)
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
             .await?;
@@ -143,7 +145,8 @@ async fn invalid_active_forwarded_coding_fails_before_opening_the_proxy_connecti
         let route = Route::http_proxy(HttpProxy::new(&format!("http://{address}"))?);
         let client = forwarding_coding_client(route, "gzip;q=2")?;
         let sending = client
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.test/coded")?
+            .get("http://origin.test/coded")?
+            .protocol(HttpProtocol::Http1)
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send();
         let error = tokio::select! {
@@ -177,7 +180,8 @@ async fn caller_coding_overrides_an_invalid_forwarded_template_value() -> TestRe
         });
         let route = Route::http_proxy(HttpProxy::new(&format!("http://{address}"))?);
         let response = forwarding_coding_client(route, "gzip;q=2")?
-            .get_with_protocol(HttpProtocol::Http1, "http://origin.test/coded")?
+            .get("http://origin.test/coded")?
+            .protocol(HttpProtocol::Http1)
             .header(RequestHeader::new("Accept-Encoding", "gzip"))
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
@@ -227,10 +231,10 @@ async fn redirect_activating_invalid_forwarded_coding_fails_before_the_next_hop(
         let client = Client::builder(forwarding_coding_profile("gzip;q=2"))
             .add_root_certificate_der(identity.root_der)
             .route(route)
-            .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
+            .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN).allow_https_downgrade())
             .build()?;
         let result = client
-            .get_with_protocol(HttpProtocol::Http1, "https://origin.test/start")?
+            .get("https://origin.test/start")?.protocol(HttpProtocol::Http1)
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
             .await;
@@ -319,7 +323,8 @@ async fn plaintext_exchange(
             .ok_or_else(|| Box::<dyn Error + Send + Sync>::from("server observed no request"))
     });
     let response = plaintext_client()?
-        .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/coded"))?
+        .get(&format!("http://{address}/coded"))?
+        .protocol(HttpProtocol::Http1)
         .header(RequestHeader::new("Accept-Encoding", accept_encoding))
         .content_decoding(policy)
         .send()
@@ -329,7 +334,7 @@ async fn plaintext_exchange(
 }
 
 #[tokio::test]
-async fn decoding_is_disabled_by_default_and_returns_wire_bytes() -> TestResult<()> {
+async fn disabled_decoding_returns_wire_bytes() -> TestResult<()> {
     bounded(async {
         let encoded = gzip(&payload())?;
         let (_, response) = plaintext_exchange(
@@ -345,6 +350,157 @@ async fn decoding_is_disabled_by_default_and_returns_wire_bytes() -> TestResult<
         );
         let body = response.into_body().collect_with_limit(usize::MAX).await?;
         assert_eq!(body, encoded);
+        Ok(())
+    })
+    .await
+}
+
+async fn default_exchange(
+    client: Client,
+    response: Vec<u8>,
+) -> TestResult<(Vec<u8>, Response<ResponseBody>)> {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+    let address = listener.local_addr()?;
+    let server = tokio::spawn(async move {
+        let stream = accept_plaintext(&listener).await?;
+        let mut heads = serve_http1(stream, vec![response]).await?;
+        heads
+            .pop()
+            .ok_or_else(|| Box::<dyn Error + Send + Sync>::from("server observed no request"))
+    });
+    let response = client
+        .get(&format!("http://{address}/coded"))?
+        .protocol(HttpProtocol::Http1)
+        .header(RequestHeader::new("Accept-Encoding", "gzip"))
+        .send()
+        .await?;
+    Ok((server.await??, response))
+}
+
+#[tokio::test]
+async fn advertised_codings_are_decoded_by_default_without_changing_the_request() -> TestResult<()>
+{
+    bounded(async {
+        let data = payload();
+        let encoded = gzip(&data)?;
+        let (head, response) =
+            default_exchange(plaintext_client()?, http1_response("gzip", &encoded)).await?;
+        assert_eq!(
+            response_info(&response)?.decoded_content_codings(),
+            [ContentCoding::Gzip]
+        );
+        assert_eq!(response.bytes().await?.body(), &data);
+
+        let raw = Client::builder(ClientProfile::new(tls_settings()))
+            .content_decoding(ContentDecoding::none())
+            .build()?;
+        let (raw_head, response) = default_exchange(raw, http1_response("gzip", &encoded)).await?;
+        assert_eq!(response.bytes().await?.body(), &encoded);
+        let lines = |head: &[u8]| -> Vec<String> {
+            String::from_utf8_lossy(head)
+                .lines()
+                .filter(|line| !line.starts_with("Host:"))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(lines(&head), lines(&raw_head));
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn default_decoding_returns_codings_it_did_not_advertise_as_received() -> TestResult<()> {
+    bounded(async {
+        for coding in ["br", "compress", "gzip, gzip, gzip, gzip"] {
+            let (_, response) =
+                default_exchange(plaintext_client()?, http1_response(coding, b"opaque")).await?;
+            assert!(
+                response_info(&response)?
+                    .decoded_content_codings()
+                    .is_empty(),
+                "{coding}"
+            );
+            assert_eq!(response.bytes().await?.body(), &b"opaque"[..], "{coding}");
+        }
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn default_decoded_bytes_are_capped_at_the_response_body_limit() -> TestResult<()> {
+    bounded(async {
+        let data = payload();
+        let client = Client::builder(ClientProfile::new(tls_settings()))
+            .response_body_limit(data.len() - 1)
+            .build()?;
+        let (_, response) = default_exchange(client, http1_response("gzip", &gzip(&data)?)).await?;
+        let error = response.bytes().await.err().ok_or("cap ignored")?;
+        assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
+        assert_eq!(error.body_limit(), Some(data.len() - 1));
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn the_default_limit_does_not_cap_streaming_or_explicit_collection_of_coded_bodies()
+-> TestResult<()> {
+    bounded(async {
+        // Larger decoded than the default 16 MiB reading limit.
+        let data = vec![b'x'; phantom::DEFAULT_RESPONSE_BODY_LIMIT + (4 << 20)];
+        let encoded = gzip(&data)?;
+
+        let (_, response) =
+            default_exchange(plaintext_client()?, http1_response("gzip", &encoded)).await?;
+        let collected = response.into_body().collect_with_limit(data.len()).await?;
+        assert_eq!(collected.len(), data.len());
+
+        let (_, response) =
+            default_exchange(plaintext_client()?, http1_response("gzip", &encoded)).await?;
+        let mut body = response.into_body();
+        let mut streamed = 0;
+        while let Some(frame) = body.frame().await {
+            if let Ok(frame) = frame?.into_data() {
+                streamed += frame.len();
+            }
+        }
+        assert_eq!(streamed, data.len());
+
+        let (_, response) =
+            default_exchange(plaintext_client()?, http1_response("gzip", &encoded)).await?;
+        let error = response.bytes().await.err().ok_or("limit ignored")?;
+        assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
+        Ok(())
+    })
+    .await
+}
+
+#[tokio::test]
+async fn template_protocol_lists_that_differ_each_decode_their_own_coding() -> TestResult<()> {
+    bounded(async {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+        let address = listener.local_addr()?;
+        let data = payload();
+        let encoded = gzip(&data)?;
+        let server = tokio::spawn(async move {
+            let stream = accept_plaintext(&listener).await?;
+            serve_http1(stream, vec![http1_response("gzip", &encoded)]).await
+        });
+        let mut template = firefox::v157_windows_navigation_template();
+        template.http1_fields = vec![RequestField::literal("accept-encoding", "gzip")];
+        template.http2_fields = vec![RequestField::literal("accept-encoding", "br")];
+        template.http3_fields = None;
+        let profile = ClientProfile::new(tls_settings()).with_request_template(template);
+        let response = Client::builder(profile)
+            .build()?
+            .get(&format!("http://{address}/coded"))?
+            .protocol(HttpProtocol::Http1)
+            .send()
+            .await?;
+        server.await??;
+        assert_eq!(response.bytes().await?.body(), &data);
         Ok(())
     })
     .await
@@ -438,7 +594,8 @@ async fn http2_brotli_response_is_decoded_when_advertised() -> TestResult<()> {
 
         let client = tls_support::test_client(&identity, true)?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/coded"))?
+            .get(&format!("https://{address}/coded"))?
+            .protocol(HttpProtocol::Http2)
             .header(RequestHeader::new("accept-encoding", "br"))
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
@@ -487,7 +644,8 @@ async fn http3_zstd_response_is_decoded_when_advertised() -> TestResult<()> {
             .add_root_certificate_der(identity.root_der.clone())
             .build()?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{address}/coded"))?
+            .get(&format!("https://{address}/coded"))?
+            .protocol(HttpProtocol::Http3)
             .header(RequestHeader::new("accept-encoding", "zstd"))
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
@@ -603,7 +761,8 @@ async fn invalid_accept_encoding_fails_before_network_io_only_when_decoding_enab
         let address = listener.local_addr()?;
         let client = plaintext_client()?;
         let Err(error) = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/coded"))?
+            .get(&format!("http://{address}/coded"))?
+            .protocol(HttpProtocol::Http1)
             .header(RequestHeader::new("accept-encoding", "gzip;q=2"))
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
@@ -624,7 +783,8 @@ async fn invalid_accept_encoding_fails_before_network_io_only_when_decoding_enab
             serve_http1(stream, vec![http1_response("identity", b"plain")]).await
         });
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/coded"))?
+            .get(&format!("http://{address}/coded"))?
+            .protocol(HttpProtocol::Http1)
             .header(RequestHeader::new("accept-encoding", "gzip;q=2"))
             .send()
             .await?;
@@ -659,7 +819,8 @@ async fn head_204_and_304_with_content_encoding_complete_empty() -> TestResult<(
         let client = plaintext_client()?;
         for method in [Method::HEAD, Method::GET, Method::GET] {
             let response = client
-                .request_with_protocol(HttpProtocol::Http1, method, &format!("http://{address}/"))?
+                .request(method, &format!("http://{address}/"))?
+                .protocol(HttpProtocol::Http1)
                 .header(RequestHeader::new("accept-encoding", "gzip"))
                 .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
                 .send()
@@ -710,7 +871,8 @@ async fn malformed_gzip_body_fails_and_next_http1_request_uses_new_connection() 
 
         let client = plaintext_client()?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/first"))?
+            .get(&format!("http://{address}/first"))?
+            .protocol(HttpProtocol::Http1)
             .header(RequestHeader::new("accept-encoding", "gzip"))
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
@@ -722,7 +884,8 @@ async fn malformed_gzip_body_fails_and_next_http1_request_uses_new_connection() 
         let _ = release.send(());
 
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/second"))?
+            .get(&format!("http://{address}/second"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(
@@ -800,7 +963,7 @@ async fn redirect_hop_bodies_are_not_decoded_and_final_response_is() -> TestResu
             .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
             .build()?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &format!("https://{address}/start"))?
+            .get(&format!("https://{address}/start"))?.protocol(HttpProtocol::Http1)
             .header(RequestHeader::new("accept-encoding", "gzip"))
             .content_decoding(ContentDecoding::advertised(DECODED_LIMIT))
             .send()
@@ -830,7 +993,8 @@ async fn total_timeout_interrupts_decoding_of_buffered_input() -> TestResult<()>
             serve_http1(stream, vec![http1_response("zstd", &encoded)]).await
         });
         let response = plaintext_client()?
-            .get_with_protocol(HttpProtocol::Http1, &format!("http://{address}/coded"))?
+            .get(&format!("http://{address}/coded"))?
+            .protocol(HttpProtocol::Http1)
             .header(RequestHeader::new("accept-encoding", "zstd"))
             .content_decoding(ContentDecoding::advertised(u64::MAX))
             .timeouts(

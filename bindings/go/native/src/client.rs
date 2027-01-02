@@ -350,6 +350,14 @@ fn route(
         }
         return Ok(Route::direct());
     };
+    // The Go API takes proxy credentials as fields, never inside the URL.
+    if url_has_userinfo(uri) {
+        return Err(Failure::new(match scheme {
+            Some("socks5" | "socks5h") => "invalid_socks5_proxy",
+            Some("socks4" | "socks4a") => "invalid_socks4_proxy",
+            _ => "invalid_http_proxy",
+        }));
+    }
     match scheme {
         Some("http" | "https") => {
             let mut proxy =
@@ -551,6 +559,8 @@ impl NativeClient {
             Some(network) => (*network).apply(profile)?,
             None => Client::builder(profile),
         };
+        // The Go API decodes only what a request asks for.
+        builder = builder.content_decoding(phantom::ContentDecoding::none());
         let explicit_route = config.proxy.is_some() || config.connect_udp.is_some();
         let route = configured_route(
             config.proxy.as_deref(),
@@ -640,19 +650,17 @@ impl NativeClient {
             Some(protocol) => protocol,
             None => self.protocol.as_str(),
         };
-        let request = match protocol {
-            "h1" => self
-                .client
-                .request_with_protocol(HttpProtocol::Http1, method, url),
-            "h2" => self
-                .client
-                .request_with_protocol(HttpProtocol::Http2, method, url),
-            "h3" => self
-                .client
-                .request_with_protocol(HttpProtocol::Http3, method, url),
-            "negotiated" => self.client.request(method, url),
+        let exact = match protocol {
+            "h1" => Some(HttpProtocol::Http1),
+            "h2" => Some(HttpProtocol::Http2),
+            "h3" => Some(HttpProtocol::Http3),
+            "negotiated" => None,
             _ => return Err(Failure::new("invalid_protocol")),
         };
+        let request = self.client.request(method, url).map(|request| match exact {
+            Some(protocol) => request.protocol(protocol),
+            None => request,
+        });
         let mut request = request
             .map_err(Failure::from)?
             .headers(headers.into_iter().map(Header::into_request).collect());
@@ -664,6 +672,14 @@ impl NativeClient {
         }
         policy.apply(request)
     }
+}
+
+/// The binding takes proxy credentials as separate options, never inside the
+/// URL.
+fn url_has_userinfo(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority.contains('@')
 }
 
 #[cfg(test)]

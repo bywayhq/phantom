@@ -231,7 +231,8 @@ async fn early_publication(clear_while_pending: bool) -> TestResult<()> {
             .build()?;
         let subscriber = OutcomeSubscriber::default();
         let response = client
-            .get_with_protocol(HttpProtocol::Http3, &format!("https://{relay}/ticket"))?
+            .get(&format!("https://{relay}/ticket"))?
+            .protocol(HttpProtocol::Http3)
             .send()
             .with_subscriber(subscriber.dispatch())
             .await?;
@@ -252,7 +253,8 @@ async fn early_publication(clear_while_pending: bool) -> TestResult<()> {
             let url = format!("https://{relay}/early");
             async move {
                 let response = client
-                    .get_with_protocol(HttpProtocol::Http3, &url)?
+                    .get(&url)?
+                    .protocol(HttpProtocol::Http3)
                     .send()
                     .await?;
                 assert_eq!(response.status(), StatusCode::OK);

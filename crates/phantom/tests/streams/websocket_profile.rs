@@ -1280,7 +1280,7 @@ async fn pooled_get_at(
     let builder = if negotiated {
         client.get(&uri)?
     } else {
-        client.get_with_protocol(phantom::HttpProtocol::Http2, &uri)?
+        client.get(&uri)?.protocol(phantom::HttpProtocol::Http2)
     };
     let response = builder.send().await?;
     assert_eq!(response.status(), 200);

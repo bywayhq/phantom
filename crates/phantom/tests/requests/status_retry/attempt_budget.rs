@@ -11,7 +11,8 @@ async fn exhausted_attempt_budget_stops_before_status_retry_delay() -> TestResul
         let budget = HttpAttemptBudget::new(1);
         let error = tokio::time::timeout(Duration::from_secs(2), async {
             client
-                .get_with_protocol(HttpProtocol::Http1, &server.url("http", "/"))?
+                .get(&server.url("http", "/"))?
+                .protocol(HttpProtocol::Http1)
                 .attempt_budget(budget.clone())
                 .send()
                 .await
@@ -40,7 +41,8 @@ async fn concurrent_requests_and_cloned_clients_share_one_allowance() -> TestRes
             let url = server.url("http", "/shared");
             async move {
                 let result = client
-                    .get_with_protocol(HttpProtocol::Http1, &url)?
+                    .get(&url)?
+                    .protocol(HttpProtocol::Http1)
                     .attempt_budget(budget)
                     .send()
                     .await;
@@ -82,7 +84,8 @@ async fn zero_independent_and_absent_budgets_do_not_affect_each_other() -> TestR
         let zero = HttpAttemptBudget::new(0);
         let other = HttpAttemptBudget::new(2);
         let error = client
-            .get_with_protocol(HttpProtocol::Http1, &server.url("http", "/blocked"))?
+            .get(&server.url("http", "/blocked"))?
+            .protocol(HttpProtocol::Http1)
             .attempt_budget(zero)
             .send()
             .await
@@ -92,7 +95,8 @@ async fn zero_independent_and_absent_budgets_do_not_affect_each_other() -> TestR
         assert!(server.received()?.is_empty());
         for path in ["/first", "/external-resend"] {
             client
-                .get_with_protocol(HttpProtocol::Http1, &server.url("http", path))?
+                .get(&server.url("http", path))?
+                .protocol(HttpProtocol::Http1)
                 .attempt_budget(other.clone())
                 .send()
                 .await?
@@ -102,7 +106,8 @@ async fn zero_independent_and_absent_budgets_do_not_affect_each_other() -> TestR
         }
         assert_eq!(other.remaining(), 0);
         client
-            .get_with_protocol(HttpProtocol::Http1, &server.url("http", "/unbudgeted"))?
+            .get(&server.url("http", "/unbudgeted"))?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body()

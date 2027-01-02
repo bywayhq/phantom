@@ -74,14 +74,16 @@ async fn http2_admission_is_bounded_until_body_drop_and_cancel_safe() -> TestRes
             .max_pending_http2_requests_per_origin(one)
             .build()?;
         let held = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/held"))?
+            .get(&format!("https://{address}/held"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?
             .into_body();
 
         let mut cancelled = Box::pin(
             session
-                .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/cancelled"))?
+                .get(&format!("https://{address}/cancelled"))?
+                .protocol(HttpProtocol::Http2)
                 .send(),
         );
         assert_pending(
@@ -93,13 +95,15 @@ async fn http2_admission_is_bounded_until_body_drop_and_cancel_safe() -> TestRes
 
         let mut admitted = Box::pin(
             session
-                .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/admitted"))?
+                .get(&format!("https://{address}/admitted"))?
+                .protocol(HttpProtocol::Http2)
                 .send(),
         );
         assert_pending(admitted.as_mut(), "admitted waiter unexpectedly completed").await?;
 
         let result = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/excess"))?
+            .get(&format!("https://{address}/excess"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await;
         let error = match result {
@@ -163,12 +167,14 @@ async fn peer_http2_stream_limit_remains_authoritative() -> TestResult<()> {
             .max_concurrent_http2_requests_per_origin(two)
             .build()?;
         let first = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/first"))?
+            .get(&format!("https://{address}/first"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?
             .into_body();
         let second = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/second"))?
+            .get(&format!("https://{address}/second"))?
+            .protocol(HttpProtocol::Http2)
             .send();
         tokio::pin!(second);
         assert_pending(
@@ -217,14 +223,16 @@ async fn goaway_replaces_connection_while_eligible_body_finishes() -> TestResult
 
         let session = test_client(&identity, true)?;
         let response = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/held"))?
+            .get(&format!("https://{address}/held"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         let mut held = response.into_body();
         assert_eq!(next_data(&mut held).await?, "before");
 
         let later = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/later"))?
+            .get(&format!("https://{address}/later"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(later.status(), 204);
@@ -264,7 +272,8 @@ async fn graceful_goaway_retries_a_bodyless_get_once_on_a_replacement() -> TestR
 
         let session = test_client(&identity, true)?;
         let response = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/failed"))?
+            .get(&format!("https://{address}/failed"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await?;
         assert_eq!(response.status(), 204);
@@ -310,10 +319,12 @@ async fn goaway_processed_boundary_preserves_lower_stream_and_retries_higher_str
             .max_concurrent_http2_requests_per_origin(two)
             .build()?;
         let lower = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/lower"))?
+            .get(&format!("https://{address}/lower"))?
+            .protocol(HttpProtocol::Http2)
             .send();
         let higher = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/higher"))?
+            .get(&format!("https://{address}/higher"))?
+            .protocol(HttpProtocol::Http2)
             .send();
         let (lower, higher) = tokio::join!(lower, higher);
 
@@ -370,7 +381,8 @@ async fn graceful_goaway_retry_is_bounded_to_one_replacement() -> TestResult<()>
 
         let session = test_client(&identity, true)?;
         let result = session
-            .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/bounded"))?
+            .get(&format!("https://{address}/bounded"))?
+            .protocol(HttpProtocol::Http2)
             .send()
             .await;
         let error = match result {
@@ -452,11 +464,9 @@ async fn assert_goaway_not_retried(
         }));
 
         let session = test_client(&identity, true)?;
-        let mut request = session.request_with_protocol(
-            HttpProtocol::Http2,
-            method,
-            &format!("https://{address}{path}"),
-        )?;
+        let mut request = session
+            .request(method, &format!("https://{address}{path}"))?
+            .protocol(HttpProtocol::Http2);
         if let Some(body) = body {
             request = request.body(body);
         }

@@ -115,7 +115,8 @@ async fn firefox_alternative_fields_place_alt_used_with_referer_and_cookie() -> 
                     })?;
                     let mut request = if pinned {
                         client
-                            .get_with_protocol(HttpProtocol::Http3, &fixture.origin_url("/fields"))?
+                            .get(&fixture.origin_url("/fields"))?
+                            .protocol(HttpProtocol::Http3)
                             .alt_svc_alternative(ORIGIN_NAME, fixture.alternative_address().port())
                     } else {
                         client.get(&fixture.origin_url("/fields"))?
@@ -214,7 +215,7 @@ async fn automatic_hints_cannot_inject_or_move_alt_used() -> TestResult<()> {
                 let request = if alternative {
                     client.get(&fixture.origin_url("/fields"))?
                 } else {
-                    client.get_with_protocol(HttpProtocol::Http3, &exact_url)?
+                    client.get(&exact_url)?.protocol(HttpProtocol::Http3)
                 };
                 let response = request.template(&template).send().await?;
                 assert_eq!(protocol(&response)?, HttpProtocol::Http3);

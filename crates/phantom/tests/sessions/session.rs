@@ -56,7 +56,8 @@ async fn sequential_same_origin_requests_reuse_one_http2_connection() -> TestRes
         let session = test_client(&identity, true)?;
         for path in ["/first", "/second"] {
             let response = session
-                .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}{path}"))?
+                .get(&format!("https://{address}{path}"))?
+                .protocol(HttpProtocol::Http2)
                 .send()
                 .await?;
             assert_eq!(response.status(), 204);
@@ -115,8 +116,9 @@ async fn invalid_http2_header_in_session_fails_before_network_io() -> TestResult
     let address = listener.local_addr()?;
 
     let result = session
-        .get_with_protocol(HttpProtocol::Http2, &format!("https://{address}/"))?
-        .header(RequestHeader::new("X-Uppercase", "rejected"))
+        .get(&format!("https://{address}/"))?
+        .protocol(HttpProtocol::Http2)
+        .header(RequestHeader::new("x invalid", "rejected"))
         .send()
         .await;
     let error = match result {
@@ -147,7 +149,8 @@ async fn send_after_barrier(
 
 async fn send(client: Client, uri: String) -> TestResult<()> {
     let response = client
-        .get_with_protocol(HttpProtocol::Http2, &uri)?
+        .get(&uri)?
+        .protocol(HttpProtocol::Http2)
         .send()
         .await?;
     assert_eq!(response.status(), 204);

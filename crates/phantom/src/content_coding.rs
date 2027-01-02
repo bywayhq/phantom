@@ -1,4 +1,4 @@
-//! Opt-in streaming decoding of caller-advertised response content codings.
+//! Streaming decoding of caller-advertised response content codings.
 //!
 //! Decoding is a facade body concern above every transport. It never adds,
 //! removes, or reorders request fields: the caller's own ordered
@@ -68,69 +68,123 @@ impl ContentCoding {
     }
 }
 
-/// Opt-in policy for decoding caller-advertised response content codings.
+/// How response content codings are decoded.
 ///
-/// Phantom never writes `Accept-Encoding`. With [`Self::advertised`], a
-/// response may use only codings the request's own ordered `Accept-Encoding`
-/// fields advertise; any other coding, an unknown coding, `identity` mixed
-/// with a coding, more than three stacked codings, or malformed coded data
-/// fails the body with
-/// [`RequestErrorKind::ContentDecoding`](crate::RequestErrorKind::ContentDecoding).
-/// Response fields, including `Content-Encoding` and `Content-Length`, remain
-/// the wire view.
+/// Phantom decodes `gzip`, `deflate`, `br` and `zstd` response bodies by
+/// default, for the codings the request's own ordered `Accept-Encoding` fields
+/// advertise. It never adds or moves that field, so a request is
+/// byte-identical whatever the policy. Response fields, including
+/// `Content-Encoding` and `Content-Length`, remain the wire view.
+///
+/// Set the policy with
+/// [`ClientBuilder::content_decoding`](crate::ClientBuilder::content_decoding)
+/// or, for one request,
+/// [`RequestBuilder::content_decoding`](crate::RequestBuilder::content_decoding).
+///
+/// | Policy | Decoded bytes | Unadvertised or unknown coding |
+/// | --- | --- | --- |
+/// | [`Self::automatic`] (default) | No cap of its own | Body returned as received |
+/// | [`Self::advertised`] | Up to the given cap | Body fails |
+/// | [`Self::none`] | Not decoded | Body returned as received |
 ///
 /// # Examples
 ///
 /// ```no_run
-/// # use phantom::{Client, ContentDecoding, HttpProtocol, RequestError, RequestHeader};
-/// # async fn example(client: &Client) -> Result<(), RequestError> {
+/// use phantom::{ContentDecoding, ResponseExt};
+///
+/// # async fn example(client: &phantom::Client) -> Result<(), Box<dyn std::error::Error>> {
+/// // The compressed bytes, as the server sent them.
 /// let response = client
-///     .get_with_protocol(HttpProtocol::Http2, "https://example.com/")?
-///     .header(RequestHeader::new("accept-encoding", "gzip, br"))
-///     .content_decoding(ContentDecoding::advertised(8 << 20))
+///     .get("https://example.com/")?
+///     .content_decoding(ContentDecoding::none())
 ///     .send()
+///     .await?
+///     .bytes()
 ///     .await?;
-/// let decoded = response.into_body().collect_with_limit(8 << 20).await?;
-/// # let _ = decoded;
+/// # drop(response);
 /// # Ok(())
 /// # }
 /// ```
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ContentDecoding {
-    maximum_decoded_bytes: Option<u64>,
+    mode: Mode,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+enum Mode {
+    #[default]
+    Automatic,
+    Off,
+    Advertised(u64),
 }
 
 impl ContentDecoding {
-    /// Returns response bodies exactly as received. This is the default.
+    /// Decodes advertised codings. This is the default.
+    ///
+    /// Decoding has no total size cap of its own, so a streaming read or
+    /// [`ResponseBody::collect_with_limit`](crate::ResponseBody::collect_with_limit)
+    /// is bounded by what you keep or pass to it. The
+    /// [`ResponseExt`](crate::ResponseExt) reading methods apply the response
+    /// body limit to the decoded bytes. Each decoding step produces a bounded
+    /// frame.
+    ///
+    /// A response whose `Content-Encoding` is malformed, unknown or not
+    /// advertised by the request, and a `206 Partial Content` response, are
+    /// returned as received;
+    /// [`ResponseInfo::decoded_content_codings`](crate::ResponseInfo::decoded_content_codings)
+    /// is then empty. Malformed data in an advertised coding fails the body.
+    /// Bytes after the end of a gzip or deflate stream, including further
+    /// gzip members, are discarded, as Chromium's `GzipSourceStream` does.
     #[must_use]
-    pub const fn none() -> Self {
+    pub const fn automatic() -> Self {
         Self {
-            maximum_decoded_bytes: None,
+            mode: Mode::Automatic,
         }
     }
 
-    /// Decodes codings advertised by the request's `Accept-Encoding` fields.
+    /// Returns response bodies exactly as received.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self { mode: Mode::Off }
+    }
+
+    /// Decodes strictly, with an explicit cap on decoded bytes.
     ///
     /// `maximum_decoded_bytes` is an inclusive cap on the decoded stream, and
     /// any value is accepted; `0` fails at the first decoded byte. Producing
     /// more fails the body with
     /// [`RequestErrorKind::ResponseBodyLimit`](crate::RequestErrorKind::ResponseBodyLimit)
     /// and cancels the incomplete response.
+    ///
+    /// A response may use only codings the request advertises. Any other
+    /// coding, an unknown coding, `identity` mixed with a coding, more than
+    /// three stacked codings, or malformed coded data fails the body with
+    /// [`RequestErrorKind::ContentDecoding`](crate::RequestErrorKind::ContentDecoding).
     #[must_use]
     pub const fn advertised(maximum_decoded_bytes: u64) -> Self {
         Self {
-            maximum_decoded_bytes: Some(maximum_decoded_bytes),
+            mode: Mode::Advertised(maximum_decoded_bytes),
         }
     }
 
-    /// Returns the inclusive decoded-byte cap, or `None` when decoding is disabled.
+    /// Returns the explicit cap of [`Self::advertised`], or `None` for the
+    /// other policies.
     #[must_use]
     pub const fn maximum_decoded_bytes(self) -> Option<u64> {
-        self.maximum_decoded_bytes
+        match self.mode {
+            Mode::Advertised(maximum) => Some(maximum),
+            Mode::Automatic | Mode::Off => None,
+        }
     }
 
     pub(crate) const fn is_enabled(self) -> bool {
-        self.maximum_decoded_bytes.is_some()
+        !matches!(self.mode, Mode::Off)
+    }
+
+    /// Whether a response the policy cannot decode fails instead of passing
+    /// through.
+    pub(crate) const fn is_strict(self) -> bool {
+        matches!(self.mode, Mode::Advertised(_))
     }
 }
 
@@ -166,8 +220,16 @@ pub(crate) fn plan(
     body_is_empty: bool,
     protocol: HttpProtocol,
 ) -> ContentDecodingPlan {
-    let Some(maximum_decoded_bytes) = policy.maximum_decoded_bytes else {
-        return ContentDecodingPlan::Passthrough;
+    let maximum_decoded_bytes = match policy.mode {
+        Mode::Off => return ContentDecodingPlan::Passthrough,
+        // A range of a coded representation does not decode on its own.
+        Mode::Automatic if status == StatusCode::PARTIAL_CONTENT => {
+            return ContentDecodingPlan::Passthrough;
+        }
+        // Streaming reads have no total cap. Reading methods apply the
+        // response body limit as they collect.
+        Mode::Automatic => u64::MAX,
+        Mode::Advertised(maximum) => maximum,
     };
     if method == Method::HEAD
         || status == StatusCode::NO_CONTENT
@@ -183,6 +245,7 @@ pub(crate) fn plan(
     let codings = match parse_content_encoding(values) {
         Ok(ContentEncodingList::Identity) => return ContentDecodingPlan::Passthrough,
         Ok(ContentEncodingList::Codings(codings)) => codings,
+        Err(_) if !policy.is_strict() => return ContentDecodingPlan::Passthrough,
         Err(message) => {
             return ContentDecodingPlan::Reject(RequestError::content_decoding(
                 protocol, message, None,
@@ -190,6 +253,9 @@ pub(crate) fn plan(
         }
     };
     if codings.iter().any(|coding| !advertised.contains(*coding)) {
+        if !policy.is_strict() {
+            return ContentDecodingPlan::Passthrough;
+        }
         return ContentDecodingPlan::Reject(RequestError::content_decoding(
             protocol,
             "response uses a content coding the request did not advertise",
@@ -197,7 +263,12 @@ pub(crate) fn plan(
         ));
     }
     match ContentDecoder::new(&codings, maximum_decoded_bytes, protocol) {
-        Ok(decoder) => ContentDecodingPlan::Decode(decoder, codings.into_boxed_slice()),
+        Ok(mut decoder) => {
+            if !policy.is_strict() {
+                decoder.ignore_trailing_bytes();
+            }
+            ContentDecodingPlan::Decode(decoder, codings.into_boxed_slice())
+        }
         Err(error) => ContentDecodingPlan::Reject(error),
     }
 }
@@ -249,6 +320,18 @@ impl ContentDecoder {
             decoded_bytes: 0,
             maximum_decoded_bytes,
         })
+    }
+
+    /// Discards bytes after the end of a gzip member or deflate stream, as
+    /// browsers do, instead of failing.
+    fn ignore_trailing_bytes(&mut self) {
+        for stage in &mut self.stages {
+            match stage {
+                Stage::Gzip(decoder) => decoder.ignore_trailing_bytes(),
+                Stage::Deflate(decoder) => decoder.ignore_trailing_bytes(),
+                Stage::Brotli(_) | Stage::Zstd(_) => {}
+            }
+        }
     }
 
     /// Sets a wire frame on a new decoder or after [`Pump::NeedInput`].

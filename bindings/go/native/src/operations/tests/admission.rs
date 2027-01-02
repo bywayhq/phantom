@@ -11,12 +11,9 @@ fn shutdown_retains_an_admitted_http_request_before_its_first_poll() -> Result<(
     let native = entry.client.clone();
     global.lock().clients.insert(1, entry);
     let request = native
-        .request_with_protocol(
-            phantom::HttpProtocol::Http1,
-            phantom::Method::GET,
-            "http://127.0.0.1:1/",
-        )
+        .request(phantom::Method::GET, "http://127.0.0.1:1/")
         .map_err(|_| Failure::new("test_request"))?
+        .protocol(phantom::HttpProtocol::Http1)
         .without_template()
         // Host is rejected locally after lifecycle admission, before I/O.
         .header(phantom::RequestHeader::new("Host", "invalid.test"));

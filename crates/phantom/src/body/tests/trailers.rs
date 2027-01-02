@@ -2,7 +2,7 @@ use super::*;
 use http::Response;
 use http_body_util::BodyExt;
 
-use crate::{ResponseTrailers, response_bytes, response_text};
+use crate::{ResponseExt, ResponseTrailers};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -37,6 +37,11 @@ async fn wire_response(wire: Vec<u8>) -> TestResult<Response<ResponseBody>> {
     .await
     .map_err(|_| "HTTP/1 trailer fixture timed out")??;
     Ok(response.map(ResponseBody::http1))
+}
+
+fn limited(mut response: Response<ResponseBody>, limit: usize) -> Response<ResponseBody> {
+    response.body_mut().set_read_limit(limit);
+    response
 }
 
 fn chunked(data: &[u8], trailers: &[u8], extra_head: &str) -> Vec<u8> {
@@ -138,7 +143,8 @@ async fn wire_failure_and_collection_limit_never_publish_trailers() -> TestResul
     assert!(body.frame().await.is_none());
     assert_eq!(body.into_trailers(), ResponseTrailers::Unavailable);
     let response = wire_response(chunked(b"ok", b"X-One: value\r\n", "")).await?;
-    let error = response_bytes(response, 1)
+    let error = limited(response, 1)
+        .bytes()
         .await
         .err()
         .ok_or("limit accepted")?;
@@ -220,7 +226,7 @@ async fn decoder_must_finish_before_staged_trailers_become_complete() -> TestRes
         ))
         .await?;
         enable_gzip(&mut response)?;
-        let result = response_bytes(response, 0).await;
+        let result = limited(response, 0).bytes().await;
         if valid {
             let response = result?;
             assert!(response.body().is_empty());
@@ -251,7 +257,8 @@ async fn decoder_must_finish_before_staged_trailers_become_complete() -> TestRes
 #[tokio::test]
 async fn parse_failure_after_validated_eof_keeps_complete_trailers() -> TestResult {
     let response = wire_response(chunked(b"\xff", b"X-One: value\r\n", "")).await?;
-    let error = response_text(response, 1)
+    let error = limited(response, 1)
+        .text()
         .await
         .err()
         .ok_or("invalid UTF-8 accepted")?;
@@ -270,7 +277,8 @@ async fn parse_failure_after_validated_eof_keeps_complete_trailers() -> TestResu
     #[cfg(feature = "json")]
     {
         let response = wire_response(chunked(b"{", b"X-One: value\r\n", "")).await?;
-        let error = crate::response_json::<serde_json::Value>(response, 1)
+        let error = limited(response, 1)
+            .json::<serde_json::Value>()
             .await
             .err()
             .ok_or("invalid JSON accepted")?;
@@ -290,7 +298,8 @@ async fn parse_failure_after_validated_eof_keeps_complete_trailers() -> TestResu
     #[cfg(feature = "xml")]
     {
         let response = wire_response(chunked(b"<", b"X-One: value\r\n", "")).await?;
-        let error = crate::response_xml::<String>(response, 1)
+        let error = limited(response, 1)
+            .xml::<String>()
             .await
             .err()
             .ok_or("invalid XML accepted")?;
@@ -320,7 +329,8 @@ async fn charset_validation_distinguishes_unread_body_and_post_eof_failure() -> 
             &format!("Content-Type: {content_type}\r\n"),
         ))
         .await?;
-        let error = crate::response_text_with_charset(response, 1, 1)
+        let error = limited(response, 1)
+            .text_with_charset()
             .await
             .err()
             .ok_or("invalid text accepted")?;
@@ -382,7 +392,8 @@ async fn digest_failure_invalidates_staged_and_missing_trailers() -> TestResult 
         response
             .body_mut()
             .authenticate_proxy(proof, HttpProtocol::Http1)?;
-        let error = response_bytes(response, 2)
+        let error = limited(response, 2)
+            .bytes()
             .await
             .err()
             .ok_or("missing authentication trailer accepted")?;

@@ -1,21 +1,20 @@
 //! Charset selection, strict conversion and metadata through the public helper.
 
 use super::*;
-use phantom::response_text_with_charset;
-
 #[tokio::test]
 async fn charset_conversion_keeps_received_headers_status_and_extensions() -> TestResult<()> {
-    let mut response = exchange(
+    let mut response = exchange_limited(
         wire(
             "418 I'm a teapot",
             "Content-Type: text/plain; note=\"a;b=c\"; charset=\"ISO-8859-1\"\r\nContent-Length: 5\r\n",
             b"caf\xe9\x80",
         ),
         ContentDecoding::none(),
+        8,
     )
     .await?;
     let metadata = Metadata::record(&mut response)?;
-    let response = response_text_with_charset(response, 5, 8).await?;
+    let response = response.text_with_charset().await?;
     metadata.check(&response);
     assert_eq!(response.body(), "caf\u{e9}\u{20ac}");
     Ok(())
@@ -23,11 +22,10 @@ async fn charset_conversion_keeps_received_headers_status_and_extensions() -> Te
 
 #[tokio::test]
 async fn charset_errors_retain_metadata_and_redact_supplied_fields_and_bytes() -> TestResult<()> {
-    for (headers, body, input_limit, output_limit, expected) in [
+    for (headers, body, limit, expected) in [
         (
             "Content-Type: text/plain; charset=sensitive-secret\r\n",
             b"\xef\xbb\xbf".as_slice(),
-            0,
             0,
             ResponseReadErrorKind::UnsupportedCharset,
         ),
@@ -35,29 +33,31 @@ async fn charset_errors_retain_metadata_and_redact_supplied_fields_and_bytes() -
             "Content-Type: text/plain; charset=utf-8; charset=UTF-8\r\n",
             b"\xef\xbb\xbf",
             0,
-            0,
             ResponseReadErrorKind::InvalidContentType,
         ),
         (
             "Content-Type: text/plain; charset=utf-8\r\n",
             b"\xc3",
-            1,
             8,
             ResponseReadErrorKind::MalformedText,
         ),
         (
             "Content-Type: text/plain; charset=windows-1252\r\n",
             b"\x80",
-            1,
             2,
             ResponseReadErrorKind::TextLimit,
         ),
     ] {
         let headers = format!("{headers}Content-Length: {}\r\n", body.len());
-        let mut response =
-            exchange(wire("200 OK", &headers, body), ContentDecoding::none()).await?;
+        let mut response = exchange_limited(
+            wire("200 OK", &headers, body),
+            ContentDecoding::none(),
+            limit,
+        )
+        .await?;
         let metadata = Metadata::record(&mut response)?;
-        let error = response_text_with_charset(response, input_limit, output_limit)
+        let error = response
+            .text_with_charset()
             .await
             .err()
             .ok_or("invalid text accepted")?;
@@ -82,17 +82,19 @@ async fn charset_input_limit_counts_content_decoded_bytes_and_keeps_body_cause()
         "Content-Type: text/plain; charset=windows-1252\r\nContent-Encoding: gzip\r\nContent-Length: {}\r\n",
         encoded.len()
     );
-    for limit in [127, 128] {
-        let mut response = exchange(
+    // The one limit bounds the 128 input bytes and the 384 output bytes.
+    for limit in [127, 384] {
+        let mut response = exchange_limited(
             wire("200 OK", &headers, &encoded),
             ContentDecoding::advertised(1024),
+            limit,
         )
         .await?;
         let metadata = Metadata::record(&mut response)?;
-        let result = response_text_with_charset(response, limit, 384).await;
+        let result = response.text_with_charset().await;
         if limit < data.len() {
             let error = result.err().ok_or("input limit ignored")?;
-            assert_eq!(error.kind(), ResponseReadErrorKind::Body);
+            assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
             let original = error.request_error().ok_or("body cause missing")?;
             assert_eq!(original.kind(), RequestErrorKind::ResponseBodyLimit);
             assert!(std::ptr::eq(
@@ -113,24 +115,24 @@ async fn charset_input_limit_counts_content_decoded_bytes_and_keeps_body_cause()
 }
 
 #[tokio::test]
-async fn unicode_bom_overrides_valid_charset_and_empty_text_accepts_zero_output_cap()
--> TestResult<()> {
-    for (body, output_limit, expected) in [
-        (b"\xff\xfeA\0".as_slice(), 1, "A"),
-        (b"\xef\xbb\xbf", 0, ""),
-        (b"", 0, ""),
+async fn unicode_bom_overrides_valid_charset_and_empty_text_accepts_a_zero_limit() -> TestResult<()>
+{
+    for (body, expected) in [
+        (b"\xff\xfeA\0".as_slice(), "A"),
+        (b"\xef\xbb\xbf", ""),
+        (b"", ""),
     ] {
         let headers = format!(
             "Content-Type: text/plain; charset=windows-1252\r\nContent-Length: {}\r\n",
             body.len()
         );
-        let response = exchange(wire("200 OK", &headers, body), ContentDecoding::none()).await?;
-        assert_eq!(
-            response_text_with_charset(response, body.len(), output_limit)
-                .await?
-                .body(),
-            expected
-        );
+        let response = exchange_limited(
+            wire("200 OK", &headers, body),
+            ContentDecoding::none(),
+            body.len(),
+        )
+        .await?;
+        assert_eq!(response.text_with_charset().await?.body(), expected);
     }
     let response = exchange(
         wire(
@@ -142,7 +144,8 @@ async fn unicode_bom_overrides_valid_charset_and_empty_text_accepts_zero_output_
     )
     .await?;
     assert_eq!(
-        response_text(response, 1)
+        response
+            .text()
             .await
             .err()
             .ok_or("strict UTF-8 changed")?
@@ -231,14 +234,17 @@ async fn isolated_h2_stream(stop: Stop) -> TestResult<()> {
     let client = Client::builder(chrome::v154_windows()).build()?;
     let url = format!("http://{address}/charset");
     let first = client
-        .get_with_protocol(HttpProtocol::Http2, &url)?
+        .get(&url)?
+        .protocol(HttpProtocol::Http2)
+        .response_body_limit(2)
         .send()
         .await?;
     let second = client
-        .get_with_protocol(HttpProtocol::Http2, &url)?
+        .get(&url)?
+        .protocol(HttpProtocol::Http2)
         .send()
         .await?;
-    let mut read = Box::pin(response_text_with_charset(first, 2, 8));
+    let mut read = Box::pin(first.text_with_charset());
     if matches!(stop, Stop::Cancellation) {
         poll_fn(|context| {
             assert!(read.as_mut().poll(context).is_pending());
@@ -249,7 +255,7 @@ async fn isolated_h2_stream(stop: Stop) -> TestResult<()> {
     } else {
         let error = read.await.err().ok_or("unfinished response accepted")?;
         if matches!(stop, Stop::InputLimit) {
-            assert_eq!(error.kind(), ResponseReadErrorKind::Body);
+            assert_eq!(error.kind(), ResponseReadErrorKind::BodyLimit);
             assert_eq!(
                 error.request_error().ok_or("body cause missing")?.kind(),
                 RequestErrorKind::ResponseBodyLimit
@@ -258,12 +264,13 @@ async fn isolated_h2_stream(stop: Stop) -> TestResult<()> {
             assert_eq!(error.kind(), ResponseReadErrorKind::UnsupportedCharset);
         }
     }
-    assert_eq!(response_text_with_charset(second, 2, 2).await?.body(), "ok");
+    assert_eq!(second.text_with_charset().await?.body(), "ok");
     let third = client
-        .get_with_protocol(HttpProtocol::Http2, &url)?
+        .get(&url)?
+        .protocol(HttpProtocol::Http2)
         .send()
         .await?;
-    assert_eq!(response_text_with_charset(third, 0, 0).await?.body(), "");
+    assert_eq!(third.text_with_charset().await?.body(), "");
     peers.join_next().await.ok_or("missing HTTP/2 peer")???;
     Ok(())
 }

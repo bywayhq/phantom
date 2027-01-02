@@ -153,10 +153,8 @@ async fn healthy_independent_clients_keep_two_original_h2_results() -> TestResul
             let response = timeout(
                 LIMIT,
                 client
-                    .get_with_protocol(
-                        HttpProtocol::Http2,
-                        &format!("https://{}{path}", backup.address),
-                    )?
+                    .get(&format!("https://{}{path}", backup.address))?
+                    .protocol(HttpProtocol::Http2)
                     .send(),
             )
             .await??;
@@ -462,11 +460,9 @@ impl Backup {
         timeout(
             LIMIT,
             client
-                .get_with_protocol(
-                    HttpProtocol::Http2,
-                    &format!("https://{}/invalid", self.address),
-                )?
-                .header(RequestHeader::new("X-Uppercase", "rejected"))
+                .get(&format!("https://{}/invalid", self.address))?
+                .protocol(HttpProtocol::Http2)
+                .header(RequestHeader::new("x invalid", "rejected"))
                 .send(),
         )
         .await?

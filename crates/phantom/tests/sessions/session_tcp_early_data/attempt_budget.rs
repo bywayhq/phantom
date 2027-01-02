@@ -57,7 +57,7 @@ async fn replay_case(
         let session = client(&identity)?;
         let seed = format!("https://{address}/seed");
         let request = match protocol {
-            Some(protocol) => session.get_with_protocol(protocol, &seed)?,
+            Some(protocol) => session.get(&seed)?.protocol(protocol),
             None => session.get(&seed)?,
         };
         request.send().await?.into_body().collect().await?;
@@ -65,7 +65,7 @@ async fn replay_case(
         let budget = phantom::HttpAttemptBudget::new(allowance);
         let url = format!("https://{address}/limited");
         let request = match protocol {
-            Some(protocol) => session.get_with_protocol(protocol, &url)?,
+            Some(protocol) => session.get(&url)?.protocol(protocol),
             None => session.get(&url)?,
         };
         let result = request.attempt_budget(budget.clone()).send().await;

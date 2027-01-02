@@ -790,7 +790,7 @@ async fn get_as(
     expected: HttpProtocol,
 ) -> TestResult<()> {
     let response = match protocol {
-        Some(protocol) => client.get_with_protocol(protocol, url)?.send().await,
+        Some(protocol) => client.get(url)?.protocol(protocol).send().await,
         None => client.get(url)?.send().await,
     }
     .map_err(|cause| GetFailure::new(url, protocol, "response head", cause))?;
@@ -880,7 +880,8 @@ async fn exact_http3_rejection_fails_without_a_quic_retry() -> TestResult<()> {
         let result = async {
             tokio::time::sleep(SETTLE).await;
             let second = client
-                .get_with_protocol(HttpProtocol::Http3, &origin.url("/second"))?
+                .get(&origin.url("/second"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await
                 .err()
@@ -956,7 +957,8 @@ async fn a_rejected_ticketed_connection_is_not_repeated_without_the_ticket() -> 
             origin.rotate_keys(2, &TEST_ECH_KEYS[1])?;
 
             let error = client
-                .get_with_protocol(HttpProtocol::Http3, &origin.url("/third"))?
+                .get(&origin.url("/third"))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await
                 .err()

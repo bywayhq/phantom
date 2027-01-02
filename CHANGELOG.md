@@ -2,6 +2,107 @@
 
 ## Unreleased
 
+- Document that the composed constructors, such as `chrome::v159_windows()`,
+  send no browser request headers, unlike
+  `Client::browser("chrome-159-windows")`. Examples use the path that sends
+  them. No behavior changes.
+
+- `HttpProxy::new` and `Socks5Proxy::new` now accept `user:password@` in the
+  proxy URL, percent-decoded, where they returned an error before. The
+  credentials stay out of `Debug` output and errors. Add `Route::proxy(url)`,
+  which builds the route for an HTTP, HTTPS, SOCKS4 or SOCKS5 proxy URL. The
+  CLI accepts such URLs. The Python, Node and Go bindings still reject them.
+
+- HTTP/2 and HTTP/3 requests and extended CONNECT WebSocket openings now
+  accept capitalised field names, such as `Accept`, and send them in
+  lowercase at the same position. This applies to the Python, Node and Go
+  bindings too. Requests that were accepted before are sent unchanged. `RequestBuilder::header` also takes a `(name, value)` pair,
+  and `RequestBuilder::bearer_auth` and `basic_auth` add `authorization`
+  fields.
+
+- Breaking: `RequestBuilder::json` and `form` no longer take a byte limit.
+  They encode up to `DEFAULT_REQUEST_BODY_LIMIT`, 16 MiB. `prepared_body` and
+  `multipart_body` now send the body's `Content-Type` after your headers when
+  no template slot or header places it, instead of failing.
+  Migrate: replace `json(&value, n)` with `json(&value)` and `form(pairs, n)`
+  with `form(pairs)`. For another limit, encode with
+  `PreparedRequestBody::json` or `form` and pass it to `prepared_body`.
+- Add `RequestBuilder::multipart` and `Client::multipart_boundary`, which draw
+  a boundary in the format of the client's browser: Chromium and WebKit
+  `----WebKitFormBoundary`, Firefox `----geckoformboundary`, OkHttp a UUID.
+  A custom or imported profile names no browser, so supply the boundary.
+
+- Breaking: a client now follows up to ten redirects by default, and
+  `RedirectPolicy::default()` means the same. Cross-origin hops drop
+  `Authorization`, `Cookie`, `Cookie2` and `Proxy-Authorization`; other
+  headers you mark as credentials need
+  `RedirectPolicy::credential_headers`. A 307 or 308 resends the body, to
+  another origin too, and a one-shot streaming body fails. The CLI follows
+  redirects; `--no-redirect` turns it off. The Python, Node and Go bindings
+  behave as before.
+  A redirect from `https://` to `http://` is returned, not followed, unless
+  the policy has `RedirectPolicy::allow_https_downgrade`, also under a limit
+  you set. A client with `client_certificate` returns a redirect to another
+  `https://` origin that has no certificate from `client_certificate_for`.
+  This includes the bindings. Migrate: to follow a downgrade, add
+  `allow_https_downgrade()` to the policy.
+  Migrate: to receive redirect responses, set
+  `ClientBuilder::redirect_policy(RedirectPolicy::none())`.
+
+- Breaking: response bodies are now decoded by default. When a request's
+  `Accept-Encoding` advertises the response's `gzip`, `deflate`, `br` or
+  `zstd` coding, the body is decoded; other codings are returned as received,
+  and bytes after a gzip or deflate stream are discarded, as browsers do. The
+  response body limit applies to `ResponseExt` reads, not to streaming reads
+  or `collect_with_limit`. Request bytes are unchanged. The new
+  `ContentDecoding::automatic` is the default, and
+  `ClientBuilder::content_decoding` sets the client's policy. A request
+  template whose protocol lists carry different `Accept-Encoding` values no
+  longer fails when decoding is on. The CLI decodes too; `--no-decode` turns
+  it off. The Python, Node and Go bindings behave as before.
+  Migrate: to keep wire bytes, set
+  `ClientBuilder::content_decoding(ContentDecoding::none())`.
+
+- `phantom-net` now documents only the items `phantom-http` re-exports. Its
+  connection, proxy, route and session-ticket types are `#[doc(hidden)]`.
+  They still compile, but are internal and can change in any release.
+
+- Breaking: the protocol of an HTTP request is now a builder option.
+  `Client::get_with_protocol` and `Client::request_with_protocol` are removed.
+  A profile that cannot serve the selection now fails
+  `RequestBuilder::send` with `ProtocolUnavailable`, still before any I/O,
+  instead of failing `get`, `request` or `request_from_http1`.
+  Migrate: replace `client.get_with_protocol(protocol, url)?` with
+  `client.get(url)?.protocol(protocol)`, and
+  `client.request_with_protocol(protocol, method, url)?` with
+  `client.request(method, url)?.protocol(protocol)`. Call `protocol` before
+  `fill_slots`. `websocket_with_protocol` and the `event_source` protocol
+  argument are unchanged.
+
+- Add `profile::catalog::latest(browser, platform)`, which returns the newest
+  recipe in the catalog. Its answer, and so the fingerprint a client sends,
+  changes when a release adds a newer recipe. Exact selectors keep their
+  fixed mappings.
+
+- Breaking: response reading moves to the new `ResponseExt` trait on
+  `Response<ResponseBody>`: `bytes()`, `text()`, `json()`, `xml()`,
+  `text_with_charset()` and `error_for_status()`. The reading methods take no
+  limit. Each collects at most the response body limit, 16 MiB by default
+  (`DEFAULT_RESPONSE_BODY_LIMIT`), set with
+  `ClientBuilder::response_body_limit` or `RequestBuilder::response_body_limit`.
+  A larger body fails with the new `ResponseReadErrorKind::BodyLimit`, and
+  `ResponseReadError::body_limit` returns the limit.
+  Migrate: `use phantom::ResponseExt;`, then replace
+  `response_bytes(response, n)`, `response_text(response, n)`,
+  `response_json(response, n)` and `response_xml(response, n)` with
+  `response.bytes()`, `.text()`, `.json()` and `.xml()`, and
+  `error_for_status(response)` with `response.error_for_status()`. Set `n`
+  with `response_body_limit(n)` on the request when 16 MiB is not what you
+  want. `response_text_with_charset(response, input, output)` is
+  `response.text_with_charset()`, which applies one limit to both; to bound
+  them separately, use `ResponseTextDecoder`. A limit failure now has kind
+  `BodyLimit`, not `Body`.
+
 - Breaking: the Chromium-family QUIC recipes now scramble their Initial
   packets, as Chrome 159 does: a two-packet ClientHello is divided so that the
   first carries its start and its end, and each Initial has its CRYPTO frames

@@ -2,6 +2,15 @@ use std::{error::Error as StdError, fmt};
 
 use bytes::Bytes;
 
+/// The encoded size limit of [`RequestBuilder::json`](crate::RequestBuilder::json),
+/// [`RequestBuilder::form`](crate::RequestBuilder::form) and
+/// [`RequestBuilder::multipart`](crate::RequestBuilder::multipart): 16 MiB.
+///
+/// For a larger body, encode it with [`PreparedRequestBody`] and your own
+/// limit, then pass it to
+/// [`RequestBuilder::prepared_body`](crate::RequestBuilder::prepared_body).
+pub const DEFAULT_REQUEST_BODY_LIMIT: usize = 16 * 1024 * 1024;
+
 const MAX_MULTIPART_PARTS: usize = 1024;
 const MAX_METADATA_BYTES: usize = 4096;
 
@@ -14,8 +23,9 @@ pub use streaming::{MultipartStreamError, StreamingMultipartBody, StreamingMulti
 /// multipart headers and delimiters. Preparation never inserts request
 /// headers, reads files, or draws a multipart boundary.
 ///
-/// Pass this value to a request's prepared-body adapter. You must declare a
-/// `Content-Type` caller slot or place a matching header yourself.
+/// Pass this value to
+/// [`RequestBuilder::prepared_body`](crate::RequestBuilder::prepared_body),
+/// which also sends its content type.
 ///
 /// Formatting reports only the byte count. Accessors expose the body and
 /// content type when you need them.
@@ -393,6 +403,11 @@ pub enum PreparedBodyErrorKind {
     /// A JSON serializer failed.
     #[cfg(feature = "json")]
     Json,
+    /// The client's profile has no catalog browser whose boundary format
+    /// could be used. Supply the boundary yourself.
+    UnknownBoundaryFormat,
+    /// Random bytes for a boundary could not be drawn.
+    Random,
 }
 
 /// Preparation failure that omits body data from its displayed diagnostics.
@@ -407,7 +422,7 @@ pub struct PreparedBodyError {
 }
 
 impl PreparedBodyError {
-    fn new(kind: PreparedBodyErrorKind) -> Self {
+    pub(crate) fn new(kind: PreparedBodyErrorKind) -> Self {
         Self {
             kind,
             #[cfg(feature = "json")]
@@ -433,9 +448,18 @@ impl fmt::Debug for PreparedBodyError {
 
 impl fmt::Display for PreparedBodyError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let advice = match self.kind {
+            PreparedBodyErrorKind::TooLarge => {
+                ": encode with PreparedRequestBody and a larger limit"
+            }
+            PreparedBodyErrorKind::UnknownBoundaryFormat => {
+                ": use PreparedRequestBody::multipart with your own boundary"
+            }
+            _ => "",
+        };
         write!(
             formatter,
-            "request body preparation failed ({:?})",
+            "request body preparation failed ({:?}){advice}",
             self.kind
         )
     }

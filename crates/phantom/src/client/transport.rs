@@ -47,6 +47,8 @@ pub(crate) struct PreparedTransport {
     /// Origin connectors for each host and port with a certificate of its
     /// own; [`Self::connectors_for`] picks among them and the fields above.
     pub(super) certificate_origins: Box<[CertificateOrigin]>,
+    /// Whether the client-wide connectors present a client certificate.
+    pub(super) default_certificate: bool,
     #[cfg(feature = "diagnostics")]
     pub(crate) key_log: Option<Arc<crate::KeyLog>>,
 }
@@ -144,6 +146,15 @@ impl PreparedTransport {
         if let Some(connector) = &self.websocket_https_proxy {
             connector.close_idle_connections();
         }
+    }
+
+    /// Whether a connection to `endpoint` presents the client-wide client
+    /// certificate, that of [`ClientBuilder::client_certificate`](super::ClientBuilder::client_certificate).
+    pub(crate) fn presents_default_certificate(&self, endpoint: &Endpoint) -> bool {
+        self.default_certificate
+            && !self.certificate_origins.iter().any(|origin| {
+                origin.port == endpoint.port() && origin.host.eq_ignore_ascii_case(endpoint.host())
+            })
     }
 
     /// Returns the origin connectors for `endpoint`'s host and port: those

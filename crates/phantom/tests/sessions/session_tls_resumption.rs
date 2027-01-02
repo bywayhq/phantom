@@ -284,7 +284,7 @@ async fn independent_forks_share_later_tcp_tickets_and_clearing() -> TestResult<
                 let request = if negotiated {
                     selected.get(&uri)?
                 } else {
-                    selected.get_with_protocol(protocol, &uri)?
+                    selected.get(&uri)?.protocol(protocol)
                 };
                 assert_resumption(send_request(request).await?, resumed);
                 closed.recv().await.ok_or("peer stopped")?;
@@ -296,7 +296,7 @@ async fn independent_forks_share_later_tcp_tickets_and_clearing() -> TestResult<
             let request = if negotiated {
                 survivor.get(&uri)?
             } else {
-                survivor.get_with_protocol(protocol, &uri)?
+                survivor.get(&uri)?.protocol(protocol)
             };
             assert_resumption(send_request(request).await?, true);
             closed.recv().await.ok_or("peer stopped")?;
@@ -446,7 +446,7 @@ async fn send(
     protocol: HttpProtocol,
     uri: String,
 ) -> TestResult<Arc<phantom::RequestConnection>> {
-    send_request(session.get_with_protocol(protocol, &uri)?).await
+    send_request(session.get(&uri)?.protocol(protocol)).await
 }
 
 async fn send_request(

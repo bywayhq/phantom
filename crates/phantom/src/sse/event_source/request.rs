@@ -149,7 +149,7 @@ impl SseRequestBuilder {
         protocol: HttpProtocol,
         uri: &str,
     ) -> Result<Self, RequestError> {
-        let _ = client.get_with_protocol(protocol, uri)?;
+        let _ = client.get(uri)?.protocol(protocol);
         Ok(Self {
             request: SseRequest {
                 client,
@@ -184,8 +184,8 @@ impl SseRequestBuilder {
     /// EventSource defaults.
     ///
     /// The template may contain one [`SseHeader::LastEventId`] placeholder
-    /// whose name spells `Last-Event-ID` in any case, or in lowercase for
-    /// HTTP/2 and HTTP/3. The placeholder emits the committed event ID at its
+    /// whose name spells `Last-Event-ID` in any case. HTTP/2 and HTTP/3 send
+    /// it in lowercase. The placeholder emits the committed event ID at its
     /// position and nothing while the ID is empty. Without a placeholder, a
     /// nonempty ID is appended after every template field. A literal
     /// `Last-Event-ID` field is rejected. [`SseRequestBuilder::connect`]
@@ -415,8 +415,9 @@ impl SseRequestBuilder {
         let mut request = self
             .request
             .client
-            .get_with_protocol(self.request.protocol, &self.request.uri)
-            .map_err(SseError::request)?;
+            .get(&self.request.uri)
+            .map_err(SseError::request)?
+            .protocol(self.request.protocol);
         if let Some(route) = &self.request.route {
             request = request.route(route.clone());
         }
@@ -550,7 +551,7 @@ pub(super) struct SseRequest {
 
 impl SseRequest {
     fn validate_headers(&self) -> Result<(), SseError> {
-        validate_template(&self.headers, self.protocol)?;
+        validate_template(&self.headers)?;
 
         if let Some(template) = &self.client.inner.defaults.request_template {
             let retry = self.client.retry_policy();
@@ -564,8 +565,9 @@ impl SseRequest {
                 if let Some(fields) = template.fields_for(protocol) {
                     let request = self.apply_route(
                         self.client
-                            .get_with_protocol(protocol, &self.uri)
-                            .map_err(SseError::request)?,
+                            .get(&self.uri)
+                            .map_err(SseError::request)?
+                            .protocol(protocol),
                     );
                     if let Some(conditions) = request.supported_template_conditions() {
                         validate_client_fields(fields, conditions)?;
@@ -587,8 +589,9 @@ impl SseRequest {
             if emits_managed_hint {
                 let request = self.apply_route(
                     self.client
-                        .get_with_protocol(self.protocol, &self.uri)
-                        .map_err(SseError::request)?,
+                        .get(&self.uri)
+                        .map_err(SseError::request)?
+                        .protocol(self.protocol),
                 );
                 if request
                     .supported_template_conditions()
@@ -608,7 +611,8 @@ impl SseRequest {
 
         let mut request = self
             .client
-            .get_with_protocol(self.protocol, &self.uri)?
+            .get(&self.uri)?
+            .protocol(self.protocol)
             .headers(headers)
             .shared_request_hooks(self.request_hooks.as_ref())
             .protect_event_source_headers()
@@ -654,7 +658,7 @@ fn validate_client_fields(
 }
 
 /// Rejects literal `Last-Event-ID` fields and invalid or repeated placeholders.
-fn validate_template(template: &[SseHeader], protocol: HttpProtocol) -> Result<(), SseError> {
+fn validate_template(template: &[SseHeader]) -> Result<(), SseError> {
     let mut placeholders = 0_usize;
     for header in template {
         match header {
@@ -666,7 +670,7 @@ fn validate_template(template: &[SseHeader], protocol: HttpProtocol) -> Result<(
             SseHeader::Field(_) => {}
             SseHeader::LastEventId { name } => {
                 placeholders += 1;
-                validate_placeholder_name(name, protocol)?;
+                validate_placeholder_name(name)?;
             }
         }
     }
@@ -710,17 +714,12 @@ fn resolve_template(
     headers
 }
 
-fn validate_placeholder_name(name: &str, protocol: HttpProtocol) -> Result<(), SseError> {
+fn validate_placeholder_name(name: &str) -> Result<(), SseError> {
     let spelled = HeaderName::from_bytes(name.as_bytes())
         .is_ok_and(|parsed| parsed.as_str() == LAST_EVENT_ID);
     if !spelled {
         return Err(SseError::invalid_request_header(
             "Last-Event-ID placeholder name must spell Last-Event-ID",
-        ));
-    }
-    if protocol != HttpProtocol::Http1 && name.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        return Err(SseError::invalid_request_header(
-            "HTTP/2 and HTTP/3 Last-Event-ID placeholder names must be lowercase",
         ));
     }
     Ok(())

@@ -105,7 +105,8 @@ async fn observe_owner(owner: Owner, exit: Exit) -> TestResult<()> {
 
     let operation = async {
         let response = session
-            .get_with_protocol(HttpProtocol::Http1, &url)?
+            .get(&url)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         if response.status() != StatusCode::NO_CONTENT {

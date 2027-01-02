@@ -116,7 +116,8 @@ async fn close_idle_preserves_http1_active_body_and_reuse() -> TestResult<()> {
         }));
         let client = tls::test_client(&identity, false)?;
         let body = client
-            .get_with_protocol(HttpProtocol::Http1, &url)?
+            .get(&url)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?
             .into_body();
@@ -175,7 +176,7 @@ async fn active_http2(negotiated: bool) -> TestResult<()> {
         let request = if negotiated {
             client.get(&url)?
         } else {
-            client.get_with_protocol(HttpProtocol::Http2, &url)?
+            client.get(&url)?.protocol(HttpProtocol::Http2)
         };
         let held = request.send().await?.into_body();
         client.clone().close_idle_connections().await;
@@ -202,7 +203,7 @@ async fn send(
     let request = if negotiated {
         client.get(url)?
     } else {
-        client.get_with_protocol(protocol, url)?
+        client.get(url)?.protocol(protocol)
     };
     let response = request.send().await?;
     if response.status() != 204 {

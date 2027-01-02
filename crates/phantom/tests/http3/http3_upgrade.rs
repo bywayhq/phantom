@@ -186,10 +186,8 @@ async fn exact_http3_does_not_emit_alt_used() -> TestResult<()> {
         // Even a profile that sends `Alt-Used` sends none to the origin.
         let client = upgrade_client_with(&identity, appending_alt_used(client_settings()))?;
         let response = client
-            .get_with_protocol(
-                HttpProtocol::Http3,
-                &format!("https://{}/exact", fixture.alternative_address()),
-            )?
+            .get(&format!("https://{}/exact", fixture.alternative_address()))?
+            .protocol(HttpProtocol::Http3)
             .header(RequestHeader::new("x-exact", "only"))
             .send()
             .await?;
@@ -602,10 +600,8 @@ async fn exact_and_alternative_http3_keep_separate_connections_for_one_origin() 
             assert_eq!(protocol(&alternative)?, HttpProtocol::Http3);
             drain(alternative).await?;
             let exact = client
-                .get_with_protocol(
-                    HttpProtocol::Http3,
-                    &fixture.origin_url(&format!("/exact-{round}")),
-                )?
+                .get(&fixture.origin_url(&format!("/exact-{round}")))?
+                .protocol(HttpProtocol::Http3)
                 .send()
                 .await?;
             assert_eq!(protocol(&exact)?, HttpProtocol::Http3);

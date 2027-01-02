@@ -22,7 +22,7 @@ async fn get(identity: &TestIdentity, protocol: HttpProtocol, url: &str) -> Test
     let client = Client::builder(profile)
         .add_root_certificate_der(identity.root_der.clone())
         .build()?;
-    let response = client.get_with_protocol(protocol, url)?.send().await?;
+    let response = client.get(url)?.protocol(protocol).send().await?;
     assert_eq!(response.status(), StatusCode::NO_CONTENT);
     response.into_body().collect().await?;
     Ok(client)

@@ -20,11 +20,17 @@ use request::{
 
 use crate::request::{AbsoluteForm, OriginForm, RequestHeader};
 use crate::request::{RequestBody, RequestBodyMetadata};
+#[doc(hidden)]
 pub use body::Http1Body;
+#[doc(hidden)]
 pub use connection::Http1Connection;
+#[doc(hidden)]
 pub use proxy_opening::Http1ProxyOpening;
+#[doc(hidden)]
 pub use socks_opening::Http1SocksOpening;
+#[doc(hidden)]
 pub use upgrade::{Http1Upgrade, Http1UpgradeOutcome};
+#[doc(hidden)]
 pub use upgrade_opening::Http1UpgradeOpening;
 
 /// How HTTP/1.1 buffers request writes.
@@ -47,6 +53,7 @@ pub enum Http1WriteStrategy {
 /// Opaque failure from the HTTP/1.1 protocol driver.
 ///
 /// You can inspect the underlying failure through [`StdError::source`].
+#[doc(hidden)]
 pub struct Http1ProtocolError {
     source: wreq_proto::Error,
 }
@@ -72,6 +79,7 @@ impl StdError for Http1ProtocolError {
 /// Stable category of an HTTP/1 connection or request failure.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum Http1ErrorKind {
     /// The request fields, target, body metadata, or trailers are invalid.
     Request,
@@ -90,6 +98,7 @@ pub enum Http1ErrorKind {
 /// Error returned by an HTTP/1.1 connection or request.
 #[derive(Debug)]
 #[non_exhaustive]
+#[doc(hidden)]
 pub enum Http1Error {
     /// The request contained more headers than the fixed safety bound.
     TooManyHeaders {
@@ -469,6 +478,7 @@ impl Http1Error {
 ///
 /// Returns [`Http1Error`] for missing or duplicate `Host`, invalid fields,
 /// or unsupported request framing.
+#[doc(hidden)]
 pub fn validate_get(target: &OriginForm, headers: &[RequestHeader]) -> Result<(), Http1Error> {
     validate_request(&Method::GET, target, headers, None)
 }
@@ -479,6 +489,7 @@ pub fn validate_get(target: &OriginForm, headers: &[RequestHeader]) -> Result<()
 ///
 /// Returns [`Http1Error`] when the fields or body length cannot be encoded
 /// with the method and target.
+#[doc(hidden)]
 pub fn validate_request(
     method: &Method,
     target: &OriginForm,
@@ -525,6 +536,7 @@ fn validate_request_body_with_trailers(
 ///
 /// Returns [`Http1Error`] for invalid fields, conflicting trailer sources,
 /// invalid trailer declarations, or incompatible body framing.
+#[doc(hidden)]
 pub fn validate_request_body_source_with_trailers(
     method: &Method,
     _target: &OriginForm,
@@ -569,6 +581,7 @@ fn validate_forward_request_body(
 ///
 /// Returns [`Http1Error`] for an authority mismatch, invalid fields or
 /// trailers, or incompatible body framing.
+#[doc(hidden)]
 pub fn validate_forward_request_body_source_with_trailers(
     method: &Method,
     target: &AbsoluteForm,
@@ -645,4 +658,5 @@ mod upgrade_opening;
 
 #[cfg(test)]
 pub(crate) use tls::slower_plaintext;
+#[doc(hidden)]
 pub use tls::{Http1TlsConnector, Http1TlsError, Http1TlsErrorKind};

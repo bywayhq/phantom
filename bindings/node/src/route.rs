@@ -33,6 +33,10 @@ pub(crate) fn parse(
         ));
     }
 
+    if proxy.is_some_and(url_has_userinfo) {
+        return Err(failure("InvalidProxy", "invalid proxy configuration"));
+    }
+
     match (kind, proxy) {
         ("direct", None) => Ok(Route::direct()),
         ("proxy", Some(uri)) if uri.starts_with("http://") || uri.starts_with("https://") => {
@@ -70,6 +74,14 @@ pub(crate) fn parse(
             "choose direct without a proxy, or an explicit HTTP/SOCKS proxy URI",
         )),
     }
+}
+
+/// The binding takes proxy credentials as separate options, never inside the
+/// URL.
+fn url_has_userinfo(url: &str) -> bool {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority.contains('@')
 }
 
 #[cfg(test)]

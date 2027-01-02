@@ -10,7 +10,7 @@ pub use bytes::Bytes;
 /// The stream trait implemented by SSE streams and event sources.
 #[cfg(feature = "sse")]
 pub use futures_core::Stream;
-/// HTTP request method accepted by [`Client::request_with_protocol`].
+/// HTTP request method accepted by [`Client::request`].
 pub use http::Method;
 /// HTTP response returned by [`RequestBuilder::send`].
 pub use http::Response;
@@ -78,24 +78,20 @@ pub use redirect::{
 };
 pub use request::{PreparedRequestTemplate, RequestBuilder};
 pub use request_body::{
-    MultipartPart, MultipartStreamError, PreparedBodyError, PreparedBodyErrorKind,
-    PreparedRequestBody, StreamingMultipartBody, StreamingMultipartPart,
+    DEFAULT_REQUEST_BODY_LIMIT, MultipartPart, MultipartStreamError, PreparedBodyError,
+    PreparedBodyErrorKind, PreparedRequestBody, StreamingMultipartBody, StreamingMultipartPart,
 };
 pub use request_hook::{
     AsyncRequestHooks, RequestErrorHookContext, RequestErrorHookFailure, RequestHookContext,
     RequestHookError, RequestHooks, ResponseHookContext,
 };
 pub use request_slots::{RequestSlotError, RequestSlotErrorKind, RequestSlots};
-#[cfg(feature = "json")]
-pub use response::response_json;
-#[cfg(feature = "xml")]
-pub use response::response_xml;
-pub use response::{
-    ResponseInfo, ResponseReadError, ResponseReadErrorKind, ResponseTrailers, StatusError,
-    error_for_status, response_bytes, response_text,
-};
 #[cfg(feature = "charset")]
-pub use response::{ResponseTextDecoder, response_text_with_charset};
+pub use response::ResponseTextDecoder;
+pub use response::{
+    DEFAULT_RESPONSE_BODY_LIMIT, ResponseExt, ResponseInfo, ResponseReadError,
+    ResponseReadErrorKind, ResponseTrailers, StatusError,
+};
 pub use retry::{RetryPolicy, StatusRetry, StatusRetryError};
 pub use route::{
     ConnectUdpProxy, ConnectUdpProxyConfigError, ConnectUdpProxyConfigErrorKind, HttpProxy,
@@ -159,6 +155,7 @@ mod environment_proxy;
 mod error;
 mod header_hook;
 mod link;
+mod multipart_boundary;
 mod raw_request;
 mod redirect;
 mod request;

@@ -1,3 +1,4 @@
+use crate::ResponseExt as _;
 use std::{
     error::Error as _,
     net::Ipv4Addr,
@@ -28,10 +29,11 @@ async fn public_exchange(
         tokio::try_join!(
             async {
                 let response = client
-                    .get_with_protocol(HttpProtocol::Http1, &url)?
+                    .get(&url)?
+                    .protocol(HttpProtocol::Http1)
                     .send()
                     .await?;
-                let response = crate::response_bytes(response, 1).await?;
+                let response = response.bytes().await?;
                 assert_eq!(response.status(), http::StatusCode::OK);
                 assert_eq!(response.body().as_ref(), b"x");
                 Ok::<_, Box<dyn std::error::Error>>(())

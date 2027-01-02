@@ -22,6 +22,7 @@ async fn follow(
 
 fn policy() -> RedirectPolicy {
     RedirectPolicy::limited(NonZeroUsize::MIN)
+        .allow_https_downgrade()
         .credential_headers([HeaderName::from_static("x-api-key")])
 }
 

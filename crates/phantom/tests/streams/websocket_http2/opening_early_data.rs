@@ -77,7 +77,7 @@ async fn control(negotiated: bool, outcome: Outcome) -> TestResult<()> {
             let request = if negotiated {
                 client.get(&seed)?
             } else {
-                client.get_with_protocol(HttpProtocol::Http2, &seed)?
+                client.get(&seed)?.protocol(HttpProtocol::Http2)
             };
             let response = request.send().await?;
             assert_eq!(response.status(), 200);

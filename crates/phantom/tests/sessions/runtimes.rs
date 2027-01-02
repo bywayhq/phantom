@@ -176,7 +176,7 @@ fn request_on_new_runtime(
     let runtime = Builder::new_current_thread().enable_all().build()?;
     runtime.block_on(async {
         let response = send_before_deadline(
-            client.get_with_protocol(protocol, uri)?.send(),
+            client.get(uri)?.protocol(protocol).send(),
             "the request on this runtime did not finish",
         )
         .await?;
@@ -380,7 +380,7 @@ fn per_origin_request_limit_spans_runtimes() -> TestResult {
         let waited = second.block_on(async {
             timeout(
                 QUIET_WINDOW,
-                client.get_with_protocol(HttpProtocol::Http1, &uri)?.send(),
+                client.get(&uri)?.protocol(HttpProtocol::Http1).send(),
             )
             .await
             .is_err()

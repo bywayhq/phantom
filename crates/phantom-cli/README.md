@@ -5,8 +5,8 @@ collecting the request or response body in memory.
 
 ```console
 phantom profiles list
-phantom request https://example.com/ --profile chrome-154-windows --protocol negotiated --context navigation
-phantom request https://example.com/upload --profile chrome-154-windows --protocol h2 --method PUT --upload input.bin --output response.bin --timeout-ms 30000
+phantom request https://example.com/ --profile chrome-159-windows --protocol negotiated --context navigation
+phantom request https://example.com/upload --profile chrome-159-windows --protocol h2 --method PUT --upload input.bin --output response.bin --timeout-ms 30000
 ```
 
 Build from this repository with `cargo build -p phantom-cli --release --locked`.
@@ -44,7 +44,9 @@ The selected template still controls generated fields and their placement.
 
 The default route is direct. `--proxy URI` accepts `http`, `https`, `socks4`,
 `socks4a`, `socks5` and `socks5h` proxy URIs. Proxy environment variables are not
-read. Credentials in proxy URIs, proxy authentication flags and CONNECT-UDP
+read. An `http`, `https`, `socks5` or `socks5h` URI may carry a
+percent-encoded `user:password@`; other users of the machine can see it in the
+process list. SOCKS4 user IDs, proxy authentication flags and CONNECT-UDP
 configuration are not supported by the CLI.
 
 `--upload FILE` streams the opened file in 8 KiB chunks. It does not change the
@@ -55,6 +57,15 @@ The response body goes to stdout, or to `--output FILE`. File outputs refuse
 existing paths. A failed or interrupted download can leave a partial file.
 The CLI writes received content bytes without automatic content decoding.
 Response trailers are consumed but not printed. Use a pipe for binary stdout.
+
+Up to ten redirects are followed, and credentials are dropped from
+cross-origin hops. A redirect from `https://` to `http://` is written, not
+followed. Pass `--no-redirect` to write every redirect response. An
+`--upload` body cannot be sent twice, so a redirect that resends it fails.
+
+The body is decoded when the request's `Accept-Encoding`, from a browser
+context or your own `--header`, advertises the response's coding. Pass
+`--no-decode` to write the bytes as received.
 
 `--timeout-ms N` bounds send and download, including waits writing output.
 `--attempts N` caps origin HTTP attempt admissions, including the initial request
@@ -78,8 +89,8 @@ and `font`. Supply `Referer` with `--header` for resources; fonts also need
 `Origin` and use the stylesheet URL as `Referer`.
 
 ```console
-phantom profiles describe chrome-154-windows
-phantom profiles export chrome-154-windows --output profile.json
+phantom profiles describe chrome-159-windows
+phantom profiles export chrome-159-windows --output profile.json
 phantom profiles import edited.json --output checked.json
 phantom request https://example.com/ --profile-file checked.json --protocol h2
 ```
@@ -87,7 +98,7 @@ phantom request https://example.com/ --profile-file checked.json --protocol h2
 `list` prints short selectors. `describe` includes the selector, full identifier,
 browser build, platform release and recipe revision.
 
-`phantom profiles inspect chrome-154-windows` prints the exact recipe ID.
+`phantom profiles inspect chrome-159-windows` prints the exact recipe ID.
 Its `contexts` object lists each context's available protocols and the ordered
 names of caller headers it requires.
 
@@ -95,7 +106,7 @@ Save this sparse declaration as `sparse.json` to inherit the pinned recipe,
 attach its navigation template, and change one TLS setting.
 
 ```json
-{"base":"chrome-154-windows","context":"navigation","overrides":{"tls":{"close_notify":false}}}
+{"base":"chrome-159-windows","context":"navigation","overrides":{"tls":{"close_notify":false}}}
 ```
 
 ```console

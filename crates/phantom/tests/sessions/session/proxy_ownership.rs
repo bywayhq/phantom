@@ -76,10 +76,8 @@ async fn plaintext_controlled(control: Option<Control>) -> TestResult<()> {
         ] {
             let original_target = format!("https://{host}:{}{path}", origin_address.port());
             let response = session
-                .get_with_protocol(
-                    HttpProtocol::Http2,
-                    target.as_deref().unwrap_or(&original_target),
-                )?
+                .get(target.as_deref().unwrap_or(&original_target))?
+                .protocol(HttpProtocol::Http2)
                 .route(route.clone())
                 .send()
                 .await?;
@@ -183,10 +181,8 @@ async fn https_controlled(control: Option<Control>) -> TestResult<()> {
         ] {
             let original_target = format!("https://{host}:{}{path}", origin_address.port());
             let response = session
-                .get_with_protocol(
-                    HttpProtocol::Http2,
-                    target.as_deref().unwrap_or(&original_target),
-                )?
+                .get(target.as_deref().unwrap_or(&original_target))?
+                .protocol(HttpProtocol::Http2)
                 .route(route.clone())
                 .send()
                 .await?;

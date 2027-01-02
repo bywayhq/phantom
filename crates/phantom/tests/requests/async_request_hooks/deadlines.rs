@@ -19,7 +19,8 @@ async fn one_deadline_covers_request_header_and_error_callbacks() -> TestResult<
         .build()?;
     let start = Instant::now();
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, URL)?
+        .get(URL)?
+        .protocol(HttpProtocol::Http1)
         .header(RequestHeader::new("Host", "forbidden.invalid"))
         .send()
         .await
@@ -79,7 +80,8 @@ async fn response_callback_and_body_keep_the_initial_request_deadline() -> TestR
     let caller = async {
         let start = Instant::now();
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, URL)?
+            .get(URL)?
+            .protocol(HttpProtocol::Http1)
             .send()
             .await?;
         assert_eq!(Instant::now() - start, Duration::from_millis(80));
@@ -116,7 +118,8 @@ async fn request_timeout_drops_the_callback_and_allows_a_ready_error_observer() 
         .build()?;
     let start = Instant::now();
     let error = client
-        .get_with_protocol(HttpProtocol::Http1, URL)?
+        .get(URL)?
+        .protocol(HttpProtocol::Http1)
         .send()
         .await
         .err()
@@ -159,7 +162,8 @@ fn invalid_or_unavailable_timers_do_not_admit_an_async_callback() -> TestResult<
         let error = runtime
             .block_on(
                 client
-                    .get_with_protocol(HttpProtocol::Http1, URL)?
+                    .get(URL)?
+                    .protocol(HttpProtocol::Http1)
                     .timeouts(override_)
                     .send(),
             )

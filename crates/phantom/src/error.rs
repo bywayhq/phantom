@@ -438,7 +438,7 @@ pub enum RequestErrorKind {
 /// use phantom::{Client, HttpProtocol, RequestError, RequestErrorKind};
 ///
 /// async fn fetch(client: &Client) -> Result<(), RequestError> {
-///     match client.get_with_protocol(HttpProtocol::Http2, "https://example.com/")?.send().await {
+///     match client.get("https://example.com/")?.protocol(HttpProtocol::Http2).send().await {
 ///         Ok(response) => println!("status {}", response.status()),
 ///         Err(error) if error.kind() == RequestErrorKind::Timeout => {
 ///             println!("timed out in {:?}", error.timeout_phase());
@@ -824,13 +824,6 @@ impl RequestError {
         Self::without_source(
             RequestErrorKind::RequestTemplate,
             "the request template has no captured position for a requested client hint",
-        )
-    }
-
-    pub(crate) fn request_template_accept_encoding() -> Self {
-        Self::without_source(
-            RequestErrorKind::RequestTemplate,
-            "content decoding needs one Accept-Encoding value across the template's protocols",
         )
     }
 

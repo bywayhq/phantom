@@ -234,10 +234,11 @@ impl Backup {
         let error = timeout(
             LIMIT,
             client
-                .get_with_protocol(
-                    HttpProtocol::Http1,
-                    &format!("http://{address}/{}?private={}", private[0], private[1]),
-                )?
+                .get(&format!(
+                    "http://{address}/{}?private={}",
+                    private[0], private[1]
+                ))?
+                .protocol(HttpProtocol::Http1)
                 .send()
                 .with_subscriber(capture.dispatch()),
         )

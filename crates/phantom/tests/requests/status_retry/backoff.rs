@@ -11,7 +11,8 @@ async fn backoff_retries_preserve_the_origin_attempt_allowance() -> TestResult {
         )?;
         let budget = HttpAttemptBudget::new(3);
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, &server.url("http", "/backoff"))?
+            .get(&server.url("http", "/backoff"))?
+            .protocol(HttpProtocol::Http1)
             .attempt_budget(budget.clone())
             .send()
             .await?;
@@ -37,7 +38,8 @@ async fn exhausted_allowance_prevents_a_jittered_backoff_resend() -> TestResult 
         let budget = HttpAttemptBudget::new(1);
         let error = tokio::time::timeout(Duration::from_secs(2), async {
             client
-                .get_with_protocol(HttpProtocol::Http1, &server.url("http", "/budget"))?
+                .get(&server.url("http", "/budget"))?
+                .protocol(HttpProtocol::Http1)
                 .attempt_budget(budget.clone())
                 .send()
                 .await
@@ -69,7 +71,8 @@ async fn invalid_backoff_cap_fails_before_connecting() -> TestResult {
     let result = async {
         let error = plain_builder()
             .build()?
-            .get_with_protocol(HttpProtocol::Http1, &server.url("http", "/invalid"))?
+            .get(&server.url("http", "/invalid"))?
+            .protocol(HttpProtocol::Http1)
             .retry_policy(policy)
             .send()
             .await

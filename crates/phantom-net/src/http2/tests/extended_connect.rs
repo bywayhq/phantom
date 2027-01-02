@@ -110,8 +110,7 @@ fn prepares_websocket_extended_connect_with_ordered_fields()
 }
 
 #[test]
-fn rejects_forbidden_and_non_lowercase_fields_before_io() -> Result<(), Box<dyn std::error::Error>>
-{
+fn rejects_forbidden_fields_and_lowercases_names() -> Result<(), Box<dyn std::error::Error>> {
     let target = OriginForm::parse("/")?;
     assert!(matches!(
         prepare_extended_connect(
@@ -121,14 +120,14 @@ fn rejects_forbidden_and_non_lowercase_fields_before_io() -> Result<(), Box<dyn 
         ),
         Err(Http2Error::ForbiddenHeader { .. })
     ));
-    assert!(matches!(
+    assert!(
         prepare_extended_connect(
             "example.test",
             target,
             vec![RequestHeader::new("Sec-WebSocket-Version", "13")],
-        ),
-        Err(Http2Error::InvalidHeaderName { index: 0 })
-    ));
+        )
+        .is_ok()
+    );
     Ok(())
 }
 

@@ -138,11 +138,7 @@ async fn perform_connector(
             } else {
                 HttpProtocol::Http2
             };
-            let result = timeout(
-                TEST_TIMEOUT,
-                client.get_with_protocol(protocol, &url)?.send(),
-            )
-            .await?;
+            let result = timeout(TEST_TIMEOUT, client.get(&url)?.protocol(protocol).send()).await?;
             if result.is_ok() {
                 return Err("capture-only origin unexpectedly returned a response".into());
             }
@@ -152,7 +148,8 @@ async fn perform_connector(
             let result = timeout(
                 TEST_TIMEOUT,
                 client
-                    .get_with_protocol(HttpProtocol::Http1, &url)?
+                    .get(&url)?
+                    .protocol(HttpProtocol::Http1)
                     .route(route)
                     .send(),
             )
@@ -192,7 +189,8 @@ async fn perform_tunnel(client: &Client, url: &str, address: SocketAddr) -> Test
         let result = timeout(
             TEST_TIMEOUT,
             client
-                .get_with_protocol(HttpProtocol::Http1, url)?
+                .get(url)?
+                .protocol(HttpProtocol::Http1)
                 .route(route)
                 .send(),
         )

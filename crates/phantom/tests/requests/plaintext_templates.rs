@@ -423,7 +423,8 @@ async fn send(
     let (mut heads, ()) = receive_heads(serve(listener, vec![no_content()]), async {
         let client = client(case.hints.clone(), route)?;
         let response = client
-            .get_with_protocol(HttpProtocol::Http1, url)?
+            .get(url)?
+            .protocol(HttpProtocol::Http1)
             .template(&PreparedRequestTemplate::new(case.template.clone())?)
             .headers(case.caller.clone())
             .send()
@@ -580,7 +581,8 @@ Content-Length: 0\r\n\r\n"
                     let client = client(Some(chrome::v154_windows_client_hints()), route)?;
                     for _ in 0..2 {
                         client
-                            .get_with_protocol(HttpProtocol::Http1, &url)?
+                            .get(&url)?
+                            .protocol(HttpProtocol::Http1)
                             .template(&navigation)
                             .send()
                             .await?
@@ -654,7 +656,8 @@ Connection: close\r\nContent-Length: 0\r\n\r\n"
                     .redirect_policy(RedirectPolicy::limited(NonZeroUsize::MIN))
                     .build()?;
                 let response = client
-                    .get_with_protocol(HttpProtocol::Http1, "http://127.0.0.1/start")?
+                    .get("http://127.0.0.1/start")?
+                    .protocol(HttpProtocol::Http1)
                     .template(&template)
                     .content_decoding(ContentDecoding::advertised(1 << 20))
                     .send()
