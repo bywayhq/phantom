@@ -586,6 +586,13 @@ seconds; pass `--run-timeout 15` so that a stalled run also ends early. The
 capture tools already pass `--use-mock-keychain`, so the browser does not use
 the login keychain.
 
+## QUIC packet numbers
+
+`quic_packet_numbers.py` records the space, number and number length of the
+first packets a Chromium browser sends a loopback server. The
+[Chrome 159 macOS record](../../fixtures/http3/chrome/159.0.8154.113/macos-15.5-arm64/README.md#packet-numbers)
+gives the command.
+
 ## Quick fingerprint snapshot
 
 `snapshot.py` records a desktop browser's TLS and HTTP startup from one

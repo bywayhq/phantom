@@ -7,7 +7,7 @@ use crate::{
     ConnectionId, Instant, TransportError, TransportErrorCode,
     connection::ConnectionSide,
     frame::{self, Close, FrameStruct},
-    packet::{FIXED_BIT, Header, InitialHeader, LongType, PacketNumber, PartialEncode, SpaceId},
+    packet::{FIXED_BIT, Header, InitialHeader, LongType, PartialEncode, SpaceId},
 };
 
 pub(super) struct PacketBuilder {
@@ -82,14 +82,25 @@ impl PacketBuilder {
         }
 
         let space = &mut conn.spaces[space_id];
-        let exact_number = match space_id {
-            SpaceId::Data => conn.packet_number_filter.allocate(&mut conn.rng, space),
-            _ => space.get_tx_number(),
+        let exact_number = match &mut conn.quiche_numbering {
+            // One sequence for every space, without the random skips that
+            // QUICHE does not make.
+            Some(numbering) => {
+                space.next_packet_number = space.next_packet_number.max(numbering.next());
+                let number = space.get_tx_number();
+                numbering.sent(number);
+                number
+            }
+            None => match space_id {
+                SpaceId::Data => conn.packet_number_filter.allocate(&mut conn.rng, space),
+                _ => space.get_tx_number(),
+            },
         };
 
         let span = trace_span!("send", space = ?space_id, pn = exact_number).entered();
 
-        let number = PacketNumber::new(exact_number, space.largest_acked_packet.unwrap_or(0));
+        let number = conn.encode_packet_number(space_id, exact_number);
+        let space = &mut conn.spaces[space_id];
         let header = match space_id {
             SpaceId::Data if space.crypto.is_some() => Header::Short {
                 dst_cid,
@@ -260,6 +271,18 @@ impl PacketBuilder {
         now: Instant,
         buffer: &mut Vec<u8>,
     ) -> (usize, bool) {
+        if let Some(numbering) = &mut conn.quiche_numbering {
+            // QUICHE coalesces until the handshake is confirmed, and limits the
+            // next packet to the room this one left, if a packet fits there.
+            let confirmed = conn.highest_space == SpaceId::Data
+                && conn.spaces[SpaceId::Handshake].crypto.is_none();
+            let used = buffer.len() + self.tag_len - self.datagram_start;
+            let header = self.partial_encode.header_len;
+            let room = usize::from(conn.path.current_mtu()).saturating_sub(used);
+            numbering
+                .set_room((!confirmed && room >= header + self.tag_len + 3).then_some(room as u16));
+        }
+
         let pad = buffer.len() < self.min_size;
         if pad {
             trace!("PADDING * {}", self.min_size - buffer.len());

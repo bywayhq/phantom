@@ -52,6 +52,9 @@ pub use datagrams::{Datagrams, SendDatagramError};
 
 mod initial_scramble;
 
+mod quiche_numbering;
+use quiche_numbering::QuicheNumbering;
+
 mod mtud;
 mod pacing;
 
@@ -182,6 +185,8 @@ pub struct Connection {
     spaces: [PacketSpace; 3],
     /// Highest usable packet number space
     highest_space: SpaceId,
+    /// Set for a client that numbers its packets as QUICHE does
+    quiche_numbering: Option<QuicheNumbering>,
     /// 1-RTT keys used prior to a key update
     prev_crypto: Option<PrevCrypto>,
     /// 1-RTT keys to be used for the next key update
@@ -338,6 +343,8 @@ impl Connection {
             spin: false,
             spaces: [initial_space, PacketSpace::new(now), PacketSpace::new(now)],
             highest_space: SpaceId::Initial,
+            quiche_numbering: (side.is_client() && config.quiche_packet_numbers)
+                .then(QuicheNumbering::new),
             prev_crypto: None,
             next_crypto: None,
             accepted_0rtt: false,
@@ -1431,6 +1438,11 @@ impl Connection {
         self.process_payload(now, self.path.remote, number, packet)
     }
 
+    #[cfg(test)]
+    pub(crate) fn next_packet_number_for_test(&self, space: SpaceId) -> u64 {
+        self.spaces[space].next_packet_number
+    }
+
     /// Processes `frames` as the payload of a Handshake packet, or an Initial packet when
     /// `initial` is set
     #[cfg(test)]
@@ -1820,6 +1832,9 @@ impl Connection {
         };
         self.spaces[space].loss_probes = self.spaces[space].loss_probes.saturating_add(count);
         self.pto_count = self.pto_count.saturating_add(1);
+        if let Some(numbering) = &mut self.quiche_numbering {
+            numbering.probe_timeout();
+        }
         self.set_loss_detection_timer(now);
     }
 
@@ -4102,17 +4117,39 @@ impl Connection {
     /// latency and packet loss.
     fn predict_1rtt_overhead(&self, pn: Option<u64>) -> usize {
         let pn_len = match pn {
-            Some(pn) => PacketNumber::new(
-                pn,
-                self.spaces[SpaceId::Data].largest_acked_packet.unwrap_or(0),
-            )
-            .len(),
+            Some(pn) => match &self.quiche_numbering {
+                Some(numbering) => self
+                    .encode_packet_number(SpaceId::Data, pn.max(numbering.next()))
+                    .len(),
+                None => self.encode_packet_number(SpaceId::Data, pn).len(),
+            },
             // Upper bound
             None => 4,
         };
 
         // 1 byte for flags
         1 + self.rem_cids.active().len() + pn_len + self.tag_len_1rtt()
+    }
+
+    /// The encoding of packet `number` of `space`
+    fn encode_packet_number(&self, space: SpaceId, number: u64) -> PacketNumber {
+        let largest_acked = self.spaces[space].largest_acked_packet;
+        let Some(numbering) = &self.quiche_numbering else {
+            return PacketNumber::new(number, largest_acked.unwrap_or(0));
+        };
+        // `QuicSentPacketManager::GetLeastPacketAwaitedByPeer`
+        let least_awaited = largest_acked.map_or(1, |largest| {
+            self.spaces
+                .iter()
+                .filter_map(|space| space.sent_packets.keys().next().copied())
+                .fold(largest + 1, u64::min)
+        });
+        numbering.encode(
+            number,
+            least_awaited,
+            self.path.congestion.window(),
+            self.path.current_mtu(),
+        )
     }
 
     fn tag_len_1rtt(&self) -> usize {

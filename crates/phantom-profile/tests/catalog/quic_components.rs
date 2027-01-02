@@ -91,6 +91,7 @@ fn chrome_original() -> QuicTransportSettings {
         initial_path_mtu: None,
         initial_udp_payload_size: Some(1_250),
         scramble_initials: true,
+        quiche_packet_numbers: true,
         initial_destination_connection_id: Some(QuicConnectionIdLength::Fixed(8)),
         wire_parameters: vec![
             parameter(Kind::InitialMaxStreamsBidi { value_width: Two }, One, One),
@@ -170,6 +171,7 @@ fn firefox_original() -> QuicTransportSettings {
         initial_path_mtu: Some(1_280),
         initial_udp_payload_size: None,
         scramble_initials: false,
+        quiche_packet_numbers: false,
         initial_destination_connection_id: Some(QuicConnectionIdLength::MaskedRandom {
             minimum: 8,
             base: 5,

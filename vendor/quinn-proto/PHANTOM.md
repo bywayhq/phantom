@@ -64,7 +64,7 @@ The focused controls are `transport_parameters::tests`.
 
 `publish-identity.patch` is always the last entry in `patches/series`. It
 renames the package (`quinn-proto` becomes `phantom-quinn-proto` at
-`0.11.18-phantom.8`), keeps the upstream library name so source, tests, and
+`0.11.18-phantom.9`), keeps the upstream library name so source, tests, and
 examples are unchanged, and points the repository metadata at Phantom. It
 removes the upstream documentation link, keeps Cargo's reserved archive files
 out of the packaged crate, and records the upstream package, version, and
@@ -282,6 +282,29 @@ recording the CRYPTO ranges each packet carried, not the frames on the wire.
 Chrome 159's layouts are retained in the Phantom repository under
 `fixtures/http3/chrome/159.0.8154.113/macos-15.5-arm64`.
 
+## QUICHE packet numbers
+
+`quiche-packet-numbers.patch` adds `TransportConfig::quiche_packet_numbers`,
+off by default, for a client. It follows QUICHE revision
+`ac027f3065b8dcdf268386040785a5dc759f79a9`:
+
+- The first packet number is 1 (`FirstSendingPacketNumber`), not randomized,
+  and one sequence covers every packet number space (`QuicPacketCreator` keeps
+  one counter).
+- A probe timeout leaves one number unused (`SkipNPacketNumbers`). Quinn's
+  random skips of application data numbers, its guard against optimistic
+  ACKs, are not made: QUICHE leaves no such gaps.
+- A number takes 1, 2 or 4 bytes: the fewest that hold four times the larger of
+  `number - least awaited` and the congestion window (at least 32 * 1460
+  bytes) divided by the packet length (`UpdatePacketNumberLength`). Until the
+  handshake is confirmed, the packet length is the room the last packet left
+  in its datagram, if a packet fits there (`SetSoftMaxPacketLength`). That
+  gives the second Initial packet 2 bytes.
+
+The rule is in `src/connection/quiche_numbering.rs`. Chrome 159's numbers are
+retained in the Phantom repository under
+`fixtures/http3/chrome/159.0.8154.113/macos-15.5-arm64`.
+
 ## Refreshing the vendor copy
 
 1. Download and verify the reviewed crate archive in an isolated directory:
@@ -352,6 +375,8 @@ cargo test --manifest-path vendor/quinn-proto/Cargo.toml --locked reset_stream_a
 cargo test --manifest-path vendor/quinn-proto/Cargo.toml --locked draft02
 cargo test --manifest-path vendor/quinn-proto/Cargo.toml --locked draft07
 cargo test --manifest-path vendor/quinn-proto/Cargo.toml --locked tests::quic_v2
+cargo test --manifest-path vendor/quinn-proto/Cargo.toml --locked quiche_numbering
+cargo test --manifest-path vendor/quinn-proto/Cargo.toml --locked packet_numbers_start
 cargo clippy --manifest-path vendor/quinn-proto/Cargo.toml --all-targets --locked -- -D warnings
 cargo check --manifest-path vendor/quinn-proto/Cargo.toml --no-default-features --locked
 cargo check -p phantom-quic-btls --all-targets --locked

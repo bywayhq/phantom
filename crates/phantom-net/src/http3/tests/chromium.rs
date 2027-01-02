@@ -62,6 +62,7 @@ async fn scrambled_chromium_initials_complete_a_handshake() -> TestResult<()> {
     let identity = TestIdentity::generate()?;
     let quic = chrome::v154_quic();
     assert!(quic.scramble_initials);
+    assert!(quic.quiche_packet_numbers);
     let build = || {
         Http3Connector::new_with_additional_roots(
             &chrome::v154_quic_tls(),

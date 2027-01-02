@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Breaking: the Chromium-family QUIC recipes now number their packets as
+  Chrome 159 does: the first Initial is packet 1, Initial, Handshake and 1-RTT
+  packets take numbers from one sequence, a probe timeout skips a number, and
+  QUICHE's rule sets each number's length, so the second Initial has 2 bytes.
+  These connections no longer skip application data packet numbers at random,
+  which guarded against optimistic ACKs. Chrome 159 on macOS was captured; the
+  other Chromium-family recipes follow the same QUICHE code without a capture
+  of their own. Stored session tickets for these profiles no longer match.
+  `QuicTransportSettings` gains `quiche_packet_numbers`; a profile document may
+  name `http3.quic_transport.quiche_packet_numbers`, and one without it imports
+  as `false`. The `quinn` forks move to `phantom-quinn-proto` 0.11.18-phantom.9
+  and `phantom-quinn` 0.11.12-phantom.9, and the `h3` forks to suffix
+  `phantom.5`, which pins them.
+  Migrate: add `quiche_packet_numbers` where you build a
+  `QuicTransportSettings`. For the earlier numbers, set it to `false`.
+
 - Breaking: the Chromium-family QUIC recipes now scramble their Initial
   packets, as Chrome 159 does: a two-packet ClientHello is divided so that the
   first carries its start and its end, and each Initial has its CRYPTO frames

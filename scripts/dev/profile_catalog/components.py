@@ -107,6 +107,7 @@ COMPONENT_FIELDS = {
         "initial_path_mtu",
         "initial_udp_payload_size",
         "scramble_initials",
+        "quiche_packet_numbers",
         "initial_destination_connection_id",
         "wire_parameters",
         "parameter_order",

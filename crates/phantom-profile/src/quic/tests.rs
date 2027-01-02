@@ -35,6 +35,7 @@ fn minimal_valid_settings() -> QuicTransportSettings {
         initial_path_mtu: None,
         initial_udp_payload_size: None,
         scramble_initials: false,
+        quiche_packet_numbers: false,
         initial_destination_connection_id: None,
         wire_parameters: vec![parameter(
             QuicTransportParameterKind::InitialSourceConnectionId { length: 0 },

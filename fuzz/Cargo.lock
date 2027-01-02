@@ -1072,7 +1072,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-h3"
-version = "0.0.9-phantom.4"
+version = "0.0.9-phantom.5"
 dependencies = [
  "bytes",
  "fastrand",
@@ -1085,7 +1085,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-h3-datagram"
-version = "0.0.3-phantom.4"
+version = "0.0.3-phantom.5"
 dependencies = [
  "bytes",
  "phantom-h3",
@@ -1094,7 +1094,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-h3-quinn"
-version = "0.0.12-phantom.4"
+version = "0.0.12-phantom.5"
 dependencies = [
  "bytes",
  "futures-util",
@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-quinn"
-version = "0.11.12-phantom.8"
+version = "0.11.12-phantom.9"
 dependencies = [
  "bytes",
  "cfg_aliases",
@@ -1226,7 +1226,7 @@ dependencies = [
 
 [[package]]
 name = "phantom-quinn-proto"
-version = "0.11.18-phantom.8"
+version = "0.11.18-phantom.9"
 dependencies = [
  "bytes",
  "getrandom 0.4.3",

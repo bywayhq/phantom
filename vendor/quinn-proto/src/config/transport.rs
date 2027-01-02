@@ -44,6 +44,7 @@ pub struct TransportConfig {
     pub(crate) pad_to_mtu: bool,
     pub(crate) min_initial_datagram_size: u16,
     pub(crate) scramble_client_initials: bool,
+    pub(crate) quiche_packet_numbers: bool,
     pub(crate) ack_frequency_config: Option<AckFrequencyConfig>,
     pub(crate) max_ack_delay: Duration,
     pub(crate) active_connection_id_limit: Option<u8>,
@@ -301,6 +302,17 @@ impl TransportConfig {
         self
     }
 
+    /// Number a client's packets as QUICHE does
+    ///
+    /// The first packet number is 1, one sequence covers every packet number space, a probe
+    /// timeout skips a number, and a number is encoded in 1, 2 or 4 bytes by QUICHE's rule,
+    /// which gives a second Initial packet 2 bytes. The random skips of application data
+    /// packet numbers are not made. A server ignores it. Off by default.
+    pub fn quiche_packet_numbers(&mut self, value: bool) -> &mut Self {
+        self.quiche_packet_numbers = value;
+        self
+    }
+
     /// Largest delay this endpoint uses before acknowledging an ack-eliciting packet
     ///
     /// Advertised as `max_ack_delay` (RFC 9000 section 18.2) and used as the local
@@ -529,6 +541,7 @@ impl Default for TransportConfig {
             pad_to_mtu: false,
             min_initial_datagram_size: MIN_INITIAL_SIZE,
             scramble_client_initials: false,
+            quiche_packet_numbers: false,
             ack_frequency_config: None,
             max_ack_delay: Duration::from_millis(25),
             active_connection_id_limit: None,
@@ -575,6 +588,7 @@ impl fmt::Debug for TransportConfig {
             pad_to_mtu,
             min_initial_datagram_size,
             scramble_client_initials,
+            quiche_packet_numbers,
             ack_frequency_config,
             max_ack_delay,
             active_connection_id_limit,
@@ -616,6 +630,7 @@ impl fmt::Debug for TransportConfig {
             .field("pad_to_mtu", pad_to_mtu)
             .field("min_initial_datagram_size", min_initial_datagram_size)
             .field("scramble_client_initials", scramble_client_initials)
+            .field("quiche_packet_numbers", quiche_packet_numbers)
             .field("ack_frequency_config", ack_frequency_config)
             .field("max_ack_delay", max_ack_delay)
             .field("active_connection_id_limit", active_connection_id_limit)

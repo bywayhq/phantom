@@ -414,6 +414,17 @@ pub struct QuicTransportSettings {
     /// The Chromium-family recipes set it, from Chrome 159 macOS captures
     /// (`fixtures/http3/chrome/159.0.8154.113`) and QUICHE's source.
     pub scramble_initials: bool,
+    /// Whether to number the client's packets as QUICHE does.
+    ///
+    /// The first packet number is 1, one sequence covers every packet number
+    /// space, a probe timeout skips a number, and a number takes 1, 2 or 4
+    /// bytes by QUICHE's rule, which gives the second Initial packet 2. No
+    /// random skips are made in application data, so the connection loses
+    /// that guard against optimistic ACKs.
+    ///
+    /// The Chromium-family recipes set it, from Chrome 159 macOS captures
+    /// (`fixtures/http3/chrome/159.0.8154.113`) and QUICHE's source.
+    pub quiche_packet_numbers: bool,
     /// Length of the random Destination Connection ID of the first Initial.
     ///
     /// `None` keeps the runtime's 20 random bytes.
